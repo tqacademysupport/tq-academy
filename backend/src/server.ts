@@ -125,6 +125,48 @@ const searchContains = (value: string) => 'QueryMode' in Prisma
   ? { contains: value, mode: 'insensitive' as const }
   : { contains: value };
 
+const PUBLIC_CDN_CACHE_CONTROL = 'public, s-maxage=60, stale-while-revalidate=300';
+const PUBLIC_MEMORY_CACHE_TTL_MS = 30_000;
+const PUBLIC_MEMORY_CACHE_MAX_ENTRIES = 200;
+
+interface MemoryCacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+function createTtlCache<T>(ttlMs = PUBLIC_MEMORY_CACHE_TTL_MS, maxEntries = PUBLIC_MEMORY_CACHE_MAX_ENTRIES) {
+  const store = new Map<string, MemoryCacheEntry<T>>();
+  return {
+    get(key: string): { hit: true; value: T } | { hit: false } {
+      const entry = store.get(key);
+      if (!entry) return { hit: false };
+      if (Date.now() > entry.expiresAt) {
+        store.delete(key);
+        return { hit: false };
+      }
+      return { hit: true, value: entry.value };
+    },
+    set(key: string, value: T): void {
+      if (store.size >= maxEntries && !store.has(key)) {
+        const oldestKey = store.keys().next().value;
+        if (oldestKey !== undefined) store.delete(oldestKey);
+      }
+      store.set(key, { value, expiresAt: Date.now() + ttlMs });
+    },
+    delete(key: string): void {
+      store.delete(key);
+    },
+    clear(): void {
+      store.clear();
+    },
+  };
+}
+
+const publicSettingsCache = createTtlCache<Record<string, unknown>>();
+const publicCoursesCache = createTtlCache<unknown>();
+const publicDocumentsCache = createTtlCache<unknown>();
+const publicPagesCache = createTtlCache<{ found: true; page: unknown } | { found: false }>();
+
 let bot: TelegramBot | null = null;
 let currentBotToken = '';
 
@@ -2363,12 +2405,36 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
 
 app.get('/api/courses', async (req, res) => {
   try {
+    const isPublicRequest = !req.headers.authorization;
     const pagination = parsePagination(req.query);
     const q = getQueryString(req.query.q);
     const status = getQueryString(req.query.status);
     const type = getQueryString(req.query.type);
     const instructorId = getQueryString(req.query.instructorId);
     const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'title', 'salePrice', 'rating', 'lessons'] as const, 'createdAt');
+    const cacheKey = isPublicRequest
+      ? JSON.stringify({
+          enabled: pagination.enabled,
+          page: pagination.page,
+          pageSize: pagination.pageSize,
+          q,
+          status: status && status !== 'ALL' ? status : '',
+          type: type && type !== 'ALL' ? type : '',
+          instructorId,
+          sortField: sort.field,
+          sortDirection: sort.direction,
+          sortRequested: sort.requested,
+        })
+      : '';
+
+    if (isPublicRequest) {
+      const cached = publicCoursesCache.get(cacheKey);
+      if (cached.hit) {
+        res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+        return res.json(cached.value);
+      }
+    }
+
     const where: Prisma.CourseWhereInput = {};
     if (q) {
       const search = searchContains(q);
@@ -2399,7 +2465,14 @@ app.get('/api/courses', async (req, res) => {
       realStudentCount: course._count.enrollments,
     }));
     if (!pagination.enabled) {
-      return res.json(formatCourses(await findCourses));
+      const payload = formatCourses(await findCourses);
+      if (isPublicRequest) {
+        publicCoursesCache.set(cacheKey, payload);
+        res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+      } else {
+        res.setHeader('Cache-Control', 'private, no-store');
+      }
+      return res.json(payload);
     }
 
     const [courses, totals, activeCourses, totalEnrollments] = await prisma.$transaction([
@@ -2408,10 +2481,17 @@ app.get('/api/courses', async (req, res) => {
       prisma.course.count({ where: { AND: [where, { status: 'active' }] } }),
       prisma.enrollment.count({ where: { course: where } }),
     ], { isolationLevel: 'Serializable' });
-    res.json({
+    const payload = {
       ...pageResponse(formatCourses(courses), pagination, totals._count),
       summary: { activeCourses, totalLessons: totals._sum.lessons ?? 0, totalEnrollments },
-    });
+    };
+    if (isPublicRequest) {
+      publicCoursesCache.set(cacheKey, payload);
+      res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+    } else {
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
   }
@@ -2434,6 +2514,7 @@ app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, asyn
       },
       include: { schedules: true }
     });
+    publicCoursesCache.clear();
     res.json({ success: true, course: { ...newCourse, curriculum: JSON.parse(newCourse.curriculum) } });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi tạo khóa học' });
@@ -2470,6 +2551,7 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
       },
       include: { schedules: true }
     });
+    publicCoursesCache.clear();
     res.json({ success: true, course: { ...updated, curriculum: JSON.parse(updated.curriculum) } });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi cập nhật khóa học' });
@@ -2479,6 +2561,7 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
 app.delete('/api/admin/courses/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     await prisma.course.delete({ where: { id: String(req.params.id) } });
+    publicCoursesCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Error' });
@@ -2534,12 +2617,24 @@ app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
 // --- PAGES API ---
 app.get('/api/pages/:slug', async (req, res) => {
   try {
-    const { slug } = req.params;
+    const slug = String(req.params.slug);
+    const cached = publicPagesCache.get(slug);
+    if (cached.hit) {
+      res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+      if (!cached.value.found) {
+        return res.status(404).json({ error: 'Page not found' });
+      }
+      return res.json(cached.value.page);
+    }
     // We cast to any because TS might not know about the new model until compilation
     const page = await (prisma as any).page.findUnique({ where: { slug } });
     if (!page) {
+      publicPagesCache.set(slug, { found: false });
+      res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
       return res.status(404).json({ error: 'Page not found' });
     }
+    publicPagesCache.set(slug, { found: true, page });
+    res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
     res.json(page);
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -2548,7 +2643,7 @@ app.get('/api/pages/:slug', async (req, res) => {
 
 app.put('/api/admin/pages/:slug', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { slug } = req.params;
+    const slug = String(req.params.slug);
     const { title, content } = req.body;
     
     const updated = await (prisma as any).page.upsert({
@@ -2556,6 +2651,7 @@ app.put('/api/admin/pages/:slug', authenticateToken, requireAdmin, async (req, r
       update: { title, content },
       create: { slug, title, content }
     });
+    publicPagesCache.delete(slug);
     res.json({ success: true, page: updated });
   } catch (err) {
     console.error(err);
@@ -2618,6 +2714,11 @@ const SENSITIVE_KEY_PATTERN = /(key|secret|token|pass|password|chat_id|api_url|w
 
 app.get('/api/settings', async (req, res) => {
   try {
+    const cached = publicSettingsCache.get('public');
+    if (cached.hit) {
+      res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+      return res.json(cached.value);
+    }
     const settings = await (prisma as any).setting.findMany();
     const settingsObj = settings.reduce((acc: any, curr: any) => {
       if (PUBLIC_SETTING_KEYS.has(curr.key) && !SENSITIVE_KEY_PATTERN.test(curr.key)) {
@@ -2625,6 +2726,8 @@ app.get('/api/settings', async (req, res) => {
       }
       return acc;
     }, {});
+    publicSettingsCache.set('public', settingsObj);
+    res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
     res.json(settingsObj);
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -2654,6 +2757,7 @@ app.put('/api/admin/settings', authenticateToken, requireAdmin, async (req, res)
         create: { key, value: String(value) }
       });
     }
+    publicSettingsCache.clear();
     res.json({ success: true });
   } catch (err) {
     console.error(err);
@@ -3457,6 +3561,7 @@ app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res:
       });
 
     });
+    publicCoursesCache.clear();
 
     res.json({ success: true });
   } catch (err: any) {
@@ -4274,6 +4379,7 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
         },
         include: { course: true, user: { select: { id: true, name: true, email: true } } }
       });
+      publicCoursesCache.clear();
       
       res.json({
         ...enrollment,
@@ -4305,6 +4411,7 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
     await (prisma as any).enrollment.delete({
       where: { courseId_userId: { courseId, userId } }
     });
+    publicCoursesCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi' });
@@ -4627,6 +4734,8 @@ const normalizeHttpUrl = (value: unknown): string | null => {
 
 app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
   try {
+    const isLoggedIn = Boolean(res.locals.userId);
+    const isPublicRequest = !isLoggedIn && !req.headers.authorization;
     const pagination = parsePagination(req.query);
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const courseId = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
@@ -4634,6 +4743,28 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
     const status = getQueryString(req.query.status);
     const accessLevel = getQueryString(req.query.accessLevel);
     const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'updatedAt', 'title', 'downloads', 'category'] as const, 'createdAt');
+    const cacheKey = isPublicRequest
+      ? JSON.stringify({
+          enabled: pagination.enabled,
+          page: pagination.page,
+          pageSize: pagination.pageSize,
+          category: category && category !== 'ALL' ? category : '',
+          courseId: courseId && courseId !== 'ALL' ? courseId : '',
+          q,
+          status: status && status !== 'ALL' ? status : '',
+          accessLevel: accessLevel && accessLevel !== 'ALL' ? accessLevel : '',
+          sortField: sort.field,
+          sortDirection: sort.direction,
+        })
+      : '';
+
+    if (isPublicRequest) {
+      const cached = publicDocumentsCache.get(cacheKey);
+      if (cached.hit) {
+        res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+        return res.json(cached.value);
+      }
+    }
 
     const where: any = {};
     if (category && category !== 'ALL') where.category = category;
@@ -4662,7 +4793,6 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
         ])
       : [await (prisma as any).studyDocument.findMany(findArgs), 0];
 
-    const isLoggedIn = Boolean(res.locals.userId);
     const items = docs.map((doc: any) => {
         const locked = doc.accessLevel === 'STUDENT' && !isLoggedIn;
         return {
@@ -4672,7 +4802,14 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
         };
       });
 
-    res.json(pagination.enabled ? pageResponse(items, pagination, total) : items);
+    const payload = pagination.enabled ? pageResponse(items, pagination, total) : items;
+    if (isPublicRequest) {
+      publicDocumentsCache.set(cacheKey, payload);
+      res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+    } else {
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
+    res.json(payload);
   } catch (err) {
     console.error('GET /api/documents error:', err);
     res.status(500).json({ error: 'Không thể tải danh sách tài liệu học thuật.' });
@@ -4742,6 +4879,7 @@ app.post('/api/documents', authenticateToken, requireAdminOrInstructor, async (r
       },
     });
 
+    publicDocumentsCache.clear();
     res.status(201).json(created);
   } catch (err) {
     console.error('POST /api/documents error:', err);
@@ -4815,6 +4953,7 @@ app.put('/api/documents/:id', authenticateToken, requireAdminOrInstructor, async
       },
     });
 
+    publicDocumentsCache.clear();
     res.json(updated);
   } catch (err) {
     console.error('PUT /api/documents/:id error:', err);
@@ -4833,6 +4972,7 @@ app.delete('/api/documents/:id', authenticateToken, requireAdminOrInstructor, as
     }
 
     await (prisma as any).studyDocument.delete({ where: { id } });
+    publicDocumentsCache.clear();
     res.json({ success: true });
   } catch (err) {
     console.error('DELETE /api/documents/:id error:', err);
@@ -4853,6 +4993,7 @@ app.post('/api/documents/:id/download', optionalAuthenticateToken, async (req, r
       where: { id },
       data: { downloads: { increment: 1 } },
     });
+    publicDocumentsCache.clear();
     res.json({ fileUrl: updated.fileUrl, downloads: updated.downloads });
   } catch (err) {
     console.error('POST /api/documents/:id/download error:', err);

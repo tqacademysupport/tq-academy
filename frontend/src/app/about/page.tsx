@@ -5,6 +5,7 @@ import Image from 'next/image';
 import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
 import { useRole } from '@/context/RoleContext';
+import { fetchPublicPage, setClientCache } from '@/lib/clientCache';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 
@@ -36,8 +37,7 @@ export default function AboutPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/pages/about')
-      .then(res => res.json())
+    fetchPublicPage('about')
       .then(resData => {
         if (resData && resData.content) {
           try {
@@ -61,6 +61,7 @@ export default function AboutPage() {
         body: JSON.stringify({ title: 'Giới thiệu', content: JSON.stringify(data) })
       });
       if (res.ok) {
+        setClientCache('/api/pages/about', { title: 'Giới thiệu', content: JSON.stringify(data) });
         MySwal.fire({ icon: 'success', title: 'Lưu thành công', toast: true, position: 'top-end', timer: 2000, showConfirmButton: false });
         setIsEditing(false);
       }

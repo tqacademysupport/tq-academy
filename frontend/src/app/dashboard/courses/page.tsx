@@ -134,6 +134,7 @@ export default function CoursesStorePage() {
           <img 
             src={activeCourses[0].thumbnail}
             alt=""
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:scale-105 transition-transform duration-700 text-transparent"
           />
           <div className="relative z-20 p-4 sm:p-6 lg:p-12 flex flex-col md:flex-row items-center gap-6 md:gap-8">
@@ -205,6 +206,8 @@ export default function CoursesStorePage() {
                 <img
                   src={combo.thumbnail}
                   alt={combo.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />
@@ -277,6 +280,8 @@ export default function CoursesStorePage() {
                 <img
                   src={course.thumbnail}
                   alt={course.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />

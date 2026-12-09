@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Keep local production output separate from local dev cache; use default `.next` on Vercel.
   ...(process.env.VERCEL ? {} : { distDir: '.next-build' }),
   images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 3600,
     remotePatterns: [
       {
         protocol: 'https',

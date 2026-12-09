@@ -13,6 +13,7 @@ import type { PublicUiCmsConfig, RoomSlideItem } from '@/lib/publicUiCms'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import { FurniroFeaturesStrip } from '@/components/FurniroSections'
+import OptimizedImage from '@/components/OptimizedImage'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 const MySwal = withReactContent(Swal)
@@ -311,11 +312,13 @@ function RoomsInspirationCarousel({ rooms }: { rooms: RoomSlideItem[] }) {
                 height: isActive ? '100%' : '86%',
               }}
             >
-              <img
+              <OptimizedImage
                 src={room.image}
                 alt={room.title}
+                fill
+                sizes="(max-width: 640px) 72vw, 332px"
                 draggable={false}
-                className="size-full object-cover"
+                className="object-cover"
               />
               <div
                 className={`absolute bottom-4 left-4 right-4 sm:right-auto flex items-end transition-all duration-500 ${
@@ -553,11 +556,16 @@ export default function AcademyHome() {
             1. FURNIRO HERO — Calibrated Viewport Height (37.5rem) & Card (33rem)
             ================================================================= */}
         <section className="relative mx-auto max-w-[110rem] lg:h-[37.5rem] xl:h-[39.5rem]">
-          <img
-            src={activeCms.hero.heroImage || '/images/hero-studio.jpg'}
-            alt="Giảng viên trực tiếp hướng dẫn nhóm học viên thực hành tại TQ Academy"
-            className="h-[19rem] w-full object-cover object-[35%_center] sm:h-[24rem] lg:absolute lg:inset-0 lg:h-full"
-          />
+          <div className="relative h-[19rem] w-full overflow-hidden sm:h-[24rem] lg:absolute lg:inset-0 lg:h-full">
+            <OptimizedImage
+              src={activeCms.hero.heroImage || '/images/hero-studio.jpg'}
+              alt="Giảng viên trực tiếp hướng dẫn nhóm học viên thực hành tại TQ Academy"
+              fill
+              priority
+              sizes="(max-width: 1760px) 100vw, 1760px"
+              className="object-cover object-[35%_center]"
+            />
+          </div>
 
           <div
             data-furniro-hero
@@ -675,10 +683,12 @@ export default function AcademyHome() {
               <li key={`${cat.label}-${idx}`}>
                 <Link href={cat.href} className="group block text-center no-underline">
                   <span className="relative block aspect-[4/4.3] overflow-hidden rounded-[0.625rem] bg-[#F4F5F7]">
-                    <img
+                    <OptimizedImage
                       src={cat.image}
                       alt={cat.label}
-                      className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                      fill
+                      sizes="(max-width: 640px) 100vw, 33vw"
+                      className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                     />
                   </span>
                   <span className="mt-3.5 block text-base sm:text-lg font-semibold text-[#333333] dark:text-white transition-colors group-hover:text-[#B88E2F]">
@@ -748,10 +758,12 @@ export default function AcademyHome() {
                   >
                     <div>
                       <div className="relative aspect-[4/3.8] w-full overflow-hidden bg-[#E8E8E8]">
-                        <img
+                        <OptimizedImage
                           src={course.image}
                           alt={course.title}
-                          className="size-full object-cover"
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                          className="object-cover"
                         />
                         {course.badge && (
                           <span
@@ -960,10 +972,13 @@ export default function AcademyHome() {
                     } as React.CSSProperties
                   }
                 >
-                  <img
+                  <OptimizedImage
                     src={imgSrc}
                     alt={`Hình ảnh hoạt động TQ Academy ${idx + 1}`}
-                    className="w-full transition-transform duration-700 ease-out hover:scale-[1.04] xl:size-full xl:object-cover"
+                    width={w}
+                    height={h}
+                    sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 378px"
+                    className="w-full h-auto transition-transform duration-700 ease-out hover:scale-[1.04] xl:size-full xl:object-cover"
                   />
                 </li>
               )

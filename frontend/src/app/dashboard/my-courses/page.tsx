@@ -125,7 +125,7 @@ export default function MyCoursesPage() {
               return (
                 <div key={course.id} className="bg-surface p-4 rounded-xl border border-outline-variant/50 flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 hover:border-primary/50 transition-colors">
                   <div className="w-full sm:w-40 aspect-video rounded-xl overflow-hidden shrink-0">
-                    <img src={course.thumbnail} alt={course.title} className="w-full h-full object-cover" />
+                    <img src={course.thumbnail} alt={course.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 w-full sm:w-auto">
                     <h3 className="text-lg font-bold text-on-surface line-clamp-2">{course.title}</h3>
@@ -168,7 +168,7 @@ export default function MyCoursesPage() {
                       <>
                         {demoState === 'idle' && (
                           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center cursor-pointer bg-black/40 hover:bg-black/20 transition-colors" onClick={handlePlayDemo}>
-                            <img src={course.thumbnail} alt="Thumbnail" className="absolute inset-0 w-full h-full object-cover opacity-50" />
+                            <img src={course.thumbnail} alt="Thumbnail" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover opacity-50" />
                             <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-white z-10">
                               <span className="material-symbols-outlined text-4xl">play_arrow</span>
                             </div>
@@ -213,7 +213,7 @@ export default function MyCoursesPage() {
                         )}
                       </>
                     ) : (
-                      <img src={course.thumbnail} alt={course.title} className="w-full h-full object-cover" />
+                      <img src={course.thumbnail} alt={course.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     )}
                     <div className="absolute top-2 left-2 px-3 py-1 rounded-full text-xs font-bold shadow-lg bg-primary/20 text-primary backdrop-blur-md pointer-events-none z-40">
                       Đã sở hữu

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
 import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSections';
+import OptimizedImage from '@/components/OptimizedImage';
 import { useCourses, Course } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
@@ -310,10 +311,12 @@ export default function AcademyPage() {
                         <div>
                           <div className="relative aspect-[16/9] bg-surface-container overflow-hidden">
                             {course.thumbnail ? (
-                              <img
+                              <OptimizedImage
                                 src={course.thumbnail}
                                 alt={publicCourseTitle(course.title)}
-                                className="w-full h-full object-cover"
+                                fill
+                                sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                className="object-cover"
                               />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center bg-[#0B213F]" style={{ color: '#FFFFFF' }}>

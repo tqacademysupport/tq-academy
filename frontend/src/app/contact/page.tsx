@@ -13,7 +13,10 @@ export const metadata: Metadata = {
 export default async function ContactPage() {
   let settings: Record<string, string> = {}
   try {
-    const res = await serverApiFetch('/api/settings', { cache: 'no-store' })
+    const res = await serverApiFetch('/api/settings', {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(1500),
+    })
     if (res && res.ok) {
       settings = await res.json()
     }

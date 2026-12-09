@@ -12,7 +12,10 @@ export default async function PrivacyPage() {
   let title = 'Chính sách bảo mật';
   let content = '<p>Đang cập nhật nội dung...</p>';
   try {
-    const res = await serverApiFetch('/api/pages/privacy', { cache: 'no-store' });
+    const res = await serverApiFetch('/api/pages/privacy', {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(1500),
+    });
     if (res && res.ok) {
       const data = await res.json();
       if (data.title) title = data.title;

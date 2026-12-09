@@ -336,7 +336,7 @@ export default function Chatbot() {
             </button>
             <div className="flex gap-3 items-start">
               <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 shadow-sm border border-gray-100 bg-white">
-                <img src="/tqbot_avatar.png" alt="Bot Avatar" className="w-full h-full object-cover" />
+                <img src="/tqbot_avatar.webp" alt="Bot Avatar" width={44} height={44} loading="lazy" decoding="async" className="w-full h-full object-cover" />
               </div>
               <div className="flex-1 pt-0.5">
                 <h4 className="font-bold text-[14px] text-gray-900 leading-none mb-1.5 font-sans">Trợ lý Học vụ · TQ Academy</h4>

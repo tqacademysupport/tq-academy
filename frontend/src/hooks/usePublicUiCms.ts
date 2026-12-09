@@ -1,24 +1,39 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { fetchPublicPage, setClientCache } from '@/lib/clientCache'
 import {
   DEFAULT_PUBLIC_UI_CMS,
   parsePublicUiCms,
   type PublicUiCmsConfig,
 } from '@/lib/publicUiCms'
 
-export function usePublicUiCms() {
-  const [cms, setCms] = useState<PublicUiCmsConfig>(DEFAULT_PUBLIC_UI_CMS)
+const cmsListeners = new Set<(next: PublicUiCmsConfig) => void>()
+let latestCmsSnapshot: PublicUiCmsConfig = DEFAULT_PUBLIC_UI_CMS
+
+function broadcastCms(next: PublicUiCmsConfig) {
+  latestCmsSnapshot = next
+  cmsListeners.forEach((listener) => listener(next))
+}
+
+export function usePublicUiCms(options: { enabled?: boolean } = {}) {
+  const { enabled = true } = options
+  const [cms, setCms] = useState<PublicUiCmsConfig>(latestCmsSnapshot)
   const [cmsLoaded, setCmsLoaded] = useState(false)
 
-  const refreshCms = useCallback(async () => {
+  useEffect(() => {
+    cmsListeners.add(setCms)
+    return () => {
+      cmsListeners.delete(setCms)
+    }
+  }, [])
+
+  const refreshCms = useCallback(async (force = false) => {
     try {
-      const res = await fetch('/api/pages/home-furniro', { cache: 'no-store' })
-      if (res.ok) {
-        const data = await res.json()
-        if (data?.content) {
-          setCms(parsePublicUiCms(data.content))
-        }
+      const data = await fetchPublicPage('home-furniro', { force })
+      if (data?.content) {
+        const parsed = parsePublicUiCms(data.content)
+        broadcastCms(parsed)
       }
     } catch {
       // Fallback to DEFAULT_PUBLIC_UI_CMS when offline
@@ -28,8 +43,12 @@ export function usePublicUiCms() {
   }, [])
 
   useEffect(() => {
+    if (!enabled) {
+      setCmsLoaded(true)
+      return
+    }
     refreshCms()
-  }, [refreshCms])
+  }, [enabled, refreshCms])
 
   const saveCms = useCallback(async (nextConfig: PublicUiCmsConfig) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
@@ -48,7 +67,11 @@ export function usePublicUiCms() {
     if (!res.ok) {
       throw new Error('Không thể lưu cấu hình giao diện.')
     }
-    setCms(nextConfig)
+    setClientCache('/api/pages/home-furniro', {
+      title: 'Cấu hình Giao diện Furniro TQ Academy',
+      content: JSON.stringify(nextConfig),
+    })
+    broadcastCms(nextConfig)
     return true
   }, [])
 

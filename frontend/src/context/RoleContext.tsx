@@ -1,6 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
+import { fetchPublicSettings } from '@/lib/clientCache'
 
 export type UserRole = 'GUEST' | 'HOC_VIEN' | 'DAI_LY_1' | 'DAI_LY_2' | 'DAI_LY_3' | 'DAI_LY_4' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
 
@@ -59,17 +60,17 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
       if (!silent) setIsLoading(true);
       const token = localStorage.getItem('tq_token');
 
-      // Fetch public settings and current user in parallel to avoid sequential waterfall latency
-      const [settingsRes, userRes] = await Promise.all([
-        fetchWithTimeout('/api/settings').catch(() => null),
+      // Fetch public settings (deduplicated + 30s cached) and current user in parallel
+      const [settingsData, userRes] = await Promise.all([
+        fetchPublicSettings({ timeoutMs: 12000 }).catch(() => null),
         token
           ? fetchWithTimeout('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
           : Promise.resolve(null),
       ]);
 
       let currentSettings: any = {};
-      if (settingsRes?.ok) {
-        currentSettings = await settingsRes.json();
+      if (settingsData && typeof settingsData === 'object') {
+        currentSettings = { ...settingsData };
         const formatUrl = (url: string) => {
           if (!url) return '';
           if (!url.startsWith('http://') && !url.startsWith('https://')) {

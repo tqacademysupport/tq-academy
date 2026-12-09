@@ -9,6 +9,7 @@ import {
   parsePublicUiCms,
   type PublicUiCmsConfig,
 } from '@/lib/publicUiCms';
+import { fetchPublicPage, invalidateClientCache } from '@/lib/clientCache';
 const MySwal = withReactContent(Swal);
 
 export default function AdminSettingsPage() {
@@ -109,8 +110,7 @@ export default function AdminSettingsPage() {
 
   // Fetch settings
   React.useEffect(() => {
-    fetch('/api/pages/home-furniro', { cache: 'no-store' })
-      .then(res => res.ok ? res.json() : null)
+    fetchPublicPage('home-furniro')
       .then(data => {
         if (data?.content) {
           setFurniroCms(parsePublicUiCms(data.content));
@@ -199,11 +199,10 @@ export default function AdminSettingsPage() {
   // Fetch page content when selectedPage changes
   React.useEffect(() => {
     if (activeTab === 'pages') {
-      fetch(`/api/pages/${selectedPage}`)
-        .then(res => res.ok ? res.json() : { title: '', content: '' })
+      fetchPublicPage(selectedPage)
         .then(data => {
-          setPageTitle(data.title || '');
-          setPageContent(data.content || '');
+          setPageTitle(data?.title || '');
+          setPageContent(data?.content || '');
         })
         .catch(err => console.error(err));
     } else if (activeTab === 'notifications') {
@@ -236,6 +235,7 @@ export default function AdminSettingsPage() {
           body: JSON.stringify({ title: pageTitle, content: pageContent })
         });
         if (res.ok) {
+          invalidateClientCache(`/api/pages/${encodeURIComponent(selectedPage)}`);
           MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu nội dung trang!' });
         } else {
         MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Lưu cài đặt thất bại.' });
@@ -312,6 +312,8 @@ export default function AdminSettingsPage() {
           })
         })
       ]);
+      invalidateClientCache('/api/settings');
+      invalidateClientCache('/api/pages/home-furniro');
       MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu toàn bộ cấu hình & giao diện!' })
     } catch (err) {
       MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể lưu cài đặt' });

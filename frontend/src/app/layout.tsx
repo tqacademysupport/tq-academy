@@ -40,7 +40,10 @@ const montserrat = Montserrat({
 export async function generateMetadata(): Promise<Metadata> {
   let faviconUrl = '/favicon.ico';
   try {
-    const res = await serverApiFetch('/api/settings', { next: { revalidate: 60 } });
+    const res = await serverApiFetch('/api/settings', {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(1500),
+    });
     if (res && res.ok) {
       const data = await res.json();
       if (data.ui_favicon) {

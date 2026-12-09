@@ -71,8 +71,9 @@ export function FurniroFeaturesStrip({
 }: {
   items?: FeatureGuaranteeItem[]
 }) {
-  const { cms } = usePublicUiCms()
-  const features = items && items.length > 0 ? items : cms.features || DEFAULT_PUBLIC_UI_CMS.features
+  const hasCustomItems = Boolean(items && items.length > 0)
+  const { cms } = usePublicUiCms({ enabled: !hasCustomItems })
+  const features = hasCustomItems ? items! : cms.features || DEFAULT_PUBLIC_UI_CMS.features
 
   return (
     <section

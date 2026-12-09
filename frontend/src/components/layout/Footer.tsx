@@ -1,21 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useRole } from '@/context/RoleContext'
 
 export default function Footer() {
-  const [settings, setSettings] = useState<Record<string, string>>({})
+  const { settings } = useRole()
   const [subEmail, setSubEmail] = useState('')
   const [subStatus, setSubStatus] = useState<{ ok: boolean; text: string } | null>(null)
-
-  useEffect(() => {
-    fetch('/api/settings')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && typeof data === 'object') setSettings(data)
-      })
-      .catch(() => {})
-  }, [])
 
   const address =
     settings.contact_address ||
