@@ -4,6 +4,7 @@ import { isLearningNotice } from '@/lib/legacyPayments'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import EmailTemplatePreview from '@/components/EmailTemplatePreview'
 
 interface EmailLogItem {
   id: string
@@ -33,6 +34,7 @@ export default function NotificationsPage() {
   const [smtpConfigured, setSmtpConfigured] = useState<boolean>(false)
   const [smtpEmailMasked, setSmtpEmailMasked] = useState('')
   const [emailLogs, setEmailLogs] = useState<EmailLogItem[]>([])
+  const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false)
 
   const loadAll = useCallback(async () => {
     try {
@@ -165,7 +167,7 @@ export default function NotificationsPage() {
                     : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 }`}
               >
-                {smtpConfigured ? `Gmail sẵn sàng (${smtpEmailMasked})` : 'Chưa cấu hình Gmail SMTP'}
+                {smtpConfigured ? `Email học vụ sẵn sàng (${smtpEmailMasked || 'no-reply@tqacademy.click'})` : 'Chưa kết nối dịch vụ gửi Email'}
               </span>
             </div>
 
@@ -229,23 +231,63 @@ export default function NotificationsPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sendEmail}
-                  onChange={(e) => setSendEmail(e.target.checked)}
-                  className="rounded text-emerald-700"
-                />
-                Đồng thời gửi báo qua Gmail tới các học viên
-              </label>
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendEmail}
+                    onChange={(e) => setSendEmail(e.target.checked)}
+                    className="rounded text-[#102A4C]"
+                  />
+                  Đồng thời gửi Email tới hộp thư học viên
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowEmailPreview((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#3385F0] hover:underline"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    {showEmailPreview ? 'visibility_off' : 'visibility'}
+                  </span>
+                  {showEmailPreview ? 'Ẩn xem trước Email' : 'Xem trước giao diện Email'}
+                </button>
+              </div>
               <button
                 type="submit"
                 disabled={isSending}
-                className="px-5 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold disabled:opacity-50"
+                style={{ color: '#FFFFFF' }}
+                className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-sm font-bold disabled:opacity-50"
               >
                 {isSending ? 'Đang gửi...' : 'Đăng & gửi thông báo'}
               </button>
             </div>
+
+            {showEmailPreview && (
+              <div className="pt-2">
+                <EmailTemplatePreview
+                  compact
+                  badge="THÔNG BÁO LỚP HỌC"
+                  subject={
+                    title.trim()
+                      ? `[TQ ACADEMY] ${title.trim()}`
+                      : '[TQ ACADEMY] Lịch khai giảng tuần mới & lưu ý chuẩn bị bài'
+                  }
+                  greeting="Chào học viên TQ Academy,"
+                  message={
+                    content.trim() ||
+                    'Ban Đào tạo gửi tới bạn thông báo học vụ mới. Vui lòng đăng nhập Cổng học viên để xem chi tiết lịch học trực tuyến, học liệu đính kèm và chuẩn bị bài trước giờ lên lớp.'
+                  }
+                  calloutTitle="Phạm vi áp dụng"
+                  calloutContent={
+                    targetCourseId === 'ALL'
+                      ? 'Toàn bộ học viên đang theo học tại TQ Academy'
+                      : `Học viên lớp: ${courses.find((c) => c.id === targetCourseId)?.title || targetCourseId}`
+                  }
+                  ctaLabel="Mở Cổng Học viên TQ Academy"
+                  ctaHref="https://tqacademy.click/dashboard"
+                />
+              </div>
+            )}
           </form>
 
           {/* Recent Email Logs */}
@@ -256,7 +298,7 @@ export default function NotificationsPage() {
             </h2>
             {!smtpConfigured && (
               <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
-                Để gửi Gmail thật, điền <code>SMTP_EMAIL</code> và <code>SMTP_PASSWORD</code> (App Password 16 ký tự của Gmail) vào <code>backend/.env</code>.
+                Hệ thống gửi Email tự động kích hoạt khi máy chủ cấu hình khóa <code>RESEND_API_KEY</code> (<code>no-reply@tqacademy.click</code>) hoặc tài khoản SMTP.
               </p>
             )}
             <div className="space-y-2 max-h-64 overflow-y-auto">

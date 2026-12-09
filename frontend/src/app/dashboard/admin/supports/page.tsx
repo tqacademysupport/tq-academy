@@ -1,220 +1,319 @@
-'use client';
+'use client'
 
-import React, { useState, useEffect } from 'react';
-import Swal from 'sweetalert2';
-import withReactContent from 'sweetalert2-react-content';
+import React, { useEffect, useState } from 'react'
+import Swal from 'sweetalert2'
+import withReactContent from 'sweetalert2-react-content'
+import EmailTemplatePreview from '@/components/EmailTemplatePreview'
 
-const Modal = ({ isOpen, onClose, children }: { isOpen: boolean, onClose: () => void, children: React.ReactNode }) => {
-  if (!isOpen) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="bg-surface border border-outline-variant/30 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto relative">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 text-on-surface-variant hover:bg-surface-variant rounded-full transition-colors">
-          <span className="material-symbols-outlined">close</span>
-        </button>
-        <div className="p-6">
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const MySwal = withReactContent(Swal);
+const MySwal = withReactContent(Swal)
 
 interface Ticket {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  subject: string;
-  message: string;
-  status: string;
-  replyMessage: string | null;
-  createdAt: string;
+  id: string
+  name: string
+  email: string
+  phone: string | null
+  subject: string
+  message: string
+  status: string
+  replyMessage: string | null
+  createdAt: string
+}
+
+const EMAIL_PRESETS = [
+  {
+    id: 'domain-verify',
+    label: 'Xác nhận tên miền Email',
+    badge: 'XÁC THỰC HỆ THỐNG',
+    subject: '[TQ ACADEMY] Xác nhận kết nối hệ thống Email Học vụ',
+    message:
+      'Kính gửi Ban Quản trị và Học viên,\n\nHệ thống thư điện tử chính thức của Trung tâm Đào tạo Thực chiến TQ Academy qua tên miền tqacademy.click (no-reply@tqacademy.click) đã được kích hoạt và xác thực thành công.\n\nTừ thời điểm này, toàn bộ mã bảo mật đăng nhập (OTP), thông báo lịch học cố định theo ca, thông báo video ghi hình buổi học và phản hồi học vụ đều được gửi đồng bộ theo chuẩn nhận diện chính thức này.',
+  },
+  {
+    id: 'schedule-notice',
+    label: 'Thông báo Lịch khai giảng',
+    badge: 'LỊCH HỌC TRỰC TUYẾN',
+    subject: '[TQ ACADEMY] Thông báo lịch học & hướng dẫn chuẩn bị trước buổi Live',
+    message:
+      'Chào học viên,\n\nBan Đào tạo TQ Academy trân trọng thông báo lịch học trực tuyến tuần này đã được cập nhật trên Cổng học viên. Bạn vui lòng đăng nhập trước giờ vào ca 10 phút để kiểm tra đường truyền, tải trước bộ học liệu thực hành và chuẩn bị tài khoản thực chiến để giảng viên sửa bài trực tiếp trên lớp.',
+  },
+  {
+    id: 'recording-ready',
+    label: 'Cập nhật Video & Học liệu',
+    badge: 'HỌC LIỆU & RECORDING',
+    subject: '[TQ ACADEMY] Đã đăng video ghi hình buổi học & tài liệu thực hành mới',
+    message:
+      'Chào học viên,\n\nGiảng viên phụ trách vừa đăng tải bản ghi hình đầy đủ (Recording 100% thời lượng buổi học) cùng tài liệu hướng dẫn chi tiết lên Cổng học viên.\n\nNếu bạn cần ôn lại các bước thao tác trên lớp hoặc vắng mặt có phép trong ca vừa qua, vui lòng mở mục Video buổi học để xem lại và hoàn thành bài thực hành trước buổi kế tiếp.',
+  },
+]
+
+const Modal = ({
+  isOpen,
+  onClose,
+  wide = false,
+  children,
+}: {
+  isOpen: boolean
+  onClose: () => void
+  wide?: boolean
+  children: React.ReactNode
+}) => {
+  if (!isOpen) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/55 backdrop-blur-xs">
+      <div
+        className={`bg-white dark:bg-[#111822] border border-[#DBE6EB] dark:border-white/10 rounded-2xl shadow-2xl w-full ${
+          wide ? 'max-w-5xl' : 'max-w-3xl'
+        } max-h-[92vh] overflow-y-auto relative`}
+      >
+        <button
+          onClick={onClose}
+          aria-label="Đóng hộp thoại"
+          className="absolute top-3.5 right-3.5 size-9 inline-flex items-center justify-center text-[#4D595E] dark:text-slate-300 hover:bg-[#EBF2F5] dark:hover:bg-white/10 rounded-full transition-colors"
+        >
+          <span className="material-symbols-outlined text-[20px]">close</span>
+        </button>
+        <div className="p-5 sm:p-6">{children}</div>
+      </div>
+    </div>
+  )
 }
 
 export default function SupportsPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [replyText, setReplyText] = useState('');
-  const [isReplying, setIsReplying] = useState(false);
-  const [isComposingEmail, setIsComposingEmail] = useState(false);
-  const [newEmailData, setNewEmailData] = useState({ to: '', subject: '', message: '' });
-  const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [tickets, setTickets] = useState<Ticket[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const [showReplyPreview, setShowReplyPreview] = useState(true)
+  const [isReplying, setIsReplying] = useState(false)
+
+  const [isComposingEmail, setIsComposingEmail] = useState(false)
+  const [selectedBadge, setSelectedBadge] = useState('THÔNG BÁO HỌC VỤ')
+  const [newEmailData, setNewEmailData] = useState({
+    to: '',
+    subject: EMAIL_PRESETS[0].subject,
+    message: EMAIL_PRESETS[0].message,
+  })
+  const [isSendingEmail, setIsSendingEmail] = useState(false)
 
   useEffect(() => {
-    fetchTickets();
-  }, []);
+    fetchTickets()
+  }, [])
 
   const fetchTickets = async () => {
     try {
       const res = await fetch('/api/admin/support-tickets', {
         headers: {
-          'Authorization': `Bearer ${localStorage.getItem('tq_token')}`
-        }
-      });
+          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
+        },
+      })
       if (res.ok) {
-        const data = await res.json();
-        setTickets(data);
+        const data = await res.json()
+        setTickets(Array.isArray(data) ? data : [])
       }
     } catch (err) {
-      console.error(err);
+      console.error(err)
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
   const handleReply = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTicket) return;
-    
-    setIsReplying(true);
+    e.preventDefault()
+    if (!selectedTicket) return
+
+    setIsReplying(true)
     try {
       const res = await fetch(`/api/admin/support-tickets/${selectedTicket.id}/reply`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('tq_token')}`
+          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
         },
-        body: JSON.stringify({ replyMessage: replyText })
-      });
-      
+        body: JSON.stringify({ replyMessage: replyText }),
+      })
+
       if (res.ok) {
-        MySwal.fire({ icon: 'success', title: 'Đã gửi phản hồi thành công', timer: 1500, showConfirmButton: false });
-        setSelectedTicket(null);
-        setReplyText('');
-        fetchTickets();
+        MySwal.fire({
+          icon: 'success',
+          title: 'Đã gửi phản hồi qua Email',
+          timer: 1600,
+          showConfirmButton: false,
+        })
+        setSelectedTicket(null)
+        setReplyText('')
+        fetchTickets()
       } else {
-        const data = await res.json();
-        MySwal.fire({ icon: 'error', title: 'Lỗi', text: data.error || 'Có lỗi xảy ra' });
+        const data = await res.json()
+        MySwal.fire({ icon: 'error', title: 'Lỗi', text: data.error || 'Có lỗi xảy ra' })
       }
-    } catch (err) {
-      MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể kết nối đến máy chủ' });
+    } catch {
+      MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể kết nối đến máy chủ' })
     } finally {
-      setIsReplying(false);
+      setIsReplying(false)
     }
-  };
+  }
 
   const handleSendNewEmail = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSendingEmail(true);
+    e.preventDefault()
+    setIsSendingEmail(true)
     try {
       const res = await fetch('/api/admin/send-email', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('tq_token')}`
+          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
         },
         body: JSON.stringify({
-          email: newEmailData.to,
-          subject: newEmailData.subject,
-          message: newEmailData.message
-        })
-      });
-      
-      const data = await res.json();
+          email: newEmailData.to.trim(),
+          subject: newEmailData.subject.trim(),
+          message: newEmailData.message.trim(),
+          badge: selectedBadge,
+        }),
+      })
+
+      const data = await res.json()
       if (res.ok) {
-        MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã gửi email thành công!', timer: 2000, showConfirmButton: false });
-        setIsComposingEmail(false);
-        setNewEmailData({ to: '', subject: '', message: '' });
+        MySwal.fire({
+          icon: 'success',
+          title: 'Đã gửi Email Học vụ!',
+          text: `Thư đã được gửi tới ${newEmailData.to} theo mẫu chuẩn TQ Academy.`,
+          timer: 2200,
+          showConfirmButton: false,
+        })
+        setIsComposingEmail(false)
       } else {
-        MySwal.fire({ icon: 'error', title: 'Lỗi', text: data.error || 'Có lỗi xảy ra' });
+        MySwal.fire({ icon: 'error', title: 'Lỗi', text: data.error || 'Có lỗi xảy ra' })
       }
-    } catch (err) {
-      MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể kết nối đến máy chủ' });
+    } catch {
+      MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể kết nối đến máy chủ' })
     } finally {
-      setIsSendingEmail(false);
+      setIsSendingEmail(false)
     }
-  };
+  }
 
   const handleDelete = async (id: string) => {
     const result = await MySwal.fire({
-      title: 'Xoá liên hệ này?',
+      title: 'Xoá yêu cầu liên hệ này?',
       text: 'Thao tác này không thể hoàn tác.',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Xoá',
-      cancelButtonText: 'Huỷ'
-    });
+      cancelButtonText: 'Huỷ',
+    })
 
     if (result.isConfirmed) {
       try {
         const res = await fetch(`/api/admin/support-tickets/${id}`, {
           method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` }
-        });
+          headers: { Authorization: `Bearer ${localStorage.getItem('tq_token')}` },
+        })
         if (res.ok) {
-          fetchTickets();
-          MySwal.fire('Đã xoá', '', 'success');
+          fetchTickets()
+          MySwal.fire('Đã xoá', '', 'success')
         }
       } catch (err) {
-        console.error(err);
+        console.error(err)
       }
     }
-  };
+  }
 
   return (
-    <div className="p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-on-surface">Yêu cầu hỗ trợ (Liên hệ)</h1>
-        <button 
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-2.5 py-0.5 text-[11px] font-bold text-[#3385F0] dark:text-[#7DB1F5]">
+            <span className="material-symbols-outlined text-[14px]">verified</span>
+            no-reply@tqacademy.click
+          </span>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            Hộp thư Hỗ trợ &amp; Gửi Email Học vụ
+          </h1>
+          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">
+            Tiếp nhận câu hỏi từ trang Liên hệ, phản hồi học viên và gửi email theo khung nhận diện chuẩn của TQ Academy.
+          </p>
+        </div>
+
+        <button
           onClick={() => setIsComposingEmail(true)}
-          className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:brightness-110 text-white px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-lg shadow-blue-500/30"
+          style={{ color: '#FFFFFF' }}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#102A4C] hover:bg-[#183B68] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors shrink-0"
         >
-          <span className="material-symbols-outlined text-[20px]">mail</span>
-          Gửi Email Mới
+          <span className="material-symbols-outlined text-[18px]">forward_to_inbox</span>
+          Soạn &amp; Kiểm tra Email
         </button>
       </div>
 
-      <div className="bg-surface border border-outline-variant/30 rounded-xl overflow-hidden">
+      {/* Tickets Table */}
+      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-surface-variant text-on-surface-variant text-sm border-b border-outline-variant/30">
-                <th className="p-4 font-semibold">Khách hàng</th>
-                <th className="p-4 font-semibold">SĐT</th>
-                <th className="p-4 font-semibold">Chủ đề</th>
-                <th className="p-4 font-semibold">Ngày gửi</th>
-                <th className="p-4 font-semibold">Trạng thái</th>
-                <th className="p-4 font-semibold text-right">Thao tác</th>
+              <tr className="bg-[#F7FAFC] dark:bg-[#16202C] text-[#4D595E] dark:text-slate-300 text-xs uppercase tracking-wider border-b border-[#DBE6EB] dark:border-white/10">
+                <th className="px-4 py-3.5 font-bold">Người gửi</th>
+                <th className="px-4 py-3.5 font-bold">Điện thoại</th>
+                <th className="px-4 py-3.5 font-bold">Chủ đề</th>
+                <th className="px-4 py-3.5 font-bold">Thời gian</th>
+                <th className="px-4 py-3.5 font-bold">Trạng thái</th>
+                <th className="px-4 py-3.5 font-bold text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-[#DBE6EB]/70 dark:divide-white/10 text-sm">
               {loading ? (
-                <tr><td colSpan={6} className="text-center p-6 text-on-surface-variant">Đang tải...</td></tr>
+                <tr>
+                  <td colSpan={6} className="text-center py-10 text-[#4D595E] dark:text-slate-400">
+                    Đang tải danh sách yêu cầu...
+                  </td>
+                </tr>
               ) : tickets.length === 0 ? (
-                <tr><td colSpan={6} className="text-center p-6 text-on-surface-variant">Chưa có liên hệ nào.</td></tr>
+                <tr>
+                  <td colSpan={6} className="text-center py-10 text-[#4D595E] dark:text-slate-400">
+                    Chưa có yêu cầu hỗ trợ mới. Bạn có thể bấm <strong>Soạn &amp; Kiểm tra Email</strong> để gửi thư học vụ.
+                  </td>
+                </tr>
               ) : (
-                tickets.map(ticket => (
-                  <tr key={ticket.id} className="border-b border-outline-variant/30 hover:bg-surface-variant/30 transition-colors">
-                    <td className="p-4">
-                      <div className="font-medium text-on-surface">{ticket.name}</div>
-                      <div className="text-xs text-on-surface-variant">{ticket.email}</div>
+                tickets.map((ticket) => (
+                  <tr
+                    key={ticket.id}
+                    className="hover:bg-[#F7FAFC] dark:hover:bg-white/[0.03] transition-colors"
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="font-semibold text-[#1B2124] dark:text-white">{ticket.name}</div>
+                      <div className="text-xs text-[#4D595E] dark:text-slate-400">{ticket.email}</div>
                     </td>
-                    <td className="p-4 text-sm text-on-surface">{ticket.phone || '-'}</td>
-                    <td className="p-4 text-sm text-on-surface">{ticket.subject}</td>
-                    <td className="p-4 text-sm text-on-surface">{new Date(ticket.createdAt).toLocaleString('vi-VN')}</td>
-                    <td className="p-4">
+                    <td className="px-4 py-3.5 text-[#1B2124] dark:text-slate-200">
+                      {ticket.phone || '—'}
+                    </td>
+                    <td className="px-4 py-3.5 text-[#1B2124] dark:text-slate-200 font-medium">
+                      {ticket.subject}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-[#4D595E] dark:text-slate-400">
+                      {new Date(ticket.createdAt).toLocaleString('vi-VN')}
+                    </td>
+                    <td className="px-4 py-3.5">
                       {ticket.status === 'resolved' ? (
-                        <span className="px-3 py-1 bg-green-500/10 text-green-500 text-xs rounded-full font-medium border border-green-500/20">Đã phản hồi</span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs rounded-full font-semibold">
+                          Đã phản hồi
+                        </span>
                       ) : (
-                        <span className="px-3 py-1 bg-yellow-500/10 text-yellow-500 text-xs rounded-full font-medium border border-yellow-500/20">Chờ xử lý</span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs rounded-full font-semibold">
+                          Chờ xử lý
+                        </span>
                       )}
                     </td>
-                    <td className="p-4 text-right">
-                      <button 
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <button
                         onClick={() => setSelectedTicket(ticket)}
-                        className="px-3 py-1.5 bg-primary/10 text-primary rounded-lg text-sm font-medium hover:bg-primary hover:text-on-primary transition-colors mr-2"
+                        className="px-3 py-1.5 bg-[#EAF3FD] dark:bg-[#143560] text-[#3385F0] dark:text-[#7DB1F5] rounded-lg text-xs font-semibold hover:bg-[#3385F0] hover:text-white transition-colors mr-1.5"
                       >
-                        {ticket.status === 'resolved' ? 'Xem chi tiết' : 'Đọc & Trả lời'}
+                        {ticket.status === 'resolved' ? 'Xem chi tiết' : 'Đọc & Phản hồi'}
                       </button>
-                      <button 
+                      <button
                         onClick={() => handleDelete(ticket.id)}
-                        className="p-1.5 text-error hover:bg-error/10 rounded-lg transition-colors"
+                        aria-label="Xóa yêu cầu"
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors align-middle"
                       >
-                        <span className="material-symbols-outlined text-lg block">delete</span>
+                        <span className="material-symbols-outlined text-[18px] block">delete</span>
                       </button>
                     </td>
                   </tr>
@@ -225,149 +324,271 @@ export default function SupportsPage() {
         </div>
       </div>
 
-      <Modal isOpen={!!selectedTicket} onClose={() => setSelectedTicket(null)}>
+      {/* Ticket Detail & Reply Modal */}
+      <Modal isOpen={!!selectedTicket} onClose={() => setSelectedTicket(null)} wide>
         {selectedTicket && (
-          <div className="w-full max-w-2xl mx-auto p-2">
-            <h2 className="text-xl font-bold text-on-surface mb-4">Chi tiết yêu cầu</h2>
-            
-            <div className="bg-surface-variant/50 rounded-xl p-4 mb-4 border border-outline-variant/30">
-              <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="space-y-4">
+            <div className="border-b border-[#DBE6EB] dark:border-white/10 pb-3">
+              <h2 className="text-lg font-bold text-[#1B2124] dark:text-white">
+                Chi tiết yêu cầu hỗ trợ
+              </h2>
+              <p className="text-xs text-[#4D595E] dark:text-slate-400">
+                Phản hồi sẽ được đóng gói tự động trong khung Email chuẩn của TQ Academy và gửi tới {selectedTicket.email}.
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#F7FAFC] dark:bg-[#16202C] p-4 border border-[#DBE6EB] dark:border-white/10 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                 <div>
-                  <div className="text-xs text-on-surface-variant mb-1">Người gửi</div>
-                  <div className="font-medium text-on-surface">{selectedTicket.name}</div>
+                  <div className="text-[#4D595E] dark:text-slate-400">Người gửi</div>
+                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5">
+                    {selectedTicket.name}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-xs text-on-surface-variant mb-1">Email</div>
-                  <div className="font-medium text-on-surface">{selectedTicket.email}</div>
+                  <div className="text-[#4D595E] dark:text-slate-400">Email</div>
+                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5 break-all">
+                    {selectedTicket.email}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-xs text-on-surface-variant mb-1">Số điện thoại</div>
-                  <div className="font-medium text-on-surface">{selectedTicket.phone || 'Không có'}</div>
+                  <div className="text-[#4D595E] dark:text-slate-400">Điện thoại</div>
+                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5">
+                    {selectedTicket.phone || 'Không cung cấp'}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-xs text-on-surface-variant mb-1">Chủ đề</div>
-                  <div className="font-medium text-on-surface">{selectedTicket.subject}</div>
+                  <div className="text-[#4D595E] dark:text-slate-400">Chủ đề</div>
+                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5">
+                    {selectedTicket.subject}
+                  </div>
                 </div>
               </div>
-              
-              <div>
-                <div className="text-xs text-on-surface-variant mb-1">Nội dung tin nhắn:</div>
-                <div className="bg-surface p-3 rounded-lg text-on-surface text-sm border border-outline-variant/20 whitespace-pre-wrap">
-                  {selectedTicket.message}
-                </div>
+              <div className="rounded-lg bg-white dark:bg-[#111822] p-3 text-xs sm:text-sm text-[#1B2124] dark:text-slate-200 border border-[#DBE6EB] dark:border-white/10 whitespace-pre-wrap">
+                {selectedTicket.message}
               </div>
             </div>
 
             {selectedTicket.status === 'resolved' ? (
-              <div className="bg-green-500/10 rounded-xl p-4 border border-green-500/20">
-                <div className="flex items-center gap-2 mb-2 text-green-500">
-                  <span className="material-symbols-outlined">check_circle</span>
-                  <span className="font-bold">Đã phản hồi</span>
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4 border border-emerald-200 dark:border-emerald-500/25 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                  <span className="material-symbols-outlined text-[17px]">check_circle</span>
+                  Nội dung đã phản hồi qua Email
                 </div>
-                <div className="text-sm text-on-surface whitespace-pre-wrap">
+                <div className="text-sm text-[#1B2124] dark:text-slate-200 whitespace-pre-wrap">
                   {selectedTicket.replyMessage}
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleReply}>
-                <div className="mb-4">
-                  <label className="block text-sm font-semibold text-on-surface-variant mb-2">Soạn nội dung phản hồi (Sẽ gửi qua email cho khách):</label>
-                  <textarea 
+              <form onSubmit={handleReply} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#1B2124] dark:text-white">
+                      Nội dung phản hồi tới học viên *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowReplyPreview((v) => !v)}
+                      className="text-xs font-semibold text-[#3385F0] lg:hidden"
+                    >
+                      {showReplyPreview ? 'Ẩn xem trước' : 'Xem trước Email'}
+                    </button>
+                  </div>
+                  <textarea
                     required
-                    rows={6}
+                    rows={8}
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Nhập nội dung phản hồi tại đây..."
-                    className="w-full input-glass px-4 py-3 rounded-lg text-on-surface text-base focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all resize-none"
-                  ></textarea>
+                    placeholder="Nhập hướng dẫn hoặc giải đáp chi tiết cho học viên..."
+                    className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  />
+                  <div className="flex justify-end gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTicket(null)}
+                      className="px-4 py-2 rounded-lg text-xs font-semibold text-[#4D595E] dark:text-slate-300 hover:bg-[#EBF2F5] dark:hover:bg-white/10"
+                    >
+                      Đóng
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isReplying}
+                      style={{ color: '#FFFFFF' }}
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#102A4C] hover:bg-[#183B68] text-xs font-semibold text-white disabled:opacity-60"
+                    >
+                      {isReplying ? 'Đang gửi...' : 'Gửi Email phản hồi'}
+                      {!isReplying && <span className="material-symbols-outlined text-[16px]">send</span>}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex justify-end gap-3">
-                  <button 
-                    type="button" 
-                    onClick={() => setSelectedTicket(null)}
-                    className="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-variant transition-colors"
-                  >
-                    Đóng
-                  </button>
-                  <button 
-                    type="submit" 
-                    disabled={isReplying}
-                    className="px-6 py-2 bg-primary text-on-primary rounded-lg font-bold hover:shadow-lg hover:shadow-primary/30 transition-all flex items-center gap-2"
-                  >
-                    {isReplying ? 'Đang gửi...' : 'Gửi phản hồi'}
-                    {!isReplying && <span className="material-symbols-outlined text-[18px]">send</span>}
-                  </button>
-                </div>
+
+                {showReplyPreview && (
+                  <div className="lg:col-span-7">
+                    <EmailTemplatePreview
+                      compact
+                      badge="PHẢN HỒI HỖ TRỢ"
+                      recipientEmail={selectedTicket.email}
+                      subject={`[TQ ACADEMY] Phản hồi yêu cầu: ${selectedTicket.subject}`}
+                      greeting={`Xin chào ${selectedTicket.name},`}
+                      message={
+                        replyText.trim() ||
+                        'Cảm ơn bạn đã gửi câu hỏi tới Ban Đào tạo TQ Academy. Dưới đây là nội dung phản hồi chi tiết từ bộ phận học vụ...'
+                      }
+                      calloutTitle="Yêu cầu ban đầu của bạn"
+                      calloutContent={selectedTicket.message}
+                      ctaLabel="Mở trang Khóa học & Lịch học"
+                      ctaHref="https://tqacademy.click/academy"
+                    />
+                  </div>
+                )}
               </form>
             )}
           </div>
         )}
       </Modal>
 
-      <Modal isOpen={isComposingEmail} onClose={() => setIsComposingEmail(false)}>
-        <div className="w-full max-w-2xl mx-auto p-2">
-          <h2 className="text-xl font-bold text-on-surface mb-6 flex items-center gap-3 border-b border-outline-variant/30 pb-4">
-            <span className="material-symbols-outlined text-primary text-3xl">mail</span>
-            Soạn Email Gửi Trực Tiếp
-          </h2>
-          
-          <form onSubmit={handleSendNewEmail}>
-            <div className="mb-4">
-              <label className="block text-sm font-semibold text-on-surface-variant mb-2">Email người nhận:</label>
-              <input 
-                type="email"
-                required
-                value={newEmailData.to}
-                onChange={(e) => setNewEmailData({...newEmailData, to: e.target.value})}
-                placeholder="Ví dụ: nguyenvan@gmail.com"
-                className="w-full input-glass px-4 py-3 rounded-lg text-on-surface text-base focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all border border-outline-variant/30 bg-surface-variant/20"
-              />
+      {/* Direct Email Composer + Live Institutional Preview Modal */}
+      <Modal isOpen={isComposingEmail} onClose={() => setIsComposingEmail(false)} wide>
+        <div className="space-y-4">
+          <div className="border-b border-[#DBE6EB] dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-[#1B2124] dark:text-white flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#102A4C] dark:text-[#7DB1F5] text-[22px]">
+                  mark_email_read
+                </span>
+                Soạn Email Học vụ &amp; Xem trước Trực tiếp
+              </h2>
+              <p className="text-xs text-[#4D595E] dark:text-slate-400">
+                Chọn mẫu soạn nhanh bên dưới hoặc tùy chỉnh nội dung — thư gửi tới Gmail sẽ hiển thị đúng theo khung bên phải.
+              </p>
             </div>
-            
-            <div className="mb-4">
-              <label className="block text-sm font-semibold text-on-surface-variant mb-2">Chủ đề (Subject):</label>
-              <input 
-                type="text"
-                required
-                value={newEmailData.subject}
-                onChange={(e) => setNewEmailData({...newEmailData, subject: e.target.value})}
-                placeholder="Nhập tiêu đề email..."
-                className="w-full input-glass px-4 py-3 rounded-lg text-on-surface text-base focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all border border-outline-variant/30 bg-surface-variant/20"
-              />
+          </div>
+
+          {/* Preset Quick Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-[#4D595E] dark:text-slate-400 mr-1">
+              Mẫu soạn nhanh:
+            </span>
+            {EMAIL_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setSelectedBadge(preset.badge)
+                  setNewEmailData((prev) => ({
+                    ...prev,
+                    subject: preset.subject,
+                    message: preset.message,
+                  }))
+                }}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  newEmailData.subject === preset.subject
+                    ? 'border-[#B88E2F] bg-[#FFF8EB] text-[#9A7320]'
+                    : 'border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] text-[#4D595E] dark:text-slate-300 hover:border-[#B88E2F]'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleSendNewEmail} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Column: Inputs */}
+            <div className="lg:col-span-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                  Email người nhận *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={newEmailData.to}
+                  onChange={(e) => setNewEmailData({ ...newEmailData, to: e.target.value })}
+                  placeholder="Ví dụ: hocvien@gmail.com"
+                  className="w-full h-11 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                  Nhãn phân loại góc phải
+                </label>
+                <select
+                  value={selectedBadge}
+                  onChange={(e) => setSelectedBadge(e.target.value)}
+                  className="w-full h-11 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                >
+                  <option value="THÔNG BÁO HỌC VỤ">THÔNG BÁO HỌC VỤ</option>
+                  <option value="XÁC THỰC HỆ THỐNG">XÁC THỰC HỆ THỐNG</option>
+                  <option value="LỊCH HỌC TRỰC TUYẾN">LỊCH HỌC TRỰC TUYẾN</option>
+                  <option value="HỌC LIỆU & RECORDING">HỌC LIỆU &amp; RECORDING</option>
+                  <option value="HỖ TRỢ HỌC VIÊN">HỖ TRỢ HỌC VIÊN</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                  Tiêu đề Email (Subject) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newEmailData.subject}
+                  onChange={(e) => setNewEmailData({ ...newEmailData, subject: e.target.value })}
+                  placeholder="Nhập tiêu đề email..."
+                  className="w-full h-11 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                  Nội dung thư *
+                </label>
+                <textarea
+                  required
+                  rows={7}
+                  value={newEmailData.message}
+                  onChange={(e) => setNewEmailData({ ...newEmailData, message: e.target.value })}
+                  placeholder="Nhập nội dung thư (xuống 2 dòng để tách đoạn rõ ràng)..."
+                  className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsComposingEmail(false)}
+                  className="px-4 py-2.5 rounded-lg text-xs font-semibold text-[#4D595E] dark:text-slate-300 hover:bg-[#EBF2F5] dark:hover:bg-white/10"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSendingEmail}
+                  style={{ color: '#FFFFFF' }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#102A4C] hover:bg-[#183B68] text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-60"
+                >
+                  {isSendingEmail ? 'Đang gửi...' : 'Gửi Email Ngay'}
+                  {!isSendingEmail && <span className="material-symbols-outlined text-[17px]">send</span>}
+                </button>
+              </div>
             </div>
 
-            <div className="mb-6">
-              <label className="block text-sm font-semibold text-on-surface-variant mb-2">Nội dung thư:</label>
-              <textarea 
-                required
-                rows={8}
-                value={newEmailData.message}
-                onChange={(e) => setNewEmailData({...newEmailData, message: e.target.value})}
-                placeholder="Nhập nội dung thư (có thể xuống dòng)..."
-                className="w-full input-glass px-4 py-3 rounded-lg text-on-surface text-base focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all resize-none border border-outline-variant/30 bg-surface-variant/20"
-              ></textarea>
-            </div>
-            
-            <div className="flex justify-end gap-3 pt-4 border-t border-outline-variant/30">
-              <button 
-                type="button" 
-                onClick={() => setIsComposingEmail(false)}
-                className="px-5 py-2.5 rounded-lg font-medium text-on-surface-variant hover:bg-surface-variant transition-colors"
-              >
-                Hủy
-              </button>
-              <button 
-                type="submit" 
-                disabled={isSendingEmail}
-                className="px-6 py-2.5 bg-gradient-to-r from-blue-500 to-cyan-500 text-white rounded-lg font-bold hover:shadow-lg hover:shadow-blue-500/30 transition-all flex items-center gap-2 disabled:opacity-70"
-              >
-                {isSendingEmail ? 'Đang gửi...' : 'Gửi Email Ngay'}
-                {!isSendingEmail && <span className="material-symbols-outlined text-[18px]">send</span>}
-              </button>
+            {/* Right Column: Live Gmail Preview */}
+            <div className="lg:col-span-7">
+              <EmailTemplatePreview
+                compact
+                badge={selectedBadge}
+                recipientEmail={newEmailData.to || 'hocvien@gmail.com'}
+                subject={newEmailData.subject}
+                message={newEmailData.message}
+                ctaLabel="Truy cập Cổng Học viên TQ Academy"
+                ctaHref="https://tqacademy.click"
+              />
             </div>
           </form>
         </div>
       </Modal>
     </div>
-  );
+  )
 }
