@@ -1,0 +1,42 @@
+# Render Blueprint for TQ Academy Backend + Managed PostgreSQL
+# Lưu ý: Render Free plan không hỗ trợ `preDeployCommand`, nên lệnh đẩy schema
+# (`prisma:push:pg`) và seed idempotent (`seed:prod`) được chạy trong `startCommand`.
+# Nếu nâng cấp lên gói trả phí, có thể tách `npm run prisma:push:pg && npm run seed:prod`
+# sang `preDeployCommand` và đặt `startCommand: npm run start`.
+
+databases:
+  - name: tq-academy-db
+    plan: free
+    region: singapore
+
+services:
+  - type: web
+    name: tq-academy-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run prisma:generate:pg
+    startCommand: npm run prisma:push:pg && npm run seed:prod && npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tq-academy-db
+          property: connectionString
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://tqsocial.vn,https://www.tqsocial.vn
+      - key: ALLOW_VERCEL_PREVIEWS
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: SMTP_EMAIL
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
