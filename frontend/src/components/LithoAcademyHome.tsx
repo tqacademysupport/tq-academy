@@ -7,13 +7,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { ScrollSmoother } from 'gsap/ScrollSmoother'
-import { SplitText } from 'gsap/SplitText'
 import { useRole } from '@/context/RoleContext'
 import './litho-home.css'
-
-gsap.registerPlugin(ScrollTrigger, ScrollSmoother, SplitText)
 
 const SHAPE_URLS = [
   // 0: Pavilion — Hero
@@ -813,7 +808,6 @@ export default function LithoAcademyHome() {
 
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasHostRef = useRef<HTMLDivElement>(null)
-  const cursorRef = useRef<HTMLDivElement>(null)
   const loaderRef = useRef<HTMLDivElement>(null)
   const loaderBrandRef = useRef<HTMLDivElement>(null)
   const counterRef = useRef<HTMLDivElement>(null)
@@ -822,15 +816,9 @@ export default function LithoAcademyHome() {
   const dropdownRef = useRef<HTMLDivElement>(null)
   const smoothWrapperRef = useRef<HTMLDivElement>(null)
   const smoothContentRef = useRef<HTMLDivElement>(null)
-  const titleWrapRef = useRef<HTMLDivElement>(null)
   const heroTitleRef = useRef<HTMLHeadingElement>(null)
   const subtitleRef = useRef<HTMLParagraphElement>(null)
   const heroActionsRef = useRef<HTMLDivElement>(null)
-  const craftMarqueeRef = useRef<HTMLDivElement>(null)
-  const guildRow0Ref = useRef<HTMLDivElement>(null)
-  const guildRow1Ref = useRef<HTMLDivElement>(null)
-  const guildRow2Ref = useRef<HTMLDivElement>(null)
-  const smootherInstanceRef = useRef<ScrollSmoother | null>(null)
 
   const portalHref = user ? '/dashboard' : '/login'
   const portalLabel = user ? 'Cổng học viên' : 'Đăng nhập'
@@ -907,11 +895,7 @@ export default function LithoAcademyHome() {
     setMenuOpen(false)
     const target = document.querySelector(selector) as HTMLElement | null
     if (!target) return
-    if (smootherInstanceRef.current) {
-      smootherInstanceRef.current.scrollTo(target, true, 'top top')
-    } else {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [])
 
   // GSAP Dropdown animation
@@ -973,38 +957,9 @@ export default function LithoAcademyHome() {
     const POINT_COUNT = isMobile ? 25000 : 60000
 
     // Save body/html styles to cleanly restore on route change
-    const prevHtmlScrollBehavior = document.documentElement.style.scrollBehavior
     const prevBodyBg = document.body.style.backgroundColor
-    const prevBodyCursor = document.body.style.cursor
-    const prevBodyOverflow = document.body.style.overflow
 
-    document.documentElement.style.scrollBehavior = 'auto'
     document.body.style.backgroundColor = '#120f0b'
-    if (isFinePointer && !reducedMotion) {
-      document.body.style.cursor = 'none'
-    }
-
-    // ------------------------------------------------------------------------
-    // 1. Fit single-line hero title dynamically to viewport width (max 26% vh)
-    // ------------------------------------------------------------------------
-    const fitTitle = () => {
-      const titleEl = heroTitleRef.current
-      const wrapEl = titleWrapRef.current
-      if (!titleEl || !wrapEl) return
-      const availWidth = wrapEl.clientWidth
-      if (availWidth <= 0) return
-
-      const maxByHeight = Math.max(36, Math.floor(window.innerHeight * 0.26))
-      titleEl.style.fontSize = '100px'
-      const measured = titleEl.scrollWidth
-      if (measured > 0) {
-        const fitted = Math.floor((availWidth / measured) * 100 * 0.992)
-        const clamped = Math.max(26, Math.min(fitted, maxByHeight))
-        titleEl.style.fontSize = `${clamped}px`
-      }
-    }
-
-    fitTitle()
 
     // ------------------------------------------------------------------------
     // 2. Three.js Scene, Camera, Renderer, Post-processing Grain
@@ -1033,7 +988,16 @@ export default function LithoAcademyHome() {
     )
     camera.position.set(0, 0, reducedMotion ? 12 : 60)
 
-    const scrollState = { progress: 0 }
+    const scrollState = { target: 0, progress: 0 }
+    const updateScrollTarget = () => {
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      )
+      scrollState.target = Math.max(0, Math.min(1, window.scrollY / maxScroll))
+    }
+    updateScrollTarget()
+    window.addEventListener('scroll', updateScrollTarget, { passive: true })
     const mouseNdc = { x: 0, y: 0, tx: 0, ty: 0, active: 0 }
     const raycaster = new THREE.Raycaster()
     const rayPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
@@ -1157,131 +1121,27 @@ export default function LithoAcademyHome() {
     }
 
     // ------------------------------------------------------------------------
-    // 3. Custom 16px Difference Cursor (desktop only)
+    // 3. Smooth Mouse Parallax (keeping real system cursor visible)
     // ------------------------------------------------------------------------
-    const cursorPos = { x: -100, y: -100, tx: -100, ty: -100, visible: false }
-    let currentCursorSize = 16
-
-    const applyCursorSize = (size: number) => {
-      const el = cursorRef.current
-      if (!el || currentCursorSize === size) return
-      currentCursorSize = size
-      el.style.width = `${size}px`
-      el.style.height = `${size}px`
-    }
-
     const onMouseMove = (e: MouseEvent) => {
       const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1
       const ny = -(e.clientY / Math.max(window.innerHeight, 1)) * 2 + 1
       mouseNdc.tx = nx
       mouseNdc.ty = ny
       mouseNdc.active = 1
-
-      if (isFinePointer && !reducedMotion && cursorRef.current) {
-        cursorPos.tx = e.clientX
-        cursorPos.ty = e.clientY
-        if (!cursorPos.visible) {
-          cursorPos.x = e.clientX
-          cursorPos.y = e.clientY
-          cursorPos.visible = true
-          cursorRef.current.style.opacity = '1'
-        }
-
-        const targetEl = e.target as HTMLElement | null
-        const cursorHost = targetEl?.closest?.('[data-cursor]') as HTMLElement | null
-        const requested = cursorHost ? Number(cursorHost.getAttribute('data-cursor')) : 16
-        applyCursorSize(Number.isFinite(requested) && requested > 0 ? requested : 16)
-      }
     }
 
     const onMouseLeave = () => {
       mouseNdc.active = 0
-      if (cursorRef.current) {
-        cursorRef.current.style.opacity = '0'
-        cursorPos.visible = false
-      }
-      applyCursorSize(16)
     }
 
     window.addEventListener('mousemove', onMouseMove, { passive: true })
     document.addEventListener('mouseleave', onMouseLeave)
 
     // ------------------------------------------------------------------------
-    // 4. GSAP ScrollSmoother, ScrollTrigger & Hover-Slowdown Marquees
+    // 4. GSAP Intro Tweens (pure native scroll + CSS GPU marquees — zero jitter)
     // ------------------------------------------------------------------------
-    const createdTriggers: ScrollTrigger[] = []
     const createdTweens: gsap.core.Animation[] = []
-    const marqueeCleanups: Array<() => void> = []
-    const splitInstances: SplitText[] = []
-
-    if (!reducedMotion && smoothWrapperRef.current && smoothContentRef.current) {
-      try {
-        smootherInstanceRef.current = ScrollSmoother.create({
-          wrapper: smoothWrapperRef.current,
-          content: smoothContentRef.current,
-          smooth: isMobile ? 0.6 : 1.15,
-          effects: false,
-          smoothTouch: 0.1,
-        })
-      } catch {
-        smootherInstanceRef.current = null
-      }
-    }
-
-    if (smoothContentRef.current) {
-      const st = ScrollTrigger.create({
-        trigger: smoothContentRef.current,
-        start: 'top top',
-        end: 'bottom bottom',
-        scrub: true,
-        onUpdate: (self) => {
-          scrollState.progress = self.progress
-        },
-      })
-      createdTriggers.push(st)
-    }
-
-    const setupMarquee = (
-      trackEl: HTMLDivElement | null,
-      durationSec: number,
-      direction: 'left' | 'right'
-    ) => {
-      if (!trackEl || reducedMotion) return
-      const tween =
-        direction === 'left'
-          ? gsap.fromTo(
-              trackEl,
-              { xPercent: 0 },
-              { xPercent: -50, duration: durationSec, ease: 'none', repeat: -1 }
-            )
-          : gsap.fromTo(
-              trackEl,
-              { xPercent: -50 },
-              { xPercent: 0, duration: durationSec, ease: 'none', repeat: -1 }
-            )
-
-      createdTweens.push(tween)
-
-      const container = trackEl.parentElement
-      if (!container) return
-      const onEnter = () => {
-        gsap.to(tween, { timeScale: 0.15, duration: 0.45, ease: 'power2.out', overwrite: 'auto' })
-      }
-      const onLeave = () => {
-        gsap.to(tween, { timeScale: 1, duration: 0.55, ease: 'power2.out', overwrite: 'auto' })
-      }
-      container.addEventListener('mouseenter', onEnter)
-      container.addEventListener('mouseleave', onLeave)
-      marqueeCleanups.push(() => {
-        container.removeEventListener('mouseenter', onEnter)
-        container.removeEventListener('mouseleave', onLeave)
-      })
-    }
-
-    setupMarquee(craftMarqueeRef.current, 28, 'left')
-    setupMarquee(guildRow0Ref.current, 34, 'left')
-    setupMarquee(guildRow1Ref.current, 38, 'right')
-    setupMarquee(guildRow2Ref.current, 32, 'left')
 
     // ------------------------------------------------------------------------
     // 5. Render Loop
@@ -1294,22 +1154,18 @@ export default function LithoAcademyHome() {
 
       const elapsed = clock.getElapsedTime()
 
-      // Smooth cursor interpolation
-      if (isFinePointer && !reducedMotion && cursorRef.current && cursorPos.visible) {
-        cursorPos.x += (cursorPos.tx - cursorPos.x) * 0.18
-        cursorPos.y += (cursorPos.ty - cursorPos.y) * 0.18
-        cursorRef.current.style.transform = `translate3d(${cursorPos.x}px, ${cursorPos.y}px, 0) translate(-50%, -50%)`
-      }
+      // Smoothly interpolate native scroll progress for WebGL particle morph
+      scrollState.progress += (scrollState.target - scrollState.progress) * (reducedMotion ? 1 : 0.085)
 
       // Smooth mouse NDC & camera parallax
-      mouseNdc.x += (mouseNdc.tx - mouseNdc.x) * 0.08
-      mouseNdc.y += (mouseNdc.ty - mouseNdc.y) * 0.08
+      mouseNdc.x += (mouseNdc.tx - mouseNdc.x) * 0.07
+      mouseNdc.y += (mouseNdc.ty - mouseNdc.y) * 0.07
 
       if (!reducedMotion) {
-        const targetCamX = mouseNdc.x * 1.15
-        const targetCamY = mouseNdc.y * 0.72
-        camera.position.x += (targetCamX - camera.position.x) * 0.055
-        camera.position.y += (targetCamY - camera.position.y) * 0.055
+        const targetCamX = mouseNdc.x * 0.85
+        const targetCamY = mouseNdc.y * 0.55
+        camera.position.x += (targetCamX - camera.position.x) * 0.05
+        camera.position.y += (targetCamY - camera.position.y) * 0.05
         camera.lookAt(0, 0.15, 0)
       }
 
@@ -1378,73 +1234,41 @@ export default function LithoAcademyHome() {
       if (isDisposed || introPlayed) return
       introPlayed = true
 
-      fitTitle()
-      ScrollTrigger.refresh()
+      updateScrollTarget()
 
       if (reducedMotion) {
         if (loaderRef.current) loaderRef.current.style.display = 'none'
-        if (headerRef.current) {
-          gsap.set(headerRef.current, { y: 0, opacity: 1 })
-        }
         if (pointMaterial) pointMaterial.uniforms.uIntro.value = 1
         camera.position.z = 12
         return
       }
 
-      setLoaderProgress(100, 0.25)
+      setLoaderProgress(100, 0.2)
 
       const tl = gsap.timeline()
       createdTweens.push(tl)
 
-      // Prepare SplitText for hero headline & subtitle
-      let titleTargets: Element[] = []
-      let subtitleTargets: Element[] = []
+      const revealEls = [heroTitleRef.current, subtitleRef.current, heroActionsRef.current].filter(
+        Boolean
+      )
+      gsap.set(revealEls, { y: 24, opacity: 0 })
 
-      if (heroTitleRef.current) {
-        try {
-          const splitTitle = new SplitText(heroTitleRef.current, { type: 'words' })
-          splitInstances.push(splitTitle)
-          titleTargets = splitTitle.words
-          gsap.set(titleTargets, { yPercent: 115, opacity: 0 })
-        } catch {
-          titleTargets = [heroTitleRef.current]
-          gsap.set(titleTargets, { y: 40, opacity: 0 })
-        }
-      }
-
-      if (subtitleRef.current) {
-        try {
-          const splitSub = new SplitText(subtitleRef.current, { type: 'chars,words' })
-          splitInstances.push(splitSub)
-          subtitleTargets = splitSub.chars
-          gsap.set(subtitleTargets, { opacity: 0, y: 10 })
-        } catch {
-          subtitleTargets = [subtitleRef.current]
-          gsap.set(subtitleTargets, { opacity: 0, y: 14 })
-        }
-      }
-
-      if (heroActionsRef.current) {
-        gsap.set(heroActionsRef.current, { opacity: 0, y: 18 })
-      }
-
-      // Loader text drops down & fades away
       const loaderTextEls = [loaderBrandRef.current, counterRef.current, loaderBarRef.current].filter(
         Boolean
       )
       tl.to(loaderTextEls, {
-        y: 36,
+        y: 22,
         opacity: 0,
-        duration: 0.48,
-        stagger: 0.06,
-        ease: 'power3.in',
-        delay: 0.15,
+        duration: 0.35,
+        stagger: 0.04,
+        ease: 'power2.in',
+        delay: 0.08,
       })
         .to(
           loaderRef.current,
           {
             opacity: 0,
-            duration: 0.55,
+            duration: 0.42,
             ease: 'power2.out',
             onComplete: () => {
               if (loaderRef.current) {
@@ -1453,17 +1277,16 @@ export default function LithoAcademyHome() {
               }
             },
           },
-          '-=0.12'
+          '-=0.1'
         )
-        // Camera zooms z: 60 -> 12 and particles condense uIntro: 0 -> 1
         .to(
           camera.position,
           {
             z: 12,
-            duration: 1.55,
+            duration: 1.35,
             ease: 'power3.out',
           },
-          '-=0.45'
+          '-=0.35'
         )
 
       if (pointMaterial) {
@@ -1471,70 +1294,24 @@ export default function LithoAcademyHome() {
           pointMaterial.uniforms.uIntro,
           {
             value: 1,
-            duration: 1.45,
+            duration: 1.25,
             ease: 'power3.out',
           },
           '<'
         )
       }
 
-      // Hero title rises word-by-word
-      if (titleTargets.length > 0) {
-        tl.to(
-          titleTargets,
-          {
-            yPercent: 0,
-            y: 0,
-            opacity: 1,
-            duration: 0.85,
-            stagger: 0.1,
-            ease: 'power3.out',
-          },
-          '-=1.05'
-        )
-      }
-
-      // Subtitle reveals character-by-character
-      if (subtitleTargets.length > 0) {
-        tl.to(
-          subtitleTargets,
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.42,
-            stagger: 0.008,
-            ease: 'power2.out',
-          },
-          '-=0.55'
-        )
-      }
-
-      // Actions + Header slide down
-      if (heroActionsRef.current) {
-        tl.to(
-          heroActionsRef.current,
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.6,
-            ease: 'power2.out',
-          },
-          '-=0.4'
-        )
-      }
-
-      if (headerRef.current) {
-        tl.to(
-          headerRef.current,
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.72,
-            ease: 'power3.out',
-          },
-          '-=0.55'
-        )
-      }
+      tl.to(
+        revealEls,
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.65,
+          stagger: 0.1,
+          ease: 'power3.out',
+        },
+        '-=0.95'
+      )
     }
 
     // Hard 5-second failsafe so page always reveals even if remote CDN/network is slow
@@ -1574,7 +1351,6 @@ export default function LithoAcademyHome() {
       const [images] = await Promise.all([Promise.all(imagePromises), fontsPromise])
       if (isDisposed) return
 
-      fitTitle()
       setLoaderProgress(92, 0.25)
 
       if (!pointGeometry) {
@@ -1602,7 +1378,7 @@ export default function LithoAcademyHome() {
     // ------------------------------------------------------------------------
     const onResize = () => {
       if (isDisposed) return
-      fitTitle()
+      updateScrollTarget()
       const w = window.innerWidth
       const h = Math.max(window.innerHeight, 1)
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -1626,7 +1402,6 @@ export default function LithoAcademyHome() {
       if (dustMaterial) {
         dustMaterial.uniforms.uPixelRatio.value = dpr
       }
-      ScrollTrigger.refresh()
     }
 
     window.addEventListener('resize', onResize, { passive: true })
@@ -1638,28 +1413,12 @@ export default function LithoAcademyHome() {
       isDisposed = true
       clearTimeout(failsafeTimer)
       window.cancelAnimationFrame(rafId)
+      window.removeEventListener('scroll', updateScrollTarget)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseleave', onMouseLeave)
 
-      marqueeCleanups.forEach((fn) => fn())
       createdTweens.forEach((tw) => tw.kill())
-      createdTriggers.forEach((st) => st.kill())
-      splitInstances.forEach((sp) => {
-        try {
-          sp.revert()
-        } catch {}
-      })
-
-      if (smootherInstanceRef.current) {
-        try {
-          smootherInstanceRef.current.kill()
-        } catch {}
-        smootherInstanceRef.current = null
-      }
-
-      // Kill any leftover ScrollTriggers cleanly
-      ScrollTrigger.getAll().forEach((st) => st.kill())
 
       pointGeometry?.dispose()
       pointMaterial?.dispose()
@@ -1675,10 +1434,7 @@ export default function LithoAcademyHome() {
         }
       }
 
-      document.documentElement.style.scrollBehavior = prevHtmlScrollBehavior
       document.body.style.backgroundColor = prevBodyBg
-      document.body.style.cursor = prevBodyCursor
-      document.body.style.overflow = prevBodyOverflow
     }
   }, [])
 
@@ -1687,9 +1443,6 @@ export default function LithoAcademyHome() {
       {/* Fixed 3D WebGL Canvas */}
       <div ref={canvasHostRef} className="litho-canvas-host" aria-hidden="true" />
       <div className="litho-vignette" aria-hidden="true" />
-
-      {/* Custom 16px Difference Cursor */}
-      <div ref={cursorRef} id="cursor" aria-hidden="true" />
 
       {/* Cinematic Percentage Loader */}
       <div ref={loaderRef} id="loader" aria-live="polite">
@@ -1826,7 +1579,7 @@ export default function LithoAcademyHome() {
             <div className="litho-hero-inner">
               <div className="litho-hero-eyebrow">Trung tâm Đào tạo TQ ACADEMY</div>
 
-              <div ref={titleWrapRef} className="litho-title-wrap">
+              <div className="litho-title-wrap">
                 <h1 ref={heroTitleRef} id="hero-title">
                   HỌC THẬT <span className="text-outline">LÀM</span> CHUẨN
                 </h1>
@@ -1855,7 +1608,10 @@ export default function LithoAcademyHome() {
           {/* SECTION 2: #craft — Chương trình & Hệ thống Học tập (Ribbed Dome centered) */}
           <section id="craft" aria-label="Chương trình đào tạo và hệ thống học tập">
             <div className="litho-marquee-band" aria-hidden="true">
-              <div ref={craftMarqueeRef} className="litho-marquee-track">
+              <div
+                className="litho-marquee-track litho-marquee-anim-left"
+                style={{ ['--marquee-dur' as string]: '28s' }}
+              >
                 {[0, 1].map((dup) => (
                   <div key={dup} className="litho-marquee-group">
                     {[0, 1, 2, 3].map((idx) => (
@@ -1916,15 +1672,18 @@ export default function LithoAcademyHome() {
               </p>
             </div>
 
-            {/* 3 Alternating-Direction Marquee Tracks */}
+            {/* 3 Alternating-Direction Marquee Tracks (Pure CSS GPU — Zero React/GSAP Jitter) */}
             <div className="litho-guild-rows">
               {[
-                { ref: guildRow0Ref, items: guildRows[0], key: 'row-0' },
-                { ref: guildRow1Ref, items: guildRows[1], key: 'row-1' },
-                { ref: guildRow2Ref, items: guildRows[2], key: 'row-2' },
+                { items: guildRows[0], key: 'row-0', dir: 'left', dur: '34s' },
+                { items: guildRows[1], key: 'row-1', dir: 'right', dur: '38s' },
+                { items: guildRows[2], key: 'row-2', dir: 'left', dur: '32s' },
               ].map((row) => (
                 <div key={row.key} className="litho-guild-row">
-                  <div ref={row.ref} className="litho-marquee-track">
+                  <div
+                    className={`litho-marquee-track ${row.dir === 'right' ? 'litho-marquee-anim-right' : 'litho-marquee-anim-left'}`}
+                    style={{ ['--marquee-dur' as string]: row.dur }}
+                  >
                     {[0, 1].map((dup) => (
                       <div key={dup} className="litho-marquee-group">
                         {row.items.map((entry, idx) => (

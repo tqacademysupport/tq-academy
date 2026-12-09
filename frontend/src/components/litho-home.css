@@ -73,30 +73,9 @@
     linear-gradient(180deg, rgba(12, 10, 7, 0.25) 0%, transparent 18%, transparent 78%, rgba(12, 10, 7, 0.6) 100%);
 }
 
-/* Custom 16px Difference Cursor (desktop fine pointers only) */
+/* Custom cursor disabled to keep native OS cursor steady and predictable */
 .litho-root #cursor {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background-color: #f4ece2;
-  mix-blend-mode: difference;
-  pointer-events: none;
-  z-index: 100;
-  transform: translate3d(-100px, -100px, 0) translate(-50%, -50%);
-  will-change: transform, width, height, opacity;
-  opacity: 0;
-  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-              height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 0.25s ease;
-}
-
-@media (hover: none), (pointer: coarse) {
-  .litho-root #cursor {
-    display: none !important;
-  }
+  display: none !important;
 }
 
 /* Loader Overlay */
@@ -170,8 +149,8 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(244, 236, 226, 0.08);
-  transform: translateY(-100%);
-  opacity: 0;
+  transform: translateY(0);
+  opacity: 1;
 }
 
 .litho-root .litho-header-inner {
@@ -469,14 +448,13 @@
   font-weight: 700;
   text-transform: uppercase;
   white-space: nowrap;
-  line-height: 0.96;
+  line-height: 0.98;
   letter-spacing: -0.012em;
   color: var(--litho-text);
   margin: 0;
   padding: 4px 0 6px;
   display: inline-block;
-  font-size: clamp(38px, 11.5vw, 176px);
-  will-change: transform, opacity;
+  font-size: clamp(32px, min(10.5vw, 20vh), 162px);
 }
 
 .litho-root .litho-hero-bottom {
@@ -583,10 +561,48 @@
   user-select: none;
 }
 
+@keyframes litho-marquee-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes litho-marquee-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .litho-root .litho-marquee-track {
   display: flex;
   width: max-content;
   will-change: transform;
+}
+
+.litho-root .litho-marquee-anim-left {
+  animation: litho-marquee-left var(--marquee-dur, 32s) linear infinite;
+}
+
+.litho-root .litho-marquee-anim-right {
+  animation: litho-marquee-right var(--marquee-dur, 36s) linear infinite;
+}
+
+.litho-root .litho-marquee-band:hover .litho-marquee-track,
+.litho-root .litho-guild-row:hover .litho-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .litho-root .litho-marquee-anim-left,
+  .litho-root .litho-marquee-anim-right {
+    animation: none !important;
+  }
 }
 
 .litho-root .litho-marquee-group {
