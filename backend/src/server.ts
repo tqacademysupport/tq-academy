@@ -18,9 +18,9 @@ import xss from 'xss'
 import crypto from 'crypto'
 import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
-import { AI_URL_CONTEXT } from './utils/aiContextUrls';
-import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims';
-import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions';
+import { AI_URL_CONTEXT } from './utils/aiContextUrls.js';
+import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
+import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 
 const otp = new OTP()
 
