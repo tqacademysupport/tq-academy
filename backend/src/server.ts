@@ -4,7 +4,7 @@ dotenv.config()
 import express from 'express'
 import type { Request, Response, NextFunction } from 'express'
 import cors from 'cors'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 import Groq from 'groq-sdk'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
@@ -33,6 +33,11 @@ const transporter = nodemailer.createTransport({
 })
 
 const prisma = new PrismaClient()
+
+// The generated PostgreSQL client exposes QueryMode. SQLite uses its default matching.
+const searchContains = (value: string) => 'QueryMode' in Prisma
+  ? { contains: value, mode: 'insensitive' as const }
+  : { contains: value };
 
 let bot: TelegramBot | null = null;
 let currentBotToken = '';
@@ -1621,10 +1626,11 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
     const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'name', 'email', 'role', 'balance'] as const, 'createdAt');
     const where: any = {};
     if (q) {
+      const search = searchContains(q);
       where.OR = [
-        { name: { contains: q } },
-        { email: { contains: q } },
-        { phone: { contains: q } },
+        { name: search },
+        { email: search },
+        { phone: search },
       ];
     }
     if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
@@ -2227,19 +2233,22 @@ app.get('/api/courses', async (req, res) => {
     const q = getQueryString(req.query.q);
     const status = getQueryString(req.query.status);
     const type = getQueryString(req.query.type);
+    const instructorId = getQueryString(req.query.instructorId);
     const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'title', 'salePrice', 'rating', 'lessons'] as const, 'createdAt');
-    const where: any = {};
+    const where: Prisma.CourseWhereInput = {};
     if (q) {
+      const search = searchContains(q);
       where.OR = [
-        { title: { contains: q } },
-        { instructor: { contains: q } },
-        { description: { contains: q } },
+        { title: search },
+        { instructor: search },
+        { description: search },
       ];
     }
     if (status && status !== 'ALL') where.status = status;
     if (type && type !== 'ALL') where.type = type;
+    if (instructorId) where.instructorId = instructorId;
 
-    const findArgs: any = {
+    const findCourses = prisma.course.findMany({
       where,
       include: { 
         schedules: true,
@@ -2249,16 +2258,26 @@ app.get('/api/courses', async (req, res) => {
       },
       ...((pagination.enabled || sort.requested) ? { orderBy: { [sort.field]: sort.direction } } : {}),
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
-    };
-    const [courses, total] = pagination.enabled
-      ? await Promise.all([prisma.course.findMany(findArgs), prisma.course.count({ where })])
-      : [await prisma.course.findMany(findArgs), 0];
-    const formatted = courses.map((c: any) => ({ 
-      ...c, 
-      curriculum: JSON.parse(c.curriculum),
-      realStudentCount: c._count.enrollments
+    });
+    const formatCourses = (courses: Awaited<typeof findCourses>) => courses.map((course) => ({
+      ...course,
+      curriculum: JSON.parse(course.curriculum),
+      realStudentCount: course._count.enrollments,
     }));
-    res.json(pagination.enabled ? pageResponse(formatted, pagination, total) : formatted);
+    if (!pagination.enabled) {
+      return res.json(formatCourses(await findCourses));
+    }
+
+    const [courses, totals, activeCourses, totalEnrollments] = await prisma.$transaction([
+      findCourses,
+      prisma.course.aggregate({ where, _count: true, _sum: { lessons: true } }),
+      prisma.course.count({ where: { AND: [where, { status: 'active' }] } }),
+      prisma.enrollment.count({ where: { course: where } }),
+    ], { isolationLevel: 'Serializable' });
+    res.json({
+      ...pageResponse(formatCourses(courses), pagination, totals._count),
+      summary: { activeCourses, totalLessons: totals._sum.lessons ?? 0, totalEnrollments },
+    });
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
   }
@@ -4018,12 +4037,14 @@ if (!process.env.VERCEL) {
 }
 
 // --- ENROLLMENTS APIs ---
-app.get('/api/enrollments', authenticateToken, async (req: Request, res: Response) => {
+app.get('/api/enrollments', authenticateToken, (req, res, next) => {
+  if (req.query.all === 'true') return requireAdminOrInstructor(req, res, next);
+  next();
+}, async (req: Request, res: Response) => {
   try {
     const userId = res.locals.userId;
     const role = res.locals.userRole;
-    const canViewAll = req.query.all === 'true' && (role === 'ADMIN' || role === 'INSTRUCTOR');
-    if (canViewAll) {
+    if (req.query.all === 'true') {
       const pagination = parsePagination(req.query);
       const q = getQueryString(req.query.q);
       const courseId = getQueryString(req.query.courseId);
@@ -4031,10 +4052,11 @@ app.get('/api/enrollments', authenticateToken, async (req: Request, res: Respons
       const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'updatedAt', 'totalAmount', 'totalImportAmount'] as const, 'createdAt');
       const where: any = role === 'INSTRUCTOR' ? { course: { instructorId: userId } } : {};
       if (q) {
+        const search = searchContains(q);
         where.OR = [
-          { user: { name: { contains: q } } },
-          { user: { email: { contains: q } } },
-          { course: { title: { contains: q } } },
+          { user: { name: search } },
+          { user: { email: search } },
+          { course: { title: search } },
         ];
       }
       if (courseId && courseId !== 'ALL') where.courseId = courseId;
@@ -4489,11 +4511,12 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
     if (status && status !== 'ALL') where.status = status;
     if (accessLevel && accessLevel !== 'ALL') where.accessLevel = accessLevel;
     if (q) {
+      const search = searchContains(q);
       where.OR = [
-        { title: { contains: q } },
-        { description: { contains: q } },
-        { authorName: { contains: q } },
-        { courseTitle: { contains: q } },
+        { title: search },
+        { description: search },
+        { authorName: search },
+        { courseTitle: search },
       ];
     }
 

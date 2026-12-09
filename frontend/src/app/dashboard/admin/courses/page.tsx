@@ -3,15 +3,20 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 
-import { useCourses, Course, Schedule } from '@/hooks/useCourses';
+import { useCourses, Course, Enrollment, Schedule } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
+import PaginationControls from '@/components/PaginationControls';
+import { useDebouncedSearch } from '@/hooks/usePaginatedList';
+import { fetchAllItems, parsePageResult } from '@/lib/pagination';
+
+type ManagedEnrollment = Enrollment & { totalAmount?: number };
+
 const MySwal = withReactContent(Swal);
 const PAGE_SIZE = 10;
 
 export default function AdminCoursesPage() {
-  const { courses, enrollments, updateEnrollmentProgress, addCourse, updateCourse, deleteCourse, isLoaded } = useCourses();
   const { role, user } = useRole();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -22,6 +27,73 @@ export default function AdminCoursesPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [sortBy, setSortBy] = useState<'title' | 'price-asc' | 'price-desc'>('title');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const q = useDebouncedSearch(searchQuery);
+  const { courses, coursePage, coursesLoading, coursesError, refreshCourses, updateEnrollmentProgress, addCourse, updateCourse, deleteCourse } = useCourses({
+    page: currentPage,
+    pageSize: PAGE_SIZE,
+    q,
+    status: statusFilter,
+    sort: sortBy === 'title' ? 'title' : 'salePrice',
+    order: sortBy === 'price-desc' ? 'desc' : 'asc',
+    instructorId: role === 'INSTRUCTOR' ? user?.id ?? '' : undefined,
+  });
+  const [enrollments, setEnrollments] = useState<ManagedEnrollment[]>([]);
+  const [totalCourses, setTotalCourses] = useState<number>();
+  const [enrollmentsLoaded, setEnrollmentsLoaded] = useState(false);
+  const managerId = user?.id;
+
+  React.useEffect(() => {
+    const lastPage = Math.max(1, coursePage.totalPages);
+    if (!coursesLoading && !coursesError && coursePage.page === currentPage && currentPage > lastPage) {
+      setCurrentPage(lastPage);
+    }
+  }, [coursePage, currentPage, coursesLoading, coursesError]);
+
+  React.useEffect(() => {
+    setTotalCourses(undefined);
+    setEnrollments([]);
+    setEnrollmentsLoaded(false);
+    if (!managerId || (role !== 'ADMIN' && role !== 'INSTRUCTOR')) return;
+    let controller: AbortController | undefined;
+
+    const refreshMetrics = async () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      const token = localStorage.getItem('tq_token');
+      const options = { cache: 'no-store' as const, headers: { Authorization: 'Bearer ' + token }, signal: request.signal };
+
+      const countCourses = async () => {
+        const params = new URLSearchParams({ page: '1', pageSize: '1' });
+        if (role === 'INSTRUCTOR') params.set('instructorId', managerId);
+        const res = await fetch('/api/courses?' + params, options);
+        if (!res.ok) throw new Error('GET /api/courses: ' + res.status);
+        return parsePageResult<Course>(await res.json(), 1, 1, items =>
+          role === 'INSTRUCTOR' ? items.filter(course => course.instructorId === managerId) : items
+        ).total;
+      };
+
+      const [courseResult, enrollmentResult] = await Promise.allSettled([
+        countCourses(),
+        fetchAllItems<ManagedEnrollment>('/api/enrollments', new URLSearchParams({ all: 'true' }), options),
+      ]);
+      if (request.signal.aborted) return;
+      if (courseResult.status === 'fulfilled') setTotalCourses(courseResult.value);
+      else console.error(courseResult.reason);
+      if (enrollmentResult.status === 'fulfilled') {
+        setEnrollments(enrollmentResult.value);
+        setEnrollmentsLoaded(true);
+      } else console.error(enrollmentResult.reason);
+    };
+
+    void refreshMetrics();
+    window.addEventListener('tq_local_sync', refreshMetrics);
+    return () => {
+      controller?.abort();
+      window.removeEventListener('tq_local_sync', refreshMetrics);
+    };
+  }, [role, managerId]);
 
   // Fetch instructors if admin
   React.useEffect(() => {
@@ -37,35 +109,13 @@ export default function AdminCoursesPage() {
     }
   }, [role]);
 
-  const displayedCourses = role === 'INSTRUCTOR' ? courses.filter(c => c.instructorId === user?.id) : courses;
-
   // States for Progress Modal
   const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
   const [selectedCourseForProgress, setSelectedCourseForProgress] = useState<Course | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
-  if (!isLoaded) return null;
-
-  const normalizedQuery = searchQuery.trim().toLocaleLowerCase('vi');
-  const filteredCourses = [...displayedCourses]
-    .filter(course => {
-      const matchesQuery = !normalizedQuery ||
-        course.title.toLocaleLowerCase('vi').includes(normalizedQuery) ||
-        (course.instructor || '').toLocaleLowerCase('vi').includes(normalizedQuery);
-      const matchesStatus = statusFilter === 'all' || course.status === statusFilter;
-      return matchesQuery && matchesStatus;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'price-asc') return a.salePrice - b.salePrice;
-      if (sortBy === 'price-desc') return b.salePrice - a.salePrice;
-      return a.title.localeCompare(b.title, 'vi');
-    });
-  const totalPages = Math.max(1, Math.ceil(filteredCourses.length / PAGE_SIZE));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedCourses = filteredCourses.slice((safeCurrentPage - 1) * PAGE_SIZE, safeCurrentPage * PAGE_SIZE);
-
   const toggleSelectAll = () => {
-    const pageIds = paginatedCourses.map(course => course.id);
+    const pageIds = courses.map(course => course.id);
     const isPageSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.has(id));
     const nextSelectedIds = new Set(selectedIds);
     pageIds.forEach(id => isPageSelected ? nextSelectedIds.delete(id) : nextSelectedIds.add(id));
@@ -83,7 +133,7 @@ export default function AdminCoursesPage() {
   };
 
   const handleToggleStatus = (id: string) => {
-    const course = displayedCourses.find(c => c.id === id);
+    const course = courses.find(c => c.id === id);
     if (course) {
       updateCourse({ ...course, status: course.status === 'active' ? 'inactive' : 'active' });
     }
@@ -192,12 +242,8 @@ export default function AdminCoursesPage() {
     }
   };
 
-  const totalCourses = courses.length;
   const totalStudents = new Set(enrollments.map(e => e.userId)).size;
-  const totalRevenue = enrollments.reduce((sum, curr) => {
-    const course = courses.find(c => c.id === curr.courseId);
-    return sum + (course ? course.salePrice : 0);
-  }, 0);
+  const totalRevenue = enrollments.reduce((sum, enrollment) => sum + Number(enrollment.totalAmount ?? 0), 0);
 
   const formatShort = (val: number) => {
     if (val === 0) return '0';
@@ -233,7 +279,7 @@ export default function AdminCoursesPage() {
           </div>
           <div>
             <p className="text-on-surface-variant text-sm font-medium">{role === 'ADMIN' ? 'Tổng Khóa học' : 'Khóa học đang quản lý'}</p>
-            <h3 className="text-2xl font-display-lg text-on-surface mt-1">{totalCourses}</h3>
+            <h3 className="text-2xl font-display-lg text-on-surface mt-1">{totalCourses ?? '—'}</h3>
           </div>
         </div>
         
@@ -243,7 +289,7 @@ export default function AdminCoursesPage() {
           </div>
           <div>
             <p className="text-on-surface-variant text-sm font-medium">{role === 'ADMIN' ? 'Học viên đã mua' : 'Số học viên quản lý'}</p>
-            <h3 className="text-2xl font-display-lg text-on-surface mt-1">{formatShort(totalStudents)}</h3>
+            <h3 className="text-2xl font-display-lg text-on-surface mt-1">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</h3>
           </div>
         </div>
 
@@ -253,8 +299,8 @@ export default function AdminCoursesPage() {
               <span className="material-symbols-outlined text-2xl">payments</span>
             </div>
             <div>
-              <p className="text-on-surface-variant text-sm font-medium">Doanh thu</p>
-              <h3 className="text-2xl font-display-lg text-on-surface mt-1">{formatShort(totalRevenue)}</h3>
+              <p className="text-on-surface-variant text-sm font-medium">Doanh thu khóa học</p>
+              <h3 className="text-2xl font-display-lg text-on-surface mt-1">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</h3>
             </div>
           </div>
         )}
@@ -297,6 +343,11 @@ export default function AdminCoursesPage() {
             </select>
           </div>
         </div>
+        {coursesError ? (
+          <p role="alert" className="py-12 text-center">Không thể tải khóa học. <button onClick={refreshCourses} className="underline">Thử lại</button></p>
+        ) : coursesLoading ? (
+          <p role="status" className="py-12 text-center">Đang tải khóa học…</p>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -305,7 +356,7 @@ export default function AdminCoursesPage() {
                   <input
                     type="checkbox"
                     className="w-4 h-4 rounded border-on-surface-variant/30 bg-surface text-primary focus:ring-primary/50"
-                    checked={paginatedCourses.length > 0 && paginatedCourses.every(course => selectedIds.has(course.id))}
+                    checked={courses.length > 0 && courses.every(course => selectedIds.has(course.id))}
                     onChange={toggleSelectAll}
                     aria-label="Chọn tất cả khóa học trên trang này"
                   />
@@ -321,13 +372,13 @@ export default function AdminCoursesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-on-surface-variant/10">
-              {paginatedCourses.length === 0 ? (
+              {courses.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-10 text-center text-on-surface-variant">
                     Không tìm thấy khóa học phù hợp.
                   </td>
                 </tr>
-              ) : paginatedCourses.map((course) => (
+              ) : courses.map((course) => (
                 <tr key={course.id} className="hover:bg-on-surface-variant/5 transition-colors">
                   <td className="p-4 text-center">
                     <input
@@ -402,32 +453,8 @@ export default function AdminCoursesPage() {
             </tbody>
           </table>
         </div>
-        {filteredCourses.length > 0 && (
-          <div className="px-4 py-3 border-t border-on-surface-variant/20 flex flex-col sm:flex-row gap-3 items-center justify-between text-sm text-on-surface-variant">
-            <p>
-              Hiển thị {(safeCurrentPage - 1) * PAGE_SIZE + 1}–{Math.min(safeCurrentPage * PAGE_SIZE, filteredCourses.length)} trong {filteredCourses.length} khóa học
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(page => Math.max(1, page - 1))}
-                disabled={safeCurrentPage === 1}
-                className="rounded-lg border border-on-surface-variant/30 px-3 py-1.5 text-on-surface disabled:opacity-40 disabled:cursor-not-allowed hover:border-primary transition-colors"
-              >
-                Trước
-              </button>
-              <span aria-live="polite">Trang {safeCurrentPage}/{totalPages}</span>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}
-                disabled={safeCurrentPage === totalPages}
-                className="rounded-lg border border-on-surface-variant/30 px-3 py-1.5 text-on-surface disabled:opacity-40 disabled:cursor-not-allowed hover:border-primary transition-colors"
-              >
-                Sau
-              </button>
-            </div>
-          </div>
         )}
+        {!coursesError && <PaginationControls result={coursePage} onPageChange={setCurrentPage} busy={coursesLoading} />}
       </div>
 
       {/* Modal Overlay */}

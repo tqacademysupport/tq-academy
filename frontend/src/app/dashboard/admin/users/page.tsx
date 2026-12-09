@@ -1,16 +1,19 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import { useRole } from '@/context/RoleContext';
+import PaginationControls from '@/components/PaginationControls'
+import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
 const MySwal = withReactContent(Swal);
+
+const PAGE_SIZE = 20
 
 const ROLES = ['GUEST', 'HOC_VIEN', 'INSTRUCTOR', 'ADMIN', 'TECHNICIAN']
 
 export default function UsersManagementPage() {
-  const [users, setUsers] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
   const [searchQuery, setSearchQuery] = useState('')
 
   // Modal State
@@ -34,28 +37,19 @@ export default function UsersManagementPage() {
   const [revokeReason, setRevokeReason] = useState('')
 
 
-  const fetchUsers = async () => {
-    try {
-      const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/admin/users', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setUsers(data)
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const q = useDebouncedSearch(searchQuery)
+  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), q })
+  const filterLegacyUsers = useCallback((items: any[]) => {
+    const search = q.toLocaleLowerCase('vi')
+    return items.filter(user => [user.name, user.email, user.phone].some(
+      value => String(value ?? '').toLocaleLowerCase('vi').includes(search),
+    ))
+  }, [q])
+  const { result, loading, error, refresh: fetchUsers } = usePaginatedList(
+    '/api/admin/users?' + params, page, PAGE_SIZE, filterLegacyUsers, setPage,
+  )
+  const users = result?.items ?? []
 
-  useEffect(() => {
-    fetchUsers()
-  }, [])
-
-  
   const handleAgencyLevelChange = async (userId: string, level: string) => {
     try {
       const token = localStorage.getItem('tq_token')
@@ -65,7 +59,7 @@ export default function UsersManagementPage() {
         body: JSON.stringify({ agencyLevel: Number(level) })
       })
       if (res.ok) {
-        setUsers(users.map(u => u.id === userId ? { ...u, agencyLevel: Number(level) } : u))
+        fetchUsers()
       } else {
         MySwal.fire({ icon: 'error', title: 'Thất bại', text: 'Có lỗi xảy ra!' })
       }
@@ -81,7 +75,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
         body: JSON.stringify({ role: newRole })
       })
       if (res.ok) {
-        setUsers(users.map(u => u.id === userId ? { ...u, role: newRole } : u))
+        fetchUsers()
       } else {
         MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Có lỗi xảy ra khi cập nhật cấp bậc!' })
       }
@@ -100,7 +94,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
         headers: { 'Authorization': `Bearer ${token}` },
       })
       if (res.ok) {
-        setUsers(users.filter(u => u.id !== userId))
+        fetchUsers()
       } else {
         MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Lỗi khi xóa thành viên.' })
       }
@@ -219,13 +213,6 @@ const handleRoleChange = async (userId: string, newRole: string) => {
 
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
 
-  const filteredUsers = users.filter(u => 
-    searchQuery === '' ||
-    u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (u.phone || '').includes(searchQuery)
-  );
-
   return (
     <div className="w-full space-y-6 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -240,7 +227,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
               type="text" 
               placeholder="Tìm tên, email, SĐT..." 
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
               className="w-full pl-10 pr-4 py-2.5 bg-surface-variant/30 border border-outline-variant/30 rounded-xl text-sm focus:outline-none focus:border-cyan-500/50 text-white placeholder:text-on-surface-variant/50 transition-colors"
             />
           </div>
@@ -260,7 +247,9 @@ const handleRoleChange = async (userId: string, newRole: string) => {
             <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
             <span>Đang tải dữ liệu...</span>
           </div>
-        ) : filteredUsers.length === 0 ? (
+        ) : error ? (
+          <p role="alert" className="py-12 text-center">Không thể tải thành viên. <button onClick={fetchUsers} className="underline">Thử lại</button></p>
+        ) : users.length === 0 ? (
           <div className="text-center py-20 text-on-surface-variant">
             Không tìm thấy thành viên nào.
           </div>
@@ -278,7 +267,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
                 </tr>
               </thead>
               <tbody>
-                {filteredUsers.map((user) => (
+                {users.map((user) => (
                   <tr key={user.id} className="border-b border-outline-variant/30 last:border-0 hover:bg-surface-variant/50 transition-colors group">
                     <td className="py-4 pl-4 pr-4">
                       <div className="flex items-center gap-3">
@@ -368,6 +357,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
             </table>
           </div>
         )}
+        {!error && <PaginationControls result={result} onPageChange={setPage} busy={loading} />}
       </div>
 
       {/* Modal CRUD */}

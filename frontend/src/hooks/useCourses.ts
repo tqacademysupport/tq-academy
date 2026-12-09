@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { parsePageResult, PageResult } from '@/lib/pagination';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { fetchAllItems, parsePageResult, PageResult } from '@/lib/pagination';
 
 export interface Schedule {
   id: string;
@@ -50,6 +50,7 @@ type CourseQuery = {
   page?: number;
   pageSize?: number;
   q?: string;
+  instructorId?: string;
   status?: 'all' | 'active' | 'inactive';
   sort?: 'title' | 'salePrice';
   order?: 'asc' | 'desc';
@@ -62,36 +63,68 @@ export function useCourses(query: CourseQuery = {}) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
+
+  const courseRequest = useRef<AbortController | null>(null);
+  const [coursesLoading, setCoursesLoading] = useState(true);
+  const [coursesError, setCoursesError] = useState(false);
+  const { page, pageSize, q, status, sort, order, instructorId } = query;
+
   const fetchCourses = useCallback(async () => {
+    courseRequest.current?.abort();
+    const controller = new AbortController();
+    courseRequest.current = controller;
+    setCoursesLoading(true);
+    setCoursesError(false);
+
     try {
       const token = localStorage.getItem('tq_token');
       const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) headers.Authorization = 'Bearer ' + token;
 
       const params = new URLSearchParams();
-      if (query.page) params.set('page', String(query.page));
-      if (query.pageSize) params.set('pageSize', String(query.pageSize));
-      if (query.q?.trim()) params.set('q', query.q.trim());
-      if (query.status && query.status !== 'all') params.set('status', query.status);
-      if (query.sort) params.set('sort', query.sort);
-      if (query.order) params.set('order', query.order);
-      const url = `/api/courses${params.size ? `?${params.toString()}` : ''}`;
-      const res = await fetch(url, { cache: 'no-store', headers });
-      if (res.ok) {
-        const data = await res.json();
-        const result = parsePageResult<Course>(data, query.page || 1, query.pageSize || 20, items => {
-          const normalizedQuery = query.q?.trim().toLocaleLowerCase('vi') || '';
-          return [...items]
-            .filter(course => (!normalizedQuery || course.title.toLocaleLowerCase('vi').includes(normalizedQuery) || (course.instructor || '').toLocaleLowerCase('vi').includes(normalizedQuery)) && (!query.status || query.status === 'all' || course.status === query.status))
-            .sort((a, b) => query.sort === 'salePrice' ? (a.salePrice - b.salePrice) * (query.order === 'desc' ? -1 : 1) : a.title.localeCompare(b.title, 'vi') * (query.order === 'desc' ? -1 : 1));
-        });
-        setCourses(result.items);
-        setCoursePage(result);
+      if (q?.trim()) params.set('q', q.trim());
+      if (status && status !== 'all') params.set('status', status);
+      if (sort) params.set('sort', sort);
+      if (order) params.set('order', order);
+      if (instructorId) params.set('instructorId', instructorId);
+
+      const paginated = page !== undefined || pageSize !== undefined;
+      const options = { cache: 'no-store' as const, headers, signal: controller.signal };
+      let payload: unknown;
+      if (instructorId === '') {
+        payload = [];
+      } else if (!paginated) {
+        payload = await fetchAllItems<Course>('/api/courses', params, options);
+      } else {
+        params.set('page', String(page ?? 1));
+        params.set('pageSize', String(pageSize ?? 20));
+        const res = await fetch('/api/courses?' + params, options);
+        if (!res.ok) throw new Error('GET /api/courses: ' + res.status);
+        payload = await res.json();
       }
+
+      const result = parsePageResult<Course>(payload, paginated ? page ?? 1 : null, pageSize ?? 20, items => {
+        const search = q?.trim().toLocaleLowerCase('vi');
+        const direction = order === 'desc' ? -1 : 1;
+        return items.filter(course => (
+          (instructorId === undefined || course.instructorId === instructorId) &&
+          (!status || status === 'all' || course.status === status) &&
+          (!search || [course.title, course.instructor, course.description].some(value => value?.toLocaleLowerCase('vi').includes(search)))
+        )).sort((a, b) => direction * (sort === 'salePrice'
+          ? a.salePrice - b.salePrice
+          : a.title.localeCompare(b.title, 'vi')));
+      });
+      if (controller.signal.aborted) return;
+      setCourses(result.items);
+      setCoursePage(result);
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error('Failed to fetch courses:', err);
+      setCoursesError(true);
+    } finally {
+      if (!controller.signal.aborted) setCoursesLoading(false);
     }
-  }, [query.page, query.pageSize, query.q, query.status, query.sort, query.order]);
+  }, [page, pageSize, q, status, sort, order, instructorId]);
 
   const fetchEnrollments = useCallback(async () => {
     const token = localStorage.getItem('tq_token');
@@ -124,7 +157,10 @@ export function useCourses(query: CourseQuery = {}) {
       fetchEnrollments();
     };
     window.addEventListener('tq_local_sync', handleLocalSync);
-    return () => window.removeEventListener('tq_local_sync', handleLocalSync);
+    return () => {
+      courseRequest.current?.abort();
+      window.removeEventListener('tq_local_sync', handleLocalSync);
+    };
   }, [fetchCourses, fetchEnrollments]);
 
   const addCourse = async (course: Course) => {
@@ -252,6 +288,9 @@ export function useCourses(query: CourseQuery = {}) {
   return {
     courses,
     coursePage,
+    coursesLoading,
+    coursesError,
+    refreshCourses: fetchCourses,
     purchasedCourseIds,
     enrollments,
     isLoaded,

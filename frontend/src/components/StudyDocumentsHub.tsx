@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import PaginationControls from '@/components/PaginationControls'
+import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
 
 export interface StudyDocumentItem {
   id: string
@@ -21,6 +23,8 @@ export interface StudyDocumentItem {
   locked?: boolean
   createdAt: string
 }
+
+const PAGE_SIZE = 12
 
 const CATEGORIES = [
   'Tất cả',
@@ -46,8 +50,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
 
   const canPublish = role === 'ADMIN' || role === 'INSTRUCTOR'
 
-  const [docs, setDocs] = useState<StudyDocumentItem[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [page, setPage] = useState(1)
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả')
   const [selectedCourseId, setSelectedCourseId] = useState<string>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
@@ -65,43 +68,26 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
   const [formError, setFormError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
-  const fetchDocuments = useCallback(async () => {
-    try {
-      setIsLoading(true)
-      const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
-      const headers: Record<string, string> = {}
-      if (token) headers.Authorization = `Bearer ${token}`
+  const q = useDebouncedSearch(searchQuery)
+  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), q })
+  if (selectedCategory !== 'Tất cả') params.set('category', selectedCategory)
+  if (selectedCourseId !== 'ALL') params.set('courseId', selectedCourseId)
 
-      const res = await fetch('/api/documents', { cache: 'no-store', headers })
-      if (res.ok) {
-        const data = await res.json()
-        if (Array.isArray(data)) setDocs(data)
-      }
-    } catch (err) {
-      console.error('Failed to fetch documents', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchDocuments()
-  }, [fetchDocuments, user?.id])
-
-  const filteredDocs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    return docs.filter((doc) => {
-      if (selectedCategory !== 'Tất cả' && doc.category !== selectedCategory) return false
-      if (selectedCourseId !== 'ALL' && (doc.courseId || '') !== selectedCourseId) return false
-      if (!q) return true
-      return (
-        doc.title.toLowerCase().includes(q) ||
-        (doc.description || '').toLowerCase().includes(q) ||
-        (doc.authorName || '').toLowerCase().includes(q) ||
-        (doc.courseTitle || '').toLowerCase().includes(q)
-      )
-    })
-  }, [docs, selectedCategory, selectedCourseId, searchQuery])
+  const filterLegacyDocuments = useCallback((items: StudyDocumentItem[]) => {
+    const search = q.toLocaleLowerCase('vi')
+    return items.filter(doc =>
+      (selectedCategory === 'Tất cả' || doc.category === selectedCategory) &&
+      (selectedCourseId === 'ALL' || doc.courseId === selectedCourseId) &&
+      (!search || [doc.title, doc.description, doc.authorName, doc.courseTitle].some(
+        value => value?.toLocaleLowerCase('vi').includes(search),
+      )),
+    )
+  }, [q, selectedCategory, selectedCourseId])
+  const { result, loading, error, refresh, setResult } = usePaginatedList(
+    '/api/documents?' + params, page, PAGE_SIZE, filterLegacyDocuments, setPage, user?.id,
+  )
+  const docs = result?.items ?? []
+  const hasFilters = Boolean(q || selectedCategory !== 'Tất cả' || selectedCourseId !== 'ALL')
 
   const openCreateModal = () => {
     setEditingDoc(null)
@@ -173,7 +159,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
         return
       }
       setIsModalOpen(false)
-      await fetchDocuments()
+      refresh()
     } catch {
       setFormError('Lỗi kết nối tới máy chủ.')
     } finally {
@@ -191,7 +177,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.ok) {
-        await fetchDocuments()
+        refresh()
       }
     } catch (err) {
       console.error(err)
@@ -211,9 +197,10 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
       })
       if (res.ok) {
         const data = await res.json()
-        setDocs((prev) =>
-          prev.map((item) => (item.id === doc.id ? { ...item, downloads: data.downloads } : item))
-        )
+        setResult(prev => prev && {
+          ...prev,
+          items: prev.items.map(item => item.id === doc.id ? { ...item, downloads: data.downloads } : item),
+        })
         const targetUrl = data.fileUrl || doc.fileUrl
         if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer')
         return
@@ -288,7 +275,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => { setSelectedCategory(cat); setPage(1) }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 selectedCategory === cat
                   ? 'bg-slate-900 dark:bg-blue-600 text-white'
@@ -304,7 +291,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {courses.length > 0 && (
             <select
               value={selectedCourseId}
-              onChange={(e) => setSelectedCourseId(e.target.value)}
+              onChange={(e) => { setSelectedCourseId(e.target.value); setPage(1) }}
               className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-600"
             >
               <option value="ALL">Tất cả lớp học</option>
@@ -323,7 +310,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
               placeholder="Tìm tên tài liệu, giảng viên..."
               className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
             />
@@ -332,24 +319,28 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
       </div>
 
       {/* Document Grid */}
-      {isLoading ? (
+      {loading && docs.length === 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" />
           ))}
         </div>
-      ) : filteredDocs.length === 0 ? (
+      ) : error ? (
+        <p role="alert" className="py-12 text-center text-slate-600 dark:text-slate-300">
+          Không thể tải tài liệu. <button onClick={refresh} className="underline">Thử lại</button>
+        </p>
+      ) : docs.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center space-y-3">
           <span className="material-symbols-outlined text-5xl text-slate-400">folder_open</span>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
-            {docs.length === 0 ? 'Chưa có tài liệu nào được đăng' : 'Không tìm thấy tài liệu phù hợp'}
+            {hasFilters ? 'Không tìm thấy tài liệu phù hợp' : 'Chưa có tài liệu nào được đăng'}
           </h3>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
+          {!hasFilters && <p className="text-sm text-slate-500 max-w-md mx-auto">
             {canPublish
               ? 'Giảng viên và Phòng Đào tạo có thể đăng giáo trình, slide bài giảng hoặc bài tập thực hành ngay để học viên tải về.'
               : 'Tài liệu bài giảng mới sẽ được giảng viên cập nhật tại đây ngay khi lớp khai giảng.'}
-          </p>
-          {canPublish && (
+          </p>}
+          {!hasFilters && canPublish && (
             <button
               onClick={openCreateModal}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 text-white text-sm font-bold transition-colors"
@@ -360,8 +351,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredDocs.map((doc) => {
+        <div aria-busy={loading} className={'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 transition-opacity ' + (loading ? 'opacity-60' : '')}>
+          {docs.map((doc) => {
             const fileMeta = getFileMeta(doc.fileType)
             return (
               <div
@@ -454,6 +445,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           })}
         </div>
       )}
+
+      {!error && <PaginationControls result={result} onPageChange={setPage} busy={loading} />}
 
       {/* Publish / Edit Modal */}
       {isModalOpen && (

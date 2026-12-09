@@ -1,21 +1,36 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
-const MySwal = withReactContent(Swal);
 import { useRole } from '@/context/RoleContext'
+import { useCourses } from '@/hooks/useCourses'
+import PaginationControls from '@/components/PaginationControls'
+import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
+
+const MySwal = withReactContent(Swal)
+const PAGE_SIZE = 20
 
 export default function AdminEnrollmentsPage() {
-  const { role } = useRole()
+  const { role, user, isLoading: isRoleLoading } = useRole()
+  const canManage = role === 'ADMIN' || role === 'INSTRUCTOR'
   const router = useRouter()
-  const [enrollments, setEnrollments] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
   const [searchQuery, setSearchQuery] = useState('')
-  const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({})
-  const toggleUserExpanded = (userId: string) => setExpandedUsers(prev => ({...prev, [userId]: !prev[userId]}))
+  const [page, setPage] = useState(1)
+  const q = useDebouncedSearch(searchQuery)
+  const params = new URLSearchParams({ all: 'true', page: String(page), pageSize: String(PAGE_SIZE), q })
+  const filterLegacyEnrollments = useCallback((items: any[]) => {
+    const search = q.toLocaleLowerCase('vi')
+    return items.filter(enrollment => [enrollment.userName, enrollment.userEmail, enrollment.courseTitle].some(
+      value => String(value ?? '').toLocaleLowerCase('vi').includes(search),
+    ))
+  }, [q])
+  const { result, loading, error, refresh, setResult } = usePaginatedList(
+    canManage ? '/api/enrollments?' + params : null, page, PAGE_SIZE, filterLegacyEnrollments, setPage, user?.id,
+  )
+  const enrollments = result?.items ?? []
+  const { courses: availableCourses } = useCourses()
 
   // Progress Modal
   const [selectedEnrollment, setSelectedEnrollment] = useState<any>(null)
@@ -27,54 +42,25 @@ export default function AdminEnrollmentsPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [addEmail, setAddEmail] = useState('')
   const [addCourseId, setAddCourseId] = useState('')
-  const [availableCourses, setAvailableCourses] = useState<any[]>([])
   const [availableUsers, setAvailableUsers] = useState<any[]>([])
 
   useEffect(() => {
-    if (role && role !== 'ADMIN' && role !== 'INSTRUCTOR' && role !== 'TECHNICIAN') {
-      router.push('/dashboard')
-    }
-  }, [role, router])
+    if (!isRoleLoading && !canManage) router.replace('/dashboard')
+  }, [isRoleLoading, canManage, router])
 
   useEffect(() => {
-    const fetchEnrollments = async () => {
-      try {
-        const token = localStorage.getItem('tq_token')
-        const res = await fetch('/api/enrollments?all=true', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-        if (res.ok) {
-          const data = await res.json()
-          setEnrollments(data)
-        }
-      } catch (err) {
-        console.error(err)
-      } finally {
-        setLoading(false)
-      }
-    }
-    
-    const fetchCourses = async () => {
-      try {
-        const res = await fetch('/api/courses', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
-        if (res.ok) setAvailableCourses(await res.json())
-      } catch (err) {}
-    }
-
-    const fetchUsers = async () => {
-      try {
-        const token = localStorage.getItem('tq_token')
-        const res = await fetch('/api/admin/users', { headers: { 'Authorization': `Bearer ${token}` } })
-        if (res.ok) setAvailableUsers(await res.json())
-      } catch (err) {}
-    }
-    
-    if (role === 'ADMIN' || role === 'INSTRUCTOR' || role === 'TECHNICIAN') {
-      fetchEnrollments()
-      fetchCourses()
-      fetchUsers()
-    }
-  }, [role])
+    if (role !== 'ADMIN' || !isAddModalOpen) return
+    const controller = new AbortController()
+    const token = localStorage.getItem('tq_token')
+    fetch('/api/admin/users', {
+      headers: { Authorization: 'Bearer ' + token },
+      signal: controller.signal,
+    })
+      .then(res => res.ok ? res.json() : [])
+      .then(data => setAvailableUsers(Array.isArray(data) ? data : []))
+      .catch(err => { if (!controller.signal.aborted) console.error(err) })
+    return () => controller.abort()
+  }, [role, isAddModalOpen])
 
   const handleDelete = async (courseId: string, userId: string) => {
     if (!confirm('Bạn có chắc chắn muốn xóa học viên khỏi khóa học này?')) return
@@ -85,7 +71,7 @@ export default function AdminEnrollmentsPage() {
         headers: { 'Authorization': `Bearer ${token}` }
       })
       if (res.ok) {
-        setEnrollments(prev => prev.filter(e => !(e.courseId === courseId && e.userId === userId)))
+        refresh()
       } else {
         const data = await res.json()
         alert(data.error || 'Lỗi khi xóa')
@@ -109,9 +95,7 @@ export default function AdminEnrollmentsPage() {
         setIsAddModalOpen(false)
         setAddEmail('')
         setAddCourseId('')
-        // Refresh enrollments
-        const refreshRes = await fetch('/api/enrollments?all=true', { headers: { 'Authorization': `Bearer ${token}` }})
-        if (refreshRes.ok) setEnrollments(await refreshRes.json())
+        refresh()
         MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Thêm học viên thành công!' })
       } else {
         const data = await res.json()
@@ -132,12 +116,12 @@ export default function AdminEnrollmentsPage() {
         body: JSON.stringify({ courseId, userId, completedIndexes: newIndexes })
       });
       if (res.ok) {
-        setEnrollments(prev => prev.map(e => {
-          if (e.courseId === courseId && e.userId === userId) {
-            return { ...e, completedCurriculumIndexes: newIndexes };
-          }
-          return e;
-        }));
+        setResult(prev => prev && {
+          ...prev,
+          items: prev.items.map(enrollment => enrollment.courseId === courseId && enrollment.userId === userId
+            ? { ...enrollment, completedCurriculumIndexes: newIndexes }
+            : enrollment),
+        });
         if (selectedEnrollment) {
           setSelectedEnrollment({ ...selectedEnrollment, completedCurriculumIndexes: newIndexes });
         }
@@ -152,24 +136,7 @@ export default function AdminEnrollmentsPage() {
     setIsModalOpen(true);
   };
 
-  const filteredEnrollments = enrollments.filter(e => 
-    (e.userName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (e.userEmail || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (e.courseTitle || '').toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  if (role !== 'ADMIN' && role !== 'INSTRUCTOR' && role !== 'TECHNICIAN') return null
-
-  const groupedEnrollments = React.useMemo(() => {
-    const groups: { [userId: string]: { user: any, enrollments: any[] } } = {};
-    filteredEnrollments.forEach(e => {
-      if (!groups[e.userId]) {
-        groups[e.userId] = { user: { id: e.userId, name: e.userName, email: e.userEmail }, enrollments: [] };
-      }
-      groups[e.userId].enrollments.push(e);
-    });
-    return Object.values(groups);
-  }, [filteredEnrollments]);
+  if (!canManage) return null
 
   return (
     <div className="w-full space-y-6 animate-fade-in-up">
@@ -185,17 +152,17 @@ export default function AdminEnrollmentsPage() {
               type="text"
               placeholder="Tìm kiếm học viên, khóa học..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
               className="pl-10 pr-4 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/30 text-sm text-white focus:outline-none focus:border-cyan-500/50 w-full sm:w-64 transition-colors"
             />
           </div>
-          <button 
+          {role === 'ADMIN' && <button
             onClick={() => setIsAddModalOpen(true)}
             className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-on-primary px-4 py-2 rounded-xl text-sm font-bold transition-all shadow-[0_0_15px_rgba(var(--primary),0.3)] whitespace-nowrap"
           >
             <span className="material-symbols-outlined text-[20px]">person_add</span>
             Thêm học viên
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -205,7 +172,9 @@ export default function AdminEnrollmentsPage() {
             <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
             <span>Đang tải dữ liệu...</span>
           </div>
-        ) : filteredEnrollments.length === 0 ? (
+        ) : error ? (
+          <p role="alert" className="py-12 text-center">Không thể tải ghi danh. <button onClick={refresh} className="underline">Thử lại</button></p>
+        ) : enrollments.length === 0 ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3 opacity-70">
             <span className="material-symbols-outlined text-5xl mb-2">inbox</span>
             <span>Chưa có học viên nào đăng ký khóa học hoặc không tìm thấy kết quả.</span>
@@ -223,108 +192,66 @@ export default function AdminEnrollmentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {groupedEnrollments.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center py-8 text-on-surface-variant">Không có dữ liệu</td></tr>
-                ) : (
-                  groupedEnrollments.map((group, idx) => {
-                    const isExpanded = expandedUsers[group.user.id];
-                    return (
-                      <React.Fragment key={idx}>
-                        <tr 
-                          onClick={() => toggleUserExpanded(group.user.id)}
-                          className="border-b border-outline-variant/30 last:border-0 hover:bg-surface-variant/50 transition-colors group cursor-pointer bg-surface-variant/10"
-                        >
-                          <td className="py-4 pl-4 pr-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/10 text-cyan-400 flex items-center justify-center font-bold text-lg border border-cyan-500/30 shrink-0 shadow-inner">
-                                {group.user.name?.charAt(0).toUpperCase() || '?'}
-                              </div>
-                              <div>
-                                <p className="text-white text-sm font-semibold group-hover:text-cyan-400 transition-colors">{group.user.name}</p>
-                                <p className="text-on-surface-variant text-xs font-mono mt-0.5">{group.user.email}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-4 pr-4">
-                            <span className="px-2.5 py-1 rounded-full bg-primary/20 text-primary text-xs font-bold whitespace-nowrap">
-                              {group.enrollments.length} khóa học
-                            </span>
-                          </td>
-                          <td className="py-4 pr-4"></td>
-                          <td className="py-4 pr-4"></td>
-                          <td className="py-4 pr-4 text-right">
-                            <div className="flex justify-end pr-2">
-                              <span className={`material-symbols-outlined transition-transform duration-300 text-on-surface-variant ${isExpanded ? "rotate-180 text-primary" : ""}`}>
-                                expand_more
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                        {isExpanded && group.enrollments.map((enrollment, eIdx) => (
-                          <tr key={idx + "-" + eIdx} className="border-b border-outline-variant/10 bg-surface-variant/5 hover:bg-surface-variant/20 transition-colors">
-                            <td className="py-3 pl-4 pr-4 border-l-2 border-primary/30">
-                              <div className="flex items-center text-outline-variant pl-4">
-                                <span className="material-symbols-outlined text-[18px]">subdirectory_arrow_right</span>
-                              </div>
-                            </td>
-                            <td className="py-3 pr-4">
-                              <span className="text-white text-sm font-semibold block line-clamp-2 max-w-xs">
-                                {enrollment.courseTitle}
-                              </span>
-                            </td>
-                            <td className="py-3 pr-4">
-                              {enrollment.registeredSchedules && enrollment.registeredSchedules.length > 0 ? (
-                                <div className="bg-surface-variant/50 p-2.5 rounded-xl border border-outline-variant/30">
-                                  <p className="text-sm font-bold text-white mb-1">Đã đăng ký {enrollment.registeredSchedules.length} ca</p>
-                                  <button onClick={(e) => { e.stopPropagation(); setSelectedDetails(enrollment); setIsDetailsModalOpen(true); }} className="text-xs text-primary hover:underline">Xem chi tiết</button>
-                                </div>
-                              ) : enrollment.registeredSchedule ? (
-                                <div className="bg-surface-variant/50 p-2.5 rounded-xl border border-outline-variant/30">
-                                  <p className="text-sm font-bold text-white mb-1">{enrollment.registeredSchedule.name}</p>
-                                  <div className="flex flex-col gap-1 text-xs text-on-surface-variant">
-                                    <span className="flex items-center gap-1">
-                                      <span className="material-symbols-outlined text-[14px]">calendar_month</span> 
-                                      {enrollment.registeredSchedule.days || 'Chưa có ngày'}
-                                    </span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-orange-500/10 text-orange-400 text-xs font-medium border border-orange-500/20">
-                                  <span className="material-symbols-outlined text-[14px]">warning</span> Chưa đăng ký ca
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 pr-4">
-                              <div className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-green-400">check_circle</span>
-                                <span className="text-sm font-bold text-white whitespace-nowrap">{enrollment.completedCurriculumIndexes?.length || 0} / {enrollment.courseCurriculum?.length || 0} bài</span>
-                              </div>
-                            </td>
-                            <td className="py-3 pr-4 text-right">
-                              <button 
-                                onClick={(e) => { e.stopPropagation(); openProgressModal(enrollment); }}
-                                className="bg-primary/20 hover:bg-primary/30 text-primary border border-primary/30 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm mr-2 whitespace-nowrap mb-2 sm:mb-0"
-                              >
-                                Đánh dấu
-                              </button>
-                              <button 
-                                onClick={(e) => { e.stopPropagation(); handleDelete(enrollment.courseId, enrollment.userId); }}
-                                className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm"
-                                title="Xóa khỏi khóa học"
-                              >
-                                <span className="material-symbols-outlined text-[16px]">delete</span>
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </React.Fragment>
-                    )
-                  })
-                )}
-              </tbody>
+                {enrollments.map(enrollment => (
+                  <tr key={enrollment.courseId + ':' + enrollment.userId} className="border-b border-outline-variant/30 last:border-0 hover:bg-surface-variant/20">
+                    <td className="py-3 pl-4 pr-4">
+                      <p className="text-white text-sm font-semibold">{enrollment.userName}</p>
+                      <p className="text-on-surface-variant text-xs font-mono mt-0.5">{enrollment.userEmail}</p>
+                    </td>
+                  <td className="py-3 pr-4">
+                    <span className="text-white text-sm font-semibold block line-clamp-2 max-w-xs">
+                      {enrollment.courseTitle}
+                    </span>
+                  </td>
+                  <td className="py-3 pr-4">
+                    {enrollment.registeredSchedules && enrollment.registeredSchedules.length > 0 ? (
+                      <div className="bg-surface-variant/50 p-2.5 rounded-xl border border-outline-variant/30">
+                        <p className="text-sm font-bold text-white mb-1">Đã đăng ký {enrollment.registeredSchedules.length} ca</p>
+                        <button onClick={() => { setSelectedDetails(enrollment); setIsDetailsModalOpen(true); }} className="text-xs text-primary hover:underline">Xem chi tiết</button>
+                      </div>
+                    ) : enrollment.registeredSchedule ? (
+                      <div className="bg-surface-variant/50 p-2.5 rounded-xl border border-outline-variant/30">
+                        <p className="text-sm font-bold text-white mb-1">{enrollment.registeredSchedule.name}</p>
+                        <div className="flex flex-col gap-1 text-xs text-on-surface-variant">
+                          <span className="flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[14px]">calendar_month</span>
+                            {enrollment.registeredSchedule.days || 'Chưa có ngày'}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-orange-500/10 text-orange-400 text-xs font-medium border border-orange-500/20">
+                        <span className="material-symbols-outlined text-[14px]">warning</span> Chưa đăng ký ca
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 pr-4">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-green-400">check_circle</span>
+                      <span className="text-sm font-bold text-white whitespace-nowrap">{enrollment.completedCurriculumIndexes?.length || 0} / {enrollment.courseCurriculum?.length || 0} bài</span>
+                    </div>
+                  </td>
+                  <td className="py-3 pr-4 text-right">
+                    <button
+                      onClick={() => { openProgressModal(enrollment); }}
+                      className="bg-primary/20 hover:bg-primary/30 text-primary border border-primary/30 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm mr-2 whitespace-nowrap mb-2 sm:mb-0"
+                    >
+                      Đánh dấu
+                    </button>
+                    <button
+                      onClick={() => { handleDelete(enrollment.courseId, enrollment.userId); }}
+                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm"
+                      title="Xóa khỏi khóa học"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">delete</span>
+                    </button>
+                  </td>
+                  </tr>
+                ))}              </tbody>
             </table>
           </div>
         )}
+        {!error && <PaginationControls result={result} onPageChange={setPage} busy={loading} />}
       </div>
 
       {/* Add Modal */}

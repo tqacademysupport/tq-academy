@@ -1,5 +1,5 @@
-import LithoAcademyHome from '@/components/LithoAcademyHome'
+import AcademyHome from '@/components/AcademyHome'
 
 export default function HomePage() {
-  return <LithoAcademyHome />
+  return <AcademyHome />
 }
