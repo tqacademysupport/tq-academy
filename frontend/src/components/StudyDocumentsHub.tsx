@@ -224,14 +224,14 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
 
   return (
     <div className={mode === 'public' ? 'space-y-8' : 'space-y-6'}>
-      <div className="academy-page-intro flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className={`flex flex-col justify-between gap-6 xl:flex-row xl:items-end ${mode === 'public' ? 'rounded-[0.625rem] bg-[var(--furniro-cream)] p-6 sm:p-8' : 'border-b border-outline-variant pb-6'}`}>
         <div className="space-y-2 max-w-2xl">
-          {mode === 'public' && <p className="public-eyebrow text-primary">Thư viện học viện</p>}
-          <h1 className="academy-page-title">
-            {mode === 'public' ? 'Tài liệu học tập và giáo trình' : 'Tài liệu học tập & Giáo trình lớp học'}
-          </h1>
-          <p className="text-sm text-on-surface-variant leading-relaxed">
-            Tổng hợp giáo trình, slide bài giảng, bài tập thực hành và biểu mẫu do giảng viên trực tiếp biên soạn cho học viên.
+          {mode === 'public' && <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#333333] dark:text-slate-300">Kho lưu trữ học thuật · TQ Academy</p>}
+          <h2 className={mode === 'public' ? 'text-2xl sm:text-3xl font-bold text-[#B88E2F]' : 'academy-page-title'}>
+            {mode === 'public' ? 'Giáo trình, Slide & Bài tập theo lớp' : 'Tài liệu học tập & Giáo trình lớp học'}
+          </h2>
+          <p className={mode === 'public' ? 'text-sm sm:text-base text-[#333333] dark:text-slate-300 leading-relaxed' : 'text-sm text-on-surface-variant leading-relaxed'}>
+            Tổng hợp giáo trình đóng bộ, slide thuyết giảng, bài tập thực hành và biểu mẫu tiêu chuẩn do giảng viên trực tiếp biên soạn cho từng khóa.
           </p>
         </div>
 
@@ -239,8 +239,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {canPublish ? (
             <button
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg btn-primary text-sm font-semibold"
-              style={mode === 'public' ? { color: '#FFFFFF' } : undefined}
+              className={mode === 'public' ? 'furniro-btn-gold h-12 px-6 text-sm uppercase tracking-wider' : 'inline-flex items-center gap-2 px-5 py-3 rounded-lg btn-primary text-sm font-semibold'}
+              style={{ color: '#FFFFFF' }}
             >
               <span className="material-symbols-outlined text-[19px]">upload_file</span>
               Đăng tài liệu mới
@@ -248,38 +248,42 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           ) : !user ? (
             <Link
               href="/login"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg btn-primary text-sm font-semibold"
-              style={mode === 'public' ? { color: '#FFFFFF' } : undefined}
+              className={mode === 'public' ? 'furniro-btn-gold h-12 px-6 text-sm uppercase tracking-wider no-underline' : 'inline-flex items-center gap-2 px-5 py-3 rounded-lg btn-primary text-sm font-semibold'}
+              style={{ color: '#FFFFFF' }}
             >
               <span className="material-symbols-outlined text-[18px]">login</span>
-              Đăng nhập để xem tài liệu nội bộ
+              Đăng nhập xem nội bộ
             </Link>
           ) : null}
 
           {mode === 'public' && (
             <Link
               href="/academy"
-              className="group inline-flex items-center gap-1.5 px-4 py-3 rounded-lg btn-social text-sm font-semibold"
+              className="furniro-btn-outline h-12 px-5 text-sm uppercase tracking-wider bg-white/70 dark:bg-transparent no-underline"
             >
-              Xem lịch học
-              <span aria-hidden="true" className="transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none">→</span>
+              Xem lịch học →
             </Link>
           )}
         </div>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-surface border border-outline-variant rounded-2xl public-document-panel p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-1.5">
+      <div className={mode === 'public' ? 'bg-[var(--furniro-highlight)] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4' : 'bg-surface border border-outline-variant rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4'}>
+        <div className="flex flex-wrap gap-2">
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
               onClick={() => { setSelectedCategory(cat); setPage(1) }}
               aria-pressed={selectedCategory === cat}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                selectedCategory === cat
-                  ? 'bg-primary-container text-on-primary-container'
-                  : 'bg-surface-container text-on-surface-variant hover:text-slate-900 dark:hover:text-white'
+              style={mode === 'public' && selectedCategory === cat ? { color: '#FFFFFF' } : undefined}
+              className={`px-3.5 py-2 text-xs font-semibold transition-colors ${
+                mode === 'public'
+                  ? selectedCategory === cat
+                    ? 'bg-[#B88E2F] text-white'
+                    : 'bg-white dark:bg-[#1C1A18] text-[#3A3A3A] dark:text-slate-200 hover:text-[#B88E2F]'
+                  : selectedCategory === cat
+                  ? 'rounded-lg bg-primary-container text-on-primary-container'
+                  : 'rounded-lg bg-surface-container text-on-surface-variant hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {cat}

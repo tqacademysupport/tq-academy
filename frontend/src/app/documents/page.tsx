@@ -1,14 +1,24 @@
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import StudyDocumentsHub from '@/components/StudyDocumentsHub'
+import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSections'
 
 export default function PublicDocumentsPage() {
   return (
-    <div className="public-academy min-h-screen bg-background text-on-surface flex flex-col">
+    <div className="furniro-public min-h-screen flex flex-col">
       <TopNavbar />
-      <main className="flex-1 pt-24 pb-16 px-5 sm:px-8 lg:px-12 max-w-[1424px] w-full mx-auto">
+      <FurniroPageBanner
+        title="Thư Viện Học Liệu"
+        bannerKey="documentsBannerTitle"
+        crumbs={[
+          { label: 'Trang chủ', href: '/' },
+          { label: 'Tài liệu' },
+        ]}
+      />
+      <main className="flex-1 py-10 furniro-container">
         <StudyDocumentsHub mode="public" />
       </main>
+      <FurniroFeaturesStrip />
       <Footer />
     </div>
   )

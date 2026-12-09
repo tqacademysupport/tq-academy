@@ -63,20 +63,35 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-  return (
-    <header className="sticky top-0 z-40 flex h-14 w-full shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-4 md:px-8">
-      <div className="flex-1 flex items-center gap-2 sm:gap-4">
-        {pathname !== '/dashboard' && (
-          <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-on-surface-variant p-2 hover:bg-surface-variant/50 rounded-lg transition-colors">
-            <span className="material-symbols-outlined">arrow_back</span>
-          </button>
-        )}
-        <button type="button" aria-label="Mở thanh điều hướng" aria-controls="dashboard-navigation" aria-expanded={menuOpen} onClick={onMenuClick} className="md:hidden text-on-surface-variant p-2 hover:bg-surface-variant/50 rounded-lg transition-colors">
-          <span className="material-symbols-outlined">menu</span>
-        </button>
-        <Link href="/dashboard" className={`${pathname === '/dashboard' ? '' : 'hidden sm:inline'} font-heading text-sm font-semibold text-on-surface-variant hover:text-primary`}>Cổng đào tạo</Link>
-      </div>
-      <div className="flex items-center gap-2">
+      return (
+        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 md:px-7">
+          <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
+            {pathname !== '/dashboard' && (
+              <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
+                <span className="material-symbols-outlined">arrow_back</span>
+              </button>
+            )}
+            <button type="button" aria-label="Mở thanh điều hướng" aria-controls="dashboard-navigation" aria-expanded={menuOpen} onClick={onMenuClick} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
+              <span className="material-symbols-outlined">menu</span>
+            </button>
+
+            {/* Aurora Pill Search Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                router.push('/dashboard/courses')
+              }}
+              className="hidden sm:flex items-center gap-2.5 w-full max-w-[380px] h-10 rounded-full bg-[#EBF2F5] dark:bg-[#172130] px-4 text-sm text-[#4D595E] dark:text-slate-300"
+            >
+              <span className="material-symbols-outlined text-[18px] text-[#77878F]">search</span>
+              <input
+                type="search"
+                placeholder="Tìm lớp học, lịch dạy, tài liệu..."
+                className="w-full bg-transparent border-0 p-0 text-sm text-[#1B2124] dark:text-white placeholder:text-[#77878F] focus:ring-0 focus:outline-none"
+              />
+            </form>
+          </div>
+          <div className="flex items-center gap-2.5">
         <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
           <span className="material-symbols-outlined text-[20px] text-on-surface-variant hover:text-on-surface transition-colors">
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}

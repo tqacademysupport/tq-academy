@@ -140,9 +140,9 @@ export default function Sidebar({
                       aria-label={isCollapsed ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
                       onClick={closeMobile}
-                      className={`grid min-h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-3 rounded-md border-l-2 px-3 py-2 text-left text-sm transition-colors md:min-h-9 md:py-1.5 ${isCollapsed ? 'md:grid-cols-1 md:justify-items-center' : ''} ${active
-                        ? 'border-[var(--academy-accent)] bg-primary-container font-semibold text-on-primary-container'
-                        : 'border-transparent font-medium text-on-surface-variant hover:bg-surface-variant hover:text-on-surface'}`}
+                      className={`grid min-h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-3 rounded-lg px-3.5 py-2 text-left text-[13.5px] transition-colors md:min-h-9 ${isCollapsed ? 'md:grid-cols-1 md:justify-items-center' : ''} ${active
+                        ? 'bg-[#EAF3FD] dark:bg-[#143560] font-bold text-[#3385F0] dark:text-[#7DB1F5]'
+                        : 'font-medium text-[#4D595E] dark:text-slate-400 hover:bg-[#EBF2F5] dark:hover:bg-[#172130] hover:text-[#1B2124] dark:hover:text-white'}`}
                     >
                       <div className="w-6 h-6 flex items-center justify-center justify-self-center shrink-0">
                         <span
@@ -162,6 +162,28 @@ export default function Sidebar({
             </div>
           ))}
         </div>
+
+        {/* Aurora Bottom Mascot Academy Support Card */}
+        {!isCollapsed && (
+          <div className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
+            <p className="text-xs font-bold text-[#1B2124] dark:text-white">Lịch học &amp; Học liệu</p>
+            <img
+              src="/images/aurora/5.webp"
+              alt=""
+              className="mx-auto h-14 w-auto object-contain"
+            />
+            <p className="text-[11px] text-[#4D595E] dark:text-slate-300 leading-snug">
+              Nhắc ca học tự động qua Gmail &amp; lưu trữ video 24/7
+            </p>
+            <Link
+              href="/documents"
+              className="block w-full rounded-lg bg-[#1B2124] hover:bg-[#262D30] py-1.5 text-xs font-bold text-white no-underline transition-colors"
+              style={{ color: '#FFFFFF' }}
+            >
+              Mở Kho Tài Liệu
+            </Link>
+          </div>
+        )}
 
         {/* Footer Items */}
         <div className="mt-auto px-2 pt-3 pb-2 border-t border-outline-variant/30 flex flex-col gap-1">

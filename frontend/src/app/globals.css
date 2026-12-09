@@ -222,11 +222,17 @@
     font-family: var(--font-lora), 'Times New Roman', serif;
     font-weight: 500;
     letter-spacing: -.025em;
-    line-height: 1.12;
+    line-height: 1.1;
+  }
+
+  .academy-editorial-italic {
+    font-family: var(--font-lora), 'Times New Roman', serif;
+    font-style: italic;
+    font-weight: 400;
   }
 
   .academy-section-label {
-    @apply inline-flex items-center gap-3 text-sm font-medium;
+    @apply inline-flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em];
     color: var(--academy-accent);
   }
 
@@ -239,21 +245,278 @@
   }
 
   .academy-public-intro {
-    @apply border-y border-outline-variant py-6 sm:py-10;
+    @apply border-b border-outline-variant py-8 sm:py-12;
+  }
+
+  /* Subtle Architectural Blueprint Grid & Paper Grain */
+  .editorial-blueprint-grid {
+    background-image:
+      linear-gradient(to right, rgba(11, 33, 63, 0.038) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(11, 33, 63, 0.038) 1px, transparent 1px);
+    background-size: 72px 72px;
+  }
+
+  .dark .editorial-blueprint-grid {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 72px 72px;
+  }
+
+  /* Corner Registration Marks (Monocle / Architectural Print Detail) */
+  .editorial-frame-marks {
+    position: relative;
+  }
+
+  .editorial-frame-marks::before,
+  .editorial-frame-marks::after {
+    content: '';
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .editorial-frame-marks::before {
+    top: -1px;
+    left: -1px;
+    border-top: 1.5px solid #1A8742;
+    border-left: 1.5px solid #1A8742;
+  }
+
+  .editorial-frame-marks::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 1.5px solid #0B213F;
+    border-right: 1.5px solid #0B213F;
+  }
+
+  .dark .editorial-frame-marks::after {
+    border-bottom-color: #A1D7B2;
+    border-right-color: #A1D7B2;
+  }
+
+  /* Architectural Inverted Curtain Wipe Row */
+  .editorial-curtain-row {
+    position: relative;
+    transition: background-color 180ms ease-out, border-color 180ms ease-out;
+  }
+
+  .editorial-curtain-row::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #1A8742;
+    transform: scaleY(0);
+    transform-origin: center;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .editorial-curtain-row:hover::before,
+  .editorial-curtain-row:focus-within::before {
+    transform: scaleY(1);
+  }
+
+  /* Deep Oxford Navy Atelier Band */
+  .editorial-navy-band {
+    background-color: #0B213F;
+    color: #FAF9F6;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 80px 80px;
   }
 
   .academy-dashboard-shell {
-    --color-background: #f6f7f7;
-    --color-outline-variant: #dee2e5;
-    --color-surface-container: #eff1f2;
-    --color-surface-variant: #eff1f2;
+    font-family: 'Plus Jakarta Sans', var(--font-inter), system-ui, sans-serif;
+    --color-background: #F7FAFC;
+    --color-surface: #FFFFFF;
+    --color-outline-variant: #DBE6EB;
+    --color-surface-container: #EBF2F5;
+    --color-surface-variant: #EBF2F5;
+    --color-on-surface: #1B2124;
+    --color-on-surface-variant: #4D595E;
+    --color-primary: #3385F0;
+    --color-primary-container: #EAF3FD;
+    --color-on-primary-container: #2B71CC;
   }
 
   .dark .academy-dashboard-shell {
-    --color-background: #10151e;
-    --color-outline-variant: #27303d;
-    --color-surface-container: #171e29;
-    --color-surface-variant: #1c2634;
+    font-family: 'Plus Jakarta Sans', var(--font-inter), system-ui, sans-serif;
+    --color-background: #0B1017;
+    --color-surface: #111822;
+    --color-outline-variant: #1F2A38;
+    --color-surface-container: #172130;
+    --color-surface-variant: #1C2738;
+    --color-primary: #589BF3;
+    --color-primary-container: #143560;
+    --color-on-primary-container: #C6DDFB;
+  }
+
+  /* =====================================================================
+     FURNIRO PUBLIC DESIGN SYSTEM — CALIBRATED FLUID SCALE (1.25 RATIO)
+     ===================================================================== */
+  .furniro-public {
+    font-family: 'Plus Jakarta Sans', var(--font-inter), system-ui, sans-serif;
+    background-color: #FFFFFF;
+    color: #333333;
+    font-size: 0.9375rem; /* 15px calibrated base */
+    line-height: 1.55;
+    --furniro-gold: #B88E2F;
+    --furniro-gold-dark: #A07A24;
+    --furniro-cream: #FFF3E3;
+    --furniro-sand: #FCF8F3;
+    --furniro-highlight: #F9F1E7;
+    --furniro-card: #F4F5F7;
+    --furniro-ink: #3A3A3A;
+    --furniro-muted: #898989;
+    --scale-h1: clamp(1.875rem, 1.45rem + 1.65vw, 2.75rem); /* 30px -> 44px */
+    --scale-h2: clamp(1.5rem, 1.25rem + 0.95vw, 2.0625rem); /* 24px -> 33px */
+    --scale-h3: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem); /* 17px -> 20px */
+    --scale-section-y: clamp(2.75rem, 4.5vw, 4.25rem); /* 44px -> 68px */
+  }
+
+  .dark .furniro-public {
+    background-color: #121110;
+    color: #F4EFE8;
+    --furniro-cream: #241F17;
+    --furniro-sand: #1B1814;
+    --furniro-highlight: #1E1A15;
+    --furniro-card: #1C1A18;
+    --furniro-ink: #F5F0E8;
+    --furniro-muted: #A8A095;
+  }
+
+  .furniro-container {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 1200px;
+    padding-inline: clamp(1rem, 3.5vw, 2.25rem);
+  }
+
+  .furniro-h1 {
+    font-size: var(--scale-h1);
+    line-height: 1.16;
+    letter-spacing: -0.015em;
+  }
+
+  .furniro-h2 {
+    font-size: var(--scale-h2);
+    line-height: 1.22;
+    letter-spacing: -0.012em;
+  }
+
+  .furniro-h3 {
+    font-size: var(--scale-h3);
+    line-height: 1.3;
+    letter-spacing: -0.008em;
+  }
+
+  .furniro-btn-gold {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #B88E2F;
+    color: #FFFFFF !important;
+    font-weight: 700;
+    border: 1px solid #B88E2F;
+    border-radius: 0;
+    transition: background-color 200ms ease, border-color 200ms ease, transform 150ms ease;
+  }
+
+  .furniro-btn-gold:hover {
+    background-color: #A07A24;
+    border-color: #A07A24;
+  }
+
+  .furniro-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: transparent;
+    color: #B88E2F;
+    font-weight: 600;
+    border: 1px solid #B88E2F;
+    border-radius: 0;
+    transition: background-color 200ms ease, color 200ms ease, transform 150ms ease;
+  }
+
+  .furniro-btn-outline:hover {
+    background-color: #B88E2F;
+    color: #FFFFFF !important;
+  }
+
+  .furniro-btn-light {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #FFFFFF;
+    color: #B88E2F !important;
+    font-weight: 600;
+    border-radius: 0;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  .furniro-btn-light:hover {
+    background-color: #B88E2F;
+    color: #FFFFFF !important;
+  }
+
+  /* Furniro Product/Course Card Hover Scrim Overlay */
+  .furniro-card-overlay {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+
+  .furniro-card-overlay > .furniro-overlay-inner {
+    transform: translateY(12px);
+    transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .furniro-card:is(:hover, :focus-within, [data-open="true"]) .furniro-card-overlay {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .furniro-card:is(:hover, :focus-within, [data-open="true"]) .furniro-card-overlay > .furniro-overlay-inner {
+    transform: translateY(0);
+  }
+
+  /* Furniro Rooms Carousel Dots */
+  .furniro-dot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    transition: border-color 0.25s ease;
+  }
+
+  .furniro-dot::before {
+    content: '';
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background-color: #D8D8D8;
+    transition: background-color 0.25s ease;
+  }
+
+  .furniro-dot[aria-current="true"] {
+    border-color: #B88E2F;
+  }
+
+  .furniro-dot[aria-current="true"]::before {
+    background-color: #B88E2F;
   }
 
   .public-academy {
@@ -283,11 +546,13 @@
   }
 
   .public-academy .academy-page-intro {
-    @apply rounded-lg border-outline-variant bg-surface text-on-surface;
+    border-radius: 8px;
+    @apply border-outline-variant bg-surface text-on-surface;
   }
 
   .public-academy .public-document-panel {
-    @apply min-w-0 rounded-lg;
+    border-radius: 8px;
+    @apply min-w-0;
     animation: none;
   }
 
@@ -299,8 +564,17 @@
     @apply bg-[#0B213F] text-[#FFFFFF] hover:bg-[#183755];
   }
 
+  .public-academy [class~="rounded-md"] {
+    border-radius: 6px;
+  }
+
+  .public-academy [class~="rounded-lg"] {
+    border-radius: 8px;
+  }
+
   .public-academy :is(.btn-primary, .btn-social, button) {
-    @apply rounded-md duration-150 ease-out;
+    border-radius: 6px;
+    @apply duration-150 ease-out;
     transition-property: background-color, border-color, color, opacity, transform;
   }
 
@@ -615,6 +889,15 @@ html:not(.dark) .bg-blue-700 .text-white,
 html:not(.dark) .bg-blue-700.text-white,
 html:not(.dark) .bg-indigo-600 .text-white,
 html:not(.dark) .bg-indigo-600.text-white,
+html:not(.dark) .bg-\[\#B88E2F\] .text-white,
+html:not(.dark) .bg-\[\#B88E2F\].text-white,
+html:not(.dark) .bg-\[\#3385F0\] .text-white,
+html:not(.dark) .bg-\[\#3385F0\].text-white,
+html:not(.dark) .bg-\[\#2EC1AC\] .text-white,
+html:not(.dark) .bg-\[\#2EC1AC\].text-white,
+html:not(.dark) .bg-\[\#E97171\] .text-white,
+html:not(.dark) .bg-\[\#E97171\].text-white,
+html:not(.dark) .bg-\[\#3A3A3A\]\/75 .text-white,
 html:not(.dark) .bg-primary .text-white,
 html:not(.dark) .bg-primary.text-white {
   color: #ffffff !important;

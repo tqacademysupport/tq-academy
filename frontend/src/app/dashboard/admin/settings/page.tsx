@@ -4,6 +4,11 @@ import React, { useState } from 'react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import RichTextEditor from '@/components/ui/RichTextEditor';
+import {
+  DEFAULT_PUBLIC_UI_CMS,
+  parsePublicUiCms,
+  type PublicUiCmsConfig,
+} from '@/lib/publicUiCms';
 const MySwal = withReactContent(Swal);
 
 export default function AdminSettingsPage() {
@@ -73,6 +78,8 @@ export default function AdminSettingsPage() {
     ] as any[]
   });
 
+  const [furniroCms, setFurniroCms] = useState<PublicUiCmsConfig>(DEFAULT_PUBLIC_UI_CMS);
+
   const [homeStats, setHomeStats] = useState({
     orders: '1,284',
     revenue: '45.2M',
@@ -102,6 +109,15 @@ export default function AdminSettingsPage() {
 
   // Fetch settings
   React.useEffect(() => {
+    fetch('/api/pages/home-furniro', { cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data?.content) {
+          setFurniroCms(parsePublicUiCms(data.content));
+        }
+      })
+      .catch(() => {});
+
     fetch('/api/admin/settings', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
       .then(res => res.json())
       .then(data => {
@@ -275,15 +291,28 @@ export default function AdminSettingsPage() {
         home_stats_users: homeStats.users,
         home_stats_growth: homeStats.growth
       };
-      await fetch('/api/admin/settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
-      });
-      MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu thay đổi cấu hình!' })
+      await Promise.all([
+        fetch('/api/admin/settings', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        }),
+        fetch('/api/admin/pages/home-furniro', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            title: 'Cấu hình Giao diện Furniro TQ Academy',
+            content: JSON.stringify(furniroCms)
+          })
+        })
+      ]);
+      MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu toàn bộ cấu hình & giao diện!' })
     } catch (err) {
       MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể lưu cài đặt' });
     }
@@ -786,138 +815,379 @@ export default function AdminSettingsPage() {
           )}
 
           {activeTab === 'landing' && (
-            <div className="space-y-8 animate-fade-in-up">
-              {/* Hero Section */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <h3 className="text-xl font-bold text-on-surface border-b border-outline-variant/30 pb-2">Phần: Tiêu đề & Giới thiệu</h3>
-                <div className="space-y-4">
+            <div className="space-y-6 animate-fade-in-up max-w-5xl">
+              <div className="p-4 rounded-xl bg-[#EAF3FD] dark:bg-[#143560] border border-[#3385F0]/30 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-[#1B2124] dark:text-white font-medium">
+                  Chỉnh sửa trực tiếp toàn bộ nội dung, ảnh, nút bấm và tiêu đề trên <strong>Trang chủ, Khóa học, Tài liệu &amp; Liên hệ</strong>. Admin cũng có thể bấm nút <strong>“Sửa nhanh giao diện”</strong> ở góc trái dưới Trang chủ để gõ sửa tại chỗ.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setFurniroCms(DEFAULT_PUBLIC_UI_CMS)}
+                  className="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface text-xs font-semibold text-on-surface hover:bg-surface-container"
+                >
+                  Khôi phục mặc định
+                </button>
+              </div>
+
+              {/* 1. HERO SECTION */}
+              <div className="bg-surface border border-outline-variant rounded-xl p-5 space-y-4">
+                <h3 className="text-base font-bold text-on-surface border-b border-outline-variant pb-2">
+                  1. Khối Mở đầu (Hero Studio &amp; Thẻ nổi nền kem)
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="block text-sm font-medium text-on-surface mb-2">Tiêu đề chính <span className="text-cyan-400 font-normal">(Bôi đen chữ và chọn B (In đậm) để tạo hiệu ứng phát sáng)</span></label>
-                    <RichTextEditor
-                      value={homeSettings.title}
-                      onChange={(val) => setHomeSettings({ ...homeSettings, title: val })}
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Dòng nhãn nhỏ phía trên</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.hero.eyebrow}
+                      onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, eyebrow: e.target.value } })}
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-on-surface mb-2">Mô tả ngắn (Dưới tiêu đề)</label>
-                    <RichTextEditor
-                      value={homeSettings.desc}
-                      onChange={(val) => setHomeSettings({ ...homeSettings, desc: val })}
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Tiêu đề chính — Dòng 1</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.hero.titleLine1}
+                      onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, titleLine1: e.target.value } })}
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Tiêu đề chính — Dòng 2</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.hero.titleLine2}
+                      onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, titleLine2: e.target.value } })}
+                    />
+                  </div>
+                  <div className="md:col-span-3">
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Đoạn mô tả giới thiệu</label>
+                    <textarea
+                      rows={2}
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.hero.description}
+                      onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, description: e.target.value } })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Ảnh nền Hero (URL hoặc /images/...)</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.hero.heroImage}
+                      onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, heroImage: e.target.value } })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Nút chính (Chữ &amp; Đường dẫn)</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        className="input-glass px-3 py-2 rounded-lg text-sm"
+                        value={furniroCms.hero.primaryCtaLabel}
+                        onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, primaryCtaLabel: e.target.value } })}
+                      />
+                      <input
+                        type="text"
+                        className="input-glass px-3 py-2 rounded-lg text-sm"
+                        value={furniroCms.hero.primaryCtaHref}
+                        onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, primaryCtaHref: e.target.value } })}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Nút phụ (Chữ &amp; Đường dẫn)</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        className="input-glass px-3 py-2 rounded-lg text-sm"
+                        value={furniroCms.hero.secondaryCtaLabel}
+                        onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, secondaryCtaLabel: e.target.value } })}
+                      />
+                      <input
+                        type="text"
+                        className="input-glass px-3 py-2 rounded-lg text-sm"
+                        value={furniroCms.hero.secondaryCtaHref}
+                        onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, secondaryCtaHref: e.target.value } })}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Stats Section */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <h3 className="text-xl font-bold text-on-surface border-b border-outline-variant/30 pb-2">Phần: Các con số ấn tượng (Thống kê ảo)</h3>
-                
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Đơn hàng</label>
-                    <input type="text" className="input-glass w-full" value={homeStats.orders} onChange={e => setHomeStats({...homeStats, orders: e.target.value})} placeholder="VD: 1,284" />
+              {/* 2. BROWSE CATEGORIES (3 CARDS) */}
+              <div className="bg-surface border border-outline-variant rounded-xl p-5 space-y-4">
+                <h3 className="text-base font-bold text-on-surface border-b border-outline-variant pb-2">
+                  2. Hệ Sinh Thái Học Tập (3 Thẻ Danh mục)
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Tiêu đề mục</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.rangeTitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, rangeTitle: e.target.value })}
+                    />
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Doanh thu</label>
-                    <input type="text" className="input-glass w-full" value={homeStats.revenue} onChange={e => setHomeStats({...homeStats, revenue: e.target.value})} placeholder="VD: 45.2M" />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Người dùng</label>
-                    <input type="text" className="input-glass w-full" value={homeStats.users} onChange={e => setHomeStats({...homeStats, users: e.target.value})} placeholder="VD: 342" />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Tăng trưởng</label>
-                    <input type="text" className="input-glass w-full" value={homeStats.growth} onChange={e => setHomeStats({...homeStats, growth: e.target.value})} placeholder="VD: +24.8%" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Features Section */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <h3 className="text-xl font-bold text-on-surface border-b border-outline-variant/30 pb-2">Phần: Tính năng nổi bật</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Tiêu đề (Title)</label>
-                    <input type="text" className="input-glass w-full" value={homeFeatures.title} onChange={e => setHomeFeatures({...homeFeatures, title: e.target.value})} />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Mô tả (Description)</label>
-                    <input type="text" className="input-glass w-full" value={homeFeatures.desc} onChange={e => setHomeFeatures({...homeFeatures, desc: e.target.value})} />
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Mô tả mục</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.rangeSubtitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, rangeSubtitle: e.target.value })}
+                    />
                   </div>
                 </div>
-
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-lg font-semibold text-primary">Danh sách Tính năng <a href="https://fonts.google.com/icons?icon.set=Material+Symbols" target="_blank" rel="noreferrer" className="text-sm font-normal text-blue-400 hover:underline ml-2">(Tra cứu mã Icon tại đây)</a></h4>
-                    <button onClick={() => setHomeFeatures({...homeFeatures, list: [...homeFeatures.list, { icon: 'star', color: 'text-cyan-400', bgColor: 'bg-cyan-500/10', title: 'Tính năng mới', desc: 'Mô tả tính năng' }]})} className="btn-primary py-1.5 px-3 text-sm">
-                      <span className="material-symbols-outlined text-sm mr-1">add</span> Thêm Tính năng
-                    </button>
-                  </div>
-                  
-                  {homeFeatures.list.map((item, index) => (
-                    <div key={index} className="flex flex-col gap-3 p-4 bg-background/50 rounded-lg border border-outline-variant/30">
-                      <div className="flex justify-between items-center">
-                        <span className="font-bold text-on-surface-variant">Thẻ #{index + 1}</span>
-                        <button onClick={() => setHomeFeatures({...homeFeatures, list: homeFeatures.list.filter((_, i) => i !== index)})} className="text-red-400 hover:text-red-300">
-                          <span className="material-symbols-outlined">delete</span>
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        <input type="text" placeholder="Tiêu đề" className="input-glass" value={item.title} onChange={e => { const newList = [...homeFeatures.list]; newList[index].title = e.target.value; setHomeFeatures({...homeFeatures, list: newList}); }} />
-                        <input type="text" placeholder="Icon (Tên Google Font Icon)" className="input-glass" value={item.icon} onChange={e => { const newList = [...homeFeatures.list]; newList[index].icon = e.target.value; setHomeFeatures({...homeFeatures, list: newList}); }} />
-                        <input type="text" placeholder="Màu Icon (Tailwind class)" className="input-glass" value={item.color} onChange={e => { const newList = [...homeFeatures.list]; newList[index].color = e.target.value; setHomeFeatures({...homeFeatures, list: newList}); }} />
-                        <input type="text" placeholder="Màu Nền (Tailwind class)" className="input-glass" value={item.bgColor} onChange={e => { const newList = [...homeFeatures.list]; newList[index].bgColor = e.target.value; setHomeFeatures({...homeFeatures, list: newList}); }} />
-                      </div>
-                      <input type="text" placeholder="Mô tả" className="input-glass w-full" value={item.desc} onChange={e => { const newList = [...homeFeatures.list]; newList[index].desc = e.target.value; setHomeFeatures({...homeFeatures, list: newList}); }} />
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {furniroCms.categories.map((cat, idx) => (
+                    <div key={idx} className="p-3.5 rounded-lg border border-outline-variant bg-background space-y-2">
+                      <span className="text-xs font-bold text-primary">Danh mục #{idx + 1}</span>
+                      <input
+                        type="text"
+                        placeholder="Tên danh mục"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={cat.label}
+                        onChange={e => {
+                          const next = [...furniroCms.categories];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          setFurniroCms({ ...furniroCms, categories: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Mô tả phụ"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={cat.subtitle}
+                        onChange={e => {
+                          const next = [...furniroCms.categories];
+                          next[idx] = { ...next[idx], subtitle: e.target.value };
+                          setFurniroCms({ ...furniroCms, categories: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Link ảnh (/images/...)"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={cat.image}
+                        onChange={e => {
+                          const next = [...furniroCms.categories];
+                          next[idx] = { ...next[idx], image: e.target.value };
+                          setFurniroCms({ ...furniroCms, categories: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Đường dẫn (/academy)"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={cat.href}
+                        onChange={e => {
+                          const next = [...furniroCms.categories];
+                          next[idx] = { ...next[idx], href: e.target.value };
+                          setFurniroCms({ ...furniroCms, categories: next });
+                        }}
+                      />
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Services Section */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <h3 className="text-xl font-bold text-on-surface border-b border-outline-variant/30 pb-2">Phần: Dịch vụ cung cấp</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Tiêu đề (Title)</label>
-                    <input type="text" className="input-glass w-full" value={homeServices.title} onChange={e => setHomeServices({...homeServices, title: e.target.value})} />
+              {/* 3. COURSES HEADING & ROOMS CAROUSEL */}
+              <div className="bg-surface border border-outline-variant rounded-xl p-5 space-y-4">
+                <h3 className="text-base font-bold text-on-surface border-b border-outline-variant pb-2">
+                  3. Tiêu đề Khóa học &amp; Băng truyền Không gian Lớp học
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Tiêu đề phần Khóa học</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.coursesTitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, coursesTitle: e.target.value })}
+                    />
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-on-surface">Mô tả (Description)</label>
-                    <input type="text" className="input-glass w-full" value={homeServices.desc} onChange={e => setHomeServices({...homeServices, desc: e.target.value})} />
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Dòng hướng dẫn dưới tiêu đề Khóa học</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.coursesSubtitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, coursesSubtitle: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Tiêu đề Băng truyền (Nền cát ấm)</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.roomsTitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, roomsTitle: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Mô tả Băng truyền</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.roomsDescription}
+                      onChange={e => setFurniroCms({ ...furniroCms, roomsDescription: e.target.value })}
+                    />
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-lg font-semibold text-primary">Danh sách Dịch vụ <a href="https://fonts.google.com/icons?icon.set=Material+Symbols" target="_blank" rel="noreferrer" className="text-sm font-normal text-blue-400 hover:underline ml-2">(Tra cứu mã Icon tại đây)</a></h4>
-                    <button onClick={() => setHomeServices({...homeServices, list: [...homeServices.list, { icon: 'star', color: 'text-[#00f2fe]', title: 'Dịch vụ mới', desc: 'Mô tả dịch vụ', glow: 'rgba(6,182,212,0.1)', link: '/dashboard' }]})} className="btn-primary py-1.5 px-3 text-sm">
-                      <span className="material-symbols-outlined text-sm mr-1">add</span> Thêm Dịch vụ
-                    </button>
-                  </div>
-                  
-                  {homeServices.list.map((item, index) => (
-                    <div key={index} className="flex flex-col gap-3 p-4 bg-background/50 rounded-lg border border-outline-variant/30">
-                      <div className="flex justify-between items-center">
-                        <span className="font-bold text-on-surface-variant">Thẻ #{index + 1}</span>
-                        <button onClick={() => setHomeServices({...homeServices, list: homeServices.list.filter((_, i) => i !== index)})} className="text-red-400 hover:text-red-300">
-                          <span className="material-symbols-outlined">delete</span>
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        <input type="text" placeholder="Tiêu đề" className="input-glass" value={item.title} onChange={e => { const newList = [...homeServices.list]; newList[index].title = e.target.value; setHomeServices({...homeServices, list: newList}); }} />
-                        <input type="text" placeholder="Icon (Google Font)" className="input-glass" value={item.icon} onChange={e => { const newList = [...homeServices.list]; newList[index].icon = e.target.value; setHomeServices({...homeServices, list: newList}); }} />
-                        <input type="text" placeholder="Màu Icon (Tailwind/HEX)" className="input-glass" value={item.color} onChange={e => { const newList = [...homeServices.list]; newList[index].color = e.target.value; setHomeServices({...homeServices, list: newList}); }} />
-                        <input type="text" placeholder="Màu Glow (rgba)" className="input-glass" value={item.glow} onChange={e => { const newList = [...homeServices.list]; newList[index].glow = e.target.value; setHomeServices({...homeServices, list: newList}); }} />
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <input type="text" placeholder="Mô tả dịch vụ" className="input-glass w-full" value={item.desc} onChange={e => { const newList = [...homeServices.list]; newList[index].desc = e.target.value; setHomeServices({...homeServices, list: newList}); }} />
-                        <input type="text" placeholder="Link chuyển hướng (VD: /dashboard/tiktok)" className="input-glass w-full" value={item.link || ''} onChange={e => { const newList = [...homeServices.list]; newList[index].link = e.target.value; setHomeServices({...homeServices, list: newList}); }} />
-                      </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                  {furniroCms.rooms.map((slide, idx) => (
+                    <div key={idx} className="p-3 rounded-lg border border-outline-variant bg-background space-y-2">
+                      <span className="text-xs font-bold text-primary">Slide #{idx + 1}</span>
+                      <input
+                        type="text"
+                        placeholder="Nhãn phụ"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={slide.tag}
+                        onChange={e => {
+                          const next = [...furniroCms.rooms];
+                          next[idx] = { ...next[idx], tag: e.target.value };
+                          setFurniroCms({ ...furniroCms, rooms: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Tiêu đề slide"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={slide.title}
+                        onChange={e => {
+                          const next = [...furniroCms.rooms];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setFurniroCms({ ...furniroCms, rooms: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Ảnh (/images/...)"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={slide.image}
+                        onChange={e => {
+                          const next = [...furniroCms.rooms];
+                          next[idx] = { ...next[idx], image: e.target.value };
+                          setFurniroCms({ ...furniroCms, rooms: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Link (/documents)"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={slide.href}
+                        onChange={e => {
+                          const next = [...furniroCms.rooms];
+                          next[idx] = { ...next[idx], href: e.target.value };
+                          setFurniroCms({ ...furniroCms, rooms: next });
+                        }}
+                      />
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* 4. GALLERY & 4 GUARANTEES & SUBPAGE BANNERS */}
+              <div className="bg-surface border border-outline-variant rounded-xl p-5 space-y-4">
+                <h3 className="text-base font-bold text-on-surface border-b border-outline-variant pb-2">
+                  4. Bộ ghép ảnh #TQAcademy, 4 Cam kết &amp; Tiêu đề Banner trang con
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Banner trang Khóa học</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.academyBannerTitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, academyBannerTitle: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Banner trang Tài liệu</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.documentsBannerTitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, documentsBannerTitle: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Banner trang Liên hệ</label>
+                    <input
+                      type="text"
+                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                      value={furniroCms.contactBannerTitle}
+                      onChange={e => setFurniroCms({ ...furniroCms, contactBannerTitle: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                  {furniroCms.features.map((feat, idx) => (
+                    <div key={idx} className="p-3 rounded-lg border border-outline-variant bg-background space-y-2">
+                      <span className="text-xs font-bold text-primary">Cam kết #{idx + 1}</span>
+                      <input
+                        type="text"
+                        placeholder="Mã Icon Material"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={feat.icon}
+                        onChange={e => {
+                          const next = [...furniroCms.features];
+                          next[idx] = { ...next[idx], icon: e.target.value };
+                          setFurniroCms({ ...furniroCms, features: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Tiêu đề cam kết"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={feat.title}
+                        onChange={e => {
+                          const next = [...furniroCms.features];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setFurniroCms({ ...furniroCms, features: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Mô tả ngắn"
+                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                        value={feat.text}
+                        onChange={e => {
+                          const next = [...furniroCms.features];
+                          next[idx] = { ...next[idx], text: e.target.value };
+                          setFurniroCms({ ...furniroCms, features: next });
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-on-surface-variant mb-2">
+                    9 Ô Ảnh Thư viện #TQAcademy (Dán link ảnh cho từng ô từ 1 đến 9)
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {furniroCms.galleryImages.map((imgUrl, idx) => (
+                      <input
+                        key={idx}
+                        type="text"
+                        placeholder={`Ảnh ô #${idx + 1}`}
+                        className="input-glass px-2.5 py-1.5 rounded text-xs"
+                        value={imgUrl}
+                        onChange={e => {
+                          const next = [...furniroCms.galleryImages];
+                          next[idx] = e.target.value;
+                          setFurniroCms({ ...furniroCms, galleryImages: next });
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

@@ -1,118 +1,102 @@
-import type { Metadata } from 'next';
-import TopNavbar from '@/components/layout/TopNavbar';
-import Footer from '@/components/layout/Footer';
-import ContactForm from '@/components/ContactForm';
-import { serverApiFetch } from '@/lib/api';
+import type { Metadata } from 'next'
+import TopNavbar from '@/components/layout/TopNavbar'
+import Footer from '@/components/layout/Footer'
+import ContactForm from '@/components/ContactForm'
+import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSections'
+import { serverApiFetch } from '@/lib/api'
 
 export const metadata: Metadata = {
-  title: 'Liên hệ | TQMEDIA',
-  description: 'Liên hệ TQ Academy - Chúng tôi luôn sẵn sàng hỗ trợ bạn 24/7',
-};
+  title: 'Liên hệ Học vụ',
+  description: 'Liên hệ Văn phòng Học vụ TQ Academy — Tư vấn lộ trình, lịch khai giảng và hỗ trợ học viên.',
+}
 
 export default async function ContactPage() {
-  let settings: any = {};
+  let settings: Record<string, string> = {}
   try {
-    const res = await serverApiFetch('/api/settings', { cache: 'no-store' });
+    const res = await serverApiFetch('/api/settings', { cache: 'no-store' })
     if (res && res.ok) {
-      settings = await res.json();
+      settings = await res.json()
     }
-  } catch (err) {}
+  } catch {}
 
-  let mapIframe = settings.contact_map_iframe || '';
-  mapIframe = mapIframe.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
-  if (!mapIframe) {
-    mapIframe = '<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3919.319350036697!2d106.7027581152604!3d10.786834992314644!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x31752f4ae1b99a9b%3A0x6b44766d6d7bbda4!2zMTIzIMSQxrDhu51uZyBUw7RuIMSQ4bupYyBUaOG6r25nLCBC4bq_biBOZ2jDqSwgUXXhuq1uIDEsIEjhu5MgQ2jDrSBNaW5oLCBWaeG7h3QgTmFt!5e0!3m2!1svi!2s!4v1717234567890!5m2!1svi!2s" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade" class="filter invert-[90%] hue-rotate-180 contrast-80 w-full h-full"></iframe>';
-  } else if (mapIframe.includes('<iframe')) {
-    if (!mapIframe.includes('class=')) {
-      mapIframe = mapIframe.replace('<iframe', '<iframe class="filter invert-[90%] hue-rotate-180 contrast-80 w-full h-full"');
-    }
-  }
-
-  const hotline = settings.contact_hotline || "090 123 4567";
-  const email = settings.contact_email || "support@tqmedia.com";
-  const address = settings.contact_address || "123 Đường Tôn Đức Thắng, Quận 1, TP. Hồ Chí Minh";
-  const workingHours = settings.contact_working_hours || "Thứ 2 - Thứ 6: 08:00 - 18:00\nThứ 7: 08:00 - 12:00";
+  const hotline = settings.contact_hotline || '0853.111.999'
+  const email = settings.contact_email || 'daotao@tqacademy.click'
+  const address = settings.contact_address || '123 Đường Tôn Đức Thắng, Quận 1, TP. Hồ Chí Minh'
+  const workingHours =
+    settings.contact_working_hours || 'Thứ 2 - Thứ 6: 08:30 - 21:30\nThứ 7 - Chủ nhật: 09:00 - 17:30'
 
   return (
-    <main className="min-h-screen flex flex-col bg-background text-on-surface">
+    <div className="furniro-public min-h-screen flex flex-col">
       <TopNavbar />
-      
-      {/* Hero Section */}
-      <section className="relative pt-32 pb-20 px-4 overflow-hidden border-b border-outline-variant/30">
-        <div className="absolute inset-0 mesh-bg opacity-30"></div>
-        <div className="max-w-3xl mx-auto text-center relative z-10">
-          <h1 className="academy-page-title text-on-surface mb-4">
-            Liên hệ TQ Academy
-          </h1>
-          <p className="text-lg md:text-xl text-on-surface-variant max-w-2xl mx-auto">
-            Chúng tôi luôn sẵn sàng hỗ trợ bạn 24/7. Hãy để lại tin nhắn hoặc liên hệ trực tiếp với chúng tôi qua các kênh dưới đây.
+
+      <FurniroPageBanner
+        title="Liên Hệ Học Vụ"
+        crumbs={[
+          { label: 'Trang chủ', href: '/' },
+          { label: 'Liên hệ' },
+        ]}
+      />
+
+      <main className="flex-1 furniro-container pt-14 pb-16 lg:pt-20 lg:pb-20">
+        <div className="text-center">
+          <h2 className="mb-0 text-[1.75rem] sm:text-4xl font-semibold text-[#000000] dark:text-white">
+            Kết Nối Cùng Ban Đào Tạo TQ Academy
+          </h2>
+          <p className="mx-auto mt-2 mb-0 max-w-[40rem] text-sm sm:text-base leading-[1.6] text-[#9F9F9F]">
+            Để nhận tư vấn chi tiết về lộ trình học thực chiến, lịch khai giảng ca tối hoặc hỗ trợ tài khoản học viên, bạn vui lòng để lại lời nhắn bên dưới.
           </p>
         </div>
-      </section>
 
-      {/* Main Content: 2-column layout */}
-      <section className="max-w-5xl mx-auto px-4 py-20 w-full flex-grow">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-          
-          {/* Left Col (Info) */}
-          <div className="space-y-8">
-            <div className="bg-surface border border-outline-variant/30 backdrop-blur-xl p-8 rounded-2xl relative overflow-hidden group hover:bg-surface-variant/30 transition-all duration-300">
-              <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-              
-              <h2 className="text-2xl font-bold text-on-surface mb-6">Thông tin liên hệ</h2>
-              
-              <ul className="space-y-6">
-                <li className="flex items-start gap-4">
-                  <span className="material-symbols-outlined text-primary mt-1">location_on</span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Địa chỉ</h3>
-                    <p className="text-base text-on-surface">{address}</p>
-                  </div>
-                </li>
-                
-                <li className="flex items-start gap-4">
-                  <span className="material-symbols-outlined text-primary mt-1">call</span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Điện thoại</h3>
-                    <p className="text-base text-on-surface">{hotline}</p>
-                  </div>
-                </li>
-                
-                <li className="flex items-start gap-4">
-                  <span className="material-symbols-outlined text-primary mt-1">mail</span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Email</h3>
-                    <p className="text-base text-on-surface">{email}</p>
-                  </div>
-                </li>
-                
-                <li className="flex items-start gap-4">
-                  <span className="material-symbols-outlined text-primary mt-1">schedule</span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Giờ làm việc</h3>
-                    <p className="text-base text-on-surface whitespace-pre-wrap">{workingHours}</p>
-                  </div>
-                </li>
-              </ul>
-            </div>
+        <div className="mx-auto mt-12 lg:mt-16 grid max-w-[62rem] gap-12 md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-16">
+          <ul className="mb-0 flex list-none flex-col gap-8 ps-0 sm:gap-10">
+            <li className="flex gap-5">
+              <span className="material-symbols-outlined text-[28px] text-[#000000] dark:text-[#D9B56A] shrink-0">
+                location_on
+              </span>
+              <div>
+                <h3 className="mb-1 text-xl font-semibold text-[#000000] dark:text-white">Địa chỉ</h3>
+                <p className="mb-0 text-sm sm:text-base text-[#333333] dark:text-slate-300 leading-relaxed">
+                  {address}
+                </p>
+              </div>
+            </li>
 
-            {/* Map */}
-            <div 
-              className="bg-surface border border-outline-variant/30 backdrop-blur-xl rounded-2xl h-[300px] relative overflow-hidden group"
-              dangerouslySetInnerHTML={{ __html: mapIframe }}
-              suppressHydrationWarning
-            />
-          </div>
+            <li className="flex gap-5">
+              <span className="material-symbols-outlined text-[28px] text-[#000000] dark:text-[#D9B56A] shrink-0">
+                call
+              </span>
+              <div>
+                <h3 className="mb-1 text-xl font-semibold text-[#000000] dark:text-white">Điện thoại &amp; Email</h3>
+                <p className="mb-0 text-sm sm:text-base text-[#333333] dark:text-slate-300">
+                  Hotline: {hotline}
+                </p>
+                <p className="mb-0 text-sm sm:text-base text-[#333333] dark:text-slate-300 break-all">
+                  {email}
+                </p>
+              </div>
+            </li>
 
-          {/* Right Col (Form) */}
+            <li className="flex gap-5">
+              <span className="material-symbols-outlined text-[28px] text-[#000000] dark:text-[#D9B56A] shrink-0">
+                schedule
+              </span>
+              <div>
+                <h3 className="mb-1 text-xl font-semibold text-[#000000] dark:text-white">Giờ trực học vụ</h3>
+                <p className="mb-0 text-sm sm:text-base text-[#333333] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                  {workingHours}
+                </p>
+              </div>
+            </li>
+          </ul>
+
           <div>
             <ContactForm />
           </div>
-          
         </div>
-      </section>
+      </main>
 
+      <FurniroFeaturesStrip />
       <Footer />
-    </main>
-  );
+    </div>
+  )
 }

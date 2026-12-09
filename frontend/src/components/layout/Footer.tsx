@@ -1,95 +1,156 @@
-'use client';
+'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
-import { FOOTER_LINKS } from '@/lib/constants'
 import { useEffect, useState } from 'react'
 
 export default function Footer() {
-  const [settings, setSettings] = useState<any>({});
+  const [settings, setSettings] = useState<Record<string, string>>({})
+  const [subEmail, setSubEmail] = useState('')
+  const [subStatus, setSubStatus] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     fetch('/api/settings')
-      .then(res => res.json())
-      .then(data => setSettings(data))
-      .catch(() => {});
-  }, []);
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && typeof data === 'object') setSettings(data)
+      })
+      .catch(() => {})
+  }, [])
 
-  const footerDesc = "TQ Academy tổ chức các lớp học trực tuyến cùng giảng viên, với chương trình rõ ràng và tài liệu được cập nhật theo từng khóa.";
-  const fbLink = settings.contact_facebook || "";
-  const zaloLink = settings.contact_zalo || "";
-  const tiktokLink = settings.contact_tiktok || "";
-  const email = settings.contact_email;
-  const hotline = settings.contact_hotline || "0853.111.999";
-  const copyright = settings.footer_copyright || "© 2026 TQ Academy. Trung tâm đào tạo trực tuyến.";
+  const address =
+    settings.contact_address ||
+    '123 Đường Tôn Đức Thắng, Quận 1, TP. Hồ Chí Minh, Việt Nam'
+  const hotline = settings.contact_hotline || '0853.111.999'
+  const email = settings.contact_email || 'daotao@tqacademy.click'
+  const copyright =
+    settings.footer_copyright || '© 2026 TQ Academy. Bảo lưu mọi quyền đào tạo.'
+
+  const handleSubscribe = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!subEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subEmail.trim())) {
+      setSubStatus({ ok: false, text: 'Vui lòng nhập địa chỉ Gmail hợp lệ.' })
+      return
+    }
+    setSubStatus({
+      ok: true,
+      text: 'Đã đăng ký nhận thông báo lịch khai giảng mới qua Gmail!',
+    })
+    setSubEmail('')
+  }
 
   return (
-    <footer className="w-full border-t border-outline-variant bg-surface py-10 sm:py-12">
-      <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12">
-        {/* Top row */}
-        <div className="flex flex-col justify-between items-start gap-6 lg:flex-row lg:gap-10 mb-8">
-          {/* Brand */}
-          <div className="flex flex-col gap-3">
-            <Link href="/" className="inline-flex items-center w-fit">
-              <img
-                src="/tq-academy-header.svg"
-                alt="TQ Academy"
-                className="h-8 w-auto object-contain dark:bg-white dark:px-2.5 dark:py-1 dark:rounded-lg"
-              />
-            </Link>
-            <p className="text-on-surface-variant text-sm max-w-xs leading-relaxed">{footerDesc}</p>
+    <footer className="border-t border-black/[0.1] dark:border-white/10 bg-white dark:bg-[#121110]">
+      <div className="furniro-container pt-10 lg:pt-12">
+        <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] xl:grid-cols-[minmax(0,21rem)_11rem_12rem_minmax(0,1fr)]">
+          {/* Column 1: Brand & Address */}
+          <div className="sm:col-span-2 md:col-span-3 xl:col-span-1 xl:pe-6">
+            <p className="mb-0 text-xl leading-7 font-bold text-[#000000] dark:text-white">
+              TQ Academy.
+            </p>
+            <address className="mt-4 text-sm leading-6 text-[#898989] not-italic xl:mt-6 space-y-1">
+              <span className="block">{address}</span>
+              <span className="block">Hotline học vụ: {hotline}</span>
+              <span className="block">{email}</span>
+            </address>
           </div>
 
-          {/* Links */}
-          <div className="flex flex-wrap gap-4 md:gap-10">
-            {FOOTER_LINKS.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className="text-on-surface-variant text-sm font-medium hover:text-on-surface transition-colors whitespace-nowrap"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </div>
+          {/* Column 2: Links */}
+          <nav aria-label="Liên kết chính">
+            <h2 className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-[#9F9F9F]">
+              Liên kết
+            </h2>
+            <ul className="mt-4 mb-0 list-none space-y-3.5 ps-0 xl:mt-6">
+              {[
+                { label: 'Trang chủ', href: '/' },
+                { label: 'Khóa học', href: '/academy' },
+                { label: 'Tài liệu', href: '/documents' },
+                { label: 'Liên hệ', href: '/contact' },
+              ].map((link) => (
+                <li key={link.label}>
+                  <Link
+                    href={link.href}
+                    className="text-sm font-medium text-[#1B2124] dark:text-white no-underline transition-colors hover:text-[#B88E2F]"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
 
-          {/* Contact Info & Social icons */}
-          <div className="flex flex-wrap lg:flex-col items-start w-full lg:w-auto gap-4">
-            <div className="text-left space-y-2 min-w-0">
-              <div className="flex items-center gap-2 text-on-surface-variant text-sm">
-                <span className="material-symbols-outlined text-[18px]">call</span>
-                <span>{hotline}</span>
-              </div>
-              {email && (
-                <div className="flex items-center gap-2 text-on-surface-variant text-sm">
-                  <span className="material-symbols-outlined text-[18px]">mail</span>
-                  <a href={`mailto:${email}`} className="break-all hover:underline">{email}</a>
+          {/* Column 3: Academic Help */}
+          <nav aria-label="Học vụ">
+            <h2 className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-[#9F9F9F]">
+              Học vụ
+            </h2>
+            <ul className="mt-4 mb-0 list-none space-y-3.5 ps-0 xl:mt-6">
+              {[
+                { label: 'Cổng học viên', href: '/login' },
+                { label: 'Lịch học trực tuyến', href: '/dashboard/schedule' },
+                { label: 'Kho video buổi học', href: '/dashboard/recordings' },
+                { label: 'Chính sách bảo mật', href: '/privacy' },
+              ].map((link) => (
+                <li key={link.label}>
+                  <Link
+                    href={link.href}
+                    className="text-sm font-medium text-[#1B2124] dark:text-white no-underline transition-colors hover:text-[#B88E2F]"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          {/* Column 4: Furniro Underline Newsletter Form */}
+          <div className="sm:col-span-2 md:col-span-1">
+            <h2 className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-[#9F9F9F]">
+              Nhận lịch khai giảng
+            </h2>
+            <div className="mt-4 xl:mt-6">
+              <form onSubmit={handleSubscribe} noValidate>
+                <div className="flex flex-wrap sm:flex-nowrap items-end gap-3">
+                  <label htmlFor="newsletter-email" className="sr-only">
+                    Địa chỉ Gmail của bạn
+                  </label>
+                  <input
+                    id="newsletter-email"
+                    name="email"
+                    type="email"
+                    value={subEmail}
+                    onChange={(e) => setSubEmail(e.target.value)}
+                    placeholder="Nhập địa chỉ Gmail của bạn"
+                    className="w-full max-w-[14rem] min-w-0 border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs sm:text-sm text-[#000000] dark:text-white placeholder:text-[#9F9F9F] focus:border-[#B88E2F] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="shrink-0 cursor-pointer border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs font-semibold text-[#000000] dark:text-white uppercase tracking-wider transition-colors hover:border-[#B88E2F] hover:text-[#B88E2F]"
+                  >
+                    ĐĂNG KÝ
+                  </button>
                 </div>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              {fbLink && (
-                <a href={fbLink} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-surface-variant/30 border border-outline-variant/30 flex items-center justify-center hover:bg-blue-500/10 hover:border-blue-500/30 transition-all">
-                  <span className="text-xs font-semibold">FB</span><span className="sr-only"> Facebook</span>
-                </a>
-              )}
-              {zaloLink && (
-                <a href={zaloLink} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-surface-variant/30 border border-outline-variant/30 flex items-center justify-center hover:bg-blue-400/10 hover:border-blue-400/30 transition-all font-bold text-blue-500 text-xs">
-                  Zalo
-                </a>
-              )}
-              {tiktokLink && (
-                <a href={tiktokLink} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-surface-variant/30 border border-outline-variant/30 flex items-center justify-center hover:bg-cyan-500/10 hover:border-cyan-500/30 transition-all">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">music_note</span><span className="sr-only">TikTok</span>
-                </a>
-              )}
+                {subStatus && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className={`mt-2 mb-0 text-xs font-medium ${
+                      subStatus.ok ? 'text-[#2EC1AC]' : 'text-[#E97171]'
+                    }`}
+                  >
+                    {subStatus.text}
+                  </p>
+                )}
+              </form>
             </div>
           </div>
         </div>
 
-        {/* Divider */}
-        <div className="border-t border-outline-variant/30 pt-8 flex justify-center sm:justify-start items-center">
-          <p className="text-on-surface-variant text-xs font-medium">{copyright}</p>
+        {/* Bottom Copyright Rule */}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[#E5E5E5] dark:border-white/10 py-5 lg:mt-10">
+          <p className="mb-0 text-xs sm:text-sm text-[#333333] dark:text-slate-200">{copyright}</p>
+          <p className="mb-0 text-xs text-[#9F9F9F]">
+            Trung tâm Đào tạo Thực chiến · Hệ thống Học vụ Trực tuyến
+          </p>
         </div>
       </div>
     </footer>

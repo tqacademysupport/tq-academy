@@ -104,10 +104,44 @@ export default function DashboardPage() {
           {
             label: 'Khóa học đang mở',
             value: fmt(activeCourses.length),
+            icon: 'school',
+            toneBg: 'bg-[#EAF3FD] dark:bg-[#143560]',
+            toneText: 'text-[#3385F0] dark:text-[#7DB1F5]',
+            hintPrefix: 'Quản lý tại ',
+            hintLabel: 'Danh sách khóa học',
+            hintHref: ROUTES.admin_courses,
           },
           {
             label: 'Tổng thành viên',
             value: typeof adminStats?.totalUsers === 'number' ? fmt(adminStats.totalUsers) : '—',
+            icon: 'groups',
+            toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
+            toneText: 'text-[#099F69] dark:text-emerald-400',
+            hintPrefix: 'Xem chi tiết ',
+            hintLabel: 'Học viên & Giảng viên',
+            hintHref: ROUTES.users,
+          },
+          {
+            label: 'Tổng bài giảng',
+            value: fmt(
+              activeCourses.reduce((sum, c) => sum + (c.curriculum?.length || c.lessons || 0), 0)
+            ),
+            icon: 'menu_book',
+            toneBg: 'bg-[#FEEFE1] dark:bg-amber-950/60',
+            toneText: 'text-[#F68D2A] dark:text-amber-400',
+            hintPrefix: 'Cập nhật ',
+            hintLabel: 'Thư viện học liệu',
+            hintHref: ROUTES.dashboard_documents,
+          },
+          {
+            label: 'Thông báo học vụ',
+            value: fmt(notifications.length),
+            icon: 'campaign',
+            toneBg: 'bg-[#E0F3FA] dark:bg-sky-950/60',
+            toneText: 'text-[#0DA6D6] dark:text-sky-400',
+            hintPrefix: 'Mở ',
+            hintLabel: 'Bảng tin trường',
+            hintHref: ROUTES.notifications,
           },
         ]
       : roleMeta.key === 'INSTRUCTOR'
@@ -115,16 +149,34 @@ export default function DashboardPage() {
           {
             label: 'Lớp phụ trách',
             value: fmt(instructorCourses.length),
+            icon: 'cast_for_education',
+            toneBg: 'bg-[#EAF3FD] dark:bg-[#143560]',
+            toneText: 'text-[#3385F0] dark:text-[#7DB1F5]',
+            hintPrefix: 'Xem ',
+            hintLabel: 'Giáo trình lớp',
+            hintHref: ROUTES.admin_courses,
           },
           {
             label: 'Ca dạy hôm nay',
             value: fmt(todaySchedules.length),
+            icon: 'event_available',
+            toneBg: 'bg-[#FEEFE1] dark:bg-amber-950/60',
+            toneText: 'text-[#F68D2A] dark:text-amber-400',
+            hintPrefix: 'Mở ',
+            hintLabel: 'Lịch giảng dạy',
+            hintHref: ROUTES.instructor_schedule,
           },
           {
-            label: 'Tổng ca học trực tuyến',
+            label: 'Tổng ca học Live',
             value: fmt(
               instructorCourses.reduce((sum, c) => sum + (c.schedules?.length || 0), 0)
             ),
+            icon: 'videocam',
+            toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
+            toneText: 'text-[#099F69] dark:text-emerald-400',
+            hintPrefix: 'Lưu trữ ',
+            hintLabel: 'Video buổi học',
+            hintHref: ROUTES.recordings,
           },
           {
             label: 'Tổng bài giảng',
@@ -134,38 +186,75 @@ export default function DashboardPage() {
                 0
               )
             ),
+            icon: 'folder_copy',
+            toneBg: 'bg-[#E0F3FA] dark:bg-sky-950/60',
+            toneText: 'text-[#0DA6D6] dark:text-sky-400',
+            hintPrefix: 'Quản lý ',
+            hintLabel: 'Tài liệu lớp',
+            hintHref: ROUTES.dashboard_documents,
           },
         ]
       : [
           {
             label: 'Lớp đang theo học',
             value: fmt(myEnrolledCourses.length),
+            icon: 'local_library',
+            toneBg: 'bg-[#EAF3FD] dark:bg-[#143560]',
+            toneText: 'text-[#3385F0] dark:text-[#7DB1F5]',
+            hintPrefix: 'Truy cập ',
+            hintLabel: 'Lớp học của tôi',
+            hintHref: ROUTES.my_courses,
           },
           {
             label: 'Bài học hoàn thành',
             value: `${fmt(studentProgress.completedLessons)}/${fmt(studentProgress.totalLessons)}`,
+            icon: 'task_alt',
+            toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
+            toneText: 'text-[#099F69] dark:text-emerald-400',
+            hintPrefix: 'Xem lại ',
+            hintLabel: 'Video buổi học',
+            hintHref: ROUTES.recordings,
           },
           {
             label: 'Tiến độ trung bình',
             value: `${studentProgress.percent}%`,
+            icon: 'trending_up',
+            toneBg: 'bg-[#FEEFE1] dark:bg-amber-950/60',
+            toneText: 'text-[#F68D2A] dark:text-amber-400',
+            hintPrefix: 'Kiểm tra ',
+            hintLabel: 'Lịch học tuần này',
+            hintHref: ROUTES.schedule,
+          },
+          {
+            label: 'Kho học liệu mở',
+            value: fmt(activeCourses.length),
+            icon: 'folder_open',
+            toneBg: 'bg-[#E0F3FA] dark:bg-sky-950/60',
+            toneText: 'text-[#0DA6D6] dark:text-sky-400',
+            hintPrefix: 'Tra cứu ',
+            hintLabel: 'Tài liệu học tập',
+            hintHref: ROUTES.dashboard_documents,
           },
         ]
 
   return (
-    <div className="space-y-8">
-      {/* ROLE HEADER */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-5 border-b border-outline-variant pb-6">
-        <div className="min-w-0 space-y-2">
-          <p className="academy-section-label">{roleMeta.label}</p>
-          <h1 className="academy-page-title">
-            {roleMeta.key === 'ADMIN' ? 'Tổng quan đào tạo' : roleMeta.key === 'INSTRUCTOR' ? 'Tổng quan giảng dạy' : 'Tổng quan học tập'}
+    <div className="space-y-6">
+      {/* AURORA ROLE HEADER — Calibrated Dense Scale */}
+      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-2.5 py-0.5 text-[11px] font-bold text-[#3385F0] dark:text-[#7DB1F5]">
+            <span className="size-1.5 rounded-full bg-[#3385F0]" aria-hidden="true" />
+            {roleMeta.label} · TQ Academy
+          </span>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            {roleMeta.key === 'ADMIN' ? 'Tổng quan học vụ & đào tạo' : roleMeta.key === 'INSTRUCTOR' ? 'Bàn làm việc giảng viên' : 'Không gian học tập của bạn'}
           </h1>
-          <p className="text-sm text-on-surface-variant">
+          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 max-w-2xl leading-relaxed">
             {roleMeta.key === 'ADMIN'
               ? 'Theo dõi lớp học, giảng viên, học viên và các công việc đào tạo trong ngày.'
               : roleMeta.key === 'INSTRUCTOR'
               ? 'Xem lịch dạy hôm nay, danh sách học viên và nội dung các lớp bạn phụ trách.'
-              : 'Tiếp tục khóa học, xem tài liệu và theo dõi tiến độ của bạn.'}
+              : 'Tiếp tục khóa học theo ca, mở video ghi hình buổi học và tra cứu giáo trình lớp.'}
           </p>
         </div>
 
@@ -246,15 +335,30 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* KPI CARDS */}
-      <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-outline-variant bg-surface lg:grid-cols-[repeat(var(--stat-count),minmax(0,1fr))]" style={{ '--stat-count': statCards.length } as React.CSSProperties}>
-        {statCards.map((card) => (
+      {/* AURORA 4-COLUMN BORDERED KPI GRID — Calibrated Dense Metrics */}
+      <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] divide-y sm:divide-y-0 sm:divide-x divide-[#DBE6EB] dark:divide-white/10">
+        {statCards.map((card, idx) => (
           <div
             key={card.label}
-            className="min-w-0 border-outline-variant p-4 sm:p-5 [&:nth-child(even)]:border-l [&:nth-child(n+3)]:border-t lg:[&:nth-child(n+3)]:border-t-0 lg:[&:not(:first-child)]:border-l"
+            className={`min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 ${
+              idx >= 2 ? 'sm:border-t xl:border-t-0 border-[#DBE6EB] dark:border-white/10' : ''
+            }`}
           >
-            <dt className="text-sm leading-5 text-on-surface-variant">{card.label}</dt>
-            <dd className="mt-2 break-words text-2xl font-medium tabular-nums text-on-surface sm:text-3xl">{card.value}</dd>
+            <div>
+              <dt className="text-xs sm:text-[13px] font-bold text-[#4D595E] dark:text-slate-300">{card.label}</dt>
+              <div className={`mt-3 mb-2 inline-flex size-10 items-center justify-center rounded-lg ${card.toneBg} ${card.toneText}`}>
+                <span className="material-symbols-outlined text-[22px]">{card.icon}</span>
+              </div>
+              <dd className="break-words text-2xl font-bold tabular-nums text-[#1B2124] dark:text-white">
+                {card.value}
+              </dd>
+            </div>
+            <p className="mb-0 text-xs font-medium text-[#77878F]">
+              {card.hintPrefix}
+              <Link href={card.hintHref} className="text-[#3385F0] font-semibold hover:underline">
+                {card.hintLabel}
+              </Link>
+            </p>
           </div>
         ))}
       </dl>

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
+import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSections';
 import { useCourses, Course } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
@@ -29,7 +30,7 @@ interface BlogPostItem {
 }
 
 export default function AcademyPage() {
-  const { courses, purchasedCourseIds, enrollments, isLoaded } = useCourses();
+  const { courses, purchasedCourseIds, enrollments, isLoaded, coursesLoading, coursesError } = useCourses();
   const { user } = useRole();
 
   const [activeTab, setActiveTab] = useState<SchoolTab>('classes');
@@ -155,181 +156,127 @@ export default function AcademyPage() {
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
 
   return (
-    <div className="public-academy min-h-screen bg-background text-on-surface flex flex-col">
+    <div className="furniro-public min-h-screen flex flex-col">
       <TopNavbar />
 
-      <main className="flex-1 pt-24 pb-16 px-5 sm:px-8 lg:px-12 max-w-[1424px] w-full mx-auto space-y-12">
-        <section className="academy-page-intro">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
-            <div className="max-w-2xl space-y-4">
-              <p className="public-eyebrow text-primary">Chương trình đào tạo</p>
-              <h1 className="academy-page-title">
-                Khóa học và lịch học
-              </h1>
-              <p className="text-on-surface-variant text-sm md:text-base leading-relaxed">
-                Tìm hiểu nội dung từng khóa, chọn lịch học phù hợp và theo dõi thông báo mới nhất từ trung tâm.
-              </p>
-              <div className="flex flex-wrap gap-3 pt-1">
-                <Link
-                  href="/dashboard/my-courses"
-                  className="group inline-flex items-center gap-2 px-5 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-                  style={{ color: '#FFFFFF' }}
-                >
-                  Xem lớp học của tôi
-                  <span aria-hidden="true" className="transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none">→</span>
-                </Link>
-                <Link
-                  href="/dashboard/courses"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg btn-social text-sm font-semibold"
-                >
-                  <span className="material-symbols-outlined text-[18px]">how_to_reg</span>
-                  Đăng ký khóa học
-                </Link>
-              </div>
-            </div>
+      <FurniroPageBanner
+        title="Khóa Học & Lịch Học"
+        bannerKey="academyBannerTitle"
+        crumbs={[
+          { label: 'Trang chủ', href: '/' },
+          { label: 'Khóa học' },
+        ]}
+      />
 
-            {/* Right Student / Summary Card */}
-            <div className="w-full lg:w-[340px] rounded-lg bg-surface border border-outline-variant p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                  {user ? 'Tiến độ của bạn' : 'Thông tin đào tạo'}
+      {/* Furniro Warm Highlight Toolbar */}
+      <div className="bg-[var(--furniro-highlight)] border-b border-black/[0.06] dark:border-white/10">
+        <div className="furniro-container flex flex-wrap items-center justify-between gap-3 py-3.5 lg:min-h-[4.5rem]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'classes' as SchoolTab, label: 'Khóa học & Lộ trình', icon: 'menu_book', count: activeCourses.length },
+              { id: 'schedule' as SchoolTab, label: 'Lịch học trực tuyến', icon: 'calendar_month', count: allSchedules.length },
+              { id: 'instructors' as SchoolTab, label: 'Giảng viên', icon: 'groups', count: instructors.length },
+              { id: 'notices' as SchoolTab, label: 'Bảng tin học vụ', icon: 'campaign', count: notices.length + posts.length },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={activeTab === tab.id}
+                style={activeTab === tab.id ? { color: '#FFFFFF' } : undefined}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-[0.8125rem] font-semibold transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-[#B88E2F] text-white'
+                    : 'bg-white dark:bg-[#1C1A18] text-[#3A3A3A] dark:text-slate-200 hover:text-[#B88E2F]'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                <span>{tab.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-bold ${
+                    activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-[#F9F1E7] dark:bg-white/10 text-[#B88E2F]'
+                  }`}
+                >
+                  {tab.count}
                 </span>
-                <span className="material-symbols-outlined text-primary text-[20px]">badge</span>
+              </button>
+            ))}
+          </div>
+
+          {activeTab === 'classes' && (
+            <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto">
+              <div className="relative flex-1 sm:w-60">
+                <span className="material-symbols-outlined text-[17px] text-[#9F9F9F] absolute left-3 top-1/2 -translate-y-1/2">
+                  search
+                </span>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm môn học, giảng viên..."
+                  aria-label="Tìm khóa học hoặc giảng viên"
+                  className="w-full pl-9 pr-3 h-10 bg-white dark:bg-[#1C1A18] border border-transparent focus:border-[#B88E2F] text-xs sm:text-sm text-[#333333] dark:text-white focus:outline-none"
+                />
               </div>
-
-              {user ? (
-                <>
-                  <div>
-                    <div className="text-base font-bold text-on-surface truncate">{user.name || user.email}</div>
-                    <div className="text-xs text-on-surface-variant mt-0.5">
-                      Đang theo học {studentSummary.enrolledCount} lớp
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs font-medium">
-                      <span className="text-on-surface-variant">Hoàn thành giáo trình</span>
-                      <span className="text-primary font-bold">{studentSummary.progressPercent}%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-surface-container overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#1A8742]"
-                        style={{ width: `${studentSummary.progressPercent}%` }}
-                      />
-                    </div>
-                    <div className="text-[11px] text-on-surface-variant">
-                      {studentSummary.completedLessons}/{studentSummary.totalLessons} bài học
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-xs text-on-surface-variant leading-relaxed">
-                    Đăng nhập để xem lớp đã đăng ký, lưu tiến độ và tham gia buổi học trực tuyến.
-                  </p>
-                  <Link
-                    href="/login"
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg btn-primary font-bold text-xs transition-colors"
-                    style={{ color: '#FFFFFF' }}
+              <div className="flex bg-white dark:bg-[#1C1A18] p-1">
+                {[
+                  { id: 'all' as const, label: 'Tất cả' },
+                  { id: 'combo' as const, label: 'Lộ trình' },
+                  { id: 'single' as const, label: 'Môn lẻ' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setCourseFilter(f.id)}
+                    aria-pressed={courseFilter === f.id}
+                    style={courseFilter === f.id ? { color: '#FFFFFF' } : undefined}
+                    className={`px-3 py-1 text-xs font-semibold transition-colors ${
+                      courseFilter === f.id
+                        ? 'bg-[#B88E2F] text-white'
+                        : 'text-[#666666] dark:text-slate-300 hover:text-[#B88E2F]'
+                    }`}
                   >
-                    <span className="material-symbols-outlined text-[16px]">login</span>
-                    Đăng nhập tài khoản
-                  </Link>
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-outline-variant text-center">
-                <div>
-                  <div className="text-lg font-extrabold text-on-surface">{activeCourses.length}</div>
-                  <div className="text-[11px] text-on-surface-variant">Lớp học</div>
-                </div>
-                <div>
-                  <div className="text-lg font-extrabold text-on-surface">{allSchedules.length}</div>
-                  <div className="text-[11px] text-on-surface-variant">Ca học</div>
-                </div>
-                <div>
-                  <div className="text-lg font-extrabold text-on-surface">{totalCurriculumLessons}</div>
-                  <div className="text-[11px] text-on-surface-variant">Bài giảng</div>
-                </div>
+                    {f.label}
+                  </button>
+                ))}
               </div>
             </div>
+          )}
+        </div>
+      </div>
+
+      <main className="flex-1 py-10 furniro-container space-y-8">
+        {/* Compact Student Enrollment Bar */}
+        <section className="rounded-[0.625rem] bg-[var(--furniro-cream)] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#333333] dark:text-slate-300">
+              Cổng đào tạo thực chiến · TQ Academy
+            </p>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#B88E2F]">
+              {user ? `Xin chào, ${user.name || user.email}` : 'Lộ trình học theo ca cố định cùng giảng viên'}
+            </h2>
+            <p className="text-sm text-[#333333] dark:text-slate-300">
+              {user
+                ? `Bạn đang theo học ${studentSummary.enrolledCount} lớp · Hoàn thành ${studentSummary.completedLessons}/${studentSummary.totalLessons} bài giảng (${studentSummary.progressPercent}%).`
+                : 'Xem trước đề cương chi tiết từng buổi và lịch ca dạy trực tuyến trước khi đăng ký vào lớp.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href={user ? '/dashboard/my-courses' : '/login'}
+              className="furniro-btn-gold h-10 px-5 text-xs uppercase tracking-wider no-underline"
+              style={{ color: '#FFFFFF' }}
+            >
+              {user ? 'Lớp học của tôi' : 'Đăng nhập học viên'}
+            </Link>
+            <Link
+              href="/documents"
+              className="furniro-btn-outline h-10 px-5 text-xs uppercase tracking-wider bg-white/70 dark:bg-transparent no-underline"
+            >
+              Kho tài liệu
+            </Link>
           </div>
         </section>
 
-        {/* Campus Navigation Tabs */}
         <section className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline-variant pb-4">
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'classes' as SchoolTab, label: 'Khóa học & Lộ trình', icon: 'menu_book', count: activeCourses.length },
-                { id: 'schedule' as SchoolTab, label: 'Lịch học trực tuyến', icon: 'calendar_month', count: allSchedules.length },
-                { id: 'instructors' as SchoolTab, label: 'Giảng viên', icon: 'groups', count: instructors.length },
-                { id: 'notices' as SchoolTab, label: 'Bảng tin học vụ', icon: 'campaign', count: notices.length + posts.length },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  aria-pressed={activeTab === tab.id}
-                  style={activeTab === tab.id ? { color: '#FFFFFF' } : undefined}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
-                    activeTab === tab.id
-                      ? 'btn-primary'
-                      : 'bg-surface border border-outline-variant text-on-surface-variant hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[18px]">{tab.icon}</span>
-                  <span>{tab.label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 text-[11px] rounded font-bold ${
-                      activeTab === tab.id
-                        ? 'bg-white/15'
-                        : 'bg-surface-container text-on-surface-variant'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {activeTab === 'classes' && (
-              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                <div className="relative flex-1 md:w-64">
-                  <span className="material-symbols-outlined text-[18px] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2">
-                    search
-                  </span>
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Tìm môn học, giảng viên..."
-                    aria-label="Tìm khóa học hoặc giảng viên"
-                    className="w-full pl-9 pr-3 py-2 rounded-md bg-surface border border-outline-variant text-sm text-on-surface focus:border-primary"
-                  />
-                </div>
-                <div className="flex rounded-lg bg-surface border border-outline-variant p-1">
-                  {[
-                    { id: 'all' as const, label: 'Tất cả' },
-                    { id: 'combo' as const, label: 'Lộ trình' },
-                    { id: 'single' as const, label: 'Môn lẻ' },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setCourseFilter(f.id)}
-                      aria-pressed={courseFilter === f.id}
-                      style={courseFilter === f.id ? { color: '#FFFFFF' } : undefined}
-                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-                        courseFilter === f.id
-                          ? 'btn-primary'
-                          : 'text-on-surface-variant hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
 
           {/* TAB 1: CLASSES */}
           {activeTab === 'classes' && (
@@ -684,6 +631,7 @@ export default function AcademyPage() {
         </div>
       )}
 
+      <FurniroFeaturesStrip />
       <Footer />
     </div>
   );
