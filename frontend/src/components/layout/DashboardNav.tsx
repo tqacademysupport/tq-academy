@@ -1,5 +1,6 @@
 'use client'
 
+import { isLearningNotice } from '@/lib/legacyPayments'
 import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -13,7 +14,7 @@ import { useTheme } from '@/context/ThemeContext'
 export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { role, setRole, balance } = useRole()
+  const { role } = useRole()
   const { theme, toggleTheme } = useTheme()
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
@@ -26,28 +27,13 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
       const token = localStorage.getItem('tq_token');
       if (!token) return;
       
-      const [transRes, notifRes] = await Promise.all([
-        fetch('/api/transactions', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/notifications')
-      ]);
-
+      const notifRes = await fetch('/api/notifications', { cache: 'no-store' });
       let allNotifs: any[] = [];
-
-      if (transRes.ok) {
-        const transData = await transRes.json();
-        const mappedTrans = transData.map((t: any) => ({
-          ...t,
-          isSystem: true,
-          dateObj: new Date(t.createdAt)
-        }));
-        allNotifs = [...allNotifs, ...mappedTrans];
-      }
 
       if (notifRes.ok) {
         const adminData = await notifRes.json();
-        const mappedAdmin = adminData.map((a: any) => ({
+        const mappedAdmin = (Array.isArray(adminData) ? adminData : []).filter(isLearningNotice).map((a: any) => ({
           ...a,
-          isSystem: false,
           desc: a.title, // Map title to desc for display
           type: a.type || 'ADMIN_PROMO',
           dateObj: new Date(a.createdAt),
@@ -110,18 +96,6 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
             </span>
           )
         })()}
-
-        {/* Tuition Balance Display (Student & Admin) */}
-        {role !== 'INSTRUCTOR' && (
-          <Link href={ROUTES.deposit} className="hidden sm:flex items-center gap-2 border border-outline-variant/60 px-3 py-1.5 rounded-lg hover:bg-background transition-colors cursor-pointer group">
-            <span className="material-symbols-outlined text-primary text-[20px]">account_balance_wallet</span>
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase font-semibold text-on-surface-variant tracking-wider leading-none">Học phí</span>
-              <span className="font-bold text-sm text-on-surface leading-none mt-0.5">{balance.toLocaleString('vi-VN')}₫</span>
-            </div>
-          </Link>
-        )}
-
         <button onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
           <span className="material-symbols-outlined text-[20px] text-on-surface-variant hover:text-on-surface transition-colors">
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
@@ -155,10 +129,6 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
                     Không có thông báo nào.
                   </div>
                 ) : notifications.map((n: any, i: number) => {
-                  const isDeposit = n.type === 'CỘNG TIỀN';
-                  const isOrder = n.type === 'TRỪ TIỀN';
-                  const isRefund = n.type === 'HOÀN TIỀN';
-                  
                   const isAdminPromo = n.type === 'ADMIN' || n.type === 'ADMIN_PROMO';
                   const isAdminInfo = n.type === 'ADMIN_INFO';
                   const isAdminWarn = n.type === 'ADMIN_WARN';
@@ -179,12 +149,6 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
                     icon = 'warning'; color = 'text-yellow-600 dark:text-yellow-400'; bg = 'bg-yellow-500/10'; sideColor = 'bg-yellow-500'; titleColor = 'text-yellow-600 dark:text-yellow-400';
                   } else if (isAdminSuccess) {
                     icon = 'check_circle'; color = 'text-emerald-600 dark:text-emerald-400'; bg = 'bg-emerald-500/10'; sideColor = 'bg-emerald-500'; titleColor = 'text-emerald-600 dark:text-emerald-400';
-                  } else if (isDeposit) {
-                    icon = 'payments'; color = 'text-emerald-600 dark:text-emerald-400'; bg = 'bg-emerald-500/10';
-                  } else if (isOrder) {
-                    icon = 'shopping_cart'; color = 'text-blue-600 dark:text-blue-400'; bg = 'bg-blue-500/10';
-                  } else if (isRefund) {
-                    icon = 'currency_exchange'; color = 'text-teal-600 dark:text-teal-400'; bg = 'bg-teal-500/10';
                   }
 
                   return (
@@ -231,9 +195,6 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
           
           {showProfileMenu && (
             <div className="absolute right-0 top-full mt-3 w-56 glass-panel rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] overflow-hidden z-50 border border-outline-variant/30">
-              <div className="px-5 py-3 border-b border-outline-variant/30">
-                <p className="text-[15px] font-medium text-on-surface">Số dư : <span className="text-secondary">{balance.toLocaleString('vi-VN')}</span></p>
-              </div>
               <div className="py-2">
                 <Link href={ROUTES.profile} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
                   <span className="material-symbols-outlined text-[20px] text-on-surface-variant">account_circle</span>
@@ -253,12 +214,6 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
                   <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
                     <span className="material-symbols-outlined text-[20px] text-on-surface-variant">local_library</span>
                     <span className="text-[15px] text-on-surface">Lớp học của tôi</span>
-                  </Link>
-                )}
-                {role !== 'INSTRUCTOR' && (
-                  <Link href={ROUTES.deposit} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                    <span className="material-symbols-outlined text-[20px] text-on-surface-variant">account_balance_wallet</span>
-                    <span className="text-[15px] text-on-surface">Nạp học phí</span>
                   </Link>
                 )}
               </div>

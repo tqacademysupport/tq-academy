@@ -5,11 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { jwtDecode } from 'jwt-decode';
-import { useRole } from '@/context/RoleContext';
-
-const removeAccents = (str: string) => {
-  return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
-};
+import { isLegacyPaymentMessage, mentionsLegacyPayments } from '@/lib/legacyPayments';
 
 type Message = {
   id?: string;
@@ -19,7 +15,6 @@ type Message = {
 };
 
 export default function Chatbot() {
-  const { user } = useRole();
   const router = useRouter();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
@@ -60,12 +55,6 @@ export default function Chatbot() {
       document.removeEventListener('click', initAudio);
     };
   }, []);
-
-  const [bankSettings, setBankSettings] = useState<any>(null);
-  useEffect(() => {
-    fetch('/api/settings').then(res => res.json()).then(data => setBankSettings(data)).catch(() => {});
-  }, []);
-
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -313,10 +302,10 @@ export default function Chatbot() {
   };
 
   const SUGGESTED_QUESTIONS = [
-    "Báo giá dịch vụ Facebook",
-    "Tăng tương tác TikTok",
-    "Hướng dẫn nạp tiền",
-    "Liên hệ CSKH"
+    "Có những khóa học nào?",
+    "Xem lịch học ở đâu?",
+    "Tìm tài liệu học tập",
+    "Liên hệ học vụ"
   ];
 
   if (
@@ -400,8 +389,10 @@ export default function Chatbot() {
           {/* Messages */}
           <div className="flex-1 p-4 overflow-y-auto custom-scrollbar flex flex-col gap-4 bg-surface/50 relative">
             {messages.map((msg, index) => {
-              
-              let parsedText = msg.text;
+              if (isLegacyPaymentMessage(msg.text)) return null;
+              let parsedText = msg.role !== 'user' && mentionsLegacyPayments(msg.text)
+                ? 'Bạn có thể hỏi mình về khóa học, lịch học hoặc tài liệu. Để được hỗ trợ đăng ký, hãy liên hệ bộ phận học vụ.'
+                : msg.text;
               let redirectPath = null;
               const redirectMatch = parsedText.match(/\[REDIRECT:([^\]]+)\]/);
               if (redirectMatch) {
@@ -415,7 +406,7 @@ export default function Chatbot() {
 
               while ((match = regex.exec(parsedText)) !== null) {
                 if (match.index > lastIndex) {
-                  parts.push(<span key={lastIndex}>{msg.text.substring(lastIndex, match.index)}</span>);
+                  parts.push(<span key={lastIndex}>{parsedText.substring(lastIndex, match.index)}</span>);
                 }
                 parts.push(
                   <Link 
@@ -448,64 +439,14 @@ export default function Chatbot() {
                     }`}
                   >
                     {msg.role === 'technician' && <div className="text-[10px] font-bold text-blue-200 mb-1">KTV {msg.technicianName}</div>}
-                    {parsedText.startsWith('[INVOICE:') && parsedText.endsWith(']') ? (
-                        <div className="bg-surface rounded-xl p-4 shadow-sm border border-outline-variant/30 mt-2 min-w-[200px]">
-                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-outline-variant/20">
-                            <span className="material-symbols-outlined text-primary">qr_code_scanner</span>
-                            <span className="font-bold text-on-surface">Đơn Thanh toán</span>
-                          </div>
-                          <p className="font-bold text-2xl text-primary mb-1">{Number(parsedText.match(/\[INVOICE:\s*(.*?)\|/)?.[1] || 0).toLocaleString('vi-VN')} VNĐ</p>
-                          <p className="text-sm text-on-surface-variant mb-4">{parsedText.match(/\|(.*?)(?:\||\])/)?.[1]}</p>
-                          
-                          {/* QR Code rendering logic */}
-                          {(() => {
-                            const match = parsedText.match(/\[INVOICE:\s*(.*?)\|(.*?)\|(.*?)\]/);
-                            if (match && bankSettings?.bank_name && bankSettings?.bank_account_number) {
-                              const amount = match[1];
-                              const sessionId = match[3];
-                              const shortId = sessionId.substring(0, 6);
-                              const formattedName = user?.name ? removeAccents(user.name).toUpperCase().replace(/[^A-Z0-9\s]/g, '').trim() : '';
-                              const chatTransferContent = formattedName ? `${formattedName} KTV${shortId}` : `KTV${shortId}`;
-                              const qrUrl = `https://img.vietqr.io/image/${bankSettings.bank_name}-${bankSettings.bank_account_number}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(chatTransferContent)}&accountName=${encodeURIComponent(bankSettings.bank_account_name || '')}`;
-                              return (
-                                <div className="bg-white rounded-lg p-2 flex justify-center mb-3">
-                                  <img src={qrUrl} alt="QR Code" className="w-full max-w-[250px] h-auto rounded" />
-                                </div>
-                              );
-                            }
-                            return <div className="text-sm text-orange-500 mb-3 text-center">Đang tải mã QR...</div>;
-                          })()}
-                        </div>
-                      ) : parsedText.startsWith('[INVOICE_CANCELLED:') ? (
-                        <div className="bg-surface/50 rounded-xl p-4 border border-red-500/20 mt-2 w-[min(200px,100%)] opacity-70">
-                          <div className="flex items-center gap-2 mb-2 pb-2 border-b border-red-500/20 text-red-500">
-                            <span className="material-symbols-outlined">cancel</span>
-                            <span className="font-bold text-sm">Đơn thanh toán đã bị hủy</span>
-                          </div>
-                          <p className="text-xs text-on-surface-variant text-center break-words">Vui lòng chờ nhân viên tạo đơn mới nếu cần.</p>
-                        </div>
-                      ) : parsedText.startsWith('[PAYMENT_SUCCESS:') ? (
-                        <div className="bg-surface rounded-xl p-4 border border-emerald-500/20 mt-2 w-[min(200px,100%)] flex flex-col items-center justify-center gap-1 shadow-sm relative overflow-hidden">
-                           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-400 to-teal-500 opacity-80"></div>
-                           <span className="material-symbols-outlined text-emerald-500 text-4xl mb-1">check_circle</span>
-                           <span className="font-bold text-sm text-on-surface text-center">Thanh toán thành công</span>
-                           <span className="font-extrabold text-xl text-emerald-600 mb-1">
-                             {Number(parsedText.match(/\[PAYMENT_SUCCESS:\s*([^|\]]+)/)?.[1] || 0).toLocaleString('vi-VN')}đ
-                           </span>
-                           {parsedText.includes('|') && (
-                             <span className="text-xs text-on-surface-variant text-center bg-surface-variant/50 px-2 py-1 rounded-md">
-                               Dịch vụ: {parsedText.match(/\|\s*(.*?)(?:\])/)?.[1]}
-                             </span>
-                           )}
-                        </div>
-                      ) : (parts.length > 0 ? parts : parsedText)}
+                    {parts.length > 0 ? parts : parsedText}
                       {redirectPath && (
                         <Link 
                           href={redirectPath} 
                           onClick={() => setIsOpen(false)}
                           className="mt-3 block w-full py-2 bg-cyan-600 text-white text-center text-xs font-bold rounded-xl hover:bg-cyan-500 transition-colors shadow-md"
                         >
-                          Đi đến trang dịch vụ ngay
+                           Mở trang
                         </Link>
                       )}
                   </div>
@@ -548,7 +489,7 @@ export default function Chatbot() {
                 <button 
                   type="button"
                   onClick={() => {
-                    const newMessages: Message[] = [...messages, { role: 'model', text: 'Vui lòng nhập nội dung bạn cần xử lý (Báo lỗi, Nạp tiền, Cần tư vấn thêm...) bên dưới nhé. Quản trị viên sẽ tiếp nhận và phản hồi sớm nhất có thể!' }];
+                    const newMessages: Message[] = [...messages, { role: 'model', text: 'Bạn cần hỗ trợ về khóa học, lịch học hay tài khoản? Hãy nhập nội dung bên dưới để bộ phận học vụ tiếp nhận.' }];
                     setMessages(newMessages);
                     setMessage("Gửi đơn hỗ trợ: ");
                     setTimeout(scrollToBottom, 100);

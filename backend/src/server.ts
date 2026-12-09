@@ -182,8 +182,8 @@ async function sendTelegramNotification(message: string, inlineKeyboard?: any) {
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const DEFAULT_ALLOWED_ORIGINS = [
-  'https://tqsocial.vn',
-  'https://www.tqsocial.vn',
+  'https://tqacademy.click',
+  'https://www.tqacademy.click',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
 ];
@@ -528,7 +528,7 @@ app.post('/api/auth/forgot-password', verifyTurnstile, forgotPasswordLimiter, as
       }
     });
 
-    const resetUrl = `https://tqsocial.vn/reset-password?token=${resetToken}`;
+    const resetUrl = `https://tqacademy.click/reset-password?token=${resetToken}`;
 
     const mailOptions = {
       from: process.env.SMTP_EMAIL,
@@ -3375,7 +3375,7 @@ app.post('/api/contact', async (req, res) => {
         <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
           <!-- Header -->
           <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 40px 30px; text-align: center;">
-            <img src="https://tqsocial.vn/logo.png" alt="TQMEDIA" style="width: 80px; height: 80px; margin-bottom: 20px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.2); filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));" onerror="this.src='https://ui-avatars.com/api/?name=TQ&background=3b82f6&color=fff&size=100'" />
+            <img src="https://tqacademy.click/tq-academy-header.png" alt="TQ ACADEMY" style="max-height: 54px; margin-bottom: 20px;" onerror="this.src='https://ui-avatars.com/api/?name=TQ&background=0B213F&color=fff&size=100'" />
             <h1 style="color: #ffffff; margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.5px;">Xin chào ${name}!</h1>
             <p style="color: #94a3b8; font-size: 16px; margin: 10px 0 0 0;">Yêu cầu của bạn đã được ghi nhận</p>
           </div>
@@ -3401,7 +3401,7 @@ app.post('/api/contact', async (req, res) => {
             </p>
             
             <div style="text-align: center; margin-top: 35px; margin-bottom: 10px;">
-              <a href="https://tqsocial.vn" style="background: linear-gradient(to right, #3b82f6, #06b6d4); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 30px; font-weight: 700; font-size: 16px; display: inline-block; box-shadow: 0 4px 14px rgba(6, 182, 212, 0.4);">Trở về trang chủ</a>
+              <a href="https://tqacademy.click" style="background: #1A8742; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 12px; font-weight: 700; font-size: 16px; display: inline-block;">Trở về trang chủ</a>
             </div>
           </div>
           
@@ -3618,7 +3618,7 @@ app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, r
         <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
           <!-- Header -->
           <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 30px; text-align: center;">
-            <img src="https://tqsocial.vn/logo.png" alt="TQMEDIA" style="width: 70px; height: 70px; margin-bottom: 15px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.2);" />
+            <img src="https://tqacademy.click/tq-academy-header.png" alt="TQ ACADEMY" style="max-height: 48px; margin-bottom: 15px;" />
             <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 700;">${subject}</h1>
           </div>
           
@@ -3629,7 +3629,7 @@ app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, r
             </p>
             
             <div style="text-align: center; margin-top: 35px; margin-bottom: 10px;">
-              <a href="https://tqsocial.vn" style="background: linear-gradient(to right, #3b82f6, #06b6d4); color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 30px; font-weight: 600; font-size: 15px; display: inline-block;">Truy cập TQMEDIA</a>
+              <a href="https://tqacademy.click" style="background: #1A8742; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 12px; font-weight: 600; font-size: 15px; display: inline-block;">Truy cập TQ ACADEMY</a>
             </div>
           </div>
           

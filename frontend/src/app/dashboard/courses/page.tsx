@@ -11,7 +11,7 @@ const MySwal = withReactContent(Swal);
 
 export default function CoursesStorePage() {
   const { courses, buyCourse, isLoaded, purchasedCourseIds } = useCourses();
-  const { balance, deductBalance, getDiscountFor } = useRole();
+  const { getDiscountFor } = useRole();
   const router = useRouter();
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
   const [confirmPurchaseCourse, setConfirmPurchaseCourse] = useState<any>(null);
@@ -101,36 +101,17 @@ export default function CoursesStorePage() {
   };
 
   const executePurchase = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    if (!confirmPurchaseCourse) return;
+    if (isSubmitting || !confirmPurchaseCourse) return;
     const course = confirmPurchaseCourse;
-    
-    const basePrice = course.salePrice * (1 - getDiscountFor('COURSE', course.id)/100);
-      const finalPrice = Math.max(0, basePrice - (appliedVoucher?.discountAmount || 0));
-    
-    if (balance < finalPrice) {
-      const __confirmObj = await MySwal.fire({ title: 'Xác nhận', text: `Số dư không đủ! Cần thêm ${formatPrice(finalPrice - balance)} để thanh toán. Bạn có muốn nạp thêm tiền?`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Đồng ý', cancelButtonText: 'Hủy' });
-      if (__confirmObj.isConfirmed) {
-        setConfirmPurchaseCourse(null);
-        router.push('/dashboard/deposit');
-      }
-      return;
-    }
-    
-    // First, ask backend to enroll
-    const success = await buyCourse(course.id, appliedVoucher?.code, appliedVoucher?.discountAmount);
-    setIsSubmitting(false);
-    if (success) {
-      const basePrice = course.salePrice * (1 - getDiscountFor('COURSE', course.id)/100);
-    const finalPrice = Math.max(0, basePrice - (appliedVoucher?.discountAmount || 0));
-      // Deduct local balance to match backend (already updated)
-      deductBalance(finalPrice, `Thanh toán mua Khóa học: ${course.title}`);
+    setIsSubmitting(true);
+    try {
+      const success = await buyCourse(course.id, appliedVoucher?.code, appliedVoucher?.discountAmount);
+      if (!success) return;
       setConfirmPurchaseCourse(null);
       setSuccessPurchaseCourse(course);
-      if (selectedCourse) {
-        setSelectedCourse(null);
-      }
+      setSelectedCourse(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -525,7 +506,7 @@ export default function CoursesStorePage() {
                 <span className="material-symbols-outlined text-primary mt-0.5">verified_user</span>
                 <div>
                   <h4 className="font-bold text-primary text-sm mb-1">Cam kết chất lượng</h4>
-                  <p className="text-xs text-on-surface-variant">Sở hữu vĩnh viễn khóa học, hỗ trợ giải đáp thắc mắc 1-1, hoàn tiền 100% nếu nội dung không như cam kết.</p>
+                  <p className="text-xs text-on-surface-variant">Truy cập nội dung khóa học và được giảng viên hỗ trợ giải đáp thắc mắc.</p>
                 </div>
               </div>
                 </div>
@@ -546,9 +527,7 @@ export default function CoursesStorePage() {
             <h3 className="text-xl font-bold text-on-surface mb-2">Xác nhận đăng ký</h3>
             <p className="text-on-surface-variant mb-6">
               Bạn có chắc muốn đăng ký khóa học <br/><strong className="text-primary">{confirmPurchaseCourse.title}</strong><br/>
-              với giá <strong className="text-tertiary text-lg line-through text-on-surface-variant/50 mr-2">{formatPrice(confirmPurchaseCourse.salePrice * (1 - getDiscountFor('COURSE', confirmPurchaseCourse.id)/100))}</strong>
-              {appliedVoucher && <strong className="text-cyan-400 text-lg">{formatPrice(Math.max(0, confirmPurchaseCourse.salePrice * (1 - getDiscountFor('COURSE', confirmPurchaseCourse.id)/100) - appliedVoucher.discountAmount))}</strong>}
-              <br/><span className="text-sm mt-2 block">Số tiền này sẽ được trừ vào số dư tài khoản của bạn.</span>
+              với học phí <strong className="text-primary text-lg">{formatPrice(Math.max(0, confirmPurchaseCourse.salePrice * (1 - getDiscountFor('COURSE', confirmPurchaseCourse.id) / 100) - (appliedVoucher?.discountAmount || 0)))}</strong>.
             </p>
             
             {/* Voucher Section inside Modal */}

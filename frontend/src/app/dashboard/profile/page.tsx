@@ -36,7 +36,7 @@ export default function ProfilePage() {
   const [is2FAEnabled, setIs2FAEnabled] = useState(false)
   const [selectedLog, setSelectedLog] = useState<any>(null)
 
-  const { balance, user, role, transactions, refreshUser } = useRole()
+  const { user, role, refreshUser } = useRole()
   
   const [name, setName] = useState(user?.name || '')
   const [phone, setPhone] = useState(user?.phone || '')
@@ -69,20 +69,6 @@ export default function ProfilePage() {
     }
   }, [activeTab]);
 
-  const totalDeposited = transactions
-    .filter(t => t.type === 'CỘNG TIỀN')
-    .reduce((sum, t) => {
-      const numStr = t.amount.replace(/[^\d]/g, '')
-      return sum + (parseInt(numStr) || 0)
-    }, 0)
-
-  const rankRequirements = [
-    { role: 'DAI_LY_1', name: 'Đại lý Cấp 1', required: 2000000 },
-    { role: 'DAI_LY_2', name: 'Đại lý Cấp 2', required: 10000000 },
-    { role: 'DAI_LY_3', name: 'Đại lý Cấp 3', required: 30000000 },
-    { role: 'DAI_LY_4', name: 'Đại lý Cấp 4', required: 100000000 }
-  ];
-
   const formatDate = (isoStr: string | undefined) => {
     if (!isoStr) return '';
     const date = new Date(isoStr);
@@ -90,17 +76,6 @@ export default function ProfilePage() {
       day: '2-digit', month: '2-digit', year: 'numeric', 
       hour: '2-digit', minute: '2-digit', hour12: false 
     });
-  }
-
-  const roleMap: Record<string, string> = {
-    'GUEST': 'Khách Hàng',
-    'HOC_VIEN': 'Học Viên',
-    'DAI_LY_4': 'Đại lý Cấp 4',
-    'DAI_LY_3': 'Đại lý Cấp 3',
-    'DAI_LY_2': 'Đại lý Cấp 2',
-    'DAI_LY_1': 'Đại lý Cấp 1',
-    'INSTRUCTOR': 'Giảng Viên',
-    'ADMIN': 'Quản Trị Viên'
   }
 
   const handleUpdateInfo = async () => {
@@ -556,56 +531,13 @@ export default function ProfilePage() {
               </div>
               <h2 className="text-white text-xl font-bold">{user?.name || "NoName"}</h2>
             </div>
-            
-            <div className="p-4 flex flex-col gap-4">
-              
-              {/* Balance display */}
-              <div className="bg-[#7367f0]/10 border-l-4 border-[#7367f0] rounded p-3 flex justify-between items-center">
-                <div>
-                  <p className="text-xs text-on-surface-variant mb-0.5">Số dư hiện tại</p>
-                  <p className="text-[#7367f0] font-bold text-lg">{balance.toLocaleString('vi-VN')} đ</p>
-                </div>
-                <div className="text-[#7367f0]/60">
-                  <span className="material-symbols-outlined text-3xl">account_balance_wallet</span>
-                </div>
-              </div>
-
-              {/* Total recharge display */}
-              <div className="bg-[#28c76f]/10 border-l-4 border-[#28c76f] rounded p-3 flex justify-between items-center">
-                <div>
-                  <p className="text-xs text-on-surface-variant mb-0.5">Tổng nạp</p>
-                  <p className="text-[#28c76f] font-bold text-lg">{totalDeposited.toLocaleString('vi-VN')} đ</p>
-                </div>
-                <div className="text-[#28c76f]/60">
-                  <span className="material-symbols-outlined text-3xl">payments</span>
-                </div>
-              </div>
-
-              {/* Next rank progress */}
-              {user?.agencyLevel !== undefined && user.agencyLevel < 4 && (
-                <div className="bg-surface/50 border border-outline-variant/30 rounded p-4 flex flex-col gap-3">
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-on-surface-variant">Mục tiêu nâng cấp:</span>
-                    <span className="font-bold text-primary">Đại lý Cấp {user.agencyLevel + 1}</span>
-                  </div>
-                  <div className="w-full bg-surface-variant rounded-full h-2">
-                     <div className="bg-primary h-2 rounded-full transition-all duration-1000" style={{ width: `${Math.min(100, (totalDeposited / (rankRequirements[user.agencyLevel]?.required || 1)) * 100)}%` }}></div>
-                  </div>
-                  <p className="text-xs text-on-surface-variant text-center">
-                    Cần nạp thêm <span className="font-bold text-primary">{Math.max(0, (rankRequirements[user.agencyLevel]?.required || 0) - totalDeposited).toLocaleString('vi-VN')} đ</span> để lên cấp.
-                  </p>
-                </div>
-              )}
-            </div>
-
             <div className="px-4 py-3 border-t border-outline-variant/30 flex justify-between glass-panel text-sm">
               <div>
                 <p className="text-on-surface-variant/70 mb-0.5">Cấp bậc</p>
                 <p className="font-bold text-on-surface">
-                  {role === 'ADMIN' ? 'Quản Trị Viên' : 
-                   role === 'INSTRUCTOR' ? 'Giảng Viên' : 
-                   (user?.agencyLevel && user.agencyLevel > 0) ? `Đại lý Cấp ${user.agencyLevel}` : 
-                   "Khách Hàng"}
+                  {role === 'ADMIN' ? 'Quản trị viên' :
+                   role === 'INSTRUCTOR' ? 'Giảng viên' :
+                   role === 'TECHNICIAN' ? 'Nhân viên hỗ trợ' : 'Học viên'}
                 </p>
               </div>
               <div className="text-right">

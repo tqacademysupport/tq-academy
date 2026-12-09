@@ -6,6 +6,7 @@ import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
 import { useCourses, Course } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
+import { isLearningNotice } from '@/lib/legacyPayments';
 
 type SchoolTab = 'classes' | 'schedule' | 'instructors' | 'notices';
 
@@ -46,7 +47,7 @@ export default function AcademyPage() {
         ]);
         if (notifRes.ok) {
           const data = await notifRes.json();
-          if (Array.isArray(data)) setNotices(data.slice(0, 6));
+          if (Array.isArray(data)) setNotices(data.filter(isLearningNotice).slice(0, 6));
         }
         if (postsRes.ok) {
           const data = await postsRes.json();

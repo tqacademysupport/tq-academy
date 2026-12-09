@@ -16,9 +16,6 @@ export const ROUTES = {
   about: '/about',
   terms: '/terms',
   privacy: '/privacy',
-  deposit: '/dashboard/deposit',
-  transactions: '/dashboard/transactions',
-  refunds: '/dashboard/refunds',
   notifications: '/dashboard/notifications',
   instructor_schedule: '/dashboard/instructor/schedule',
   // Admin academic routes
@@ -28,11 +25,8 @@ export const ROUTES = {
   admin_blog: '/dashboard/admin/blog',
   admin_vouchers: '/dashboard/admin/vouchers',
   admin_settings: '/dashboard/admin/settings',
-  admin_deposits: '/dashboard/admin/deposits',
-  admin_transactions: '/dashboard/admin/transactions',
   admin_supports: '/dashboard/admin/supports',
   admin_live_chat: '/dashboard/admin/live-chat',
-  admin_analytics: '/dashboard/admin/analytics',
   // Legacy aliases kept mapped to academic routes so existing imports stay safe
   services: '/academy',
   orders: '/dashboard/my-courses',
@@ -115,8 +109,6 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
 ]
 
 export const MENU_STUDENT_ACADEMIC: NavItem[] = [
-  { label: 'Nạp học phí', href: ROUTES.deposit, icon: 'account_balance_wallet' },
-  { label: 'Lịch sử học phí', href: ROUTES.transactions, icon: 'receipt_long' },
   { label: 'Bài viết học thuật', href: ROUTES.blog, icon: 'article' },
   { label: 'Thông báo & Hỗ trợ', href: ROUTES.notifications, icon: 'campaign' },
 ]
@@ -151,8 +143,6 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
 ]
 
 export const MENU_ADMIN_OPERATIONS: NavItem[] = [
-  { label: 'Duyệt nạp học phí', href: ROUTES.admin_deposits, icon: 'payments' },
-  { label: 'Lịch sử giao dịch', href: ROUTES.admin_transactions, icon: 'account_balance' },
   { label: 'Mã ưu đãi học phí', href: ROUTES.admin_vouchers, icon: 'local_activity' },
   { label: 'Bài viết học thuật', href: ROUTES.admin_blog, icon: 'edit_document' },
   { label: 'Hỗ trợ học vụ', href: ROUTES.admin_supports, icon: 'contact_support' },

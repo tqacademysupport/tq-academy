@@ -16,9 +16,6 @@ export default function AdminSettingsPage() {
     videoLink: '',
     copyright: '',
     maintenance_mode: 'false',
-    affiliate_enabled: 'true',
-    affiliate_milestone_count: '3',
-    affiliate_milestone_reward: '50000'
   });
 
   const [contactSettings, setContactSettings] = useState({
@@ -35,19 +32,6 @@ export default function AdminSettingsPage() {
   const [uiSettings, setUiSettings] = useState({
     logo: '',
     favicon: ''
-  });
-
-  const [paymentSettings, setPaymentSettings] = useState({
-    bankName: 'MB Bank',
-    accountNumber: '1234567890',
-    accountName: 'NGUYEN VAN A',
-    branch: 'Chi nhánh Hà Nội',
-    bankStatus: 'true',
-    momoNumber: '',
-    momoName: '',
-    momoStatus: 'false',
-    depositBonusPercent: '0',
-    depositBonusMinAmount: '0'
   });
 
   // Page CMS settings
@@ -149,21 +133,6 @@ export default function AdminSettingsPage() {
           slogan: data.footer_desc || '',
           copyright: data.footer_copyright || '',
           maintenance_mode: data.maintenance_mode || 'false',
-          affiliate_enabled: data.affiliate_enabled || 'true',
-          affiliate_milestone_count: data.affiliate_milestone_count || '3',
-          affiliate_milestone_reward: data.affiliate_milestone_reward || '50000'
-        });
-        setPaymentSettings({
-          bankName: data.bank_name || 'MB Bank',
-          accountNumber: data.bank_account_number || '',
-          accountName: data.bank_account_name || '',
-          branch: data.bank_branch || '',
-          bankStatus: data.bank_status || 'true',
-          momoNumber: data.momo_number || '',
-          momoName: data.momo_name || '',
-          momoStatus: data.momo_status || 'false',
-          depositBonusPercent: data.deposit_bonus_percent || '0',
-          depositBonusMinAmount: data.deposit_bonus_min_amount || '0'
         });
         setUiSettings({
           logo: data.ui_logo || '',
@@ -272,22 +241,8 @@ export default function AdminSettingsPage() {
         footer_desc: homeSettings.slogan,
         footer_copyright: homeSettings.copyright,
         maintenance_mode: homeSettings.maintenance_mode,
-        affiliate_enabled: homeSettings.affiliate_enabled,
-        affiliate_milestone_count: homeSettings.affiliate_milestone_count,
-        affiliate_milestone_reward: homeSettings.affiliate_milestone_reward,
         ui_logo: uiSettings.logo,
         ui_favicon: uiSettings.favicon,
-        bank_name: paymentSettings.bankName,
-        bank_account_number: paymentSettings.accountNumber,
-        bank_account_name: paymentSettings.accountName,
-        bank_branch: paymentSettings.branch,
-        bank_status: paymentSettings.bankStatus,
-        momo_number: paymentSettings.momoNumber,
-        momo_name: paymentSettings.momoName,
-        momo_status: paymentSettings.momoStatus,
-        deposit_bonus_percent: paymentSettings.depositBonusPercent,
-        deposit_bonus_min_amount: paymentSettings.depositBonusMinAmount,
-        
         telegram_bot_token: telegramSettings.telegram_bot_token,
           telegram_chat_id: telegramSettings.telegram_chat_id,
           groq_api_key: telegramSettings.groq_api_key,
@@ -399,7 +354,7 @@ export default function AdminSettingsPage() {
       <div className="glass-panel p-4 md:p-6 space-y-6">
         {/* Tabs */}
         <div className="flex border-b border-outline-variant/30 mt-6 overflow-x-auto custom-scrollbar">
-          {['home', 'landing', 'login_ui', 'contact', 'ui', 'bank', 'pages', 'notifications', 'telegram'].map(tab => (
+          {['home', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram'].map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -437,12 +392,6 @@ export default function AdminSettingsPage() {
                 <>
                   <span className="material-symbols-outlined text-sm">palette</span>
                   Giao diện
-                </>
-              )}
-              {tab === 'bank' && (
-                <>
-                  <span className="material-symbols-outlined text-sm">account_balance</span>
-                  Thanh toán
                 </>
               )}
               {tab === 'pages' && (
@@ -491,52 +440,6 @@ export default function AdminSettingsPage() {
                 </div>
                 <p className="text-sm text-orange-400/80 mt-2">Khi bật, tất cả người dùng (trừ Admin) sẽ bị chuyển hướng đến trang Bảo trì hệ thống.</p>
               </div>
-
-              <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold text-blue-400">Chương trình Hoa hồng (Affiliate)</h3>
-                    <p className="text-sm text-on-surface-variant mt-1">Bật/tắt chương trình giới thiệu nhận hoa hồng cho tất cả thành viên.</p>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only peer"
-                      checked={homeSettings.affiliate_enabled === 'true'}
-                      onChange={(e) => setHomeSettings({...homeSettings, affiliate_enabled: e.target.checked ? 'true' : 'false'})}
-                    />
-                    <div className="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
-                  </label>
-                </div>
-                {homeSettings.affiliate_enabled === 'true' && (
-                  <div className="mt-4 grid grid-cols-2 gap-4 pt-4 border-t border-blue-500/20">
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-blue-400">Số lượng giới thiệu yêu cầu</label>
-                      <input 
-                        type="number" 
-                        min="1"
-                        value={homeSettings.affiliate_milestone_count}
-                        onChange={e => setHomeSettings({...homeSettings, affiliate_milestone_count: e.target.value})}
-                        className="w-full bg-slate-900/50 border border-blue-500/20 rounded-lg px-3 py-2 text-sm text-blue-100 focus:outline-none focus:border-blue-500"
-                        placeholder="VD: 3"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-blue-400">Tiền thưởng (VNĐ)</label>
-                      <input 
-                        type="number" 
-                        min="0"
-                        step="1000"
-                        value={homeSettings.affiliate_milestone_reward}
-                        onChange={e => setHomeSettings({...homeSettings, affiliate_milestone_reward: e.target.value})}
-                        className="w-full bg-slate-900/50 border border-blue-500/20 rounded-lg px-3 py-2 text-sm text-blue-100 focus:outline-none focus:border-blue-500"
-                        placeholder="VD: 50000"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
               <div className="space-y-2">
                 <label className="text-sm font-label-sm text-on-surface">Slogan</label>
                 <RichTextEditor 
@@ -677,148 +580,6 @@ export default function AdminSettingsPage() {
               </div>
             </div>
           )}
-          {activeTab === 'bank' && (
-            <div className="space-y-8 animate-fade-in-up">
-              {/* Deposit Bonus Settings */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-outline-variant/30 pb-2">
-                  <h3 className="text-xl font-bold text-orange-400 flex items-center gap-2">
-                    <span className="material-symbols-outlined text-orange-400">celebration</span>
-                    Khuyến mãi nạp tiền
-                  </h3>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl">
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Phần trăm tặng thêm (%)</label>
-                    <input 
-                      type="number" 
-                      value={paymentSettings.depositBonusPercent}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, depositBonusPercent: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: 10"
-                    />
-                    <p className="text-xs text-on-surface-variant">Nhập 0 để tắt. Nếu nhập 10, khách được cộng thêm 10%.</p>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Điều kiện: Nạp tối thiểu (VNĐ)</label>
-                    <input 
-                      type="number" 
-                      value={paymentSettings.depositBonusMinAmount}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, depositBonusMinAmount: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: 50000"
-                    />
-                    <p className="text-xs text-on-surface-variant">VD: 50000. Chỉ áp dụng tặng % khi khách nạp từ số tiền này trở lên.</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bank Settings */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-outline-variant/30 pb-2">
-                  <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary">account_balance</span>
-                    Chuyển khoản Ngân hàng
-                  </h3>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only peer"
-                      checked={paymentSettings.bankStatus === 'true'}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, bankStatus: e.target.checked ? 'true' : 'false'})}
-                    />
-                    <div className="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
-                  </label>
-                </div>
-                
-                <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl transition-all ${paymentSettings.bankStatus === 'false' ? 'opacity-50 pointer-events-none' : ''}`}>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Tên Ngân hàng</label>
-                    <input 
-                      type="text" 
-                      value={paymentSettings.bankName}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, bankName: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: MB Bank"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Số tài khoản</label>
-                    <input 
-                      type="text" 
-                      value={paymentSettings.accountNumber}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, accountNumber: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="Nhập số tài khoản..."
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Chủ tài khoản</label>
-                    <input 
-                      type="text" 
-                      value={paymentSettings.accountName}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, accountName: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: NGUYEN VAN A"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Chi nhánh</label>
-                    <input 
-                      type="text" 
-                      value={paymentSettings.branch}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, branch: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: Chi nhánh Hà Nội"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Momo Settings */}
-              <div className="bg-surface/50 border border-outline-variant/30 rounded-xl p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-outline-variant/30 pb-2">
-                  <h3 className="text-xl font-bold text-[#A50064] flex items-center gap-2">
-                    <span className="material-symbols-outlined text-[#A50064]">account_balance_wallet</span>
-                    Ví điện tử Momo
-                  </h3>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only peer"
-                      checked={paymentSettings.momoStatus === 'true'}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, momoStatus: e.target.checked ? 'true' : 'false'})}
-                    />
-                    <div className="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
-                  </label>
-                </div>
-                
-                <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl transition-all ${paymentSettings.momoStatus === 'false' ? 'opacity-50 pointer-events-none' : ''}`}>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Số điện thoại Momo</label>
-                    <input 
-                      type="text" 
-                      value={paymentSettings.momoNumber}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, momoNumber: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: 0987654321"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-label-sm text-on-surface">Tên chủ ví</label>
-                    <input 
-                      type="text" 
-                      value={paymentSettings.momoName}
-                      onChange={(e) => setPaymentSettings({...paymentSettings, momoName: e.target.value})}
-                      className="input-glass w-full text-on-surface placeholder-white/30"
-                      placeholder="VD: NGUYEN VAN A"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
           {activeTab === 'pages' && (
             <div className="space-y-4 max-w-4xl">
               <div className="flex flex-col md:flex-row gap-4">
@@ -911,7 +672,7 @@ export default function AdminSettingsPage() {
                   value={notifTitle}
                   onChange={(e) => setNotifTitle(e.target.value)}
                   className="input-glass w-full text-on-surface placeholder-white/30"
-                  placeholder="Ví dụ: Khuyến mãi 50% nạp tiền hôm nay!"
+                  placeholder="Ví dụ: Lớp thực hành tuần này đổi sang 19:00!"
                 />
               </div>
               

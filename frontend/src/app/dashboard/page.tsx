@@ -1,5 +1,6 @@
 'use client'
 
+import { isLearningNotice } from '@/lib/legacyPayments'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { ROUTES, getAcademicRoleMeta } from '@/lib/constants'
@@ -7,7 +8,7 @@ import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 
 export default function DashboardPage() {
-  const { user, role, balance } = useRole()
+  const { user, role } = useRole()
   const { courses, purchasedCourseIds, enrollments, isLoaded } = useCourses()
   const [notifications, setNotifications] = useState<any[]>([])
   const [adminStats, setAdminStats] = useState<any>(null)
@@ -29,7 +30,7 @@ export default function DashboardPage() {
 
         if (notifsRes.ok) {
           const data = await notifsRes.json()
-          if (Array.isArray(data)) setNotifications(data.slice(0, 5))
+          if (Array.isArray(data)) setNotifications(data.filter(isLearningNotice).slice(0, 5))
         }
 
         if (adminStatsRes && adminStatsRes.ok) {
@@ -114,20 +115,6 @@ export default function DashboardPage() {
             color: 'text-indigo-400',
             bg: 'bg-indigo-500/10',
           },
-          {
-            label: 'Tổng học phí đã nạp',
-            value: `${fmt(adminStats?.totalDeposited || 0)} ₫`,
-            icon: 'savings',
-            color: 'text-emerald-400',
-            bg: 'bg-emerald-500/10',
-          },
-          {
-            label: 'Học phí thu hôm nay',
-            value: `${fmt(adminStats?.todayIncome || 0)} ₫`,
-            icon: 'monitoring',
-            color: 'text-amber-400',
-            bg: 'bg-amber-500/10',
-          },
         ]
       : roleMeta.key === 'INSTRUCTOR'
       ? [
@@ -188,13 +175,6 @@ export default function DashboardPage() {
             icon: 'trending_up',
             color: 'text-indigo-400',
             bg: 'bg-indigo-500/10',
-          },
-          {
-            label: 'Số dư học phí',
-            value: `${fmt(balance)} ₫`,
-            icon: 'account_balance_wallet',
-            color: 'text-amber-400',
-            bg: 'bg-amber-500/10',
           },
         ]
 

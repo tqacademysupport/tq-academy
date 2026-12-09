@@ -1,5 +1,6 @@
 'use client';
 
+import { mentionsLegacyPayments } from '@/lib/legacyPayments'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchAllItems, parsePageResult, PageResult } from '@/lib/pagination';
 
@@ -234,7 +235,11 @@ export function useCourses(query: CourseQuery = {}) {
         return true;
       } else {
         const data = await res.json();
-        throw new Error(data.error || "Có lỗi xảy ra");
+        throw new Error(
+          typeof data.error === 'string' && !mentionsLegacyPayments(data.error)
+            ? data.error
+            : 'Chưa thể đăng ký khóa học. Vui lòng liên hệ bộ phận học vụ để được hỗ trợ.',
+        );
       }
     } catch (err: any) {
       console.error(err);

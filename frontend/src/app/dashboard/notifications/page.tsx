@@ -1,5 +1,6 @@
 'use client'
 
+import { isLearningNotice } from '@/lib/legacyPayments'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
@@ -39,36 +40,20 @@ export default function NotificationsPage() {
       if (!token) return
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [transRes, notifRes, logsRes] = await Promise.all([
-        fetch('/api/transactions', { headers, cache: 'no-store' }),
+      const [notifRes, logsRes] = await Promise.all([
         fetch('/api/notifications', { cache: 'no-store' }),
         isStaff ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' }) : Promise.resolve(null),
       ])
 
       let allNotifs: any[] = []
 
-      if (transRes.ok) {
-        const transData = await transRes.json()
-        if (Array.isArray(transData)) {
-          allNotifs = [
-            ...allNotifs,
-            ...transData.map((t: any) => ({
-              ...t,
-              isSystem: true,
-              dateObj: new Date(t.createdAt),
-            })),
-          ]
-        }
-      }
-
       if (notifRes.ok) {
         const adminData = await notifRes.json()
         if (Array.isArray(adminData)) {
           allNotifs = [
             ...allNotifs,
-            ...adminData.map((a: any) => ({
+            ...adminData.filter(isLearningNotice).map((a: any) => ({
               ...a,
-              isSystem: false,
               desc: a.title,
               type: a.type || 'ADMIN_INFO',
               dateObj: new Date(a.createdAt),
@@ -321,7 +306,7 @@ export default function NotificationsPage() {
               <div key={i} className="py-4 flex items-start gap-4">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-[20px]">
-                    {n.isSystem ? 'payments' : 'campaign'}
+                    campaign
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">

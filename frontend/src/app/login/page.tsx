@@ -2,9 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import Swal from 'sweetalert2'
-import withReactContent from 'sweetalert2-react-content'
-const MySwal = withReactContent(Swal)
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRole, UserRole } from '@/context/RoleContext'
@@ -210,16 +207,6 @@ export default function LoginPage() {
           localStorage.setItem('tq_token', data.token)
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
-          
-          if (data.user?.agencyLevel > 0 && inviteCode) {
-            await MySwal.fire({
-              icon: 'success',
-              title: 'Thành công!',
-              text: `Chúc mừng! Tài khoản của bạn đã được nâng cấp lên Đại lý Cấp ${data.user.agencyLevel}.`,
-              confirmButtonColor: '#06b6d4'
-            })
-          }
-          
           router.push('/dashboard')
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
@@ -277,16 +264,6 @@ export default function LoginPage() {
           localStorage.setItem('tq_token', data.token)
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
-          
-          if (data.upgradedLevel) {
-            await MySwal.fire({
-              icon: 'success',
-              title: 'Thành công!',
-              text: `Chúc mừng! Tài khoản của bạn đã được nâng cấp lên Đại lý Cấp ${data.upgradedLevel} nhờ mã mời.`,
-              confirmButtonColor: '#06b6d4'
-            })
-          }
-          
           router.push('/dashboard')
         } else {
           setErrorMsg(data.error || t.err_invalid)
@@ -314,16 +291,6 @@ export default function LoginPage() {
           localStorage.setItem('tq_token', data.token)
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
-
-          if (data.user?.agencyLevel > 0) {
-            await MySwal.fire({
-              icon: 'success',
-              title: 'Thành công!',
-              text: `Chúc mừng! Bạn đã đăng ký thành công và được nâng cấp lên Đại lý Cấp ${data.user.agencyLevel}.`,
-              confirmButtonColor: '#06b6d4'
-            })
-          }
-
           router.push('/dashboard')
         } else {
           setErrorMsg(data.error || t.err_exists)

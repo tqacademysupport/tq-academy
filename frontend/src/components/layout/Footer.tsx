@@ -19,7 +19,7 @@ export default function Footer() {
   const fbLink = settings.contact_facebook || "";
   const zaloLink = settings.contact_zalo || "";
   const tiktokLink = settings.contact_tiktok || "";
-  const email = settings.contact_email || "daotao@tqsocial.vn";
+  const email = settings.contact_email;
   const hotline = settings.contact_hotline || "0853.111.999";
   const copyright = settings.footer_copyright || "© 2026 TQ Academy. Trung tâm đào tạo trực tuyến.";
 
@@ -63,10 +63,12 @@ export default function Footer() {
                 <span className="material-symbols-outlined text-[18px]">call</span>
                 <span>{hotline}</span>
               </div>
-              <div className="flex items-center gap-2 text-on-surface-variant text-sm">
-                <span className="material-symbols-outlined text-[18px]">mail</span>
-                <span>{email}</span>
-              </div>
+              {email && (
+                <div className="flex items-center gap-2 text-on-surface-variant text-sm">
+                  <span className="material-symbols-outlined text-[18px]">mail</span>
+                  <span>{email}</span>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-3">
               {fbLink && (
