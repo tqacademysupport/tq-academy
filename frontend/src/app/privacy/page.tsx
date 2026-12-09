@@ -30,7 +30,7 @@ export default async function PrivacyPage() {
 
         <div className="max-w-3xl mx-auto px-4 py-32 relative z-10">
           <div className="bg-surface border border-outline-variant/30 backdrop-blur-xl p-8 md:p-12 rounded-2xl">
-            <h1 className="text-3xl md:text-4xl font-bold text-on-surface mb-6">{title}</h1>
+            <h1 className="academy-page-title text-on-surface mb-4">{title}</h1>
             
             <div 
               className="text-base text-on-surface-variant leading-relaxed custom-html-content"

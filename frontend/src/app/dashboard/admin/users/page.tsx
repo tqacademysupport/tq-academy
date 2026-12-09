@@ -123,7 +123,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
     <div className="w-full space-y-6 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Quản lý Thành viên</h1>
+          <h1 className="academy-page-title text-on-surface">Quản lý Thành viên</h1>
           <p className="text-on-surface-variant text-sm mt-1">Quản lý tài khoản thành viên và phân quyền.</p>
         </div>
         <div className="flex gap-3 items-center">
@@ -134,12 +134,12 @@ const handleRoleChange = async (userId: string, newRole: string) => {
               placeholder="Tìm tên, email, SĐT..." 
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
-              className="w-full pl-10 pr-4 py-2.5 bg-surface-variant/30 border border-outline-variant/30 rounded-xl text-sm focus:outline-none focus:border-cyan-500/50 text-white placeholder:text-on-surface-variant/50 transition-colors"
+              className="w-full pl-10 pr-4 py-2.5 bg-surface-variant/30 border border-outline-variant/30 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-on-surface-variant/50 transition-colors"
             />
           </div>
           <button 
             onClick={openCreateModal}
-            className="bg-cyan-600 hover:bg-cyan-500 border border-cyan-500/50 shadow-[0_0_20px_rgba(6,182,212,0.3)] px-5 py-2.5 rounded-xl text-sm font-semibold text-white flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap"
+            className="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all whitespace-nowrap"
           >
             <span className="material-symbols-outlined text-[20px]">person_add</span>
             Thêm
@@ -147,7 +147,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
         </div>
       </div>
 
-      <div className="bg-surface-variant/30 border border-outline-variant/30 backdrop-blur-xl rounded-2xl p-6 shadow-[0_0_40px_rgba(0,0,0,0.1)] w-full overflow-hidden">
+      <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
         {loading ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3">
             <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
@@ -175,11 +175,11 @@ const handleRoleChange = async (userId: string, newRole: string) => {
                   <tr key={user.id} className="border-b border-outline-variant/30 last:border-0 hover:bg-surface-variant/50 transition-colors group">
                     <td className="py-4 pl-4 pr-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/10 text-cyan-400 flex items-center justify-center font-bold text-lg border border-cyan-500/30 shrink-0 shadow-inner">
+                        <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-bold text-lg border border-outline-variant shrink-0">
                           {user.name.charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <p className="text-white text-sm font-semibold group-hover:text-cyan-400 transition-colors">{user.name}</p>
+                          <p className="text-on-surface text-sm font-semibold group-hover:text-primary transition-colors">{user.name}</p>
                           <p className="text-on-surface-variant text-xs font-mono mt-0.5">{user.email}</p>
                         </div>
                       </div>
@@ -193,7 +193,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
                       <select 
                         value={user.role}
                         onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                        className="bg-surface-variant border border-outline-variant text-white text-xs font-semibold tracking-wide rounded-lg px-3 py-2 focus:outline-none focus:border-cyan-500 cursor-pointer shadow-sm hover:border-cyan-500/50 transition-colors"
+                        className="bg-surface-variant border border-outline-variant text-on-surface text-xs font-semibold tracking-wide rounded-lg px-3 py-2 focus:outline-none focus:border-primary cursor-pointer shadow-sm hover:border-cyan-500/50 transition-colors"
                       >
                         {ROLES.map(role => (
                           <option key={role} value={role}>{role}</option>
@@ -235,8 +235,8 @@ const handleRoleChange = async (userId: string, newRole: string) => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in">
           <div className="bg-surface border border-outline-variant rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-6 py-4 border-b border-outline-variant/50 flex justify-between items-center bg-surface-variant/30">
-              <h3 className="text-lg font-bold text-white">{isEditing ? 'Sửa thông tin thành viên' : 'Thêm thành viên mới'}</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-on-surface-variant hover:text-white transition-colors">
+              <h3 className="text-lg font-bold text-on-surface">{isEditing ? 'Sửa thông tin thành viên' : 'Thêm thành viên mới'}</h3>
+              <button onClick={() => setIsModalOpen(false)} className="text-on-surface-variant hover:text-on-surface transition-colors">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
@@ -250,38 +250,38 @@ const handleRoleChange = async (userId: string, newRole: string) => {
               
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-on-surface-variant ml-1">Họ và tên <span className="text-red-400">*</span></label>
-                <input required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full bg-[#0A0A0F] border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors" />
+                <input required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors" />
               </div>
               
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-on-surface-variant ml-1">Email <span className="text-red-400">*</span></label>
-                <input required disabled={isEditing && formData.email === 'admin@tqmedia.com'} type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full bg-[#0A0A0F] border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors disabled:opacity-50" />
+                <input required disabled={isEditing && formData.email === 'admin@tqmedia.com'} type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors disabled:opacity-50" />
               </div>
               
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-on-surface-variant ml-1">Số điện thoại</label>
-                <input type="text" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full bg-[#0A0A0F] border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors" />
+                <input type="text" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors" />
               </div>
               
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-on-surface-variant ml-1">Mật khẩu {isEditing && <span className="text-on-surface-variant font-normal opacity-70">(Bỏ trống nếu không muốn đổi)</span>}</label>
-                <input required={!isEditing} type="password" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className="w-full bg-[#0A0A0F] border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors" />
+                <input required={!isEditing} type="password" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors" />
               </div>
 
                <div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-on-surface-variant ml-1">Cấp bậc</label>
-                  <select value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full bg-[#0A0A0F] border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors">
+                  <select value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors">
                     {ROLES.map(role => <option key={role} value={role}>{role}</option>)}
                   </select>
                 </div>
               </div>
 
               <div className="flex items-center justify-end gap-3 mt-4 pt-4 border-t border-outline-variant/30">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:text-white hover:bg-surface-variant transition-colors">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors">
                   Hủy
                 </button>
-                <button type="submit" className="bg-cyan-600 hover:bg-cyan-500 px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-lg transition-colors">
+                <button type="submit" className="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors">
                   {isEditing ? 'Lưu thay đổi' : 'Tạo mới'}
                 </button>
               </div>

@@ -96,7 +96,7 @@ export default function MyCoursesPage() {
   return (
     <div className="space-y-8">
       <div className="mb-6">
-        <h1 className="text-display-sm font-display-lg text-on-surface">Khóa học của tôi</h1>
+        <h1 className="academy-page-title text-on-surface">Khóa học của tôi</h1>
         <p className="text-on-surface-variant font-body-md mt-2">
           Hành trình nâng cấp kỹ năng của bạn. Đừng quên đăng ký Ca học Live để tương tác trực tiếp với Người hướng dẫn!
         </p>

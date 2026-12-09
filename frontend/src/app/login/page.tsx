@@ -1,12 +1,11 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRole, UserRole } from '@/context/RoleContext'
-import dynamic from 'next/dynamic'
-const Turnstile = dynamic(() => import('@marsidev/react-turnstile').then(m => m.Turnstile), { ssr: false })
+import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
 
 
 
@@ -43,19 +42,19 @@ const DICT = {
     err_incomplete: 'Vui lòng hoàn tất thông tin.',
   },
   en: {
-    title1: 'Defining the new standard',
-    title2: 'of digital media.',
-    subtitle: 'Automated operations, performance optimization, and precise measurement for enterprise social media campaigns.',
-    feat1_title: 'Centralized Management',
-    feat1_desc: 'Systemize all cross-platform interactions into a single unified dashboard.',
-    feat2_title: 'In-depth Analytics',
-    feat2_desc: 'Track campaign performance metrics with detailed charts and comprehensive reports.',
-    feat3_title: 'Flexible Access Control',
-    feat3_desc: 'Manage independent workspaces for branches and agency partners effortlessly.',
+    title1: 'Learn by doing',
+    title2: 'with TQ Academy.',
+    subtitle: 'Sign in to join your class, see your schedule, and track your progress.',
+    feat1_title: 'Classes and course materials',
+    feat1_desc: 'Find your lessons, resources, and assignments in one place.',
+    feat2_title: 'Live classes',
+    feat2_desc: 'Check your schedule and join your live sessions.',
+    feat3_title: 'Your learning space',
+    feat3_desc: 'Open the workspace for your role.',
     login: 'Sign In',
     register: 'Create Account',
-    login_sub: 'Welcome back to the TQ MEDIA enterprise platform.',
-    register_sub: 'Start your digital media journey with us today.',
+    login_sub: 'Welcome back to TQ Academy.',
+    register_sub: 'Create an account to enroll in your first course.',
     name: 'Full Name',
     name_ph: 'John Doe',
     email: 'Work Email',
@@ -73,67 +72,6 @@ const DICT = {
     err_exists: 'This email already exists in the system.',
     err_incomplete: 'Please complete all fields.',
   }
-}
-
-function Particles() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    let animationId: number
-    const particles: { x: number; y: number; vx: number; vy: number; size: number; alpha: number }[] = []
-    const resize = () => {
-      canvas.width = canvas.offsetWidth * window.devicePixelRatio
-      canvas.height = canvas.offsetHeight * window.devicePixelRatio
-      ctx.scale(window.devicePixelRatio, window.devicePixelRatio)
-    }
-    resize()
-    window.addEventListener('resize', resize)
-    for (let i = 0; i < 60; i++) {
-      particles.push({
-        x: Math.random() * canvas.offsetWidth,
-        y: Math.random() * canvas.offsetHeight,
-        vx: (Math.random() - 0.5) * 0.3,
-        vy: (Math.random() - 0.5) * 0.3,
-        size: Math.random() * 1.5 + 0.5,
-        alpha: Math.random() * 0.2 + 0.1,
-      })
-    }
-    const animate = () => {
-      ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight)
-      particles.forEach((p) => {
-        p.x += p.vx; p.y += p.vy
-        if (p.x < 0) p.x = canvas.offsetWidth
-        if (p.x > canvas.offsetWidth) p.x = 0
-        if (p.y < 0) p.y = canvas.offsetHeight
-        if (p.y > canvas.offsetHeight) p.y = 0
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(255,255,255,${p.alpha})`
-        ctx.fill()
-      })
-      for (let i = 0; i < particles.length; i++) {
-        for (let j = i + 1; j < particles.length; j++) {
-          const dx = particles[i].x - particles[j].x
-          const dy = particles[i].y - particles[j].y
-          const dist = Math.sqrt(dx * dx + dy * dy)
-          if (dist < 120) {
-            ctx.beginPath()
-            ctx.moveTo(particles[i].x, particles[i].y)
-            ctx.lineTo(particles[j].x, particles[j].y)
-            ctx.strokeStyle = `rgba(255,255,255,${0.03 * (1 - dist / 120)})`
-            ctx.stroke()
-          }
-        }
-      }
-      animationId = requestAnimationFrame(animate)
-    }
-    animate()
-    return () => { cancelAnimationFrame(animationId); window.removeEventListener('resize', resize) }
-  }, [])
-  return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 }
 
 export default function LoginPage() {
@@ -181,7 +119,8 @@ export default function LoginPage() {
   // Email Verification states
   const [isEmailVerification, setIsEmailVerification] = useState(false)
   const [emailCode, setEmailCode] = useState('')
-    const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const challenge = useAuthTurnstile()
+  const [submittingCredentials, setSubmittingCredentials] = useState(false)
 
 
 
@@ -239,123 +178,71 @@ export default function LoginPage() {
       return;
     }
 
-    if (isLogin) {
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, turnstileToken: turnstileToken || undefined, inviteCode })
-        })
-        const data = await res.json()
-        
-        if (data.requireEmailVerification) {
-          setIsEmailVerification(true)
-          setTempToken(data.tempToken)
-          return
-        }
+    if (submittingCredentials) return
+    if (!isLogin && (!name || !email || !password)) {
+      setErrorMsg(t.err_incomplete)
+      return
+    }
 
-        if (data.require2FA) {
-          setIs2FA(true)
-          setTempToken(data.tempToken)
-          return
-        }
+    const turnstileToken = challenge.takeToken()
+    if (!turnstileToken) return
 
-        if (data.success) {
-          localStorage.setItem('tq_token', data.token)
-          localStorage.removeItem('pending_invite_code')
-          setRole(data.user.role as UserRole)
-          router.push('/dashboard')
-        } else {
-          setErrorMsg(data.error || t.err_invalid)
-        }
-      } catch (err) {
-        setErrorMsg('Lỗi kết nối máy chủ')
+    setSubmittingCredentials(true)
+    try {
+      const res = await fetch(isLogin ? '/api/auth/login' : '/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(isLogin
+          ? { email, password, turnstileToken, inviteCode }
+          : { name, email, password, turnstileToken, inviteCode, ref: refCode })
+      })
+      const data = await res.json()
+
+      if (data.requireEmailVerification) {
+        setIsEmailVerification(true)
+        setTempToken(data.tempToken)
+        return
       }
-    } else {
-      if (!name || !email || !password) { setErrorMsg(t.err_incomplete); return }
-      try {
-        const res = await fetch('/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, password, turnstileToken: turnstileToken || undefined, inviteCode, ref: refCode })
-        })
-        const data = await res.json()
-        
-        if (data.requireEmailVerification) {
-          setIsEmailVerification(true)
-          setTempToken(data.tempToken)
-          return
-        }
 
-        if (data.success) {
-          localStorage.setItem('tq_token', data.token)
-          localStorage.removeItem('pending_invite_code')
-          setRole(data.user.role as UserRole)
-          router.push('/dashboard')
-        } else {
-          setErrorMsg(data.error || t.err_exists)
-        }
-      } catch (err) {
-        setErrorMsg('Lỗi kết nối máy chủ')
+      if (isLogin && data.require2FA) {
+        setIs2FA(true)
+        setTempToken(data.tempToken)
+        return
       }
+
+      if (data.success) {
+        localStorage.setItem('tq_token', data.token)
+        localStorage.removeItem('pending_invite_code')
+        setRole(data.user.role as UserRole)
+        router.push('/dashboard')
+      } else {
+        setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
+      }
+    } catch {
+      setErrorMsg('Lỗi kết nối máy chủ')
+    } finally {
+      challenge.reset()
+      setSubmittingCredentials(false)
     }
   }
 
   const fillTestCredentials = (testEmail: string) => { setEmail(testEmail); setPassword('123') }
 
   return (
-    <div className="bg-background text-on-background min-h-screen flex items-center justify-center overflow-hidden relative font-body-md selection:bg-cyan-500/30 px-6 py-12">
-      
-
-      {/* LANGUAGE TOGGLE */}
-      <div className="fixed top-6 right-6 z-50 flex items-center gap-2 bg-surface-variant/30 border border-outline-variant/30 backdrop-blur-xl p-1 rounded-full shadow-xl">
-        <button 
-          onClick={() => setLang('vi')}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${lang === 'vi' ? 'bg-cyan-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]' : 'text-on-surface-variant hover:text-white'}`}
-        >
-          VI
-        </button>
-        <button 
-          onClick={() => setLang('en')}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${lang === 'en' ? 'bg-cyan-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]' : 'text-on-surface-variant hover:text-white'}`}
-        >
-          ENG
-        </button>
-      </div>
-
-      {/* BACKGROUND ELEMENTS (Simplified) */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-background">
-      </div>
-
-      {/* WIDE GLASS CARD (Simplified) */}
-      <div className="relative z-10 w-full max-w-[1200px] bg-surface border border-outline-variant rounded-[32px] shadow-sm overflow-hidden flex flex-col lg:flex-row animate-fade-in-up">
-        
-        {/* LEFT SIDE - BRANDING */}
-        <div className="lg:w-1/2 p-6 md:p-10 lg:p-16 flex flex-col justify-between bg-surface-variant/20 relative border-b lg:border-b-0 lg:border-r border-outline-variant">
-          <div className="relative z-10">
-            {/* TQ MEDIA Logo Area */}
-            <div className="flex items-center gap-4 mb-10">
-              <div className="relative w-14 h-14 overflow-hidden rounded-full flex items-center justify-center bg-black/5 dark:bg-transparent shrink-0">
-                <Image
-                  src={settings?.ui_logo || "/logo.png"}
-                  alt="TQ Media Logo"
-                  width={56}
-                  height={56}
-                  className="w-full h-full object-cover"
-                  priority
-                />
-              </div>
-              <div className="flex flex-col">
-                <h1 className="text-3xl sm:text-4xl font-black tracking-[0.1em] uppercase whitespace-nowrap text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-blue-500 to-teal-400 animate-gradient-x leading-none">
-                  TQ MEDIA
-                </h1>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]"></span>
-                  <span className="text-sm font-semibold tracking-[0.2em] text-on-surface-variant uppercase">Enterprise System</span>
-                </div>
-              </div>
-            </div>
-
+    <main className="public-academy min-h-[100dvh] bg-background text-on-surface px-4 py-6 sm:px-8 sm:py-10">
+      <header className="mx-auto mb-6 flex w-full max-w-[1000px] items-center justify-between gap-3">
+        <Link href="/" className="min-w-0" aria-label="TQ Academy, trang chủ">
+          <Image src={settings?.ui_logo || '/tq-academy-header.svg'} alt="TQ Academy" width={166} height={38} className="h-8 w-auto max-w-full object-contain dark:rounded-md dark:bg-white dark:px-2" priority />
+        </Link>
+        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-outline-variant bg-surface p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
+          <button type="button" aria-pressed={lang === 'vi'} onClick={() => setLang('vi')} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${lang === 'vi' ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}>VI</button>
+          <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${lang === 'en' ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}>EN</button>
+        </div>
+      </header>
+      <div lang={lang} className="mx-auto grid w-full max-w-[1000px] items-stretch overflow-hidden rounded-lg border border-outline-variant bg-surface md:grid-cols-2">
+        <aside className="hidden border-r border-outline-variant bg-surface-container p-8 text-on-surface md:block lg:p-12">
+          <div>
+            <p className="public-eyebrow mb-4 text-primary">TQ Academy</p>
             <h2 className="text-[36px] sm:text-[40px] font-semibold text-on-surface mb-6 tracking-tight leading-[1.1]">
               {settings?.login_title1 || t.title1}<br/>{settings?.login_title2 || t.title2}
             </h2>
@@ -382,7 +269,7 @@ export default function LoginPage() {
 
                 return features.map((f: any, idx: number) => (
                   <div key={idx} className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-surface-variant/50 border border-outline-variant/50 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-md bg-surface border border-outline-variant flex items-center justify-center shrink-0">
                       <span className={`material-symbols-outlined ${f.color || 'text-primary'} text-[20px]`}>{f.icon || 'star'}</span>
                     </div>
                     <div>
@@ -395,33 +282,13 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="mt-12 pt-8 border-t border-outline-variant/30 flex items-center gap-6 text-[10px] text-on-surface-variant font-mono uppercase tracking-widest relative z-10">
-            <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> ONLINE</span>
-            <span>NODE: VN-01</span>
-            <span>99.9% UPTIME</span>
-          </div>
-          
-          {/* Subtle Decorative Elements behind text */}
-          <div className="absolute bottom-10 right-10 opacity-20 hidden sm:block" style={{ animation: 'float 8s ease-in-out infinite' }}>
-            <svg width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="url(#grad)" strokeWidth="0.5" strokeLinecap="round" strokeLinejoin="round">
-              <defs>
-                <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#06b6d4" />
-                  <stop offset="100%" stopColor="#3b82f6" />
-                </linearGradient>
-              </defs>
-              <path d="M12 2L2 22h20L12 2z" />
-            </svg>
-          </div>
-        </div>
-
-        {/* RIGHT SIDE - AUTH FORM */}
-        <div className="lg:w-1/2 p-6 md:p-10 lg:p-16 flex flex-col justify-center bg-surface-variant/30 relative">
+        </aside>
+        <div className="min-w-0 p-5 sm:p-8 lg:p-12 flex flex-col justify-center">
           <div className="max-w-md w-full mx-auto">
-            <div className="mb-10">
-              <h2 className="text-3xl font-semibold text-on-surface mb-2 tracking-tight">
+            <div className="mb-6 sm:mb-8">
+              <h1 className="academy-page-title mb-2">
                 {isEmailVerification ? 'Xác thực Email' : (is2FA ? 'Xác thực 2 bước' : (isLogin ? t.login : t.register))}
-              </h2>
+              </h1>
               <p className="text-on-surface-variant text-sm">
                 {isEmailVerification ? 'Vui lòng nhập mã 6 số được gửi tới email của bạn.' : (is2FA ? 'Vui lòng nhập mã 6 số từ ứng dụng Google Authenticator của bạn.' : (isLogin ? t.login_sub : t.register_sub))}
               </p>
@@ -429,7 +296,7 @@ export default function LoginPage() {
 
             <form className="space-y-5" onSubmit={handleSubmit}>
               {errorMsg && (
-                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm flex items-center gap-2">
+                <div role="alert" className="p-3 bg-error-container/15 border border-error/30 rounded-md text-red-700 dark:text-red-300 text-sm flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px]">error</span>
                   {errorMsg}
                 </div>
@@ -440,7 +307,7 @@ export default function LoginPage() {
                   <label className="text-xs font-medium text-on-surface-variant ml-1" htmlFor="emailcode">Mã Xác Thực Email</label>
                   <div className="relative group">
                     <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-secondary transition-colors">mark_email_read</span>
-                    <input autoFocus className="w-full bg-surface border border-outline-variant rounded-xl py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 focus:outline-none transition-all tracking-[0.5em] text-center font-mono text-xl" id="emailcode" placeholder="000000" type="text" maxLength={6} value={emailCode} onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ''))} />
+                    <input autoFocus className="w-full bg-surface border border-outline-variant rounded-md py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 transition-colors duration-150 ease-out motion-reduce:transition-none tracking-[0.5em] text-center font-mono text-xl" id="emailcode" placeholder="000000" type="text" maxLength={6} value={emailCode} onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ''))} />
                   </div>
                 </div>
               ) : is2FA ? (
@@ -448,7 +315,7 @@ export default function LoginPage() {
                   <label className="text-xs font-medium text-on-surface-variant ml-1" htmlFor="code">Mã Authenticator</label>
                   <div className="relative group">
                     <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-secondary transition-colors">pin</span>
-                    <input autoFocus className="w-full bg-surface border border-outline-variant rounded-xl py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 focus:outline-none transition-all tracking-[0.5em] text-center font-mono text-xl" id="code" placeholder="000000" type="text" maxLength={6} value={twoFactorCode} onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ''))} />
+                    <input autoFocus className="w-full bg-surface border border-outline-variant rounded-md py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 transition-colors duration-150 ease-out motion-reduce:transition-none tracking-[0.5em] text-center font-mono text-xl" id="code" placeholder="000000" type="text" maxLength={6} value={twoFactorCode} onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ''))} />
                   </div>
                 </div>
               ) : (
@@ -458,7 +325,7 @@ export default function LoginPage() {
                       <label className="text-xs font-medium text-on-surface-variant ml-1" htmlFor="name">{t.name}</label>
                       <div className="relative group">
                         <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-secondary transition-colors">badge</span>
-                        <input className="w-full bg-surface border border-outline-variant rounded-xl py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 focus:outline-none transition-all" id="name" placeholder={t.name_ph} type="text" value={name} onChange={(e) => setName(e.target.value)} />
+                        <input className="w-full bg-surface border border-outline-variant rounded-md py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 transition-colors duration-150 ease-out motion-reduce:transition-none" id="name" placeholder={t.name_ph} type="text" value={name} onChange={(e) => setName(e.target.value)} />
                       </div>
                     </div>
                   )}
@@ -467,19 +334,19 @@ export default function LoginPage() {
                     <label className="text-xs font-medium text-on-surface-variant ml-1" htmlFor="email">{t.email}</label>
                     <div className="relative group">
                       <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-secondary transition-colors">mail</span>
-                      <input className="w-full bg-surface border border-outline-variant rounded-xl py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 focus:outline-none transition-all" id="email" placeholder={t.email_ph} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                      <input className="w-full bg-surface border border-outline-variant rounded-md py-3.5 pl-12 pr-4 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 transition-colors duration-150 ease-out motion-reduce:transition-none" id="email" placeholder={t.email_ph} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between ml-1">
                       <label className="text-xs font-medium text-on-surface-variant" htmlFor="password">{t.password}</label>
-                      {isLogin && <Link className="text-xs text-secondary hover:brightness-110 transition-colors" href="/forgot-password">{t.forgot_pw}</Link>}
+                      {isLogin && <Link className="text-xs text-secondary hover:underline transition-colors duration-150 ease-out motion-reduce:transition-none" href="/forgot-password">{t.forgot_pw}</Link>}
                     </div>
                     <div className="relative group">
                       <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-secondary transition-colors">lock</span>
-                      <input className="w-full bg-surface border border-outline-variant rounded-xl py-3.5 pl-12 pr-12 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 focus:outline-none transition-all" id="password" placeholder="••••••••" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface transition-colors">
+                      <input className="w-full bg-surface border border-outline-variant rounded-md py-3.5 pl-12 pr-12 text-on-surface text-sm placeholder:text-on-surface-variant/50 focus:border-secondary focus:bg-surface-variant/50 transition-colors duration-150 ease-out motion-reduce:transition-none" id="password" placeholder="••••••••" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+                      <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={lang === 'vi' ? (showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu') : (showPassword ? 'Hide password' : 'Show password')} className="absolute inset-y-0 right-1 grid w-10 place-items-center text-on-surface-variant hover:text-on-surface">
                         <span className="material-symbols-outlined text-[18px]">{showPassword ? 'visibility_off' : 'visibility'}</span>
                       </button>
                     </div>
@@ -490,21 +357,12 @@ export default function LoginPage() {
               
               {/* Turnstile Captcha */}
               {!(isEmailVerification || is2FA) && (
-                <div className="flex justify-center mt-2">
-                  <Turnstile
-                    siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '1x00000000000000000000AA'}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    onError={() => setTurnstileToken(null)}
-                    onExpire={() => setTurnstileToken(null)}
-                  />
-                </div>
+                <AuthTurnstile key={challenge.attempt} onToken={challenge.onToken} retry={challenge.reset} locale={lang} />
               )}
 
-              <button type="submit" disabled={!(isEmailVerification || is2FA) && !turnstileToken} className="w-full disabled:opacity-50 disabled:cursor-not-allowed bg-primary hover:bg-primary-container hover:text-on-primary-container text-white rounded-xl mt-4 relative overflow-hidden transition-all">
-                <div className="relative py-4 flex items-center justify-center gap-2 font-semibold text-sm tracking-wide">
+              <button type="submit" disabled={submittingCredentials || (!(isEmailVerification || is2FA) && !challenge.ready)} className="group mt-4 flex min-h-11 w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold btn-primary disabled:opacity-50 disabled:cursor-not-allowed" style={{ color: '#FFFFFF' }}>
                   {(isEmailVerification || is2FA) ? 'Xác thực' : (isLogin ? t.continue : t.create)}
-                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                </div>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px] transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none">arrow_forward</span>
               </button>
               
               {(isEmailVerification || is2FA) && (
@@ -519,7 +377,7 @@ export default function LoginPage() {
                 <div className="mt-8 text-center">
                   <p className="text-sm text-on-surface-variant">
                     {isLogin ? t.no_account : t.has_account}
-                    <button onClick={() => { setIsLogin(!isLogin); setErrorMsg('') }} className="text-secondary hover:brightness-110 font-medium hover:underline underline-offset-4 transition-all ml-1">
+                    <button onClick={() => { setIsLogin(!isLogin); setErrorMsg('') }} className="text-secondary font-medium hover:underline underline-offset-4 ml-1">
                       {isLogin ? t.register_now : t.login_now}
                     </button>
                   </p>
@@ -530,13 +388,8 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* FOOTER */}
-      <div className="absolute bottom-6 left-0 right-0 text-center z-0 pointer-events-none">
-        <p className="text-neutral-600 text-[10px] uppercase tracking-[0.2em] font-mono">
-          © 2026 TQ MEDIA CORP. All rights reserved.
-        </p>
-      </div>
+      <footer className="mx-auto mt-6 text-center text-xs text-on-surface-variant">© 2026 TQ Academy</footer>
 
-    </div>
+    </main>
   )
 }

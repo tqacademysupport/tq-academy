@@ -24,10 +24,10 @@ export default function Footer() {
   const copyright = settings.footer_copyright || "© 2026 TQ Academy. Trung tâm đào tạo trực tuyến.";
 
   return (
-    <footer className="w-full py-16 border-t border-outline-variant/30 mt-20 bg-surface">
-      <div className="max-w-[1200px] mx-auto px-6 md:px-10">
+    <footer className="w-full border-t border-outline-variant bg-surface py-10 sm:py-12">
+      <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12">
         {/* Top row */}
-        <div className="flex flex-col md:flex-row justify-between items-start gap-8 md:gap-10 mb-12">
+        <div className="flex flex-col justify-between items-start gap-6 lg:flex-row lg:gap-10 mb-8">
           {/* Brand */}
           <div className="flex flex-col gap-3">
             <Link href="/" className="inline-flex items-center w-fit">
@@ -37,10 +37,7 @@ export default function Footer() {
                 className="h-8 w-auto object-contain dark:bg-white dark:px-2.5 dark:py-1 dark:rounded-lg"
               />
             </Link>
-            <div 
-              className="text-on-surface-variant text-sm max-w-xs leading-relaxed"
-              dangerouslySetInnerHTML={{ __html: footerDesc }}
-            />
+            <p className="text-on-surface-variant text-sm max-w-xs leading-relaxed">{footerDesc}</p>
           </div>
 
           {/* Links */}
@@ -57,8 +54,8 @@ export default function Footer() {
           </div>
 
           {/* Contact Info & Social icons */}
-          <div className="flex flex-row md:flex-col justify-between md:justify-start items-center md:items-start w-full md:w-auto gap-4">
-            <div className="text-left space-y-2 shrink-0">
+          <div className="flex flex-wrap lg:flex-col items-start w-full lg:w-auto gap-4">
+            <div className="text-left space-y-2 min-w-0">
               <div className="flex items-center gap-2 text-on-surface-variant text-sm">
                 <span className="material-symbols-outlined text-[18px]">call</span>
                 <span>{hotline}</span>
@@ -66,14 +63,14 @@ export default function Footer() {
               {email && (
                 <div className="flex items-center gap-2 text-on-surface-variant text-sm">
                   <span className="material-symbols-outlined text-[18px]">mail</span>
-                  <span>{email}</span>
+                  <a href={`mailto:${email}`} className="break-all hover:underline">{email}</a>
                 </div>
               )}
             </div>
             <div className="flex items-center gap-3">
               {fbLink && (
                 <a href={fbLink} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-surface-variant/30 border border-outline-variant/30 flex items-center justify-center hover:bg-blue-500/10 hover:border-blue-500/30 transition-all">
-                  <img src="/icons/facebook.svg" alt="Facebook" className="w-5 h-5" />
+                  <span className="text-xs font-semibold">FB</span><span className="sr-only"> Facebook</span>
                 </a>
               )}
               {zaloLink && (
@@ -83,7 +80,7 @@ export default function Footer() {
               )}
               {tiktokLink && (
                 <a href={tiktokLink} target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-surface-variant/30 border border-outline-variant/30 flex items-center justify-center hover:bg-cyan-500/10 hover:border-cyan-500/30 transition-all">
-                  <img src="/icons/tiktok.svg" alt="TikTok" className="w-5 h-5" />
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">music_note</span><span className="sr-only">TikTok</span>
                 </a>
               )}
             </div>

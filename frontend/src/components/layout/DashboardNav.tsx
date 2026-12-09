@@ -2,25 +2,25 @@
 
 import { isLearningNotice } from '@/lib/legacyPayments'
 import { useState, useEffect, useRef } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
-import { ROUTES, getAcademicRoleMeta } from '@/lib/constants'
+import { ROUTES } from '@/lib/constants'
 
 import { usePathname, useRouter } from 'next/navigation'
 
-import { useRole, UserRole } from '@/context/RoleContext'
+import { useRole } from '@/context/RoleContext'
 import { useTheme } from '@/context/ThemeContext'
 
-export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void }) {
+export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: () => void; menuOpen?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { role } = useRole()
+  const { role, user } = useRole()
   const { theme, toggleTheme } = useTheme()
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
+  const initials = (user?.name || user?.email || 'TQ').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
 
   const fetchNotifications = async () => {
     try {
@@ -64,39 +64,20 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
   }, [])
 
   return (
-    <header className="sticky top-0 bg-surface flex justify-between items-center px-4 md:px-8 h-16 w-full border-b border-outline-variant/50 z-40 shrink-0">
+    <header className="sticky top-0 z-40 flex h-14 w-full shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-4 md:px-8">
       <div className="flex-1 flex items-center gap-2 sm:gap-4">
         {pathname !== '/dashboard' && (
-          <button onClick={() => router.back()} className="md:hidden text-on-surface-variant p-2 hover:bg-surface-variant/50 rounded-lg transition-colors">
+          <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-on-surface-variant p-2 hover:bg-surface-variant/50 rounded-lg transition-colors">
             <span className="material-symbols-outlined">arrow_back</span>
           </button>
         )}
-        <button onClick={onMenuClick} className="md:hidden text-on-surface-variant p-2 hover:bg-surface-variant/50 rounded-lg transition-colors">
+        <button type="button" aria-label="Mở thanh điều hướng" aria-controls="dashboard-navigation" aria-expanded={menuOpen} onClick={onMenuClick} className="md:hidden text-on-surface-variant p-2 hover:bg-surface-variant/50 rounded-lg transition-colors">
           <span className="material-symbols-outlined">menu</span>
         </button>
-        <div className="relative w-full max-w-md hidden sm:block group">
-          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">
-            search
-          </span>
-          <input
-            className="w-full bg-background border border-outline-variant/60 rounded-lg py-2 pl-10 pr-4 text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none transition-colors text-sm"
-            placeholder="Tìm khóa học, tài liệu..."
-            type="text"
-          />
-        </div>
+        <Link href="/dashboard" className={`${pathname === '/dashboard' ? '' : 'hidden sm:inline'} font-heading text-sm font-semibold text-on-surface-variant hover:text-primary`}>Cổng đào tạo</Link>
       </div>
-      <div className="flex items-center gap-3">
-        {/* Role Badge */}
-        {(() => {
-          const roleMeta = getAcademicRoleMeta(role)
-          return (
-            <span className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold ${roleMeta.badgeClass}`}>
-              <span className="material-symbols-outlined text-[15px]">{roleMeta.icon}</span>
-              {roleMeta.label}
-            </span>
-          )
-        })()}
-        <button onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
+      <div className="flex items-center gap-2">
+        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
           <span className="material-symbols-outlined text-[20px] text-on-surface-variant hover:text-on-surface transition-colors">
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
           </span>
@@ -104,6 +85,8 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
 
         <div className="relative" ref={notifRef}>
           <button 
+            aria-label="Thông báo"
+            aria-expanded={showNotifs}
             onClick={() => {
               if (typeof window !== 'undefined' && window.innerWidth < 640) {
                 router.push('/dashboard/notifications');
@@ -115,7 +98,6 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
             className="relative flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors"
           >
             <span className="material-symbols-outlined text-[20px] text-on-surface-variant">notifications</span>
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-primary rounded-full border border-surface"></span>
           </button>
           {showNotifs && (
             <div className="fixed left-4 right-4 top-[72px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-surface border border-outline-variant/50 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.2)] overflow-hidden z-50">
@@ -180,18 +162,9 @@ export default function DashboardNav({ onMenuClick }: { onMenuClick?: () => void
           )}
         </div>
         <div className="relative" ref={profileRef}>
-          <div 
-            onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="h-9 w-9 rounded-full border border-outline-variant p-[1px] cursor-pointer ml-1"
-          >
-            <Image
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuB9VDA4XCRqFOQwb8JdSxIY4MfBgWd03gUJrwJkFA-BzAlq4ODAJPZTl-uUfHssfp8Oaa4ADRlcJ2MDCKp9l-qvc7DHdzkk7V3CbLH62YIA2DEF0uL1I90FmX_v80OzTFvXZV_BVonHRqmNfp84XoIHV6_vAeg1b-HqU1IgyQbzNZioiH5UlS1sXeQm2Q8XJVuQfH5CUk5nhVtsYap7AZWdkra4mwxZ4ZrRwT_tmRIzFpUqFIyv4WvHsmlWwm67sO1vMGoosEIzRClx"
-              alt="Ảnh đại diện"
-              width={36}
-              height={36}
-              className="h-full w-full rounded-full object-cover"
-            />
-          </div>
+          <button type="button" aria-label="Tùy chọn tài khoản" aria-expanded={showProfileMenu} onClick={() => setShowProfileMenu(!showProfileMenu)} className="grid size-10 place-items-center rounded-full bg-primary-container text-sm font-semibold text-on-primary-container hover:ring-2 hover:ring-primary/30">
+            <span aria-hidden="true">{initials}</span>
+          </button>
           
           {showProfileMenu && (
             <div className="absolute right-0 top-full mt-3 w-56 glass-panel rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] overflow-hidden z-50 border border-outline-variant/30">

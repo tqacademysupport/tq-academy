@@ -1,10 +1,9 @@
 "use client";
 import { useState, Suspense } from 'react';
-import dynamic from 'next/dynamic';
+import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-const Turnstile = dynamic(() => import('@marsidev/react-turnstile').then(m => m.Turnstile), { ssr: false });
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -16,7 +15,7 @@ function ResetPasswordForm() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const challenge = useAuthTurnstile();
 
   if (!token) {
     return (
@@ -24,7 +23,7 @@ function ResetPasswordForm() {
         <div className="mb-6 p-4 bg-red-500/10 border border-red-500/50 rounded-xl text-red-500 text-sm">
           Đường dẫn không hợp lệ hoặc đã thiếu mã Token.
         </div>
-        <Link href="/login" className="text-blue-400 hover:text-blue-300">
+        <Link href="/login" className="text-primary hover:underline">
           Quay lại trang Đăng nhập
         </Link>
       </div>
@@ -44,6 +43,10 @@ function ResetPasswordForm() {
       return;
     }
     
+    if (loading) return;
+    const turnstileToken = challenge.takeToken();
+    if (!turnstileToken) return;
+
     setLoading(true);
     setError('');
     setMessage('');
@@ -52,12 +55,12 @@ function ResetPasswordForm() {
       const res = await fetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password, turnstileToken: turnstileToken || undefined })
+        body: JSON.stringify({ token, password, turnstileToken })
       });
       const data = await res.json();
       
       if (!res.ok) {
-        throw new Error(data.error || 'Lỗi hệ thống');
+        throw new Error(authTurnstileError(data.error) || 'Lỗi hệ thống');
       }
       
       setMessage('Đặt lại mật khẩu thành công! Chuyển hướng sau 3 giây...');
@@ -67,6 +70,7 @@ function ResetPasswordForm() {
     } catch (err: any) {
       setError(err.message);
     } finally {
+      challenge.reset();
       setLoading(false);
     }
   };
@@ -80,49 +84,42 @@ function ResetPasswordForm() {
       )}
 
       {message && (
-        <div className="mb-6 p-4 bg-green-500/10 border border-green-500/50 rounded-xl text-green-400 text-sm">
+        <div className="mb-6 p-4 bg-green-500/10 border border-green-500/50 rounded-xl text-primary text-sm">
           {message}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-300">Mật khẩu mới</label>
+          <label className="text-sm font-medium text-on-surface-variant">Mật khẩu mới</label>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+            className="academy-auth-input"
             placeholder="Nhập mật khẩu mới..."
             required
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-300">Nhập lại mật khẩu mới</label>
+          <label className="text-sm font-medium text-on-surface-variant">Nhập lại mật khẩu mới</label>
           <input
             type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+            className="academy-auth-input"
             placeholder="Xác nhận mật khẩu..."
             required
           />
         </div>
 
-        <div className="flex justify-center mt-4">
-          <Turnstile
-            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '1x00000000000000000000AA'}
-            onSuccess={(t) => setTurnstileToken(t)}
-            onError={() => setTurnstileToken(null)}
-            onExpire={() => setTurnstileToken(null)}
-          />
-        </div>
+        <AuthTurnstile key={challenge.attempt} onToken={challenge.onToken} retry={challenge.reset} />
 
         <button
           type="submit"
-          disabled={loading || !!message || !turnstileToken}
-          className="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-medium rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-blue-500/25"
+          disabled={loading || !!message || !challenge.ready}
+          className="btn-primary w-full rounded-lg px-4 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading ? 'Đang xử lý...' : 'Lưu mật khẩu mới'}
         </button>
@@ -133,23 +130,19 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0B0F19] relative overflow-hidden">
-      {/* Background elements */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-500/20 rounded-full blur-[120px]"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-500/20 rounded-full blur-[120px]"></div>
-
-      <div className="w-full max-w-md p-8 bg-[#111827]/80 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl relative z-10 mx-4">
+    <div className="min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
+      <div className="academy-auth-panel">
         <div className="text-center mb-8">
           <Link href="/" className="inline-block mb-4">
-            <span className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">
-              TQMEDIA
+            <span className="font-heading text-lg font-semibold text-primary">
+              TQ Academy
             </span>
           </Link>
-          <h1 className="text-2xl font-bold text-white mb-2">Đặt Lại Mật Khẩu</h1>
-          <p className="text-gray-400 text-sm">Nhập mật khẩu mới cho tài khoản của bạn</p>
+          <h1 className="academy-page-title mb-2">Đặt lại mật khẩu</h1>
+          <p className="text-on-surface-variant text-sm">Nhập mật khẩu mới cho tài khoản của bạn</p>
         </div>
 
-        <Suspense fallback={<div className="text-white text-center">Đang tải...</div>}>
+        <Suspense fallback={<p role="status" className="text-on-surface-variant text-center">Đang tải…</p>}>
           <ResetPasswordForm />
         </Suspense>
       </div>

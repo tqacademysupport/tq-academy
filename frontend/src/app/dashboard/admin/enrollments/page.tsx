@@ -142,7 +142,7 @@ export default function AdminEnrollmentsPage() {
     <div className="w-full space-y-6 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Danh sách Học viên</h1>
+          <h1 className="academy-page-title text-on-surface">Danh sách Học viên</h1>
           <p className="text-on-surface-variant text-sm mt-1">Quản lý học viên và lịch học đã đăng ký.</p>
         </div>
         <div className="flex gap-3 relative">
@@ -153,7 +153,7 @@ export default function AdminEnrollmentsPage() {
               placeholder="Tìm kiếm học viên, khóa học..."
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
-              className="pl-10 pr-4 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/30 text-sm text-white focus:outline-none focus:border-cyan-500/50 w-full sm:w-64 transition-colors"
+              className="pl-10 pr-4 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/30 text-sm text-on-surface focus:outline-none focus:border-primary w-full sm:w-64 transition-colors"
             />
           </div>
           {role === 'ADMIN' && <button
@@ -166,7 +166,7 @@ export default function AdminEnrollmentsPage() {
         </div>
       </div>
 
-      <div className="bg-surface-variant/30 border border-outline-variant/30 backdrop-blur-xl rounded-2xl p-6 shadow-[0_0_40px_rgba(0,0,0,0.1)] w-full overflow-hidden">
+      <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
         {loading ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3">
             <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
@@ -195,23 +195,23 @@ export default function AdminEnrollmentsPage() {
                 {enrollments.map(enrollment => (
                   <tr key={enrollment.courseId + ':' + enrollment.userId} className="border-b border-outline-variant/30 last:border-0 hover:bg-surface-variant/20">
                     <td className="py-3 pl-4 pr-4">
-                      <p className="text-white text-sm font-semibold">{enrollment.userName}</p>
+                      <p className="text-on-surface text-sm font-semibold">{enrollment.userName}</p>
                       <p className="text-on-surface-variant text-xs font-mono mt-0.5">{enrollment.userEmail}</p>
                     </td>
                   <td className="py-3 pr-4">
-                    <span className="text-white text-sm font-semibold block line-clamp-2 max-w-xs">
+                    <span className="text-on-surface text-sm font-semibold block line-clamp-2 max-w-xs">
                       {enrollment.courseTitle}
                     </span>
                   </td>
                   <td className="py-3 pr-4">
                     {enrollment.registeredSchedules && enrollment.registeredSchedules.length > 0 ? (
                       <div className="bg-surface-variant/50 p-2.5 rounded-xl border border-outline-variant/30">
-                        <p className="text-sm font-bold text-white mb-1">Đã đăng ký {enrollment.registeredSchedules.length} ca</p>
+                        <p className="text-sm font-bold text-on-surface mb-1">Đã đăng ký {enrollment.registeredSchedules.length} ca</p>
                         <button onClick={() => { setSelectedDetails(enrollment); setIsDetailsModalOpen(true); }} className="text-xs text-primary hover:underline">Xem chi tiết</button>
                       </div>
                     ) : enrollment.registeredSchedule ? (
                       <div className="bg-surface-variant/50 p-2.5 rounded-xl border border-outline-variant/30">
-                        <p className="text-sm font-bold text-white mb-1">{enrollment.registeredSchedule.name}</p>
+                        <p className="text-sm font-bold text-on-surface mb-1">{enrollment.registeredSchedule.name}</p>
                         <div className="flex flex-col gap-1 text-xs text-on-surface-variant">
                           <span className="flex items-center gap-1">
                             <span className="material-symbols-outlined text-[14px]">calendar_month</span>
@@ -228,7 +228,7 @@ export default function AdminEnrollmentsPage() {
                   <td className="py-3 pr-4">
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-green-400">check_circle</span>
-                      <span className="text-sm font-bold text-white whitespace-nowrap">{enrollment.completedCurriculumIndexes?.length || 0} / {enrollment.courseCurriculum?.length || 0} bài</span>
+                      <span className="text-sm font-bold text-on-surface whitespace-nowrap">{enrollment.completedCurriculumIndexes?.length || 0} / {enrollment.courseCurriculum?.length || 0} bài</span>
                     </div>
                   </td>
                   <td className="py-3 pr-4 text-right">
@@ -259,8 +259,8 @@ export default function AdminEnrollmentsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in">
           <div className="bg-surface border border-outline-variant rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
             <div className="px-6 py-4 border-b border-outline-variant/50 flex justify-between items-center bg-surface-variant/30">
-              <h3 className="text-lg font-bold text-white">Thêm Học Viên</h3>
-              <button onClick={() => setIsAddModalOpen(false)} className="text-on-surface-variant hover:text-white transition-colors">
+              <h3 className="text-lg font-bold text-on-surface">Thêm Học Viên</h3>
+              <button onClick={() => setIsAddModalOpen(false)} className="text-on-surface-variant hover:text-on-surface transition-colors">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
@@ -274,7 +274,7 @@ export default function AdminEnrollmentsPage() {
                   autoComplete="off"
                   value={addEmail}
                   onChange={(e) => setAddEmail(e.target.value)}
-                  className="w-full bg-[#1c1c1e] border border-outline-variant/50 rounded-xl px-4 py-2 text-white text-sm focus:outline-none focus:border-primary/50"
+                  className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2 text-on-surface text-sm focus:outline-none focus:border-primary/50"
                   placeholder="Nhập email hoặc tìm kiếm..."
                   required
                 />
@@ -289,7 +289,7 @@ export default function AdminEnrollmentsPage() {
                 <select
                   value={addCourseId}
                   onChange={(e) => setAddCourseId(e.target.value)}
-                  className="w-full bg-[#1c1c1e] border border-outline-variant/50 rounded-xl px-4 py-2 text-white text-sm focus:outline-none focus:border-primary/50 [&>option]:bg-[#1c1c1e]"
+                  className="w-full bg-surface border border-outline-variant/50 rounded-xl px-4 py-2 text-on-surface text-sm focus:outline-none focus:border-primary/50 [&>option]:bg-surface"
                   required
                 >
                   <option value="">-- Chọn khóa học --</option>
@@ -299,7 +299,7 @@ export default function AdminEnrollmentsPage() {
                 </select>
               </div>
               <div className="pt-4 flex justify-end gap-3">
-                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:text-white transition-colors">
+                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:text-on-surface transition-colors">
                   Hủy
                 </button>
                 <button type="submit" className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-primary hover:bg-primary-hover text-on-primary transition-colors shadow-[0_0_15px_rgba(var(--primary),0.3)]">
@@ -317,10 +317,10 @@ export default function AdminEnrollmentsPage() {
           <div className="bg-surface border border-outline-variant rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-6 py-4 border-b border-outline-variant/50 flex justify-between items-center bg-surface-variant/30">
               <div>
-                <h3 className="text-lg font-bold text-white">Chi tiết Học viên: {selectedDetails.userName}</h3>
+                <h3 className="text-lg font-bold text-on-surface">Chi tiết Học viên: {selectedDetails.userName}</h3>
                 <p className="text-xs text-on-surface-variant">{selectedDetails.courseTitle}</p>
               </div>
-              <button onClick={() => setIsDetailsModalOpen(false)} className="text-on-surface-variant hover:text-white transition-colors">
+              <button onClick={() => setIsDetailsModalOpen(false)} className="text-on-surface-variant hover:text-on-surface transition-colors">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
@@ -335,7 +335,7 @@ export default function AdminEnrollmentsPage() {
                       const schedule = selectedDetails.course?.schedules?.find((s: any) => s.id === scheduleId) || (typeof sched === 'object' ? sched : null);
                       return (
                       <div key={idx} className="bg-surface-variant/30 p-3 rounded-xl border border-outline-variant/30">
-                        <p className="text-sm font-bold text-white mb-1">{schedule?.name || 'Ca học không xác định'}</p>
+                        <p className="text-sm font-bold text-on-surface mb-1">{schedule?.name || 'Ca học không xác định'}</p>
                         <div className="flex flex-col gap-1 text-xs text-on-surface-variant">
                           <span className="flex items-center gap-1">
                             <span className="material-symbols-outlined text-[14px]">calendar_month</span> 
@@ -352,7 +352,7 @@ export default function AdminEnrollmentsPage() {
                   </div>
                 ) : selectedDetails.registeredSchedule ? (
                   <div className="bg-surface-variant/30 p-3 rounded-xl border border-outline-variant/30 inline-block">
-                    <p className="text-sm font-bold text-white mb-1">{typeof selectedDetails.registeredSchedule === 'object' ? selectedDetails.registeredSchedule.name : 'Ca học không xác định'}</p>
+                    <p className="text-sm font-bold text-on-surface mb-1">{typeof selectedDetails.registeredSchedule === 'object' ? selectedDetails.registeredSchedule.name : 'Ca học không xác định'}</p>
                     <div className="flex flex-col gap-1 text-xs text-on-surface-variant">
                       <span className="flex items-center gap-1">
                         <span className="material-symbols-outlined text-[14px]">calendar_month</span> 
@@ -377,7 +377,7 @@ export default function AdminEnrollmentsPage() {
                       <div key={idx} className="flex gap-3 text-sm bg-surface-container-lowest p-3 rounded-lg border border-outline-variant/20">
                         <span className="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">history</span>
                         <div>
-                          <p className="text-white">{log.action}</p>
+                          <p className="text-on-surface">{log.action}</p>
                           <p className="text-xs text-on-surface-variant mt-1">{new Date(log.timestamp || log.time).toLocaleString('vi-VN')}</p>
                         </div>
                       </div>
@@ -390,7 +390,7 @@ export default function AdminEnrollmentsPage() {
             </div>
             
             <div className="px-6 py-4 border-t border-outline-variant/50 flex justify-end bg-surface-variant/30">
-              <button onClick={() => setIsDetailsModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-surface hover:bg-surface-variant text-white border border-outline-variant/50 transition-colors">
+              <button onClick={() => setIsDetailsModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-surface hover:bg-surface-variant text-on-surface border border-outline-variant/50 transition-colors">
                 Đóng
               </button>
             </div>
@@ -404,10 +404,10 @@ export default function AdminEnrollmentsPage() {
           <div className="bg-surface border border-outline-variant rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-6 py-4 border-b border-outline-variant/50 flex justify-between items-center bg-surface-variant/30">
               <div>
-                <h3 className="text-lg font-bold text-white">Tiến độ: {selectedEnrollment.userName}</h3>
+                <h3 className="text-lg font-bold text-on-surface">Tiến độ: {selectedEnrollment.userName}</h3>
                 <p className="text-xs text-on-surface-variant">{selectedEnrollment.courseTitle}</p>
               </div>
-              <button onClick={() => setIsModalOpen(false)} className="text-on-surface-variant hover:text-white transition-colors">
+              <button onClick={() => setIsModalOpen(false)} className="text-on-surface-variant hover:text-on-surface transition-colors">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
@@ -439,7 +439,7 @@ export default function AdminEnrollmentsPage() {
               )}
             </div>
             <div className="px-6 py-4 border-t border-outline-variant/50 flex justify-end bg-surface-variant/30">
-              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-surface hover:bg-surface-variant text-white border border-outline-variant/50 transition-colors">
+              <button onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-surface hover:bg-surface-variant text-on-surface border border-outline-variant/50 transition-colors">
                 Đóng
               </button>
             </div>

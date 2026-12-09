@@ -206,7 +206,7 @@ export default function SchedulePage() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+            <h1 className="academy-page-title text-on-surface">
               Xếp học viên vào Lớp &amp; Ca học
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -461,7 +461,7 @@ export default function SchedulePage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Lịch học của tôi</h1>
+          <h1 className="academy-page-title text-on-surface">Lịch học của tôi</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Xem các lớp và ca học đã được giảng viên xếp, vào phòng Google Meet hoặc gửi đơn xin vắng mặt khi bận.
           </p>
@@ -469,17 +469,17 @@ export default function SchedulePage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/dashboard/attendance"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+            className="btn-social inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold"
           >
             <span className="material-symbols-outlined text-[16px]">event_busy</span>
             Xin vắng mặt
           </Link>
           <Link
             href="/dashboard/recordings"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold"
+            className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold"
           >
             <span className="material-symbols-outlined text-[16px]">video_library</span>
-            Xem lại Recording
+            Video buổi học
           </Link>
         </div>
       </div>
@@ -507,22 +507,19 @@ export default function SchedulePage() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {mySchedule.map((item) => (
             <div
               key={item.enrollmentId}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-5"
+              className="flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-outline-variant bg-surface p-4 sm:p-6"
             >
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                      Lớp đang theo học
-                    </span>
-                    <h2 className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">
+                    <h2 className="break-words text-lg font-semibold text-on-surface">
                       {item.courseTitle}
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">Giảng viên: {item.instructor}</p>
+                    <p className="mt-1 text-sm text-on-surface-variant">Giảng viên: {item.instructor}</p>
                   </div>
                 </div>
 
@@ -535,22 +532,20 @@ export default function SchedulePage() {
                     .
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="divide-y divide-outline-variant border-y border-outline-variant">
                     {item.assignedSchedules.map((sched) => (
                       <div
                         key={sched.id}
-                        className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div>
-                          <div className="text-sm font-bold text-slate-900 dark:text-white">{sched.name}</div>
-                          <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                            {sched.days || 'Lịch học'} · {sched.time}
-                          </div>
+                          <div className="text-sm font-semibold tabular-nums text-on-surface">{sched.time ? `${sched.time} · ` : ''}{sched.name}</div>
+                          {sched.days && <p className="mt-1 text-sm text-on-surface-variant">{sched.days}</p>}
                         </div>
                         {sched.meetLink && (
                           <button
                             onClick={() => window.open(sched.meetLink, '_blank', 'noopener,noreferrer')}
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold shrink-0"
+                            className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-semibold"
                           >
                             <span className="material-symbols-outlined text-[16px]">videocam</span>
                             Vào phòng học
@@ -562,20 +557,20 @@ export default function SchedulePage() {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <Link
                   href={`/dashboard/attendance?courseId=${item.courseId}`}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline"
+                  className="inline-flex items-center gap-2 text-sm font-medium text-on-surface-variant hover:underline"
                 >
                   <span className="material-symbols-outlined text-[15px]">event_busy</span>
                   Xin vắng mặt lớp này
                 </Link>
                 <Link
                   href={`/dashboard/recordings?courseId=${item.courseId}`}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
                 >
                   <span className="material-symbols-outlined text-[15px]">smart_display</span>
-                  Xem lại Recording
+                  Xem video
                 </Link>
               </div>
             </div>

@@ -347,7 +347,7 @@ export default function AdminSettingsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl md:text-3xl font-display-lg text-primary neon-glow">Cài đặt hệ thống</h1>
+        <h1 className="academy-page-title text-on-surface">Cài đặt hệ thống</h1>
         <p className="text-on-surface-variant font-body-md text-sm md:text-base">Quản lý cấu hình, giao diện và thông tin liên hệ của Website</p>
       </div>
 

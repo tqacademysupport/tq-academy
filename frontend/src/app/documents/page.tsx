@@ -4,9 +4,9 @@ import StudyDocumentsHub from '@/components/StudyDocumentsHub'
 
 export default function PublicDocumentsPage() {
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="public-academy min-h-screen bg-background text-on-surface flex flex-col">
       <TopNavbar />
-      <main className="flex-1 pt-24 pb-16 px-5 md:px-8 max-w-[1240px] w-full mx-auto">
+      <main className="flex-1 pt-24 pb-16 px-5 sm:px-8 lg:px-12 max-w-[1424px] w-full mx-auto">
         <StudyDocumentsHub mode="public" />
       </main>
       <Footer />

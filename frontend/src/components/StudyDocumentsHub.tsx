@@ -4,6 +4,7 @@ import React, { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import PaginationControls from '@/components/PaginationControls'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
 
@@ -222,18 +223,14 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-2xl bg-[#0F172A] text-white border border-slate-800 p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+    <div className={mode === 'public' ? 'space-y-8' : 'space-y-6'}>
+      <div className="academy-page-intro flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-400/30 text-blue-300 text-xs font-semibold">
-            <span className="material-symbols-outlined text-[15px]">menu_book</span>
-            Thư viện Học liệu · Trung tâm Đào tạo TQ
-          </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
-            Tài liệu học tập &amp; Giáo trình lớp học
+          {mode === 'public' && <p className="public-eyebrow text-primary">Thư viện học viện</p>}
+          <h1 className="academy-page-title">
+            {mode === 'public' ? 'Tài liệu học tập và giáo trình' : 'Tài liệu học tập & Giáo trình lớp học'}
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
+          <p className="text-sm text-on-surface-variant leading-relaxed">
             Tổng hợp giáo trình, slide bài giảng, bài tập thực hành và biểu mẫu do giảng viên trực tiếp biên soạn cho học viên.
           </p>
         </div>
@@ -242,7 +239,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {canPublish ? (
             <button
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-lg transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg btn-primary text-sm font-semibold"
+              style={mode === 'public' ? { color: '#FFFFFF' } : undefined}
             >
               <span className="material-symbols-outlined text-[19px]">upload_file</span>
               Đăng tài liệu mới
@@ -250,7 +248,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           ) : !user ? (
             <Link
               href="/login"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg btn-primary text-sm font-semibold"
+              style={mode === 'public' ? { color: '#FFFFFF' } : undefined}
             >
               <span className="material-symbols-outlined text-[18px]">login</span>
               Đăng nhập để xem tài liệu nội bộ
@@ -260,26 +259,27 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {mode === 'public' && (
             <Link
               href="/academy"
-              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-semibold transition-colors"
+              className="group inline-flex items-center gap-1.5 px-4 py-3 rounded-lg btn-social text-sm font-semibold"
             >
-              <span className="material-symbols-outlined text-[18px]">calendar_month</span>
               Xem lịch học
+              <span aria-hidden="true" className="transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none">→</span>
             </Link>
           )}
         </div>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-surface border border-outline-variant rounded-2xl public-document-panel p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap gap-1.5">
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
               onClick={() => { setSelectedCategory(cat); setPage(1) }}
+              aria-pressed={selectedCategory === cat}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 selectedCategory === cat
-                  ? 'bg-slate-900 dark:bg-blue-600 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-primary-container text-on-primary-container'
+                  : 'bg-surface-container text-on-surface-variant hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {cat}
@@ -290,14 +290,15 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           {courses.length > 0 && (
             <select
+              aria-label="Lọc theo lớp học"
               value={selectedCourseId}
               onChange={(e) => { setSelectedCourseId(e.target.value); setPage(1) }}
-              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+              className="min-w-0 max-w-full px-3 py-2 rounded-md bg-surface border border-outline-variant text-xs font-medium text-on-surface focus:border-primary"
             >
               <option value="ALL">Tất cả lớp học</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.title}
+                  {mode === 'public' ? publicCourseTitle(c.title) : c.title}
                 </option>
               ))}
             </select>
@@ -309,10 +310,11 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
             </span>
             <input
               type="text"
+              aria-label="Tìm tài liệu hoặc giảng viên"
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
               placeholder="Tìm tên tài liệu, giảng viên..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+              className="w-full pl-9 pr-3 py-2 rounded-md bg-surface border border-outline-variant text-xs text-on-surface focus:border-primary"
             />
           </div>
         </div>
@@ -322,20 +324,20 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
       {loading && docs.length === 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" />
+            <div key={i} className="h-52 rounded-2xl public-document-panel bg-surface border border-outline-variant animate-pulse" />
           ))}
         </div>
       ) : error ? (
-        <p role="alert" className="py-12 text-center text-slate-600 dark:text-slate-300">
+        <p role="alert" className="py-12 text-center text-on-surface-variant">
           Không thể tải tài liệu. <button onClick={refresh} className="underline">Thử lại</button>
         </p>
       ) : docs.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center space-y-3">
+        <div className="rounded-2xl public-document-panel bg-surface border border-outline-variant p-12 text-center space-y-3">
           <span className="material-symbols-outlined text-5xl text-slate-400">folder_open</span>
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+          <h3 className="text-base font-bold text-on-surface">
             {hasFilters ? 'Không tìm thấy tài liệu phù hợp' : 'Chưa có tài liệu nào được đăng'}
           </h3>
-          {!hasFilters && <p className="text-sm text-slate-500 max-w-md mx-auto">
+          {!hasFilters && <p className="text-sm text-on-surface-variant max-w-md mx-auto">
             {canPublish
               ? 'Giảng viên và Phòng Đào tạo có thể đăng giáo trình, slide bài giảng hoặc bài tập thực hành ngay để học viên tải về.'
               : 'Tài liệu bài giảng mới sẽ được giảng viên cập nhật tại đây ngay khi lớp khai giảng.'}
@@ -343,7 +345,10 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {!hasFilters && canPublish && (
             <button
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 text-white text-sm font-bold transition-colors"
+              className={'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold ' + (
+                mode === 'public' ? 'btn-primary' : 'bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 text-white transition-colors'
+              )}
+              style={mode === 'public' ? { color: '#FFFFFF' } : undefined}
             >
               <span className="material-symbols-outlined text-[18px]">upload_file</span>
               Đăng tài liệu đầu tiên
@@ -351,13 +356,13 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           )}
         </div>
       ) : (
-        <div aria-busy={loading} className={'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 transition-opacity ' + (loading ? 'opacity-60' : '')}>
+        <div aria-busy={loading} className={'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 transition-opacity duration-150 ease-out motion-reduce:transition-none ' + (loading ? 'opacity-60' : '')}>
           {docs.map((doc) => {
             const fileMeta = getFileMeta(doc.fileType)
             return (
               <div
                 key={doc.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-blue-500/40 hover:shadow-md transition-all"
+                className="bg-surface border border-outline-variant rounded-2xl public-document-panel p-5 flex flex-col justify-between gap-4 hover:border-primary/50 transition-colors duration-150 ease-out motion-reduce:transition-none"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -365,7 +370,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                       <span className="material-symbols-outlined text-[21px]">{fileMeta.icon}</span>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-surface-container text-on-surface-variant text-[11px] font-semibold">
                         {doc.category}
                       </span>
                       {doc.accessLevel === 'STUDENT' && (
@@ -378,13 +383,13 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   </div>
 
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                    <h3 className="text-base font-extrabold text-on-surface leading-snug line-clamp-2">
                       {doc.title}
                     </h3>
                     {doc.courseTitle && (
-                      <div className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 dark:text-blue-400">
+                      <div className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary">
                         <span className="material-symbols-outlined text-[14px]">school</span>
-                        <span className="truncate">{doc.courseTitle}</span>
+                        <span className="truncate">{mode === 'public' ? publicCourseTitle(doc.courseTitle) : doc.courseTitle}</span>
                       </div>
                     )}
                     {doc.description && (
@@ -395,8 +400,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <div className="pt-3 border-t border-outline-variant space-y-3">
+                  <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
                     <span className="truncate">Đăng bởi: <strong className="text-slate-700 dark:text-slate-300">{doc.authorName}</strong></span>
                     <span className="shrink-0">{doc.downloads} lượt xem</span>
                   </div>
@@ -405,7 +410,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     {doc.locked ? (
                       <Link
                         href="/login"
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-bold transition-colors"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg btn-social text-xs font-bold"
                       >
                         <span className="material-symbols-outlined text-[15px]">lock_open</span>
                         Đăng nhập để mở
@@ -413,9 +418,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     ) : (
                       <button
                         onClick={() => handleOpenDocument(doc)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-xs font-bold transition-colors"
+                        className={'group flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold ' + (
+                          mode === 'public' ? 'btn-primary' : 'bg-slate-900 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white transition-colors'
+                        )}
+                        style={mode === 'public' ? { color: '#FFFFFF' } : undefined}
                       >
-                        <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-[16px] transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none">open_in_new</span>
                         Xem / Tải {fileMeta.label}
                       </button>
                     )}
@@ -424,7 +432,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           onClick={() => openEditModal(doc)}
-                          className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                          className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-on-surface-variant"
                           title="Chỉnh sửa"
                         >
                           <span className="material-symbols-outlined text-[16px]">edit</span>
@@ -455,12 +463,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           onClick={() => setIsModalOpen(false)}
         >
           <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-2xl"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-surface border border-outline-variant p-6 space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                <h2 className="text-lg font-extrabold text-on-surface">
                   {editingDoc ? 'Cập nhật tài liệu học tập' : 'Đăng tài liệu cho học viên'}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -469,7 +477,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-on-surface-variant"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -491,7 +499,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="Ví dụ: Giáo trình thực hành buổi 1 — Thiết lập chiến dịch cơ bản"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   required
                 />
               </div>
@@ -504,7 +512,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   >
                     {CATEGORIES.filter((c) => c !== 'Tất cả').map((cat) => (
                       <option key={cat} value={cat}>
@@ -521,7 +529,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formFileType}
                     onChange={(e) => setFormFileType(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   >
                     {FILE_TYPES.map((ft) => (
                       <option key={ft.value} value={ft.value}>
@@ -540,7 +548,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formCourseId}
                     onChange={(e) => setFormCourseId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   >
                     <option value="">Tài liệu chung toàn trung tâm</option>
                     {courses.map((c) => (
@@ -558,7 +566,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formAccessLevel}
                     onChange={(e) => setFormAccessLevel(e.target.value as 'PUBLIC' | 'STUDENT')}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   >
                     <option value="PUBLIC">Công khai (ai cũng xem được)</option>
                     <option value="STUDENT">Nội bộ học viên (cần đăng nhập)</option>
@@ -575,7 +583,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   value={formFileUrl}
                   onChange={(e) => setFormFileUrl(e.target.value)}
                   placeholder="https://drive.google.com/file/d/..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   required
                 />
               </div>
@@ -589,7 +597,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Ghi chú ngắn giúp học viên biết tài liệu này dùng cho buổi học nào..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                 />
               </div>
 

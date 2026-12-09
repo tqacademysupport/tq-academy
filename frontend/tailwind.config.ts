@@ -12,7 +12,7 @@ const config: Config = {
       borderRadius: tokens.borderRadius,
       spacing: tokens.spacing,
       fontFamily: {
-        'heading': ['var(--font-geist)', 'system-ui', 'sans-serif'],
+        'heading': ['var(--font-inter)', 'system-ui', 'sans-serif'],
         'body': ['var(--font-inter)', 'system-ui', 'sans-serif'],
         'display-lg': ['var(--font-geist)'],
         'display-lg-mobile': ['var(--font-geist)'],

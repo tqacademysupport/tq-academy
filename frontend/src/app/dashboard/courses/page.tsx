@@ -120,7 +120,7 @@ export default function CoursesStorePage() {
       {/* Header */}
       <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-end">
         <div>
-          <h1 className="text-2xl md:text-display-sm font-display-lg text-on-surface">Cửa hàng Khóa học</h1>
+          <h1 className="academy-page-title text-on-surface">Đăng ký khóa học</h1>
           <p className="text-on-surface-variant font-body-md mt-2">
             Nâng cấp kỹ năng với các khóa học và lộ trình được biên soạn chuẩn chuyên gia.
           </p>
@@ -428,7 +428,7 @@ export default function CoursesStorePage() {
                       </p>
                       <button 
                         onClick={(e) => handleBuy(e, selectedCourse)}
-                        className="bg-gradient-to-r from-primary to-tertiary hover:scale-105 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
+                        className="btn-primary px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
                       >
                         <span className="material-symbols-outlined">shopping_cart</span>
                         Đăng ký ngay
@@ -453,11 +453,11 @@ export default function CoursesStorePage() {
                 </p>
               </div>
 
-              <div className="bg-gradient-to-br from-primary/10 to-tertiary/10 p-4 md:p-6 lg:p-8 rounded-2xl md:rounded-3xl border border-primary/20 shadow-inner">
+              <div className="bg-primary-container p-4 md:p-6 lg:p-8 rounded-2xl md:rounded-3xl border border-primary/20 shadow-inner">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 md:mb-6 flex-wrap">
                   <div>
                     <span className="text-on-surface-variant line-through text-[10px] md:text-sm block mb-0.5 md:mb-1 font-medium">{formatPrice(selectedCourse.originalPrice)}</span>
-                    <span className="text-3xl sm:text-4xl md:text-5xl font-black bg-gradient-to-r from-primary to-tertiary bg-clip-text text-transparent block">
+                    <span className="text-3xl sm:text-4xl md:text-5xl font-black text-on-primary-container block">
                       {formatPrice(selectedCourse.salePrice * (1 - getDiscountFor('COURSE', selectedCourse.id)/100))}
                     </span>
                   </div>
@@ -467,7 +467,7 @@ export default function CoursesStorePage() {
                     </div>
                   )}
                 </div>
-                <button onClick={(e) => handleBuy(e, selectedCourse)} className="w-full bg-gradient-to-r from-primary to-tertiary hover:from-primary/90 hover:to-tertiary/90 text-background py-3 md:py-4 rounded-xl md:rounded-2xl font-bold flex items-center justify-center gap-2 md:gap-3 text-sm md:text-lg shadow-[0_0_30px_rgba(6,182,212,0.4)] hover:scale-[1.02] transition-transform uppercase tracking-wider">
+                <button onClick={(e) => handleBuy(e, selectedCourse)} className="w-full btn-primary py-3 md:py-4 rounded-xl md:rounded-2xl font-bold flex items-center justify-center gap-2 md:gap-3 text-sm md:text-lg transition-colors">
                   <span className="material-symbols-outlined text-[20px] md:text-[24px]">shopping_cart_checkout</span>
                   Xác nhận Đăng ký học
                 </button>
@@ -553,7 +553,7 @@ export default function CoursesStorePage() {
               <button type="button" onClick={() => setConfirmPurchaseCourse(null)} className="flex-1 py-3 rounded-xl font-bold text-on-surface hover:bg-surface-variant transition-colors border border-outline-variant/50">
                 Hủy bỏ
               </button>
-              <button type="button" onClick={executePurchase} disabled={isSubmitting} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-primary to-tertiary hover:from-primary/90 hover:to-tertiary/90 text-background font-bold shadow-lg hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all">
+              <button type="button" onClick={executePurchase} disabled={isSubmitting} className="flex-1 py-3 rounded-xl btn-primary font-bold transition-colors">
                 Xác nhận Mua
               </button>
             </div>
@@ -590,7 +590,7 @@ export default function CoursesStorePage() {
                 setSuccessPurchaseCourse(null);
                 router.push('/dashboard/my-courses');
               }} 
-              className="w-full py-4 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white font-bold shadow-lg hover:shadow-[0_0_20px_rgba(74,222,128,0.4)] transition-all flex items-center justify-center gap-2"
+              className="w-full py-4 rounded-xl btn-primary font-bold transition-colors flex items-center justify-center gap-2"
             >
               <span className="material-symbols-outlined">play_lesson</span>
               Vào học ngay

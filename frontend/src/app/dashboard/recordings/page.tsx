@@ -186,7 +186,7 @@ export default function RecordingsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+          <h1 className="academy-page-title text-on-surface">
             Video buổi học (Recording)
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">

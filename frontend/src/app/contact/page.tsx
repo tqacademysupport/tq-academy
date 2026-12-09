@@ -6,7 +6,7 @@ import { serverApiFetch } from '@/lib/api';
 
 export const metadata: Metadata = {
   title: 'Liên hệ | TQMEDIA',
-  description: 'Liên hệ với TQMEDIA - Chúng tôi luôn sẵn sàng hỗ trợ bạn 24/7',
+  description: 'Liên hệ TQ Academy - Chúng tôi luôn sẵn sàng hỗ trợ bạn 24/7',
 };
 
 export default async function ContactPage() {
@@ -41,8 +41,8 @@ export default async function ContactPage() {
       <section className="relative pt-32 pb-20 px-4 overflow-hidden border-b border-outline-variant/30">
         <div className="absolute inset-0 mesh-bg opacity-30"></div>
         <div className="max-w-3xl mx-auto text-center relative z-10">
-          <h1 className="text-4xl md:text-5xl font-bold text-on-surface mb-6 drop-shadow-lg">
-            Liên hệ với TQMEDIA
+          <h1 className="academy-page-title text-on-surface mb-4">
+            Liên hệ TQ Academy
           </h1>
           <p className="text-lg md:text-xl text-on-surface-variant max-w-2xl mx-auto">
             Chúng tôi luôn sẵn sàng hỗ trợ bạn 24/7. Hãy để lại tin nhắn hoặc liên hệ trực tiếp với chúng tôi qua các kênh dưới đây.

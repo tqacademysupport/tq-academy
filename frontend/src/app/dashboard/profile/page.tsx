@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState } from 'react'
-import Image from 'next/image'
 import SuccessModal from '@/components/ui/SuccessModal'
 import { useRole } from '@/context/RoleContext'
 
@@ -514,22 +513,11 @@ export default function ProfilePage() {
         <div className="lg:col-span-4 flex flex-col gap-5">
           
           {/* Main User Card */}
-          <div className="rounded-xl overflow-hidden shadow-lg shadow-black/5 border border-outline-variant/30 glass-panel">
-            <div className="bg-gradient-to-br from-[#6b66e6] to-[#453fb6] py-6 px-4 flex flex-col items-center">
-              <h3 className="text-white text-lg font-bold mb-4">Thông tin tài khoản</h3>
-              <div className="relative mb-3">
-                <Image
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuB9VDA4XCRqFOQwb8JdSxIY4MfBgWd03gUJrwJkFA-BzAlq4ODAJPZTl-uUfHssfp8Oaa4ADRlcJ2MDCKp9l-qvc7DHdzkk7V3CbLH62YIA2DEF0uL1I90FmX_v80OzTFvXZV_BVonHRqmNfp84XoIHV6_vAeg1b-HqU1IgyQbzNZioiH5UlS1sXeQm2Q8XJVuQfH5CUk5nhVtsYap7AZWdkra4mwxZ4ZrRwT_tmRIzFpUqFIyv4WvHsmlWwm67sO1vMGoosEIzRClx"
-                  alt="Avatar"
-                  width={80}
-                  height={80}
-                  className="rounded-full border-[3px] border-white/20 object-cover w-20 h-20 shadow-[0_0_15px_rgba(0,0,0,0.2)]"
-                />
-                <div className="absolute bottom-0 right-1 bg-gradient-to-tr from-cyan-500 to-blue-500 text-white rounded-full p-0.5 border-2 border-[#514cb9] shadow-lg flex items-center justify-center w-6 h-6">
-                  <span className="material-symbols-outlined text-[14px] font-bold">check</span>
-                </div>
-              </div>
-              <h2 className="text-white text-xl font-bold">{user?.name || "NoName"}</h2>
+          <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface">
+            <div className="flex flex-col items-center bg-primary-container px-4 py-6 text-on-primary-container">
+              <h3 className="mb-4 text-sm font-semibold">Thông tin tài khoản</h3>
+              <span className="material-symbols-outlined mb-3 grid size-12 place-items-center rounded-full bg-surface text-primary" aria-hidden="true">person</span>
+              <h2 className="max-w-full break-words text-center font-heading text-xl font-semibold">{user?.name || 'Thành viên'}</h2>
             </div>
             <div className="px-4 py-3 border-t border-outline-variant/30 flex justify-between glass-panel text-sm">
               <div>

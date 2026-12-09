@@ -255,15 +255,15 @@ export default function AdminCoursesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline-variant pb-6">
         <div>
-          <h1 className="text-2xl font-headline-md text-on-surface">Quản lý Khóa học</h1>
+          <h1 className="academy-page-title text-on-surface">Quản lý Khóa học</h1>
           <p className="text-on-surface-variant font-body-md mt-1">Quản lý thông tin và trạng thái các khóa học</p>
         </div>
         {role === 'ADMIN' && (
           <button
             onClick={openAddModal}
-            className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-background font-medium hover:bg-primary/90 transition-colors"
+            className="btn-primary inline-flex items-center gap-2 self-start rounded-md px-4 py-2.5 text-sm font-semibold md:self-auto"
           >
             <span className="material-symbols-outlined">add</span>
             Thêm Khóa học
@@ -272,39 +272,22 @@ export default function AdminCoursesPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className={`grid grid-cols-1 ${role === 'ADMIN' ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-6`}>
-        <div className="glass-card bg-surface/50 border border-on-surface-variant/20 rounded-2xl p-6 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary">
-            <span className="material-symbols-outlined text-2xl">library_books</span>
-          </div>
-          <div>
-            <p className="text-on-surface-variant text-sm font-medium">{role === 'ADMIN' ? 'Tổng Khóa học' : 'Khóa học đang quản lý'}</p>
-            <h3 className="text-2xl font-display-lg text-on-surface mt-1">{totalCourses ?? '—'}</h3>
-          </div>
+      <dl className={`grid divide-y divide-outline-variant overflow-hidden rounded-lg border border-outline-variant bg-surface sm:divide-x sm:divide-y-0 ${role === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+        <div className="min-w-0 p-4 sm:p-5">
+          <dt className="text-sm text-on-surface-variant">{role === 'ADMIN' ? 'Tổng khóa học' : 'Khóa học đang quản lý'}</dt>
+          <dd className="mt-2 text-3xl font-medium tabular-nums text-on-surface">{totalCourses ?? '—'}</dd>
         </div>
-        
-        <div className="glass-card bg-surface/50 border border-on-surface-variant/20 rounded-2xl p-6 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
-            <span className="material-symbols-outlined text-2xl">school</span>
-          </div>
-          <div>
-            <p className="text-on-surface-variant text-sm font-medium">{role === 'ADMIN' ? 'Học viên đã mua' : 'Số học viên quản lý'}</p>
-            <h3 className="text-2xl font-display-lg text-on-surface mt-1">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</h3>
-          </div>
+        <div className="min-w-0 p-4 sm:p-5">
+          <dt className="text-sm text-on-surface-variant">{role === 'ADMIN' ? 'Học viên ghi danh' : 'Số học viên quản lý'}</dt>
+          <dd className="mt-2 text-3xl font-medium tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</dd>
         </div>
-
         {role === 'ADMIN' && (
-          <div className="glass-card bg-surface/50 border border-on-surface-variant/20 rounded-2xl p-6 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-tertiary/20 flex items-center justify-center text-tertiary">
-              <span className="material-symbols-outlined text-2xl">payments</span>
-            </div>
-            <div>
-              <p className="text-on-surface-variant text-sm font-medium">Doanh thu khóa học</p>
-              <h3 className="text-2xl font-display-lg text-on-surface mt-1">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</h3>
-            </div>
+          <div className="min-w-0 p-4 sm:p-5">
+            <dt className="text-sm text-on-surface-variant">Doanh thu khóa học</dt>
+            <dd className="mt-2 text-3xl font-medium tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</dd>
           </div>
         )}
-      </div>
+      </dl>
 
       {/* Table Section */}
       <div className="glass-panel bg-surface/40 border border-on-surface-variant/20 rounded-2xl overflow-hidden">
