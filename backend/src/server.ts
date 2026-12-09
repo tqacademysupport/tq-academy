@@ -3471,7 +3471,8 @@ app.delete('/api/admin/support-tickets/:id', authenticateToken, requireAdmin, as
 
 import cron from 'node-cron';
 
-// Cron job đồng bộ đơn hàng từ Subgiare/1dg (chạy mỗi 15 phút)
+// Cron job đồng bộ đơn hàng từ Subgiare/1dg (chạy mỗi 15 phút khi chạy server dài hạn)
+if (!process.env.VERCEL) {
 cron.schedule('*/15 * * * *', async () => {
   try {
     console.log('[CRON] Starting order sync with API providers...');
@@ -3581,6 +3582,7 @@ cron.schedule('*/15 * * * *', async () => {
     console.error('[CRON] Sync error:', err);
   }
 });
+}
 
 
 app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, res) => {
@@ -4008,10 +4010,12 @@ app.post('/api/admin/chat-sessions/:id/messages/:msgId/cancel', authenticateToke
   }
 });
 
-initTelegramBot();
-httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Server running on 0.0.0.0:${PORT}`)
-});
+if (!process.env.VERCEL) {
+  initTelegramBot();
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Server running on 0.0.0.0:${PORT}`)
+  });
+}
 
 // --- ENROLLMENTS APIs ---
 app.get('/api/enrollments', authenticateToken, async (req: Request, res: Response) => {
@@ -4850,61 +4854,90 @@ const parseScheduleIds = (enrollment: any): string[] => {
   return Array.from(ids);
 };
 
-// Cron tự động nhắc lịch học sắp tới qua Gmail lúc 08:00 hàng ngày (giờ VN)
-cron.schedule(
-  '0 8 * * *',
-  async () => {
-    try {
-      const daysMap = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-      const now = new Date();
-      const todayWeekday = daysMap[now.getDay()];
-      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+async function runDailyScheduleReminders() {
+  const daysMap = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const now = new Date();
+  const vnNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const todayWeekday = daysMap[vnNow.getDay()];
+  const todayIso = `${vnNow.getFullYear()}-${String(vnNow.getMonth() + 1).padStart(2, '0')}-${String(vnNow.getDate()).padStart(2, '0')}`;
 
-      const courses = await prisma.course.findMany({
-        where: { status: 'active' },
-        include: {
-          schedules: true,
-          enrollments: { include: { user: { select: { email: true, name: true } } } },
-        },
+  const courses = await prisma.course.findMany({
+    where: { status: 'active' },
+    include: {
+      schedules: true,
+      enrollments: { include: { user: { select: { email: true, name: true } } } },
+    },
+  });
+
+  let totalSent = 0;
+  let totalCoursesChecked = 0;
+
+  for (const course of courses) {
+    const matchingSchedules = course.schedules.filter(
+      (s) => s.days && (s.days.includes(todayWeekday) || s.days === todayIso)
+    );
+    if (matchingSchedules.length === 0) continue;
+    totalCoursesChecked++;
+
+    for (const sched of matchingSchedules) {
+      const targetEnrollments = course.enrollments.filter((enr) => {
+        const ids = parseScheduleIds(enr);
+        return ids.length === 0 || ids.includes(sched.id);
       });
 
-      for (const course of courses) {
-        const matchingSchedules = course.schedules.filter(
-          (s) => s.days && (s.days.includes(todayWeekday) || s.days === todayIso)
-        );
-        if (matchingSchedules.length === 0) continue;
+      const emails = targetEnrollments.map((enr) => enr.user?.email).filter(Boolean) as string[];
+      if (emails.length === 0) continue;
 
-        for (const sched of matchingSchedules) {
-          const targetEnrollments = course.enrollments.filter((enr) => {
-            const ids = parseScheduleIds(enr);
-            return ids.length === 0 || ids.includes(sched.id);
-          });
+      const subject = `[Nhắc lịch học hôm nay] ${course.title} — ${sched.name} (${sched.time})`;
+      const html = buildAcademicEmailHtml(
+        `Nhắc lịch học hôm nay (${todayWeekday})`,
+        [
+          `Lớp học: <strong>${escapeHtml(course.title)}</strong>`,
+          `Ca học: <strong>${escapeHtml(sched.name)}</strong> · Thời gian: <strong>${escapeHtml(sched.time)}</strong>`,
+          `Giảng viên: <strong>${escapeHtml(course.instructor)}</strong>`,
+          'Nếu bạn bận đột xuất không thể tham gia, vui lòng gửi đơn xin vắng mặt trực tiếp trên cổng học viên để giảng viên xác nhận.',
+        ],
+        sched.meetLink ? 'Vào phòng học Google Meet' : undefined,
+        sched.meetLink || undefined
+      );
 
-          const emails = targetEnrollments.map((enr) => enr.user?.email).filter(Boolean) as string[];
-          if (emails.length === 0) continue;
-
-          const subject = `[Nhắc lịch học hôm nay] ${course.title} — ${sched.name} (${sched.time})`;
-          const html = buildAcademicEmailHtml(
-            `Nhắc lịch học hôm nay (${todayWeekday})`,
-            [
-              `Lớp học: <strong>${escapeHtml(course.title)}</strong>`,
-              `Ca học: <strong>${escapeHtml(sched.name)}</strong> · Thời gian: <strong>${escapeHtml(sched.time)}</strong>`,
-              `Giảng viên: <strong>${escapeHtml(course.instructor)}</strong>`,
-              'Nếu bạn bận đột xuất không thể tham gia, vui lòng gửi đơn xin vắng mặt trực tiếp trên cổng học viên để giảng viên xác nhận.',
-            ],
-            sched.meetLink ? 'Vào phòng học Google Meet' : undefined,
-            sched.meetLink || undefined
-          );
-
-          await sendBulkAcademicEmails(emails, subject, html, 'SCHEDULE_REMINDER', course.id);
-        }
-      }
-    } catch (err) {
-      console.error('Daily schedule reminder cron error:', err);
+      const summary = await sendBulkAcademicEmails(emails, subject, html, 'SCHEDULE_REMINDER', course.id);
+      totalSent += summary.sent;
     }
-  },
-  { timezone: 'Asia/Ho_Chi_Minh' }
-);
+  }
+
+  return { todayWeekday, todayIso, totalCoursesChecked, totalSent };
+}
+
+// Cron tự động nhắc lịch học sắp tới qua Gmail lúc 08:00 hàng ngày (giờ VN) khi chạy server dài hạn
+if (!process.env.VERCEL) {
+  cron.schedule(
+    '0 8 * * *',
+    async () => {
+      try {
+        await runDailyScheduleReminders();
+      } catch (err) {
+        console.error('Daily schedule reminder cron error:', err);
+      }
+    },
+    { timezone: 'Asia/Ho_Chi_Minh' }
+  );
+}
+
+// Endpoint cho Vercel Cron Jobs (chạy 08:00 giờ VN = 01:00 UTC)
+app.get('/api/cron/remind-schedules', async (req, res) => {
+  try {
+    const cronSecret = process.env.CRON_SECRET?.trim();
+    if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) {
+      return res.status(401).json({ error: 'Unauthorized cron request' });
+    }
+    const result = await runDailyScheduleReminders();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('GET /api/cron/remind-schedules error:', err);
+    res.status(500).json({ error: 'Cron reminder failed' });
+  }
+});
 
 // --- 1. VIDEO RECORDING BUỔI HỌC ---
 app.get('/api/recordings', authenticateToken, async (req, res) => {
@@ -5543,3 +5576,5 @@ app.get('/api/academic/email-logs', authenticateToken, requireAdminOrInstructor,
     res.status(500).json({ error: 'Không thể tải lịch sử gửi Gmail.' });
   }
 });
+
+export default app;

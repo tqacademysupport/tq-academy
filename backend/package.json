@@ -15,7 +15,8 @@
     "db:seed:documents": "tsx src/seed-documents.ts",
     "prisma:generate:pg": "prisma generate --schema=prisma/schema.postgresql.prisma",
     "prisma:push:pg": "prisma db push --schema=prisma/schema.postgresql.prisma",
-    "seed:prod": "tsx src/seed-production.ts"
+    "seed:prod": "tsx src/seed-production.ts",
+    "vercel-build": "prisma generate --schema=prisma/schema.postgresql.prisma"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",
