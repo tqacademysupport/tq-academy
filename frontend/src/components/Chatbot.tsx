@@ -319,7 +319,12 @@ export default function Chatbot() {
     "Liên hệ CSKH"
   ];
 
-  if (pathname?.startsWith('/dashboard/admin') || pathname?.startsWith('/dashboard/ktv') || pathname?.startsWith('/dashboard/technician')) {
+  if (
+    pathname === '/' ||
+    pathname?.startsWith('/dashboard/admin') ||
+    pathname?.startsWith('/dashboard/ktv') ||
+    pathname?.startsWith('/dashboard/technician')
+  ) {
     return null;
   }
 

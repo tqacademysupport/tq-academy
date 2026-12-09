@@ -1,0 +1,943 @@
+/* ==========================================================================
+   LITHO Architectural Dark Editorial Styles — Scoped strictly to .litho-root
+   ========================================================================== */
+
+.litho-root {
+  --litho-bg: #120f0b;
+  --litho-head: #0c0a07;
+  --litho-text: #f4ece2;
+  --litho-muted: #b9a993;
+  --litho-body: #d9ccb9;
+  --litho-sand: #d9b892;
+  --litho-terracotta: #c47a52;
+  --litho-line: rgba(244, 236, 226, 0.14);
+  --litho-line-strong: rgba(244, 236, 226, 0.42);
+  --litho-font-display: var(--font-oswald), 'Oswald', sans-serif;
+  --litho-font-sans: var(--font-montserrat), 'Montserrat', sans-serif;
+
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--litho-bg);
+  color: var(--litho-text);
+  font-family: var(--litho-font-sans);
+  overflow-x: hidden;
+  isolation: isolate;
+}
+
+.litho-root *,
+.litho-root *::before,
+.litho-root *::after {
+  box-sizing: border-box;
+}
+
+.litho-root a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.litho-root button {
+  font-family: inherit;
+  color: inherit;
+}
+
+/* Custom selection inside LITHO dark theme */
+.litho-root ::selection {
+  background-color: var(--litho-sand);
+  color: var(--litho-bg);
+}
+
+/* Fixed WebGL Canvas Host */
+.litho-root .litho-canvas-host {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.litho-root .litho-canvas-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Subtle vignette overlay to keep copy razor sharp over bright particles */
+.litho-root .litho-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 38%, transparent 32%, rgba(12, 10, 7, 0.42) 100%),
+    linear-gradient(180deg, rgba(12, 10, 7, 0.25) 0%, transparent 18%, transparent 78%, rgba(12, 10, 7, 0.6) 100%);
+}
+
+/* Custom 16px Difference Cursor (desktop fine pointers only) */
+.litho-root #cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: #f4ece2;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  z-index: 100;
+  transform: translate3d(-100px, -100px, 0) translate(-50%, -50%);
+  will-change: transform, width, height, opacity;
+  opacity: 0;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.25s ease;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .litho-root #cursor {
+    display: none !important;
+  }
+}
+
+/* Loader Overlay */
+.litho-root #loader {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background-color: var(--litho-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+}
+
+.litho-root .litho-loader-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--litho-font-sans);
+  font-weight: 900;
+  font-size: clamp(22px, 3vw, 32px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--litho-text);
+  overflow: hidden;
+}
+
+.litho-root .litho-loader-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background-color: var(--litho-text);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.litho-root #counter {
+  font-family: var(--litho-font-display);
+  font-weight: 300;
+  font-size: clamp(36px, 5vw, 60px);
+  letter-spacing: 0.08em;
+  color: var(--litho-sand);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.litho-root .litho-loader-bar-wrap {
+  width: min(220px, 60vw);
+  height: 1px;
+  background-color: rgba(244, 236, 226, 0.16);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.litho-root .litho-loader-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--litho-terracotta), var(--litho-sand));
+}
+
+/* Fixed Header */
+.litho-root #main-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background-color: rgba(12, 10, 7, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(244, 236, 226, 0.08);
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+.litho-root .litho-header-inner {
+  max-width: 1600px;
+  margin: 0 auto;
+  height: 74px;
+  padding: 0 clamp(18px, 4vw, 52px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.litho-root .litho-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--litho-font-sans);
+  font-weight: 900;
+  font-size: clamp(19px, 1.55vw, 22px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--litho-text);
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.litho-root .litho-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--litho-text);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.litho-root .litho-nav-right {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 34px);
+}
+
+.litho-root .litho-nav-links {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.2vw, 32px);
+}
+
+.litho-root .litho-nav-link {
+  position: relative;
+  font-family: var(--litho-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--litho-body);
+  padding: 6px 0;
+  transition: color 0.25s ease;
+}
+
+.litho-root .litho-nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--litho-sand);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.litho-root .litho-nav-link:hover {
+  color: var(--litho-text);
+}
+
+.litho-root .litho-nav-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+.litho-root .litho-nav-portal {
+  padding: 8px 16px;
+  border: 1px solid rgba(244, 236, 226, 0.28);
+  color: var(--litho-text);
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.litho-root .litho-nav-portal::after {
+  display: none;
+}
+
+.litho-root .litho-nav-portal:hover {
+  background-color: var(--litho-text);
+  color: var(--litho-bg);
+  border-color: var(--litho-text);
+}
+
+@media (max-width: 768px) {
+  .litho-root .litho-nav-links {
+    display: none;
+  }
+}
+
+/* Burger Button */
+.litho-root .litho-burger {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid rgba(244, 236, 226, 0.2);
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.litho-root .litho-burger:hover {
+  border-color: var(--litho-sand);
+  background-color: rgba(244, 236, 226, 0.05);
+}
+
+.litho-root .litho-burger-line {
+  width: 18px;
+  height: 1.5px;
+  background-color: var(--litho-text);
+  display: block;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.litho-root .litho-burger[aria-expanded='true'] .litho-burger-line:nth-child(1) {
+  transform: translateY(6.5px) rotate(45deg);
+}
+
+.litho-root .litho-burger[aria-expanded='true'] .litho-burger-line:nth-child(2) {
+  opacity: 0;
+}
+
+.litho-root .litho-burger[aria-expanded='true'] .litho-burger-line:nth-child(3) {
+  transform: translateY(-6.5px) rotate(-45deg);
+}
+
+/* GSAP Dropdown Menu */
+.litho-root .litho-dropdown {
+  position: fixed;
+  top: 74px;
+  left: 0;
+  right: 0;
+  z-index: 39;
+  background-color: rgba(12, 10, 7, 0.97);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(244, 236, 226, 0.14);
+  overflow: hidden;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.litho-root .litho-dropdown.is-open {
+  pointer-events: auto;
+}
+
+.litho-root .litho-dropdown-inner {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 28px clamp(18px, 4vw, 52px) 36px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 32px;
+}
+
+@media (max-width: 768px) {
+  .litho-root .litho-dropdown-inner {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
+.litho-root .litho-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 4px;
+  border-bottom: 1px solid rgba(244, 236, 226, 0.1);
+  font-family: var(--litho-font-display);
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--litho-text);
+  background: transparent;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  transition: color 0.25s ease, padding-left 0.25s ease, border-color 0.25s ease;
+}
+
+.litho-root .litho-dropdown-item:hover {
+  color: var(--litho-sand);
+  padding-left: 10px;
+  border-bottom-color: var(--litho-sand);
+}
+
+.litho-root .litho-dropdown-num {
+  font-family: var(--litho-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--litho-muted);
+}
+
+/* Smooth Scroll Containers */
+.litho-root #smooth-wrapper {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+
+.litho-root #smooth-content {
+  position: relative;
+  width: 100%;
+}
+
+/* Typography Outlines */
+.litho-root .text-outline,
+.litho-root .text-outline * {
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--litho-text);
+}
+
+@media (max-width: 640px) {
+  .litho-root .text-outline,
+  .litho-root .text-outline * {
+    -webkit-text-stroke: 1px var(--litho-text);
+  }
+}
+
+/* ==========================================================================
+   SECTION 1: #home (Hero — Pavilion above)
+   ========================================================================== */
+.litho-root #home {
+  position: relative;
+  min-height: 100svh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 110px clamp(18px, 4vw, 52px) clamp(36px, 6vh, 66px);
+}
+
+.litho-root .litho-hero-inner {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.litho-root .litho-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--litho-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--litho-muted);
+  margin-bottom: 14px;
+}
+
+.litho-root .litho-hero-eyebrow::before {
+  content: '';
+  width: 28px;
+  height: 1px;
+  background-color: var(--litho-sand);
+}
+
+.litho-root .litho-title-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+.litho-root #hero-title {
+  font-family: var(--litho-font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 0.96;
+  letter-spacing: -0.012em;
+  color: var(--litho-text);
+  margin: 0;
+  padding: 4px 0 6px;
+  display: inline-block;
+  font-size: clamp(38px, 11.5vw, 176px);
+  will-change: transform, opacity;
+}
+
+.litho-root .litho-hero-bottom {
+  margin-top: clamp(20px, 3vh, 34px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--litho-line);
+}
+
+.litho-root .subtitle {
+  font-family: var(--litho-font-sans);
+  font-size: clamp(14px, 1.12vw, 17px);
+  font-weight: 400;
+  line-height: 1.72;
+  color: var(--litho-body);
+  max-width: 680px;
+  margin: 0;
+}
+
+.litho-root .subtitle strong {
+  color: var(--litho-text);
+  font-weight: 600;
+}
+
+.litho-root .litho-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.litho-root .litho-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 26px;
+  background-color: var(--litho-text);
+  color: var(--litho-bg);
+  font-family: var(--litho-font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid var(--litho-text);
+  transition: background-color 0.28s ease, border-color 0.28s ease, transform 0.28s ease;
+}
+
+.litho-root .litho-btn-primary:hover {
+  background-color: var(--litho-sand);
+  border-color: var(--litho-sand);
+  transform: translateY(-1px);
+}
+
+.litho-root .litho-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 24px;
+  background-color: rgba(18, 15, 11, 0.55);
+  color: var(--litho-text);
+  font-family: var(--litho-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid rgba(244, 236, 226, 0.34);
+  backdrop-filter: blur(6px);
+  transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease;
+}
+
+.litho-root .litho-btn-secondary:hover {
+  border-color: var(--litho-sand);
+  color: var(--litho-sand);
+  background-color: rgba(217, 184, 146, 0.08);
+}
+
+/* ==========================================================================
+   SECTION 2: #craft (Chương trình & Hệ thống Học tập — Ribbed Dome)
+   ========================================================================== */
+.litho-root #craft {
+  position: relative;
+  min-height: 118svh;
+  width: 100%;
+  padding: clamp(96px, 14vh, 160px) 0 clamp(90px, 12vh, 140px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(56px, 9vh, 110px);
+}
+
+.litho-root .litho-marquee-band {
+  width: 100%;
+  overflow: hidden;
+  border-top: 1px solid var(--litho-line);
+  border-bottom: 1px solid var(--litho-line);
+  padding: clamp(14px, 2.2vh, 24px) 0;
+  user-select: none;
+}
+
+.litho-root .litho-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+
+.litho-root .litho-marquee-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.litho-root .litho-craft-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(24px, 3vw, 48px);
+  padding-right: clamp(24px, 3vw, 48px);
+  font-family: var(--litho-font-display);
+  font-weight: 700;
+  font-size: clamp(46px, 7.6vw, 116px);
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.litho-root .litho-marquee-sep {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-color: var(--litho-terracotta);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* 4-Column Architectural Grid with Inverted Wipe Hover */
+.litho-root .litho-craft-container {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 clamp(18px, 4vw, 52px);
+}
+
+.litho-root .litho-craft-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(26px, 3vw, 46px);
+}
+
+@media (max-width: 1024px) {
+  .litho-root .litho-craft-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .litho-root .litho-craft-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.litho-root .litho-craft-col {
+  display: flex;
+  flex-direction: column;
+  background-color: rgba(18, 15, 11, 0.48);
+  backdrop-filter: blur(4px);
+  padding: 20px 18px 14px;
+  border: 1px solid rgba(244, 236, 226, 0.08);
+}
+
+.litho-root .litho-col-index {
+  font-family: var(--litho-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: var(--litho-terracotta);
+  margin-bottom: 8px;
+}
+
+.litho-root .litho-col-title {
+  font-family: var(--litho-font-display);
+  font-weight: 600;
+  font-size: clamp(20px, 1.55vw, 25px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--litho-text);
+  margin: 0 0 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--litho-line-strong);
+}
+
+.litho-root .litho-col-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.litho-root .litho-wipe-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 10px;
+  border-bottom: 1px solid rgba(244, 236, 226, 0.12);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.litho-root .litho-wipe-link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: #f4ece2;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.litho-root .litho-wipe-link:hover::before,
+.litho-root .litho-wipe-link:focus-visible::before {
+  transform: scaleY(1);
+}
+
+.litho-root .litho-wipe-label,
+.litho-root .litho-wipe-arrow {
+  position: relative;
+  z-index: 1;
+  color: #f4ece2;
+  mix-blend-mode: difference;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.litho-root .litho-wipe-label {
+  font-family: var(--litho-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.litho-root .litho-wipe-arrow {
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.litho-root .litho-wipe-link:hover .litho-wipe-label {
+  transform: translateX(4px);
+}
+
+.litho-root .litho-wipe-link:hover .litho-wipe-arrow {
+  transform: translateX(4px);
+}
+
+/* ==========================================================================
+   SECTION 3: #guild (Đội ngũ & Cổng Học viện — Ionic Column on right)
+   ========================================================================== */
+.litho-root #guild {
+  position: relative;
+  min-height: 115svh;
+  width: 100%;
+  padding: clamp(90px, 12vh, 140px) 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(48px, 8vh, 88px);
+}
+
+.litho-root .litho-guild-hero {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 clamp(18px, 4vw, 52px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.litho-root .litho-guild-kicker {
+  font-family: var(--litho-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--litho-sand);
+  margin-bottom: 18px;
+}
+
+.litho-root .litho-guild-heading {
+  font-family: var(--litho-font-display);
+  font-weight: 700;
+  font-size: clamp(46px, 7.6vw, 114px);
+  line-height: 0.96;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--litho-text);
+  margin: 0;
+}
+
+.litho-root .litho-guild-desc {
+  font-family: var(--litho-font-sans);
+  font-size: clamp(14px, 1.1vw, 17px);
+  line-height: 1.75;
+  color: var(--litho-body);
+  max-width: 620px;
+  margin: 24px auto 0;
+}
+
+/* 3 Alternating-Direction Guild Marquee Rows */
+.litho-root .litho-guild-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.litho-root .litho-guild-row {
+  width: 100%;
+  overflow: hidden;
+  border-top: 1px solid rgba(244, 236, 226, 0.1);
+  border-bottom: 1px solid rgba(244, 236, 226, 0.1);
+  background-color: rgba(12, 10, 7, 0.42);
+  backdrop-filter: blur(4px);
+}
+
+.litho-root .litho-guild-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 26px;
+  border-right: 1px solid rgba(244, 236, 226, 0.1);
+  white-space: nowrap;
+  transition: background-color 0.25s ease;
+}
+
+.litho-root .litho-guild-card:hover {
+  background-color: rgba(217, 184, 146, 0.08);
+}
+
+.litho-root .litho-guild-card-title {
+  font-family: var(--litho-font-display);
+  font-weight: 500;
+  font-size: clamp(18px, 1.65vw, 24px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--litho-text);
+}
+
+.litho-root .litho-guild-card-meta {
+  font-family: var(--litho-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--litho-muted);
+}
+
+.litho-root .litho-guild-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid rgba(244, 236, 226, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--litho-sand);
+  flex-shrink: 0;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+}
+
+.litho-root .litho-guild-card:hover .litho-guild-badge {
+  background-color: var(--litho-text);
+  color: var(--litho-bg);
+  border-color: var(--litho-text);
+  transform: translateX(2px);
+}
+
+/* Minimalist Architectural Footer #end */
+.litho-root #end {
+  width: 100%;
+  border-top: 1px solid var(--litho-line);
+  background-color: rgba(12, 10, 7, 0.88);
+  backdrop-filter: blur(10px);
+}
+
+.litho-root .litho-footer-inner {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 26px clamp(18px, 4vw, 52px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+}
+
+.litho-root .litho-footer-brand {
+  font-family: var(--litho-font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--litho-muted);
+}
+
+.litho-root .litho-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
+.litho-root .litho-footer-link {
+  font-family: var(--litho-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--litho-body);
+  transition: color 0.25s ease;
+}
+
+.litho-root .litho-footer-link:hover {
+  color: var(--litho-sand);
+}
+
+/* SplitText helper spans */
+.litho-root .litho-split-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .litho-root #loader {
+    display: none !important;
+  }
+
+  .litho-root #main-header {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .litho-root #cursor {
+    display: none !important;
+  }
+
+  .litho-root .litho-wipe-link::before {
+    transition: none !important;
+  }
+}
