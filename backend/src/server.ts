@@ -19,6 +19,12 @@ import crypto from 'crypto'
 import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import { AI_URL_CONTEXT } from './utils/aiContextUrls.js';
+import {
+  buildTqAcademyEmailHtml,
+  escapeHtml,
+  formatTextParagraphs,
+  getPublicSiteOrigin,
+} from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 
@@ -598,18 +604,20 @@ async function sendVerificationEmail(userId: string, email: string, name: string
   
   await sendAuthMail({
     to: email,
-    subject: 'Mã xác thực email TQ ACADEMY',
-    html: `
-      <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
-        <h2 style="color: #4f46e5; text-align: center;">Xác thực tài khoản TQ ACADEMY</h2>
-        <p>Xin chào <strong>${escapeHtml(name)}</strong>,</p>
-        <p>Đây là mã xác thực 6 số của bạn. Vui lòng nhập mã này vào trang web để tiếp tục:</p>
-        <div style="background-color: #f3f4f6; padding: 15px; text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 5px; border-radius: 8px; color: #111;">
-          ${code}
-        </div>
-        <p style="font-size: 13px; color: #6b7280; margin-top: 20px; text-align: center;">Nếu bạn không yêu cầu mã này, vui lòng bỏ qua email.</p>
-      </div>
-    `
+    subject: '[TQ ACADEMY] Mã xác thực email tài khoản',
+    html: buildTqAcademyEmailHtml({
+      badge: 'XÁC THỰC BẢO MẬT',
+      title: 'Xác thực địa chỉ email tài khoản',
+      preheader: `Mã xác thực 6 chữ số TQ Academy của bạn là ${code}`,
+      greeting: `Xin chào <strong>${escapeHtml(name)}</strong>,`,
+      paragraphs: [
+        'Vui lòng nhập mã xác thực bảo mật 6 chữ số bên dưới trên hệ thống <strong>TQ ACADEMY</strong> để hoàn tất xác minh tài khoản của bạn.',
+        'Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email và tuyệt đối không chia sẻ mã cho bất kỳ ai.',
+      ],
+      otpCode: code,
+      ctaLabel: 'Truy cập Cổng Học viên TQ Academy',
+      ctaUrl: getPublicSiteOrigin(),
+    })
   })
 }
 
@@ -646,16 +654,22 @@ app.post('/api/auth/forgot-password', verifyTurnstile, forgotPasswordLimiter, as
 
     await sendAuthMail({
       to: user.email,
-      subject: 'Yêu cầu khôi phục mật khẩu TQ ACADEMY',
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px;">
-          <h2>Khôi phục mật khẩu</h2>
-          <p>Bạn nhận được email này vì bạn (hoặc ai đó) đã yêu cầu khôi phục mật khẩu cho tài khoản của bạn.</p>
-          <p>Vui lòng click vào nút bên dưới để đặt lại mật khẩu (Link có hiệu lực 15 phút):</p>
-          <a href="${resetUrl}" style="background-color: #3b82f6; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin: 20px 0;">ĐẶT LẠI MẬT KHẨU</a>
-          <p>Nếu bạn không yêu cầu, vui lòng bỏ qua email này.</p>
-        </div>
-      `
+      subject: '[TQ ACADEMY] Yêu cầu đặt lại mật khẩu',
+      html: buildTqAcademyEmailHtml({
+        badge: 'KHÔI PHỤC MẬT KHẨU',
+        title: 'Đặt lại mật khẩu tài khoản',
+        preheader: 'Liên kết đặt lại mật khẩu tài khoản TQ Academy có hiệu lực trong 15 phút.',
+        greeting: `Xin chào <strong>${escapeHtml(user.name || user.email)}</strong>,`,
+        paragraphs: [
+          `Chúng tôi vừa nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>${escapeHtml(user.email)}</strong> tại <strong>TQ ACADEMY</strong>.`,
+          'Vui lòng nhấn vào nút bên dưới để tạo mật khẩu mới. Vì lý do bảo mật, liên kết này chỉ có hiệu lực trong <strong>15 phút</strong>.',
+        ],
+        calloutTitle: 'Lưu ý bảo mật',
+        calloutHtml:
+          'Nếu bạn không thực hiện yêu cầu đặt lại mật khẩu, hãy bỏ qua email này. Tài khoản và mật khẩu hiện tại của bạn vẫn được giữ an toàn.',
+        ctaLabel: 'Đặt lại mật khẩu ngay',
+        ctaUrl: resetUrl,
+      })
     });
     res.json({ message: 'Email khôi phục đã được gửi!' });
   } catch (error) {
@@ -3468,70 +3482,57 @@ app.post('/api/contact', async (req, res) => {
     });
 
 
-    // 1. Gửi email thông báo cho Admin
+    const safeSubject = String(subject || 'Khác').trim() || 'Khác';
+    const siteOrigin = getPublicSiteOrigin();
+    const adminNotifyRecipient =
+      process.env.CONTACT_NOTIFY_EMAIL?.trim() ||
+      process.env.SMTP_EMAIL?.trim() ||
+      smtpEmail;
+
+    // 1. Gửi email thông báo nội bộ cho Admin
     const mailOptions = {
-      from: `"TQMEDIA Thông Báo" <${smtpEmail}>`,
-      to: smtpEmail,
-      subject: `[Liên hệ] ${subject || 'Khác'} - Từ ${name}`,
-      html: `
-        <h3>Có một liên hệ mới từ khách hàng:</h3>
-        <p><strong>Họ và tên:</strong> ${name}</p>\n        <p><strong>Số điện thoại:</strong> ${phone || "Không cung cấp"}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Chủ đề:</strong> ${subject}</p>
-        <p><strong>Nội dung:</strong></p>
-        <blockquote style="border-left: 4px solid #ddd; padding-left: 10px;">
-          ${message.replace(/\n/g, '<br/>')}
-        </blockquote>
-      `
+      from: `"TQ ACADEMY Thông Báo" <${smtpEmail}>`,
+      to: adminNotifyRecipient,
+      subject: `[TQ ACADEMY] Liên hệ mới: ${safeSubject} — Từ ${name}`,
+      html: buildTqAcademyEmailHtml({
+        badge: 'LIÊN HỆ MỚI',
+        title: `Liên hệ mới: ${safeSubject}`,
+        preheader: `Yêu cầu hỗ trợ mới từ ${name} (${email})`,
+        paragraphs: [
+          `Họ và tên: <strong>${escapeHtml(name)}</strong>`,
+          `Email: <strong>${escapeHtml(email)}</strong>`,
+          `Số điện thoại: <strong>${escapeHtml(phone || 'Không cung cấp')}</strong>`,
+          `Chủ đề: <strong>${escapeHtml(safeSubject)}</strong>`,
+        ],
+        calloutTitle: 'Nội dung yêu cầu',
+        calloutHtml: escapeHtml(message).replace(/\r?\n/g, '<br/>'),
+        ctaLabel: 'Mở hộp thư Hỗ trợ Admin',
+        ctaUrl: `${siteOrigin}/dashboard/admin/supports`,
+        footerNote:
+          'Email thông báo nội bộ từ biểu mẫu Liên hệ TQ Academy (no-reply@tqacademy.click).',
+      })
     };
     await transporter.sendMail(mailOptions);
 
-    // 2. Gửi email tự động trả lời cho Khách hàng
+    // 2. Gửi email tự động xác nhận cho người liên hệ
     const autoReplyOptions = {
-      from: `"TQMEDIA CSKH" <${smtpEmail}>`,
+      from: `"TQ ACADEMY Hỗ Trợ" <${smtpEmail}>`,
       to: email,
-      subject: `[TQMEDIA] Xác nhận yêu cầu hỗ trợ thành công`,
-      html: `
-        <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
-          <!-- Header -->
-          <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 40px 30px; text-align: center;">
-            <img src="https://tqacademy.click/tq-academy-header.png" alt="TQ ACADEMY" style="max-height: 54px; margin-bottom: 20px;" onerror="this.src='https://ui-avatars.com/api/?name=TQ&background=0B213F&color=fff&size=100'" />
-            <h1 style="color: #ffffff; margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.5px;">Xin chào ${name}!</h1>
-            <p style="color: #94a3b8; font-size: 16px; margin: 10px 0 0 0;">Yêu cầu của bạn đã được ghi nhận</p>
-          </div>
-          
-          <!-- Body -->
-          <div style="padding: 35px 30px; background-color: #ffffff;">
-            <p style="color: #334155; font-size: 16px; line-height: 1.6; margin-top: 0;">
-              Cảm ơn bạn đã liên hệ với <strong>TQMEDIA</strong>. Chúng tôi rất trân trọng sự quan tâm của bạn đến các dịch vụ của chúng tôi.
-            </p>
-            
-            <p style="color: #334155; font-size: 16px; line-height: 1.6;">
-              Yêu cầu của bạn về chủ đề <strong>"${subject || 'Khác'}"</strong> đã được hệ thống ghi nhận và chuyển đến chuyên viên hỗ trợ. Dưới đây là nội dung bạn đã gửi:
-            </p>
-
-            <div style="background-color: #f8fafc; border-left: 4px solid #06b6d4; padding: 20px; margin: 25px 0; border-radius: 0 12px 12px 0;">
-              <p style="color: #475569; margin: 0; font-size: 15px; font-style: italic; line-height: 1.6;">
-                "${message.replace(/\n/g, '<br/>')}"
-              </p>
-            </div>
-            
-            <p style="color: #334155; font-size: 16px; line-height: 1.6;">
-              Đội ngũ CSKH của chúng tôi sẽ xem xét thông tin và phản hồi lại bạn <strong>trong vòng 12-24h làm việc</strong>. Trong trường hợp cần hỗ trợ khẩn cấp, bạn có thể liên hệ trực tiếp qua Zalo hoặc Fanpage.
-            </p>
-            
-            <div style="text-align: center; margin-top: 35px; margin-bottom: 10px;">
-              <a href="https://tqacademy.click" style="background: #1A8742; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 12px; font-weight: 700; font-size: 16px; display: inline-block;">Trở về trang chủ</a>
-            </div>
-          </div>
-          
-          <!-- Footer -->
-          <div style="background-color: #f8fafc; padding: 25px 30px; text-align: center; border-top: 1px solid #e2e8f0;">
-            <p style="margin: 0; font-size: 14px; font-weight: 600; color: #64748b;">TQMEDIA - Dịch vụ Tăng tương tác MXH</p>
-            <p style="margin: 8px 0 0 0; font-size: 13px; color: #94a3b8;">Email này được gửi tự động từ hệ thống TQMEDIA. Vui lòng không trả lời trực tiếp.</p>
-          </div>
-        </div>
-      `
+      subject: `[TQ ACADEMY] Xác nhận đã tiếp nhận yêu cầu hỗ trợ`,
+      html: buildTqAcademyEmailHtml({
+        badge: 'XÁC NHẬN HỖ TRỢ',
+        title: 'Yêu cầu của bạn đã được ghi nhận',
+        preheader: `TQ Academy đã tiếp nhận yêu cầu về chủ đề "${safeSubject}".`,
+        greeting: `Xin chào <strong>${escapeHtml(name)}</strong>,`,
+        paragraphs: [
+          `Cảm ơn bạn đã liên hệ với <strong>Trung tâm Đào tạo Thực chiến TQ ACADEMY</strong>. Yêu cầu của bạn về chủ đề <strong>${escapeHtml(safeSubject)}</strong> đã được hệ thống ghi nhận và chuyển tới bộ phận hỗ trợ học vụ.`,
+          'Đội ngũ hỗ trợ của TQ Academy sẽ xem xét thông tin và phản hồi lại bạn trong vòng <strong>12–24 giờ làm việc</strong>.',
+        ],
+        calloutTitle: 'Nội dung bạn đã gửi',
+        calloutHtml: escapeHtml(message).replace(/\r?\n/g, '<br/>'),
+        ctaLabel: 'Truy cập Cổng Học viên TQ Academy',
+        ctaUrl: siteOrigin,
+      })
     };
     await transporter.sendMail(autoReplyOptions);
 
@@ -3558,37 +3559,42 @@ app.put('/api/admin/support-tickets/:id/reply', authenticateToken, requireAdmin,
     const id = String(req.params.id);
     const { replyMessage } = req.body;
 
+    const cleanReply = String(replyMessage || '').trim();
+    if (!cleanReply) {
+      return res.status(400).json({ error: 'Vui lòng nhập nội dung phản hồi' });
+    }
+
     const ticket = await prisma.supportTicket.findUnique({ where: { id } });
     if (!ticket) return res.status(404).json({ error: 'Không tìm thấy yêu cầu hỗ trợ' });
 
+    const siteOrigin = getPublicSiteOrigin();
     // Send email to customer
     const replyMailOptions = {
-      from: `"TQMEDIA Support" <${smtpEmail}>`,
+      from: `"TQ ACADEMY Hỗ Trợ" <${smtpEmail}>`,
       to: ticket.email,
-      subject: `[TQMEDIA] Phản hồi yêu cầu: ${ticket.subject}`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #ddd; padding: 20px;">
-          <h2 style="color: #3b82f6;">Xin chào ${ticket.name},</h2>
-          <p>Cảm ơn bạn đã liên hệ với TQMEDIA. Chuyên viên hỗ trợ của chúng tôi xin phản hồi yêu cầu của bạn như sau:</p>
-          <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-            ${replyMessage.replace(/\n/g, '<br/>')}
-          </div>
-          <p><b>Yêu cầu ban đầu của bạn:</b></p>
-          <blockquote style="border-left: 4px solid #ddd; padding-left: 10px; color: #666;">
-            ${ticket.message.replace(/\n/g, '<br/>')}
-          </blockquote>
-          <p>Nếu bạn có bất kỳ thắc mắc nào khác, vui lòng trả lời trực tiếp email này hoặc liên hệ hotline của chúng tôi.</p>
-          <br/>
-          <p><i>Trân trọng,<br/>TQMEDIA Support Team</i></p>
-        </div>
-      `
+      subject: `[TQ ACADEMY] Phản hồi yêu cầu: ${ticket.subject}`,
+      html: buildTqAcademyEmailHtml({
+        badge: 'PHẢN HỒI HỖ TRỢ',
+        title: `Phản hồi yêu cầu: ${ticket.subject}`,
+        preheader: `Ban Đào tạo TQ Academy đã phản hồi yêu cầu "${ticket.subject}".`,
+        greeting: `Xin chào <strong>${escapeHtml(ticket.name)}</strong>,`,
+        paragraphs: [
+          'Cảm ơn bạn đã liên hệ với <strong>TQ ACADEMY</strong>. Bộ phận hỗ trợ học vụ xin phản hồi yêu cầu của bạn như sau:',
+          ...formatTextParagraphs(cleanReply),
+          'Nếu bạn có thêm câu hỏi hoặc cần hỗ trợ tiếp, vui lòng truy cập Cổng học viên hoặc gửi yêu cầu tại trang Liên hệ.',
+        ],
+        calloutTitle: 'Yêu cầu ban đầu của bạn',
+        calloutHtml: escapeHtml(ticket.message).replace(/\r?\n/g, '<br/>'),
+        ctaLabel: 'Mở trang Khóa học & Lịch học',
+        ctaUrl: `${siteOrigin}/academy`,
+      })
     };
     await transporter.sendMail(replyMailOptions);
 
     // Update DB status
     const updatedTicket = await prisma.supportTicket.update({
       where: { id },
-      data: { status: 'resolved', replyMessage }
+      data: { status: 'resolved', replyMessage: cleanReply }
     });
 
     res.json(updatedTicket);
@@ -3726,44 +3732,49 @@ cron.schedule('*/15 * * * *', async () => {
 
 app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { email, to, subject, message } = req.body;
-    const recipient = email || to;
-    if (!recipient || !subject || !message) return res.status(400).json({ error: 'Missing fields' });
+    const { email, to, subject, message, badge, ctaLabel, ctaUrl } = req.body;
+    const recipient = String(email || to || '').trim();
+    const cleanSubject = String(subject || '').trim();
+    const cleanMessage = String(message || '').trim();
+    if (!recipient || !cleanSubject || !cleanMessage) {
+      return res.status(400).json({ error: 'Missing fields' });
+    }
+
+    const cleanBadge =
+      typeof badge === 'string' && badge.trim()
+        ? badge.trim().slice(0, 60)
+        : 'THÔNG BÁO HỌC VỤ';
+    const siteOrigin = getPublicSiteOrigin();
+    const cleanCtaLabel =
+      typeof ctaLabel === 'string' && ctaLabel.trim()
+        ? ctaLabel.trim().slice(0, 80)
+        : 'Truy cập Cổng Học viên TQ Academy';
+    const cleanCtaUrl =
+      typeof ctaUrl === 'string' && /^https?:\/\//i.test(ctaUrl.trim())
+        ? ctaUrl.trim()
+        : siteOrigin;
 
     const mailOptions = {
-      from: `"TQMEDIA" <${smtpEmail}>`,
+      from: `"TQ ACADEMY" <${smtpEmail}>`,
       to: recipient,
-      subject,
-      html: `
-        <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
-          <!-- Header -->
-          <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 30px; text-align: center;">
-            <img src="https://tqacademy.click/tq-academy-header.png" alt="TQ ACADEMY" style="max-height: 48px; margin-bottom: 15px;" />
-            <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 700;">${subject}</h1>
-          </div>
-          
-          <!-- Body -->
-          <div style="padding: 35px 30px; background-color: #ffffff;">
-            <p style="color: #334155; font-size: 16px; line-height: 1.6; margin-top: 0;">
-              ${message.replace(/\n/g, '<br/>')}
-            </p>
-            
-            <div style="text-align: center; margin-top: 35px; margin-bottom: 10px;">
-              <a href="https://tqacademy.click" style="background: #1A8742; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 12px; font-weight: 600; font-size: 15px; display: inline-block;">Truy cập TQ ACADEMY</a>
-            </div>
-          </div>
-          
-          <!-- Footer -->
-          <div style="background-color: #f8fafc; padding: 25px 30px; text-align: center; border-top: 1px solid #e2e8f0;">
-            <p style="margin: 0; font-size: 14px; font-weight: 600; color: #64748b;">TQMEDIA - Dịch vụ Tăng tương tác MXH</p>
-            <p style="margin: 8px 0 0 0; font-size: 13px; color: #94a3b8;">Email này được gửi từ hệ thống TQMEDIA.</p>
-          </div>
-        </div>
-      `
+      subject: cleanSubject,
+      html: buildTqAcademyEmailHtml({
+        badge: cleanBadge,
+        title: cleanSubject,
+        preheader: cleanSubject,
+        paragraphs: formatTextParagraphs(cleanMessage),
+        ctaLabel: cleanCtaLabel,
+        ctaUrl: cleanCtaUrl,
+      })
     };
 
-    await transporter.sendMail(mailOptions);
-    res.json({ success: true });
+    const result = await transporter.sendMail(mailOptions);
+    res.json({
+      success: true,
+      id:
+        (result as { id?: string; messageId?: string } | null)?.id ||
+        (result as { id?: string; messageId?: string } | null)?.messageId,
+    });
   } catch (err) {
     console.error('Send email error:', err);
     res.status(500).json({ error: 'Failed to send email' });
@@ -4852,42 +4863,32 @@ app.post('/api/documents/:id/download', optionalAuthenticateToken, async (req, r
 // ==========================================
 // ACADEMIC CLASSROOM: GMAIL NOTIFICATIONS, RECORDINGS, ABSENCE & SCHEDULE ASSIGNMENT
 // ==========================================
-const escapeHtml = (input: string) =>
-  String(input || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
-const buildAcademicEmailHtml = (title: string, bodyLines: string[], ctaLabel?: string, ctaUrl?: string) => {
-  const paragraphs = bodyLines
-    .filter(Boolean)
-    .map((line) => `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.6;">${line}</p>`)
-    .join('');
-
-  const ctaHtml =
-    ctaLabel && ctaUrl
-      ? `<div style="margin-top:20px;"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:11px 20px;background:#18392A;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">${escapeHtml(ctaLabel)}</a></div>`
-      : '';
-
-  return `
-    <div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;background:#f8fafc;padding:24px;">
-      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
-        <div style="background:#18392A;color:#ffffff;padding:18px 24px;">
-          <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;opacity:0.85;">Trung tâm Đào tạo TQ Academy</div>
-          <h2 style="margin:6px 0 0;font-size:18px;font-weight:700;">${escapeHtml(title)}</h2>
-        </div>
-        <div style="padding:24px;">
-          ${paragraphs}
-          ${ctaHtml}
-        </div>
-        <div style="padding:14px 24px;background:#f1f5f9;color:#64748b;font-size:12px;">
-          Email được gửi tự động từ hệ thống quản lý lớp học TQ Academy.
-        </div>
-      </div>
-    </div>
-  `;
-};
+const buildAcademicEmailHtml = (
+  title: string,
+  bodyLines: string[],
+  ctaLabel?: string,
+  ctaUrl?: string,
+  options?: {
+    badge?: string;
+    greeting?: string;
+    calloutTitle?: string;
+    calloutHtml?: string;
+    preheader?: string;
+    footerNote?: string;
+  }
+) =>
+  buildTqAcademyEmailHtml({
+    badge: options?.badge || 'THÔNG BÁO HỌC VỤ',
+    title,
+    preheader: options?.preheader || title,
+    greeting: options?.greeting,
+    paragraphs: bodyLines.filter(Boolean),
+    calloutTitle: options?.calloutTitle,
+    calloutHtml: options?.calloutHtml,
+    ctaLabel,
+    ctaUrl,
+    footerNote: options?.footerNote,
+  });
 
 async function sendAcademicEmail(params: {
   toEmail: string;
@@ -4906,7 +4907,7 @@ async function sendAcademicEmail(params: {
         subject,
         type,
         status: 'SKIPPED',
-        error: 'Chưa cấu hình SMTP_EMAIL và SMTP_PASSWORD (App Password Gmail) trong backend/.env',
+        error: 'Chưa cấu hình RESEND_API_KEY hoặc SMTP trong môi trường backend',
         courseId: courseId || null,
       },
     });
@@ -4915,7 +4916,7 @@ async function sendAcademicEmail(params: {
 
   try {
     await transporter.sendMail({
-      from: `"Trung tâm Đào tạo TQ" <${smtpEmail}>`,
+      from: `"TQ ACADEMY" <${smtpEmail}>`,
       to: toEmail,
       subject,
       html,
@@ -4931,14 +4932,14 @@ async function sendAcademicEmail(params: {
     });
     return 'SENT';
   } catch (err: any) {
-    console.error(`Gmail send failed (${type}) to ${toEmail}:`, err?.message || err);
+    console.error(`Email send failed (${type}) to ${toEmail}:`, err?.message || err);
     await (prisma as any).emailLog.create({
       data: {
         toEmail,
         subject,
         type,
         status: 'FAILED',
-        error: String(err?.message || 'Lỗi gửi email qua Gmail SMTP').slice(0, 300),
+        error: String(err?.message || 'Lỗi gửi email từ hệ thống TQ Academy').slice(0, 300),
         courseId: courseId || null,
       },
     });
@@ -5036,8 +5037,9 @@ async function runDailyScheduleReminders() {
           `Giảng viên: <strong>${escapeHtml(course.instructor)}</strong>`,
           'Nếu bạn bận đột xuất không thể tham gia, vui lòng gửi đơn xin vắng mặt trực tiếp trên cổng học viên để giảng viên xác nhận.',
         ],
-        sched.meetLink ? 'Vào phòng học Google Meet' : undefined,
-        sched.meetLink || undefined
+        sched.meetLink ? 'Vào phòng học Google Meet' : 'Mở Cổng Học viên TQ Academy',
+        sched.meetLink || `${getPublicSiteOrigin()}/dashboard`,
+        { badge: 'LỊCH HỌC TRỰC TUYẾN' }
       );
 
       const summary = await sendBulkAcademicEmails(emails, subject, html, 'SCHEDULE_REMINDER', course.id);
@@ -5178,7 +5180,8 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
             'Bạn có thể đăng nhập cổng học viên hoặc mở trực tiếp đường dẫn bên dưới để xem lại buổi học.',
           ],
           'Xem lại Video buổi học',
-          cleanVideoUrl
+          cleanVideoUrl,
+          { badge: 'HỌC LIỆU & RECORDING' }
         );
         emailSummary = await sendBulkAcademicEmails(studentEmails, subject, html, 'RECORDING_UPLOADED', course.id);
       }
@@ -5338,14 +5341,23 @@ app.post('/api/absence-requests', authenticateToken, async (req, res) => {
         await sendAcademicEmail({
           toEmail: instructor.email,
           subject: `[Đơn xin vắng mặt] ${student.name} — ${course.title} (${cleanDate})`,
-          html: buildAcademicEmailHtml('Học viên vừa gửi đơn xin vắng mặt', [
-            `Học viên: <strong>${escapeHtml(student.name)}</strong> (${escapeHtml(student.email)})`,
-            `Lớp học: <strong>${escapeHtml(course.title)}</strong>`,
-            created.scheduleName ? `Ca học: <strong>${escapeHtml(created.scheduleName)}</strong>` : '',
-            `Ngày nghỉ: <strong>${escapeHtml(cleanDate)}</strong>`,
-            `Lý do: ${escapeHtml(cleanReason)}`,
-            'Vui lòng đăng nhập cổng Giảng viên để xác nhận và phản hồi cho học viên.',
-          ]),
+          html: buildAcademicEmailHtml(
+            'Học viên vừa gửi đơn xin vắng mặt',
+            [
+              `Học viên: <strong>${escapeHtml(student.name)}</strong> (${escapeHtml(student.email)})`,
+              `Lớp học: <strong>${escapeHtml(course.title)}</strong>`,
+              created.scheduleName ? `Ca học: <strong>${escapeHtml(created.scheduleName)}</strong>` : '',
+              `Ngày nghỉ: <strong>${escapeHtml(cleanDate)}</strong>`,
+              'Vui lòng đăng nhập cổng Giảng viên để xác nhận và phản hồi cho học viên.',
+            ],
+            'Mở Cổng Giảng viên',
+            `${getPublicSiteOrigin()}/dashboard`,
+            {
+              badge: 'ĐƠN XIN VẮNG MẶT',
+              calloutTitle: 'Lý do xin vắng',
+              calloutHtml: escapeHtml(cleanReason).replace(/\r?\n/g, '<br/>'),
+            }
+          ),
           type: 'ABSENCE_REQUEST',
           courseId: course.id,
         });
@@ -5392,13 +5404,22 @@ app.patch('/api/absence-requests/:id/review', authenticateToken, requireAdminOrI
     const emailStatus = await sendAcademicEmail({
       toEmail: existing.studentEmail,
       subject: `[${statusLabel}] ${existing.courseTitle} — ngày ${existing.sessionDate}`,
-      html: buildAcademicEmailHtml(statusLabel, [
-        `Chào <strong>${escapeHtml(existing.studentName)}</strong>,`,
-        `Giảng viên <strong>${escapeHtml(updated.reviewedByName || 'Giảng viên')}</strong> đã cập nhật đơn xin vắng mặt của bạn cho lớp <strong>${escapeHtml(existing.courseTitle)}</strong> ngày <strong>${escapeHtml(existing.sessionDate)}</strong>.`,
-        `Kết quả: <strong>${statusLabel}</strong>`,
-        cleanNote ? `Lời nhắn của giảng viên: <em>${escapeHtml(cleanNote)}</em>` : '',
-        'Bạn nhớ xem lại video Recording buổi học ngay khi giảng viên đăng lên nhé.',
-      ]),
+      html: buildAcademicEmailHtml(
+        statusLabel,
+        [
+          `Giảng viên <strong>${escapeHtml(updated.reviewedByName || 'Giảng viên')}</strong> đã cập nhật đơn xin vắng mặt của bạn cho lớp <strong>${escapeHtml(existing.courseTitle)}</strong> ngày <strong>${escapeHtml(existing.sessionDate)}</strong>.`,
+          `Kết quả: <strong>${statusLabel}</strong>`,
+          'Bạn nhớ xem lại video Recording buổi học ngay khi giảng viên đăng lên trên Cổng học viên nhé.',
+        ],
+        'Mở Cổng Học viên TQ Academy',
+        `${getPublicSiteOrigin()}/dashboard`,
+        {
+          badge: 'XÁC NHẬN VẮNG MẶT',
+          greeting: `Chào <strong>${escapeHtml(existing.studentName)}</strong>,`,
+          calloutTitle: cleanNote ? 'Lời nhắn từ giảng viên' : undefined,
+          calloutHtml: cleanNote ? escapeHtml(cleanNote).replace(/\r?\n/g, '<br/>') : undefined,
+        }
+      ),
       type: 'ABSENCE_REVIEWED',
       courseId: existing.courseId,
     });
@@ -5565,13 +5586,16 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       const html = buildAcademicEmailHtml(
         'Thông báo xếp lớp & lịch học của bạn',
         [
-          `Chào <strong>${escapeHtml(student.name)}</strong>,`,
           `Bạn đã được xếp vào lớp <strong>${escapeHtml(course.title)}</strong> do giảng viên <strong>${escapeHtml(course.instructor)}</strong> phụ trách.`,
           `Ca học của bạn: <strong>${escapeHtml(scheduleDesc)}</strong>`,
           'Bạn có thể vào mục Lịch học của tôi trên hệ thống để xem đầy đủ lịch, link phòng học và video buổi học.',
         ],
-        meetLink ? 'Mở link phòng học Google Meet' : undefined,
-        meetLink || undefined
+        meetLink ? 'Mở link phòng học Google Meet' : 'Xem Lịch học của tôi',
+        meetLink || `${getPublicSiteOrigin()}/dashboard`,
+        {
+          badge: 'XẾP LỊCH HỌC',
+          greeting: `Chào <strong>${escapeHtml(student.name)}</strong>,`,
+        }
       );
       emailSummary = await sendBulkAcademicEmails([student.email], subject, html, 'SCHEDULE_ASSIGNED', course.id);
     }
@@ -5626,10 +5650,16 @@ app.post('/api/academic/send-announcement', authenticateToken, requireAdminOrIns
       }
 
       const subject = `[Thông báo học vụ · ${courseTitle}] ${cleanTitle}`;
-      const html = buildAcademicEmailHtml(cleanTitle, [
-        `Phạm vi: <strong>${escapeHtml(courseTitle)}</strong>`,
-        escapeHtml(cleanContent).replace(/\n/g, '<br/>'),
-      ]);
+      const html = buildAcademicEmailHtml(
+        cleanTitle,
+        [
+          `Phạm vi: <strong>${escapeHtml(courseTitle)}</strong>`,
+          ...formatTextParagraphs(cleanContent),
+        ],
+        'Mở Cổng Học viên TQ Academy',
+        `${getPublicSiteOrigin()}/dashboard`,
+        { badge: 'THÔNG BÁO HỌC VỤ' }
+      );
 
       emailSummary = await sendBulkAcademicEmails(
         recipientEmails,
@@ -5680,11 +5710,15 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
           : '',
         sessionDate ? `Ngày học: <strong>${escapeHtml(String(sessionDate))}</strong>` : '',
         `Giảng viên: <strong>${escapeHtml(course.instructor)}</strong>`,
-        note ? `Ghi chú từ giảng viên: ${escapeHtml(String(note))}` : '',
         'Nếu bạn cần xin nghỉ buổi này, hãy gửi đơn xin vắng mặt trên hệ thống để giảng viên xác nhận trước giờ học.',
       ],
-      targetSchedule?.meetLink ? 'Vào phòng học Google Meet' : undefined,
-      targetSchedule?.meetLink || undefined
+      targetSchedule?.meetLink ? 'Vào phòng học Google Meet' : 'Xem Lịch học trên Cổng Học viên',
+      targetSchedule?.meetLink || `${getPublicSiteOrigin()}/dashboard`,
+      {
+        badge: 'LỊCH HỌC TRỰC TUYẾN',
+        calloutTitle: note ? 'Ghi chú từ giảng viên' : undefined,
+        calloutHtml: note ? escapeHtml(String(note)).replace(/\r?\n/g, '<br/>') : undefined,
+      }
     );
 
     const emailSummary = await sendBulkAcademicEmails(emails, subject, html, 'SCHEDULE_REMINDER', course.id);
