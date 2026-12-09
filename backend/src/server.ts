@@ -24,13 +24,93 @@ import { getQueryString, pageResponse, parsePagination, parseSort } from './http
 
 const otp = new OTP()
 
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.SMTP_EMAIL,
-    pass: process.env.SMTP_PASSWORD
+const resendApiKey = process.env.RESEND_API_KEY?.trim() || ''
+const resendFromEmail = process.env.RESEND_FROM_EMAIL?.trim() || ''
+const smtpHost = process.env.SMTP_HOST?.trim() || ''
+const parsedSmtpPort = Number.parseInt(process.env.SMTP_PORT?.trim() || '', 10)
+const smtpPort = Number.isInteger(parsedSmtpPort) && parsedSmtpPort > 0 ? parsedSmtpPort : 587
+const smtpSecure = process.env.SMTP_SECURE?.trim()
+  ? process.env.SMTP_SECURE.trim().toLowerCase() === 'true'
+  : smtpPort === 465
+const smtpEmail = process.env.SMTP_EMAIL?.trim() || resendFromEmail || ''
+const smtpUser = process.env.SMTP_USER?.trim() || smtpEmail
+const smtpPassword = smtpHost
+  ? (process.env.SMTP_PASSWORD?.trim() || '')
+  : (process.env.SMTP_PASSWORD?.replace(/\s/g, '') || '')
+const isSmtpConfigured = () => Boolean(resendApiKey || (smtpEmail && smtpUser && smtpPassword))
+
+const smtpTransporter = nodemailer.createTransport(
+  smtpHost
+    ? {
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecure,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
+        auth: { user: smtpUser, pass: smtpPassword },
+      }
+    : {
+        service: 'gmail',
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
+        auth: { user: smtpUser, pass: smtpPassword },
+      }
+)
+
+function resolveResendFrom(from: unknown): string {
+  const defaultAddr = resendFromEmail || 'onboarding@resend.dev'
+  if (from && typeof from === 'object' && 'address' in from) {
+    const obj = from as { name?: string; address?: string }
+    const addr = resendFromEmail || obj.address?.trim() || defaultAddr
+    return obj.name ? `${obj.name} <${addr}>` : addr
   }
-})
+  if (typeof from === 'string' && from.trim()) {
+    const nameMatch = from.match(/^"?([^"<]+)"?\s*</)
+    const displayName = nameMatch?.[1]?.trim()
+    if (resendFromEmail) {
+      return displayName ? `${displayName} <${resendFromEmail}>` : resendFromEmail
+    }
+    return from.trim()
+  }
+  return `TQ ACADEMY <${defaultAddr}>`
+}
+
+const transporter = {
+  async sendMail(mailOptions: nodemailer.SendMailOptions) {
+    if (!resendApiKey) {
+      return smtpTransporter.sendMail(mailOptions)
+    }
+    const toList = Array.isArray(mailOptions.to)
+      ? mailOptions.to.map(String)
+      : mailOptions.to
+        ? [String(mailOptions.to)]
+        : []
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: resolveResendFrom(mailOptions.from),
+        to: toList,
+        subject: String(mailOptions.subject || ''),
+        html: typeof mailOptions.html === 'string' ? mailOptions.html : undefined,
+        text: typeof mailOptions.text === 'string' ? mailOptions.text : undefined,
+      }),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!res.ok) {
+      const bodyText = await res.text().catch(() => '')
+      const err = new Error(`Resend API error ${res.status}: ${bodyText}`) as Error & { code?: string }
+      err.code = `RESEND_${res.status}`
+      throw err
+    }
+    return res.json()
+  },
+}
 
 const prisma = new PrismaClient()
 
@@ -450,6 +530,9 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
 
 
 const verifyTurnstile = async (req: Request, res: Response, next: NextFunction) => {
+  if (!TURNSTILE_SECRET_KEY) {
+    return next();
+  }
   const token = req.body.turnstileToken;
   if (!token) return res.status(403).json({ error: 'Missing captcha token. Please refresh the page.' });
 
@@ -472,22 +555,54 @@ const verifyTurnstile = async (req: Request, res: Response, next: NextFunction) 
 
 // --- AUTH ROUTES ---
 
-// Helper function to send email verification OTP
+class AuthMailError extends Error {}
+
+const authMailUnavailable = 'Tạm thời không gửi được email. Vui lòng thử lại sau.'
+
+function requireAuthMail() {
+  if (!isSmtpConfigured()) throw new AuthMailError('SMTP is not configured')
+}
+
+async function sendAuthMail(options: { to: string; subject: string; html: string }) {
+  requireAuthMail()
+  try {
+    await transporter.sendMail({
+      from: { name: 'TQ ACADEMY', address: smtpEmail },
+      ...options,
+    })
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code
+    console.error('Auth email delivery failed', code ?? 'UNKNOWN')
+    throw new AuthMailError('SMTP delivery failed')
+  }
+}
+
+function buildPasswordResetUrl(token: string) {
+  const origin = new URL(process.env.AUTH_PUBLIC_SITE_URL?.trim() || 'https://tqacademy.click')
+  if (origin.protocol !== 'https:' && (IS_PROD || origin.protocol !== 'http:')) {
+    throw new Error('Invalid AUTH_PUBLIC_SITE_URL protocol')
+  }
+
+  const url = new URL('/reset-password', origin.origin)
+  url.searchParams.set('token', token)
+  return url.toString()
+}
+
 async function sendVerificationEmail(userId: string, email: string, name: string) {
-  const code = Math.floor(100000 + Math.random() * 900000).toString()
+  requireAuthMail()
+  const code = crypto.randomInt(100000, 1000000).toString()
   await prisma.user.update({
     where: { id: userId },
     data: { emailVerificationCode: code }
   })
   
-  const mailOptions = {
-    from: `"TQMEDIA Support" <${process.env.SMTP_EMAIL}>`,
+  await sendAuthMail({
     to: email,
-    subject: 'Mã xác thực Email từ TQMEDIA',
+    subject: 'Mã xác thực email TQ ACADEMY',
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
-        <h2 style="color: #4f46e5; text-align: center;">Xác thực tài khoản TQMEDIA</h2>
-        <p>Xin chào <strong>${name}</strong>,</p>
+        <h2 style="color: #4f46e5; text-align: center;">Xác thực tài khoản TQ ACADEMY</h2>
+        <p>Xin chào <strong>${escapeHtml(name)}</strong>,</p>
         <p>Đây là mã xác thực 6 số của bạn. Vui lòng nhập mã này vào trang web để tiếp tục:</p>
         <div style="background-color: #f3f4f6; padding: 15px; text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 5px; border-radius: 8px; color: #111;">
           ${code}
@@ -495,8 +610,7 @@ async function sendVerificationEmail(userId: string, email: string, name: string
         <p style="font-size: 13px; color: #6b7280; margin-top: 20px; text-align: center;">Nếu bạn không yêu cầu mã này, vui lòng bỏ qua email.</p>
       </div>
     `
-  }
-  await transporter.sendMail(mailOptions)
+  })
 }
 
 
@@ -517,7 +631,9 @@ app.post('/api/auth/forgot-password', verifyTurnstile, forgotPasswordLimiter, as
       return res.status(404).json({ error: 'Email không tồn tại.' });
     }
 
+    requireAuthMail();
     const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetUrl = buildPasswordResetUrl(resetToken);
     const hashedToken = crypto.createHash('sha256').update(resetToken).digest('hex');
     
     await prisma.user.update({
@@ -528,12 +644,9 @@ app.post('/api/auth/forgot-password', verifyTurnstile, forgotPasswordLimiter, as
       }
     });
 
-    const resetUrl = `https://tqacademy.click/reset-password?token=${resetToken}`;
-
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL,
+    await sendAuthMail({
       to: user.email,
-      subject: 'Yêu cầu khôi phục mật khẩu - TQMEDIA',
+      subject: 'Yêu cầu khôi phục mật khẩu TQ ACADEMY',
       html: `
         <div style="font-family: Arial, sans-serif; padding: 20px;">
           <h2>Khôi phục mật khẩu</h2>
@@ -543,11 +656,10 @@ app.post('/api/auth/forgot-password', verifyTurnstile, forgotPasswordLimiter, as
           <p>Nếu bạn không yêu cầu, vui lòng bỏ qua email này.</p>
         </div>
       `
-    };
-
-    await transporter.sendMail(mailOptions);
+    });
     res.json({ message: 'Email khôi phục đã được gửi!' });
   } catch (error) {
+    if (error instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable });
     res.status(500).json({ error: 'Lỗi server khi xử lý yêu cầu.' });
   }
 });
@@ -598,6 +710,7 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
     const existing = await prisma.user.findUnique({ where: { email } })
     if (existing) return res.status(400).json({ error: 'Email đã được sử dụng' })
 
+    requireAuthMail()
     const hashedPassword = await bcrypt.hash(password, 10)
     
     // Default data
@@ -654,11 +767,19 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
     // Send Telegram Notification
     sendTelegramNotification(`<b>[ĐĂNG KÝ MỚI]</b>\n👤 Tên: ${newUser.name}\n📧 Email: ${newUser.email}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
     
-    await sendVerificationEmail(newUser.id, newUser.email, newUser.name)
+    try {
+      await sendVerificationEmail(newUser.id, newUser.email, newUser.name)
+    } catch (error) {
+      if (!(error instanceof AuthMailError)) throw error
+      return res.status(503).json({
+        error: 'Tài khoản đã được tạo nhưng email xác thực chưa gửi được. Vui lòng đăng nhập lại để nhận mã.',
+      })
+    }
 
     const tempToken = jwt.sign({ id: newUser.id, pendingEmail: true }, JWT_SECRET, { expiresIn: '15m' })
     res.json({ success: true, requireEmailVerification: true, tempToken })
   } catch (err) {
+    if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Register Error:', err)
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -702,6 +823,7 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
     const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
   } catch (err) {
+    if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -848,8 +970,9 @@ app.post('/api/auth/send-verification', authenticatePendingEmailToken, async (re
     await sendVerificationEmail(user.id, user.email, user.name)
     res.json({ success: true, message: 'Đã gửi mã xác thực qua Email' })
   } catch (err) {
+    if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error(err)
-    res.status(500).json({ error: 'Không thể gửi email. Vui lòng kiểm tra lại cấu hình SMTP.' })
+    res.status(500).json({ error: 'Không thể gửi email xác thực.' })
   }
 })
 
@@ -1125,7 +1248,7 @@ app.put('/api/auth/password', authenticateToken, async (req, res) => {
 app.post('/api/orders', authenticateToken, async (req, res) => {
   try {
     const userId = res.locals.userId;
-    let { platform, serviceType, serverId, serverName, target, quantity, total, note, voucherCode, discount = 0 } = req.body
+    let { platform, serviceType, serverId, serverName, target, quantity, total, voucherCode, discount = 0 } = req.body
     
     // Strict numeric validation
     quantity = Number(quantity);
@@ -1452,15 +1575,12 @@ app.post('/api/sepay/webhook', async (req, res) => {
       gateway,
       transferType,
       transferAmount,
-      amountIn,
-      referenceCode,
       transactionContent,
       content: sepayContent,
       body,
       description
     } = req.body
 
-    const actualAmount = transferType === 'in' ? Number(transferAmount) : Number(amountIn || 0)
     const content = transactionContent || sepayContent || body || description || ''
 
     if (!content) {
@@ -2285,7 +2405,7 @@ app.get('/api/courses', async (req, res) => {
 
 app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
-    const { title, instructor, instructorId: bodyInstructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules, students, lessons, rating } = req.body;
+    const { title, instructor, instructorId: bodyInstructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules } = req.body;
     const instructorId = res.locals.userRole === 'INSTRUCTOR' ? res.locals.userId : bodyInstructorId;
     const newCourse = await prisma.course.create({
       data: {
@@ -2948,7 +3068,7 @@ app.put('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req,
 
     // Better approach: Update existing, create new, delete missing to preserve ID and soldCount
     const resource = await (prisma as any).$transaction(async (tx: any) => {
-      const res = await tx.resource.update({
+      await tx.resource.update({
         where: { id: String(req.params.id) },
         data: { name, category: category || 'Khác', iconPlatform, description, price: minPrice, type, thumbnail, status }
       });
@@ -3243,7 +3363,7 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
 app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { voucherCode, discount = 0 } = req.body; // Frontend sends voucher discount in 'discount'
+    const { discount = 0 } = req.body; // Frontend sends voucher discount in 'discount'
     const userId = res.locals.userId;
 
     await (prisma as any).$transaction(async (tx: any) => {
@@ -3343,15 +3463,15 @@ app.post('/api/contact', async (req, res) => {
     // Send Telegram Notification
     sendTelegramNotification(`<b>[YÊU CẦU HỖ TRỢ]</b>\n👤 Tên: ${name}\n📧 Email: ${email}\n📞 Phone: ${phone || 'N/A'}\n📝 Chủ đề: ${subject || 'Khác'}\n💬 Nội dung:\n${message}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
 
-    const ticket = await prisma.supportTicket.create({
+    await prisma.supportTicket.create({
       data: { name, email, phone, subject: subject || 'Khác', message }
     });
 
 
     // 1. Gửi email thông báo cho Admin
     const mailOptions = {
-      from: `"TQMEDIA Thông Báo" <${process.env.SMTP_EMAIL}>`,
-      to: process.env.SMTP_EMAIL, 
+      from: `"TQMEDIA Thông Báo" <${smtpEmail}>`,
+      to: smtpEmail,
       subject: `[Liên hệ] ${subject || 'Khác'} - Từ ${name}`,
       html: `
         <h3>Có một liên hệ mới từ khách hàng:</h3>
@@ -3368,7 +3488,7 @@ app.post('/api/contact', async (req, res) => {
 
     // 2. Gửi email tự động trả lời cho Khách hàng
     const autoReplyOptions = {
-      from: `"TQMEDIA CSKH" <${process.env.SMTP_EMAIL}>`,
+      from: `"TQMEDIA CSKH" <${smtpEmail}>`,
       to: email,
       subject: `[TQMEDIA] Xác nhận yêu cầu hỗ trợ thành công`,
       html: `
@@ -3443,7 +3563,7 @@ app.put('/api/admin/support-tickets/:id/reply', authenticateToken, requireAdmin,
 
     // Send email to customer
     const replyMailOptions = {
-      from: `"TQMEDIA Support" <${process.env.SMTP_EMAIL}>`,
+      from: `"TQMEDIA Support" <${smtpEmail}>`,
       to: ticket.email,
       subject: `[TQMEDIA] Phản hồi yêu cầu: ${ticket.subject}`,
       html: `
@@ -3611,7 +3731,7 @@ app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, r
     if (!recipient || !subject || !message) return res.status(400).json({ error: 'Missing fields' });
 
     const mailOptions = {
-      from: `"TQMEDIA" <${process.env.SMTP_EMAIL}>`,
+      from: `"TQMEDIA" <${smtpEmail}>`,
       to: recipient,
       subject,
       html: `
@@ -4316,11 +4436,10 @@ app.get('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (r
            itemName = r.name;
          } else {
            // Maybe it's a variant?
-           let foundVariant = null;
            for (const res of resources) {
              if (res.variants) {
                const v = res.variants.find((v: any) => v.id === d.itemId);
-               if (v) { foundVariant = v; itemName = res.name + ' - ' + (v.name || 'Variant'); break; }
+               if (v) { itemName = res.name + ' - ' + (v.name || 'Variant'); break; }
              }
            }
          }
@@ -4422,7 +4541,7 @@ app.put('/api/admin/referrals/:id', authenticateToken, requireAdmin, async (req,
     if (!reward) return res.status(404).json({ error: 'Không tìm thấy phần thưởng' });
 
     await prisma.$transaction(async (tx) => {
-      const updated = await tx.referralReward.update({
+      await tx.referralReward.update({
         where: { id: String(req.params.id) },
         data: { status, reason: reason || reward.reason }
       });
@@ -4733,9 +4852,6 @@ app.post('/api/documents/:id/download', optionalAuthenticateToken, async (req, r
 // ==========================================
 // ACADEMIC CLASSROOM: GMAIL NOTIFICATIONS, RECORDINGS, ABSENCE & SCHEDULE ASSIGNMENT
 // ==========================================
-const isSmtpConfigured = () =>
-  Boolean(process.env.SMTP_EMAIL && process.env.SMTP_EMAIL.trim() && process.env.SMTP_PASSWORD && process.env.SMTP_PASSWORD.trim());
-
 const escapeHtml = (input: string) =>
   String(input || '')
     .replace(/&/g, '&amp;')
@@ -4799,7 +4915,7 @@ async function sendAcademicEmail(params: {
 
   try {
     await transporter.sendMail({
-      from: `"Trung tâm Đào tạo TQ" <${process.env.SMTP_EMAIL}>`,
+      from: `"Trung tâm Đào tạo TQ" <${smtpEmail}>`,
       to: toEmail,
       subject,
       html,
@@ -5585,9 +5701,8 @@ app.get('/api/academic/email-logs', authenticateToken, requireAdminOrInstructor,
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
-    const rawEmail = process.env.SMTP_EMAIL?.trim() || '';
-    const smtpEmailMasked = rawEmail
-      ? rawEmail.replace(/^(.{2}).*(@.*)$/, '$1***$2')
+    const smtpEmailMasked = smtpEmail
+      ? smtpEmail.replace(/^(.{2}).*(@.*)$/, '$1***$2')
       : '';
     res.json({
       smtpConfigured: isSmtpConfigured(),

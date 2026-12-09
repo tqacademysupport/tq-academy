@@ -38,8 +38,8 @@ export function authTurnstileError(message: unknown, locale: 'vi' | 'en' = 'vi')
 type Status = 'loading' | 'ready' | 'expired' | 'failed' | 'network' | 'configuration' | 'unsupported'
 
 export function useAuthTurnstile() {
-  const tokenRef = useRef<string | null>(null)
-  const [ready, setReady] = useState(false)
+  const tokenRef = useRef<string | null>(siteKey ? null : 'turnstile-disabled')
+  const [ready, setReady] = useState(!siteKey)
   const [attempt, setAttempt] = useState(0)
 
   function onToken(token: string | null) {
@@ -48,12 +48,18 @@ export function useAuthTurnstile() {
   }
 
   function takeToken() {
+    if (!siteKey) return 'turnstile-disabled'
     const token = tokenRef.current
     onToken(null)
     return token
   }
 
   function reset() {
+    if (!siteKey) {
+      tokenRef.current = 'turnstile-disabled'
+      setReady(true)
+      return
+    }
     onToken(null)
     setAttempt(previous => previous + 1)
   }
@@ -66,14 +72,16 @@ export default function AuthTurnstile({ onToken, retry, locale = 'vi' }: {
   retry: () => void
   locale?: 'vi' | 'en'
 }) {
-  const [status, setStatus] = useState<Status>(siteKey ? 'loading' : 'configuration')
+  const [status, setStatus] = useState<Status>(siteKey ? 'loading' : 'ready')
   const copy = messages[locale]
 
   useEffect(() => {
-    if (status !== 'loading') return
+    if (!siteKey || status !== 'loading') return
     const timeout = window.setTimeout(() => setStatus('network'), 12000)
     return () => window.clearTimeout(timeout)
   }, [status])
+
+  if (!siteKey) return null
 
   function report(nextStatus: Status) {
     onToken(null)
