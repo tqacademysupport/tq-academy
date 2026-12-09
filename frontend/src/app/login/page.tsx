@@ -76,7 +76,7 @@ const DICT = {
 
 export default function LoginPage() {
   const router = useRouter()
-  const { setRole, settings, user } = useRole()
+  const { setRole, settings, user, refreshUser } = useRole()
   
   const [lang, setLang] = useState<'vi'|'en'>('vi')
   const t = DICT[lang]
@@ -146,6 +146,7 @@ export default function LoginPage() {
           localStorage.setItem('tq_token', data.token)
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
+          await refreshUser()
           router.push('/dashboard')
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
@@ -168,6 +169,7 @@ export default function LoginPage() {
           localStorage.setItem('tq_token', data.token)
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
+          await refreshUser()
           router.push('/dashboard')
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
@@ -210,14 +212,15 @@ export default function LoginPage() {
         return
       }
 
-      if (data.success) {
-        localStorage.setItem('tq_token', data.token)
-        localStorage.removeItem('pending_invite_code')
-        setRole(data.user.role as UserRole)
-        router.push('/dashboard')
-      } else {
-        setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
-      }
+        if (data.success) {
+          localStorage.setItem('tq_token', data.token)
+          localStorage.removeItem('pending_invite_code')
+          setRole(data.user.role as UserRole)
+          await refreshUser()
+          router.push('/dashboard')
+        } else {
+          setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
+        }
     } catch {
       setErrorMsg('Lỗi kết nối máy chủ')
     } finally {

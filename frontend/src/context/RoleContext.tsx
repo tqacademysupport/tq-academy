@@ -45,12 +45,30 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
   }
 
   const fetchUser = async (silent = false) => {
+    const fetchWithTimeout = async (url: string, options: RequestInit = {}, timeoutMs = 12000) => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
     try {
       if (!silent) setIsLoading(true);
-      // 1. Fetch settings first for maintenance check
-      const settingsRes = await fetch('/api/settings');
+      const token = localStorage.getItem('tq_token');
+
+      // Fetch public settings and current user in parallel to avoid sequential waterfall latency
+      const [settingsRes, userRes] = await Promise.all([
+        fetchWithTimeout('/api/settings').catch(() => null),
+        token
+          ? fetchWithTimeout('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
       let currentSettings: any = {};
-      if (settingsRes.ok) {
+      if (settingsRes?.ok) {
         currentSettings = await settingsRes.json();
         const formatUrl = (url: string) => {
           if (!url) return '';
@@ -65,20 +83,18 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
         setSettings(currentSettings);
       }
 
-      const token = localStorage.getItem('tq_token');
       let currentRole = 'GUEST';
 
       if (token) {
-        const headers = { 'Authorization': `Bearer ${token}` };
-        const userRes = await fetch('/api/auth/me', { headers });
-        
-        if (userRes.ok) {
+        if (userRes?.ok) {
           const userData = await userRes.json();
           currentRole = userData.role || 'GUEST';
           setRole(currentRole as UserRole);
           setUser(userData);
-        } else {
+        } else if (userRes && (userRes.status === 401 || userRes.status === 403 || userRes.status === 404)) {
           localStorage.removeItem('tq_token');
+          setUser(null);
+          setRole('GUEST');
           if (window.location.pathname.startsWith('/dashboard')) {
             window.location.href = '/login';
             return;
