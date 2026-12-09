@@ -991,7 +991,7 @@ app.get('/api/technician/orders', authenticateToken, requireAdminOrTechnician, a
 // KTV: Duyệt hủy đơn
 app.put('/api/technician/orders/:id/approve-refund', authenticateToken, requireAdminOrTechnician, async (req, res) => {
   try {
-    const orderId = req.params.id;
+    const orderId = String(req.params.id);
     const order = await prisma.order.findUnique({ where: { id: orderId } });
     if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
     if (order.status === 'cancelled') return res.status(400).json({ error: 'Đơn hàng đã hủy trước đó' });
@@ -1027,7 +1027,7 @@ app.put('/api/technician/orders/:id/approve-refund', authenticateToken, requireA
 // KTV: Từ chối hủy đơn
 app.put('/api/technician/orders/:id/reject-refund', authenticateToken, requireAdminOrTechnician, async (req, res) => {
   try {
-    const orderId = req.params.id;
+    const orderId = String(req.params.id);
     const order = await prisma.order.findUnique({ where: { id: orderId } });
     if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
     if (order.status === 'refund_requested') {
@@ -1370,7 +1370,7 @@ async function placeProviderOrder(orderId: string, provider: string, serviceId: 
 
 app.put('/api/orders/:id/refund', authenticateToken, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const userId = res.locals.userId;
     const order = await prisma.order.findUnique({ where: { id }, include: { user: true } });
     if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
@@ -1669,7 +1669,7 @@ app.post('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =
 
 app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { name, email, password, phone, role, balance, agencyLevel } = req.body;
     let updateData: any = { name, email, phone: phone || null, role, balance: Number(balance) };
     if (agencyLevel !== undefined) updateData.agencyLevel = Number(agencyLevel);
@@ -1685,7 +1685,7 @@ app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res
 
 app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     await prisma.user.delete({ where: { id } });
     res.json({ success: true, message: 'Xóa thành công' });
   } catch (err) {
@@ -1695,7 +1695,7 @@ app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, 
 
 app.post('/api/admin/users/:id/refund', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { amount, reason } = req.body;
     
     if (!amount || amount <= 0) return res.status(400).json({ error: 'Số tiền không hợp lệ' });
@@ -1734,7 +1734,7 @@ app.post('/api/admin/users/:id/refund', authenticateToken, requireAdmin, async (
 
 app.post('/api/admin/users/:id/revoke', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { amount, reason } = req.body;
     
     if (!amount || amount <= 0) return res.status(400).json({ error: 'Số tiền không hợp lệ' });
@@ -1773,7 +1773,7 @@ app.post('/api/admin/users/:id/revoke', authenticateToken, requireAdmin, async (
 
 app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { role } = req.body;
     await prisma.user.update({ where: { id }, data: { role } });
     res.json({ success: true, message: 'Cập nhật thành công' });
@@ -1863,7 +1863,7 @@ app.post('/api/admin/services/remove-discount', authenticateToken, requireAdmin,
 
 app.post('/api/admin/services/remove-discount-single/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const svc = await prisma.serverService.findUnique({ where: { id: req.params.id } });
+    const svc = await prisma.serverService.findUnique({ where: { id: String(req.params.id) } });
     if (!svc) return res.status(404).json({ error: 'Not found' });
     if (svc.originalPrice || svc.flashSaleEndTime) {
       await prisma.serverService.update({
@@ -1895,7 +1895,7 @@ app.post('/api/admin/servers', authenticateToken, requireAdmin, async (req, res)
 
 app.put('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const id = req.params.id;
+    const id = String(req.params.id);
     const updates = req.body;
     await prisma.serverService.update({
       where: { id },
@@ -1920,7 +1920,7 @@ app.put('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, r
 
 app.delete('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    await prisma.serverService.delete({ where: { id: req.params.id } })
+    await prisma.serverService.delete({ where: { id: String(req.params.id) } })
     res.json({ success: true, message: 'Xóa server thành công' });
   } catch (err) {
     res.status(404).json({ error: 'Không tìm thấy server' });
@@ -1929,7 +1929,7 @@ app.delete('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req
 
 app.put('/api/admin/orders/:id/status', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { status } = req.body;
     const order = await prisma.order.findUnique({ where: { id } });
     if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
@@ -2253,7 +2253,7 @@ app.get('/api/courses', async (req, res) => {
     const [courses, total] = pagination.enabled
       ? await Promise.all([prisma.course.findMany(findArgs), prisma.course.count({ where })])
       : [await prisma.course.findMany(findArgs), 0];
-    const formatted = courses.map(c => ({ 
+    const formatted = courses.map((c: any) => ({ 
       ...c, 
       curriculum: JSON.parse(c.curriculum),
       realStudentCount: c._count.enrollments
@@ -2325,7 +2325,7 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
 
 app.delete('/api/admin/courses/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    await prisma.course.delete({ where: { id: req.params.id } });
+    await prisma.course.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Error' });
@@ -2596,7 +2596,7 @@ app.get('/api/posts', async (req, res) => {
 
 app.get('/api/posts/:id', async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const post = await (prisma as any).post.findUnique({ where: { id } });
     if (!post) return res.status(404).json({ error: 'Not found' });
     
@@ -2643,7 +2643,7 @@ app.post('/api/admin/posts', authenticateToken, requireAdmin, async (req, res) =
 
 app.put('/api/admin/posts/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { title, category, content, thumbnail, status } = req.body;
     const post = await (prisma as any).post.update({
       where: { id },
@@ -2657,7 +2657,7 @@ app.put('/api/admin/posts/:id', authenticateToken, requireAdmin, async (req, res
 
 app.delete('/api/admin/posts/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     await (prisma as any).post.delete({ where: { id } });
     res.json({ success: true });
   } catch (err) {
@@ -2695,7 +2695,7 @@ app.post('/api/admin/notifications', authenticateToken, requireAdmin, async (req
 
 app.delete('/api/admin/notifications/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     await (prisma as any).notification.delete({ where: { id } });
     res.json({ success: true });
   } catch (err) {
@@ -2770,7 +2770,7 @@ app.put('/api/admin/vouchers/:id', authenticateToken, requireAdmin, async (req, 
     if (data.validFrom) data.validFrom = new Date(data.validFrom);
     if (data.validTo) data.validTo = new Date(data.validTo);
     const v = await prisma.voucher.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data
     });
     res.json(v);
@@ -2781,7 +2781,7 @@ app.put('/api/admin/vouchers/:id', authenticateToken, requireAdmin, async (req, 
 
 app.delete('/api/admin/vouchers/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    await prisma.voucher.delete({ where: { id: req.params.id } });
+    await prisma.voucher.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Error deleting voucher' });
@@ -2815,7 +2815,7 @@ app.get('/api/admin/resource-orders', authenticateToken, requireAdminOrTechnicia
 
 app.post('/api/admin/resource-orders/:id/revoke', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { refund } = req.body;
     
     const order = await prisma.resourceOrder.findUnique({
@@ -2930,7 +2930,7 @@ app.put('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req,
     // Better approach: Update existing, create new, delete missing to preserve ID and soldCount
     const resource = await (prisma as any).$transaction(async (tx: any) => {
       const res = await tx.resource.update({
-        where: { id: req.params.id },
+        where: { id: String(req.params.id) },
         data: { name, category: category || 'Khác', iconPlatform, description, price: minPrice, type, thumbnail, status }
       });
 
@@ -2971,7 +2971,7 @@ app.put('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req,
       }
 
       return await tx.resource.findUnique({
-        where: { id: req.params.id },
+        where: { id: String(req.params.id) },
         include: { variants: true }
       });
     });
@@ -2983,7 +2983,7 @@ app.put('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req,
 
 app.delete('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const resourceId = req.params.id;
+    const resourceId = String(req.params.id);
     await prisma.resourceOrder.deleteMany({ where: { resourceId } });
     const variants = await prisma.resourceVariant.findMany({ where: { resourceId } });
     const variantIds = variants.map((v: any) => v.id);
@@ -3039,7 +3039,7 @@ app.get('/api/resources/my-orders', authenticateToken, async (req, res) => {
 
 app.post('/api/resources/:id/buy', authenticateToken, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     let { quantity = 1, voucherCode, discount = 0, variantId } = req.body;
     const userId = res.locals.userId;
 
@@ -3223,7 +3223,7 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
 
 app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { voucherCode, discount = 0 } = req.body; // Frontend sends voucher discount in 'discount'
     const userId = res.locals.userId;
 
@@ -3416,7 +3416,7 @@ app.get('/api/admin/support-tickets', authenticateToken, requireAdmin, async (re
 
 app.put('/api/admin/support-tickets/:id/reply', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { replyMessage } = req.body;
 
     const ticket = await prisma.supportTicket.findUnique({ where: { id } });
@@ -3461,7 +3461,7 @@ app.put('/api/admin/support-tickets/:id/reply', authenticateToken, requireAdmin,
 
 app.delete('/api/admin/support-tickets/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    await prisma.supportTicket.delete({ where: { id: req.params.id } });
+    await prisma.supportTicket.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
@@ -3899,7 +3899,7 @@ app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdminOrT
   try {
     const technicianId = res.locals.userId;
     const session = await (prisma as any).chatSession.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: { technicianId, status: 'LIVE_CHAT' },
       include: {
         user: { select: { id: true, name: true, email: true } },
@@ -3934,7 +3934,7 @@ app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin
     });
 
     const session = await (prisma as any).chatSession.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: { updatedAt: new Date() }
     });
 
@@ -3954,13 +3954,13 @@ app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin
 
 app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
   try {
-    const sessionCheck = await (prisma as any).chatSession.findUnique({ where: { id: req.params.id } });
+    const sessionCheck = await (prisma as any).chatSession.findUnique({ where: { id: String(req.params.id) } });
     if (!sessionCheck) {
       return res.status(404).json({ error: 'Không tìm thấy phiên chat.' });
     }
 
     const session = await (prisma as any).chatSession.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: { status: 'AI_MODE', technicianId: null },
       include: { user: true }
     });
@@ -4265,7 +4265,7 @@ app.post('/api/admin/agency-invite-links', authenticateToken, requireAdmin, asyn
 
 app.delete('/api/admin/agency-invite-links/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
-    await (prisma as any).agencyInviteLink.delete({ where: { id: req.params.id } });
+    await (prisma as any).agencyInviteLink.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi' });
@@ -4365,7 +4365,7 @@ app.delete('/api/admin/agency-discounts', authenticateToken, requireAdmin, async
 
 app.put('/api/admin/users/:id/agency-level', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { agencyLevel } = req.body;
     await prisma.user.update({
       where: { id },
@@ -4396,12 +4396,12 @@ app.get('/api/admin/referrals', authenticateToken, requireAdmin, async (req, res
 app.put('/api/admin/referrals/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { status, reason } = req.body;
-    const reward = await prisma.referralReward.findUnique({ where: { id: req.params.id } });
+    const reward = await prisma.referralReward.findUnique({ where: { id: String(req.params.id) } });
     if (!reward) return res.status(404).json({ error: 'Không tìm thấy phần thưởng' });
 
     await prisma.$transaction(async (tx) => {
       const updated = await tx.referralReward.update({
-        where: { id: req.params.id },
+        where: { id: String(req.params.id) },
         data: { status, reason: reason || reward.reason }
       });
 
