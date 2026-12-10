@@ -2923,9 +2923,17 @@ app.delete('/api/admin/posts/:id', authenticateToken, requireAdmin, async (req, 
 });
 
 // Admin Notifications API
-app.get('/api/notifications', async (req, res) => {
+const ENROLLMENT_NOTIFICATION_TYPE = 'COURSE_ENROLLMENT';
+
+app.get('/api/notifications', optionalAuthenticateToken, async (_req, res) => {
   try {
-    const notifications = await (prisma as any).notification.findMany({
+    const userId: string | undefined = res.locals.userId;
+    const publicNotifications = { type: { not: ENROLLMENT_NOTIFICATION_TYPE }, recipients: { none: {} } };
+    res.set('Cache-Control', 'private, no-store');
+    const notifications = await prisma.notification.findMany({
+      where: userId
+        ? { OR: [publicNotifications, { recipients: { some: { userId } } }] }
+        : publicNotifications,
       orderBy: { createdAt: 'desc' }
     });
     res.json(notifications);
@@ -3570,6 +3578,86 @@ app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res:
 });
 
 
+
+const newsletterLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Qu? nhi?u y?u c?u ??ng k?. Vui l?ng th? l?i sau 15 ph?t.' },
+});
+
+app.post('/api/newsletter/subscribe', newsletterLimiter, async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const emailPattern = /^[a-z0-9_+%'-]+(?:\.[a-z0-9_+%'-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+  if (email.length > 254 || email.indexOf('@') > 64 || !emailPattern.test(email)) {
+    return res.status(400).json({ error: 'Vui l?ng nh?p ??a ch? Gmail h?p l?.' });
+  }
+
+  const subject = '??ng k? nh?n l?ch khai gi?ng';
+  try {
+    // SupportTicket is the contact-message store in both Prisma schemas.
+    const existing = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "SupportTicket"
+      WHERE subject = ${subject} AND LOWER(email) = ${email}
+      LIMIT 1
+    `;
+    let alreadySubscribed = existing.length > 0;
+    if (!alreadySubscribed) {
+      // A stable primary key prevents duplicate writes from concurrent requests.
+      const id = 'newsletter-' + crypto.createHash('sha256').update(email).digest('hex');
+      try {
+        await prisma.supportTicket.create({
+          data: {
+            id,
+            name: 'H?c vi?n quan t?m',
+            email,
+            subject,
+            message: '??ng k? nh?n th?ng b?o l?ch khai gi?ng m?i qua Gmail.',
+          },
+        });
+      } catch (err) {
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') throw err;
+        alreadySubscribed = true;
+      }
+    }
+
+    if (alreadySubscribed) {
+      return res.status(200).json({
+        success: true,
+        alreadySubscribed: true,
+        message: 'Email n?y ?? ??ng k? nh?n l?ch khai gi?ng tr??c ??.',
+      });
+    }
+
+    if (isSmtpConfigured()) {
+      try {
+        await transporter.sendMail({
+          from: { name: 'TQ ACADEMY', address: smtpEmail },
+          to: email,
+          subject: '[TQ ACADEMY] X?c nh?n ??ng k? nh?n l?ch khai gi?ng',
+          html: buildTqAcademyEmailHtml({
+            badge: 'L?CH KHAI GI?NG',
+            title: '??ng k? nh?n l?ch khai gi?ng th?nh c?ng',
+            preheader: 'B?n s? nh?n ???c th?ng b?o l?ch khai gi?ng m?i t? TQ Academy.',
+            paragraphs: ['TQ Academy ?? ghi nh?n ??ng k? c?a b?n. Ch?ng t?i s? g?i th?ng b?o khi c? l?ch khai gi?ng m?i.'],
+          }),
+        });
+      } catch {
+        console.error('Kh?ng th? g?i email x?c nh?n ??ng k? l?ch khai gi?ng.');
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      alreadySubscribed: false,
+      message: '?? ??ng k? nh?n th?ng b?o l?ch khai gi?ng m?i qua Gmail!',
+    });
+  } catch (err) {
+    console.error('POST /api/newsletter/subscribe error:', err);
+    return res.status(500).json({ error: 'Kh?ng th? ??ng k? nh?n l?ch khai gi?ng.' });
+  }
+});
 
 app.post('/api/contact', async (req, res) => {
   try {
@@ -4273,6 +4361,111 @@ if (!process.env.VERCEL) {
 }
 
 // --- ENROLLMENTS APIs ---
+app.post('/api/enrollments/request', authenticateToken, async (req, res) => {
+  const { courseId, scheduleId, note } = req.body ?? {};
+  if (typeof courseId !== 'string' || !courseId.trim()) {
+    return res.status(400).json({ error: 'Vui l?ng ch?n kh?a h?c.' });
+  }
+
+  const userId: string = res.locals.userId;
+  try {
+    const course = await prisma.course.findUnique({
+      where: { id: courseId.trim() },
+      select: { id: true, title: true, status: true, schedules: { select: { id: true } } },
+    });
+    if (!course) return res.status(404).json({ error: 'Kh?ng t?m th?y kh?a h?c.' });
+
+    const where = { courseId_userId: { courseId: course.id, userId } };
+    const alreadyEnrolled = async () => {
+      const enrollment = await prisma.enrollment.findUnique({ where });
+      if (!enrollment) return false;
+      res.status(200).json({
+        success: true,
+        alreadyEnrolled: true,
+        enrollment,
+        message: 'B?n ?? ghi danh kh?a h?c n?y r?i.',
+      });
+      return true;
+    };
+    if (await alreadyEnrolled()) return;
+    if (course.status !== 'active') {
+      return res.status(404).json({ error: 'Kh?ng t?m th?y kh?a h?c.' });
+    }
+    const selectedScheduleId = typeof scheduleId === 'string' ? scheduleId.trim() : null;
+    if (scheduleId !== undefined && (!selectedScheduleId || !course.schedules.some((schedule) => schedule.id === selectedScheduleId))) {
+      return res.status(400).json({ error: 'Ca h?c kh?ng h?p l? cho kh?a h?c n?y.' });
+    }
+    if (note !== undefined && (typeof note !== 'string' || note.trim().length > 1000)) {
+      return res.status(400).json({ error: 'Ghi ch? ph?i l? v?n b?n t?i ?a 1.000 k? t?.' });
+    }
+
+    const student = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Kh?ng t?m th?y h?c vi?n.' });
+
+    const cleanNote = typeof note === 'string' ? note.trim() : '';
+    const message = '??ng k? l?p h?c th?nh c?ng! B?n ?? c? th? v?o h?c v? xem l?ch l?p.';
+    const enrollment = await prisma.$transaction(async (tx) => {
+      const created = await tx.enrollment.create({
+        data: {
+          courseId: course.id,
+          userId,
+          completedCurriculumIndexes: '[]',
+          registeredScheduleId: selectedScheduleId,
+          registeredScheduleIds: JSON.stringify(selectedScheduleId ? [selectedScheduleId] : []),
+          history: JSON.stringify([{
+            time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+            action: cleanNote ? 'T? ghi danh kh?a h?c. Ghi ch?: ' + cleanNote : 'T? ghi danh kh?a h?c.',
+          }]),
+        },
+      });
+      await tx.notification.create({
+        data: {
+          type: ENROLLMENT_NOTIFICATION_TYPE,
+          title: '??ng k? l?p h?c th?nh c?ng',
+          content: course.title + ' ? ' + message,
+          recipients: { create: { userId } },
+        },
+      });
+      return created;
+    }).catch(async (err: unknown) => {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && await alreadyEnrolled()) {
+        return null;
+      }
+      throw err;
+    });
+    if (!enrollment) return;
+    publicCoursesCache.clear();
+
+    if (isSmtpConfigured()) {
+      try {
+        const title = '??ng k? l?p h?c th?nh c?ng';
+        await sendAcademicEmail({
+          toEmail: student.email,
+          subject: '[TQ ACADEMY] X?c nh?n ghi danh kh?a h?c',
+          html: buildAcademicEmailHtml(
+            title,
+            ['B?n ?? ghi danh kh?a h?c <strong>' + escapeHtml(course.title) + '</strong>.', message],
+            'M? kh?a h?c c?a t?i',
+            getPublicSiteOrigin() + '/dashboard/my-courses'
+          ),
+          type: ENROLLMENT_NOTIFICATION_TYPE,
+          courseId: course.id,
+        });
+      } catch {
+        console.error('Kh?ng th? ho?n t?t x?c nh?n email ghi danh kh?a h?c.');
+      }
+    }
+
+    return res.status(201).json({ success: true, alreadyEnrolled: false, enrollment, message });
+  } catch (err) {
+    console.error('POST /api/enrollments/request error:', err);
+    return res.status(500).json({ error: 'Kh?ng th? ??ng k? l?p h?c.' });
+  }
+});
+
 app.get('/api/enrollments', authenticateToken, (req, res, next) => {
   if (req.query.all === 'true') return requireAdminOrInstructor(req, res, next);
   next();

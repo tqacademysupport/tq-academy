@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
 import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSections';
@@ -30,6 +31,21 @@ interface BlogPostItem {
   createdAt: string;
 }
 
+function AcademyCourseQuerySync({
+  onCourseQuery,
+}: {
+  onCourseQuery: (courseId: string | null) => void;
+}) {
+  const searchParams = useSearchParams();
+  const courseParam = searchParams.get('course');
+
+  useEffect(() => {
+    onCourseQuery(courseParam);
+  }, [courseParam, onCourseQuery]);
+
+  return null;
+}
+
 export default function AcademyPage() {
   const { courses, purchasedCourseIds, enrollments, isLoaded, coursesLoading, coursesError } = useCourses();
   const { user } = useRole();
@@ -38,6 +54,8 @@ export default function AcademyPage() {
   const [courseFilter, setCourseFilter] = useState<'all' | 'combo' | 'single'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
+  const handledQueryCourseRef = useRef<string | null>(null);
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [posts, setPosts] = useState<BlogPostItem[]>([]);
 
@@ -67,6 +85,26 @@ export default function AcademyPage() {
     () => courses.filter((c) => c.status === 'active'),
     [courses]
   );
+
+  useEffect(() => {
+    if (!queryCourseId || activeCourses.length === 0) return;
+    if (handledQueryCourseRef.current === queryCourseId) return;
+
+    const matched =
+      activeCourses.find((c) => c.id === queryCourseId) ||
+      courses.find((c) => c.id === queryCourseId);
+    if (!matched) return;
+
+    handledQueryCourseRef.current = queryCourseId;
+    setActiveTab('classes');
+    setSelectedCourse(matched);
+  }, [queryCourseId, activeCourses, courses]);
+
+  const getEnrollHref = (courseId: string, enrolled: boolean) => {
+    if (enrolled) return '/dashboard/my-courses';
+    const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`;
+    return user ? target : `/login?redirect=${target}`;
+  };
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -158,6 +196,9 @@ export default function AcademyPage() {
 
   return (
     <div className="furniro-public min-h-screen flex flex-col">
+      <Suspense fallback={null}>
+        <AcademyCourseQuerySync onCourseQuery={setQueryCourseId} />
+      </Suspense>
       <TopNavbar />
 
       <FurniroPageBanner
@@ -393,7 +434,7 @@ export default function AcademyPage() {
                               Giáo trình
                             </button>
                             <Link
-                              href={enrolled ? '/dashboard/my-courses' : '/dashboard/courses'}
+                              href={getEnrollHref(course.id, enrolled)}
                               className="px-3.5 py-2 rounded-lg text-xs font-bold btn-primary transition-colors"
                               style={{ color: '#FFFFFF' }}
                             >
@@ -437,7 +478,7 @@ export default function AcademyPage() {
                         <p className="text-xs text-on-surface-variant">Giảng viên: {item.instructor}</p>
                       </div>
                       <Link
-                        href={item.isEnrolled ? '/dashboard/my-courses' : '/dashboard/courses'}
+                        href={getEnrollHref(item.courseId, item.isEnrolled)}
                         style={{ color: '#FFFFFF' }}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
                           item.isEnrolled
@@ -623,7 +664,7 @@ export default function AcademyPage() {
             <div className="pt-4 border-t border-outline-variant flex items-center justify-between">
               <div className="text-lg font-extrabold text-on-surface">{formatPrice(selectedCourse.salePrice)}</div>
               <Link
-                href={purchasedCourseIds.has(selectedCourse.id) ? '/dashboard/my-courses' : '/dashboard/courses'}
+                href={getEnrollHref(selectedCourse.id, purchasedCourseIds.has(selectedCourse.id))}
                 className="px-5 py-2.5 rounded-lg btn-primary font-bold text-sm transition-colors"
                 style={{ color: '#FFFFFF' }}
               >

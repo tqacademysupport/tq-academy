@@ -24,6 +24,14 @@ export interface Enrollment {
   history?: any[];
 }
 
+export interface EnrollCourseResult {
+  success: boolean;
+  alreadyEnrolled?: boolean;
+  enrollment?: Enrollment;
+  message?: string;
+  error?: string;
+}
+
 export interface Course {
   id: string;
   title: string;
@@ -150,19 +158,22 @@ export function useCourses(query: CourseQuery = {}) {
     }
   }, []);
 
+  const refreshCourses = useCallback(async () => {
+    await Promise.all([fetchCourses(), fetchEnrollments()]);
+  }, [fetchCourses, fetchEnrollments]);
+
   useEffect(() => {
-    Promise.all([fetchCourses(), fetchEnrollments()]).then(() => setIsLoaded(true));
+    refreshCourses().then(() => setIsLoaded(true));
 
     const handleLocalSync = () => {
-      fetchCourses();
-      fetchEnrollments();
+      refreshCourses();
     };
     window.addEventListener('tq_local_sync', handleLocalSync);
     return () => {
       courseRequest.current?.abort();
       window.removeEventListener('tq_local_sync', handleLocalSync);
     };
-  }, [fetchCourses, fetchEnrollments]);
+  }, [refreshCourses]);
 
   const addCourse = async (course: Course) => {
     const token = localStorage.getItem('tq_token');
@@ -217,34 +228,69 @@ export function useCourses(query: CourseQuery = {}) {
     }
   };
 
-  const buyCourse = async (id: string, voucherCode?: string, discount?: number) => {
+  const enrollCourse = async (
+    courseId: string,
+    scheduleId?: string,
+    note?: string
+  ): Promise<EnrollCourseResult> => {
     const token = localStorage.getItem('tq_token');
     if (!token) {
-      alert("Bạn cần đăng nhập để mua khóa học");
-      return;
+      return {
+        success: false,
+        error: 'Bạn cần đăng nhập để ghi danh khóa học.',
+      };
     }
     try {
-      const res = await fetch(`/api/courses/${id}/enroll`, {
+      const payload: { courseId: string; scheduleId?: string; note?: string } = { courseId };
+      if (scheduleId) payload.scheduleId = scheduleId;
+      if (note?.trim()) payload.note = note.trim();
+
+      const res = await fetch('/api/enrollments/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ voucherCode, discount })
+        body: JSON.stringify(payload)
       });
-      if (res.ok) {
-        await fetchEnrollments();
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setPurchasedCourseIds((prev) => {
+          const next = new Set(prev);
+          next.add(courseId);
+          return next;
+        });
+        if (data.enrollment) {
+          setEnrollments((prev) => {
+            const exists = prev.some((e) => e.courseId === courseId);
+            return exists
+              ? prev.map((e) => (e.courseId === courseId ? { ...e, ...data.enrollment } : e))
+              : [...prev, data.enrollment];
+          });
+        }
+        await refreshCourses();
         window.dispatchEvent(new Event('tq_local_sync'));
-        return true;
-      } else {
-        const data = await res.json();
-        throw new Error(
-          typeof data.error === 'string' && !mentionsLegacyPayments(data.error)
-            ? data.error
-            : 'Chưa thể đăng ký khóa học. Vui lòng liên hệ bộ phận học vụ để được hỗ trợ.',
-        );
+        return {
+          success: true,
+          alreadyEnrolled: Boolean(data.alreadyEnrolled),
+          enrollment: data.enrollment,
+          message:
+            typeof data.message === 'string' && data.message.trim()
+              ? data.message
+              : 'Ghi danh lớp học thành công!',
+        };
       }
-    } catch (err: any) {
-      console.error(err);
-      alert(err.message);
-      return false;
+      const errorMessage =
+        typeof data?.error === 'string' && data.error.trim() && !mentionsLegacyPayments(data.error)
+          ? data.error
+          : 'Chưa thể ghi danh khóa học. Vui lòng liên hệ bộ phận học vụ để được hỗ trợ.';
+      return {
+        success: false,
+        error: errorMessage,
+      };
+    } catch (err) {
+      console.error('Failed to enroll course:', err);
+      return {
+        success: false,
+        error: 'Lỗi kết nối máy chủ. Vui lòng thử lại sau.',
+      };
     }
   };
 
@@ -295,14 +341,14 @@ export function useCourses(query: CourseQuery = {}) {
     coursePage,
     coursesLoading,
     coursesError,
-    refreshCourses: fetchCourses,
+    refreshCourses,
     purchasedCourseIds,
     enrollments,
     isLoaded,
     addCourse,
     updateCourse,
     deleteCourse,
-    buyCourse,
+    enrollCourse,
     updateEnrollmentProgress,
     registerSchedule,
     getEnrollment

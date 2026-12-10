@@ -8,6 +8,7 @@ export default function Footer() {
   const { settings } = useRole()
   const [subEmail, setSubEmail] = useState('')
   const [subStatus, setSubStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const address =
     settings.contact_address ||
@@ -17,17 +18,50 @@ export default function Footer() {
   const copyright =
     settings.footer_copyright || '© 2026 TQ Academy. Bảo lưu mọi quyền đào tạo.'
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!subEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subEmail.trim())) {
+    if (isSubmitting) return
+
+    const trimmedEmail = subEmail.trim()
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setSubStatus({ ok: false, text: 'Vui lòng nhập địa chỉ Gmail hợp lệ.' })
       return
     }
-    setSubStatus({
-      ok: true,
-      text: 'Đã đăng ký nhận thông báo lịch khai giảng mới qua Gmail!',
-    })
-    setSubEmail('')
+
+    setIsSubmitting(true)
+    setSubStatus(null)
+    try {
+      const res = await fetch('/api/newsletter/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: trimmedEmail }),
+      })
+      const data = await res.json().catch(() => ({}))
+
+      if (res.ok && data?.success) {
+        setSubStatus({
+          ok: true,
+          text:
+            data.message ||
+            (data.alreadySubscribed
+              ? 'Email này đã đăng ký nhận lịch khai giảng trước đó.'
+              : 'Đã đăng ký nhận thông báo lịch khai giảng mới qua Gmail!'),
+        })
+        setSubEmail('')
+      } else {
+        setSubStatus({
+          ok: false,
+          text: data?.error || 'Không thể đăng ký lúc này. Vui lòng thử lại sau.',
+        })
+      }
+    } catch {
+      setSubStatus({
+        ok: false,
+        text: 'Lỗi kết nối máy chủ. Vui lòng thử lại sau.',
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -111,14 +145,17 @@ export default function Footer() {
                     type="email"
                     value={subEmail}
                     onChange={(e) => setSubEmail(e.target.value)}
+                    disabled={isSubmitting}
                     placeholder="Nhập địa chỉ Gmail của bạn"
-                    className="w-full max-w-[14rem] min-w-0 border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs sm:text-sm text-[#000000] dark:text-white placeholder:text-[#9F9F9F] focus:border-[#B88E2F] focus:outline-none"
+                    className="w-full max-w-[14rem] min-w-0 border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs sm:text-sm text-[#000000] dark:text-white placeholder:text-[#9F9F9F] focus:border-[#B88E2F] focus:outline-none disabled:opacity-60"
                   />
                   <button
                     type="submit"
-                    className="shrink-0 cursor-pointer border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs font-semibold text-[#000000] dark:text-white uppercase tracking-wider transition-colors hover:border-[#B88E2F] hover:text-[#B88E2F]"
+                    disabled={isSubmitting}
+                    aria-busy={isSubmitting}
+                    className="shrink-0 cursor-pointer border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs font-semibold text-[#000000] dark:text-white uppercase tracking-wider transition-colors hover:border-[#B88E2F] hover:text-[#B88E2F] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    ĐĂNG KÝ
+                    {isSubmitting ? 'ĐANG GỬI...' : 'ĐĂNG KÝ'}
                   </button>
                 </div>
                 {subStatus && (

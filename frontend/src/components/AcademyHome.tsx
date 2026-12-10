@@ -17,6 +17,7 @@ import OptimizedImage from '@/components/OptimizedImage'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 const MySwal = withReactContent(Swal)
+const SAVED_COURSES_STORAGE_KEY = 'tq_saved_courses'
 
 interface CatalogCourseCard {
   id: string
@@ -393,6 +394,19 @@ export default function AcademyHome() {
   const [previewCourse, setPreviewCourse] = useState<CatalogCourseCard | null>(null)
   const [openOverlayId, setOpenOverlayId] = useState<string | null>(null)
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_COURSES_STORAGE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        setSavedIds(parsed.filter((item): item is string => typeof item === 'string'))
+      }
+    } catch {
+      // Ignore malformed localStorage data
+    }
+  }, [])
+
   // Admin On-Page Live Editor State
   const [isEditingUi, setIsEditingUi] = useState(false)
   const [draftCms, setDraftCms] = useState<PublicUiCmsConfig>(cms)
@@ -437,10 +451,75 @@ export default function AcademyHome() {
       ? liveActive.slice(0, 8).map(mapLiveCourseToCard)
       : FALLBACK_CATALOG_COURSES
 
+  const getEnrollHref = (courseId: string) => {
+    const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`
+    return user ? target : `/login?redirect=${target}`
+  }
+
   const toggleSave = (id: string) => {
-    setSavedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    )
+    const isCurrentlySaved = savedIds.includes(id)
+    const nextIds = isCurrentlySaved
+      ? savedIds.filter((x) => x !== id)
+      : [...savedIds, id]
+
+    setSavedIds(nextIds)
+    try {
+      localStorage.setItem(SAVED_COURSES_STORAGE_KEY, JSON.stringify(nextIds))
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    MySwal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: isCurrentlySaved ? 'info' : 'success',
+      title: isCurrentlySaved ? 'Đã bỏ lưu' : 'Đã lưu khóa học',
+      showConfirmButton: false,
+      timer: 1800,
+      timerProgressBar: true,
+    })
+  }
+
+  const handleShareCourse = async (courseId: string) => {
+    const shareUrl = `${window.location.origin}/academy?course=${encodeURIComponent(courseId)}`
+    let copied = false
+
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(shareUrl)
+        copied = true
+      }
+    } catch {
+      copied = false
+    }
+
+    if (!copied) {
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = shareUrl
+        textarea.setAttribute('readonly', '')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        copied = document.execCommand('copy')
+        document.body.removeChild(textarea)
+      } catch {
+        copied = false
+      }
+    }
+
+    MySwal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: copied ? 'success' : 'error',
+      title: copied
+        ? 'Đã sao chép đường dẫn khóa học!'
+        : 'Không thể sao chép đường dẫn khóa học.',
+      showConfirmButton: false,
+      timer: 2000,
+      timerProgressBar: true,
+    })
   }
 
   useEffect(() => {
@@ -780,7 +859,7 @@ export default function AcademyHome() {
                       <div className="px-3.5 pt-3.5 pb-4 sm:px-4 sm:pt-4 sm:pb-5">
                         <h3 className="furniro-h3 mb-0 font-semibold text-[#3A3A3A] dark:text-white line-clamp-2">
                           <Link
-                            href={course.href}
+                            href={`/academy?course=${encodeURIComponent(course.id)}`}
                             className="text-inherit no-underline hover:text-[#B88E2F]"
                           >
                             {course.title}
@@ -806,7 +885,7 @@ export default function AcademyHome() {
                     <div className="furniro-card-overlay absolute inset-0 flex flex-col items-center justify-center bg-[#3A3A3A]/75 px-4">
                       <div className="furniro-overlay-inner flex flex-col items-center gap-4 w-full">
                         <Link
-                          href={course.href}
+                          href={getEnrollHref(course.id)}
                           className="furniro-btn-light h-10 w-[11rem] max-w-full text-xs sm:text-sm shadow-md no-underline"
                         >
                           Đăng ký học
@@ -824,13 +903,7 @@ export default function AcademyHome() {
                           </button>
                           <button
                             type="button"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(
-                                  window.location.origin + '/academy'
-                                )
-                              } catch {}
-                            }}
+                            onClick={() => handleShareCourse(course.id)}
                             className="flex cursor-pointer items-center gap-1 hover:text-[#D9B56A]"
                             style={{ color: '#FFFFFF' }}
                           >
@@ -850,7 +923,7 @@ export default function AcademyHome() {
                             >
                               favorite
                             </span>
-                            Lưu
+                            {isSaved ? 'Đã lưu' : 'Lưu'}
                           </button>
                         </div>
                       </div>
@@ -1045,7 +1118,7 @@ export default function AcademyHome() {
                 )}
               </div>
               <Link
-                href={previewCourse.href}
+                href={getEnrollHref(previewCourse.id)}
                 className="furniro-btn-gold h-10 px-6 text-xs uppercase tracking-wider no-underline"
                 style={{ color: '#FFFFFF' }}
               >

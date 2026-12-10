@@ -81,9 +81,18 @@ export default function LoginPage() {
   const [lang, setLang] = useState<'vi'|'en'>('vi')
   const t = DICT[lang]
 
+  const getSafeRedirectTarget = () => {
+    if (typeof window === 'undefined') return '/dashboard'
+    const raw = new URLSearchParams(window.location.search).get('redirect')
+    if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
+      return raw
+    }
+    return '/dashboard'
+  }
+
   useEffect(() => {
     if (user) {
-      router.push('/dashboard')
+      router.push(getSafeRedirectTarget())
     }
   }, [user, router])
 
@@ -147,7 +156,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          router.push('/dashboard')
+          router.push(getSafeRedirectTarget())
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
         }
@@ -170,7 +179,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          router.push('/dashboard')
+          router.push(getSafeRedirectTarget())
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
         }
@@ -217,7 +226,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          router.push('/dashboard')
+          router.push(getSafeRedirectTarget())
         } else {
           setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
         }

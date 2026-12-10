@@ -1,47 +1,89 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useCourses, type Course, type Schedule } from '@/hooks/useCourses';
 
-import { useCourses } from '@/hooks/useCourses';
-import { useRole } from '@/context/RoleContext';
-import { useRouter } from 'next/navigation';
-import Swal from 'sweetalert2';
-import withReactContent from 'sweetalert2-react-content';
-const MySwal = withReactContent(Swal);
+function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null) => void }) {
+  const searchParams = useSearchParams();
+  const courseId = searchParams.get('courseId');
+
+  useEffect(() => {
+    onCourseId(courseId);
+  }, [courseId, onCourseId]);
+
+  return null;
+}
 
 export default function CoursesStorePage() {
-  const { courses, buyCourse, isLoaded, purchasedCourseIds } = useCourses();
-  const { getDiscountFor } = useRole();
+  const { courses, enrollCourse, isLoaded, purchasedCourseIds } = useCourses();
   const router = useRouter();
-  const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [confirmPurchaseCourse, setConfirmPurchaseCourse] = useState<any>(null);
-  const [successPurchaseCourse, setSuccessPurchaseCourse] = useState<any>(null);
-  const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
 
-  const [voucherCode, setVoucherCode] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState<any>(null);
-  const [voucherError, setVoucherError] = useState('');
+  const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
+  const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
+  const handledQueryCourseRef = useRef<string | null>(null);
+
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [confirmEnrollCourse, setConfirmEnrollCourse] = useState<Course | null>(null);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string>('');
+  const [enrollNote, setEnrollNote] = useState<string>('');
+  const [enrollError, setEnrollError] = useState<string>('');
+  const [successEnrollInfo, setSuccessEnrollInfo] = useState<{
+    course: Course;
+    message: string;
+    alreadyEnrolled?: boolean;
+    schedule?: Schedule;
+  } | null>(null);
+
+  const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const activeCourses = useMemo(
+    () => courses.filter((c) => c.status === 'active'),
+    [courses]
+  );
+  const combos = useMemo(
+    () => activeCourses.filter((c) => c.type === 'combo'),
+    [activeCourses]
+  );
+  const singles = useMemo(
+    () => activeCourses.filter((c) => c.type === 'single'),
+    [activeCourses]
+  );
+
+  useEffect(() => {
+    if (!isLoaded || !queryCourseId || activeCourses.length === 0) return;
+    if (handledQueryCourseRef.current === queryCourseId) return;
+
+    const target = activeCourses.find((c) => c.id === queryCourseId);
+    if (!target) return;
+
+    handledQueryCourseRef.current = queryCourseId;
+    setHighlightedCourseId(target.id);
+    setSelectedCourse(target);
+    setDemoState('idle');
+
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`course-card-${target.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, [isLoaded, queryCourseId, activeCourses]);
 
   if (!isLoaded) return null;
 
-  const activeCourses = courses.filter(c => c.status === 'active');
-  const combos = activeCourses.filter(c => c.type === 'combo');
-  const singles = activeCourses.filter(c => c.type === 'single');
-
-  const getEffectiveStudents = (course: any) => {
+  const getEffectiveStudents = (course: Course & { realStudentCount?: number }) => {
     return course?.realStudentCount || 0;
-  };
-
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
   };
 
   const getYoutubeEmbedUrl = (url: string) => {
     if (!url) return null;
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
     const match = url.match(regExp);
-    return (match && match[2].length === 11) ? `https://www.youtube.com/embed/${match[2]}?start=0&end=15&controls=0&rel=0&disablekb=1` : null;
+    return match && match[2].length === 11
+      ? `https://www.youtube.com/embed/${match[2]}?start=0&end=15&controls=0&rel=0&disablekb=1`
+      : null;
   };
 
   const handlePlayDemo = () => {
@@ -49,10 +91,10 @@ export default function CoursesStorePage() {
     setDemoState('playing');
     setTimeout(() => {
       setDemoState('finished');
-    }, 15000); // Strictly stop after 15 seconds
+    }, 15000);
   };
 
-  const handleOpenModal = (course: any) => {
+  const handleOpenModal = (course: Course) => {
     setSelectedCourse(course);
     setDemoState('idle');
   };
@@ -62,54 +104,49 @@ export default function CoursesStorePage() {
     setDemoState('idle');
   };
 
-  const resetVoucher = () => {
-    setVoucherCode('');
-    setAppliedVoucher(null);
-    setVoucherError('');
-  };
-
-  const handleBuy = async (e: React.MouseEvent, course: any) => {
+  const handleOpenEnroll = (e: React.MouseEvent, course: Course) => {
     e.stopPropagation();
     if (purchasedCourseIds.has(course.id)) {
-      MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Bạn đã sở hữu khóa học này rồi!' })
+      router.push('/dashboard/my-courses');
       return;
     }
 
-    resetVoucher();
-    setConfirmPurchaseCourse(course);
+    setEnrollError('');
+    setEnrollNote('');
+    const schedules = course.schedules || [];
+    setSelectedScheduleId(schedules.length > 0 ? schedules[0].id : '');
+    setConfirmEnrollCourse(course);
   };
 
-  const handleApplyVoucher = async () => {
-    setVoucherError('');
-    if (!voucherCode) return;
-    try {
-      const res = await fetch('/api/vouchers/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` },
-        body: JSON.stringify({ code: voucherCode, orderTotal: confirmPurchaseCourse.salePrice, applicableType: 'COURSES', itemId: confirmPurchaseCourse.id })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setAppliedVoucher({ ...data.voucher, discountAmount: data.discountAmount });
-      } else {
-        setVoucherError(data.error);
-        setAppliedVoucher(null);
-      }
-    } catch (err) {
-      setVoucherError('Lỗi kết nối.');
-    }
-  };
-
-  const executePurchase = async () => {
-    if (isSubmitting || !confirmPurchaseCourse) return;
-    const course = confirmPurchaseCourse;
+  const executeEnroll = async () => {
+    if (isSubmitting || !confirmEnrollCourse) return;
+    const course = confirmEnrollCourse;
     setIsSubmitting(true);
+    setEnrollError('');
     try {
-      const success = await buyCourse(course.id, appliedVoucher?.code, appliedVoucher?.discountAmount);
-      if (!success) return;
-      setConfirmPurchaseCourse(null);
-      setSuccessPurchaseCourse(course);
+      const result = await enrollCourse(
+        course.id,
+        selectedScheduleId || undefined,
+        enrollNote.trim() || undefined
+      );
+      if (!result.success) {
+        setEnrollError(result.error || 'Chưa thể ghi danh khóa học. Vui lòng thử lại.');
+        return;
+      }
+
+      const chosenSchedule = course.schedules?.find((s) => s.id === selectedScheduleId);
+      setConfirmEnrollCourse(null);
       setSelectedCourse(null);
+      setSuccessEnrollInfo({
+        course,
+        message:
+          result.message ||
+          (result.alreadyEnrolled
+            ? 'Bạn đã ghi danh khóa học này trước đó.'
+            : 'Ghi danh lớp học thành công!'),
+        alreadyEnrolled: result.alreadyEnrolled,
+        schedule: chosenSchedule,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -117,21 +154,51 @@ export default function CoursesStorePage() {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <CourseQuerySync onCourseId={setQueryCourseId} />
+      </Suspense>
+
       {/* Header */}
-      <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-end">
+      <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
           <h1 className="academy-page-title text-on-surface">Đăng ký khóa học</h1>
           <p className="text-on-surface-variant font-body-md mt-2">
-            Nâng cấp kỹ năng với các khóa học và lộ trình được biên soạn chuẩn chuyên gia.
+            Chọn lớp học phù hợp với lộ trình học thuật và đăng ký ca học trực tiếp cùng giảng viên.
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => router.push('/dashboard/my-courses')}
+            className="glass-panel px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-on-surface border border-outline-variant/50 hover:bg-surface-variant transition-colors flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[18px] text-primary">school</span>
+            Khóa học của tôi
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push('/dashboard/schedule')}
+            className="glass-panel px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-on-surface border border-outline-variant/50 hover:bg-surface-variant transition-colors flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[18px] text-primary">calendar_month</span>
+            Lịch học Live
+          </button>
         </div>
       </div>
 
       {/* Hero Banner (Feature Course) */}
       {activeCourses.length > 0 && (
-        <div className="relative glass-card rounded-3xl overflow-hidden mb-12 border border-outline-variant/30 shadow-2xl group cursor-pointer" onClick={() => handleOpenModal(activeCourses[0])}>
+        <div
+          id={`course-card-${activeCourses[0].id}`}
+          className={`relative glass-card rounded-3xl overflow-hidden mb-12 border shadow-2xl group cursor-pointer transition-all ${
+            highlightedCourseId === activeCourses[0].id
+              ? 'border-primary ring-2 ring-primary/50'
+              : 'border-outline-variant/30'
+          }`}
+          onClick={() => handleOpenModal(activeCourses[0])}
+        >
           <div className="absolute inset-0 bg-gradient-to-r from-surface via-surface/90 to-transparent z-10" />
-          <img 
+          <img
             src={activeCourses[0].thumbnail}
             alt=""
             decoding="async"
@@ -145,8 +212,8 @@ export default function CoursesStorePage() {
                   Người hướng dẫn thực chiến
                 </span>
                 <span className="glass-panel px-2 py-1 md:px-3 md:py-1.5 rounded-full text-[10px] md:text-xs font-medium text-primary border border-primary/30 flex items-center gap-1 backdrop-blur-md">
-                  <span className="material-symbols-outlined text-[14px] md:text-[16px]">update</span>
-                  Cập nhật 2026
+                  <span className="material-symbols-outlined text-[14px] md:text-[16px]">person</span>
+                  {activeCourses[0].instructor || 'Giảng viên TQ Academy'}
                 </span>
               </div>
               <h2 className="text-xl md:text-display-sm lg:text-display-md font-display-lg text-on-surface mb-2 md:mb-4 leading-tight">
@@ -156,17 +223,43 @@ export default function CoursesStorePage() {
                 {activeCourses[0].description}
               </p>
               <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 w-full">
-                <button onClick={(e) => handleBuy(e, activeCourses[0])} className="btn-primary rounded-xl w-full sm:w-auto px-3 sm:px-6 md:px-8 py-2 md:py-3.5 font-bold flex items-center justify-center gap-1 md:gap-2 hover:scale-105 transition-all duration-300 shadow-[0_0_20px_rgba(6,182,212,0.4)] text-xs md:text-base">
-                  <span className="material-symbols-outlined text-[16px] md:text-[24px]">shopping_cart</span>
-                  Đăng ký ngay - {formatPrice(activeCourses[0].salePrice * (1 - getDiscountFor('COURSE', activeCourses[0].id)/100))}
-                </button>
-                <button onClick={(e) => { e.stopPropagation(); handleOpenModal(activeCourses[0]); }} style={{ color: 'var(--color-on-surface)' }} className="glass-panel rounded-xl w-full sm:w-auto px-3 sm:px-6 py-2 md:py-3.5 font-semibold hover:bg-surface-variant transition-colors flex items-center justify-center gap-1 md:gap-2 border border-outline-variant/50 backdrop-blur-md text-xs md:text-base">
-                  <span className="material-symbols-outlined text-[16px] md:text-[24px]">smart_display</span>
-                  Xem lộ trình & Demo
+                {purchasedCourseIds.has(activeCourses[0].id) ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      router.push('/dashboard/my-courses');
+                    }}
+                    className="rounded-xl w-full sm:w-auto px-4 sm:px-6 md:px-8 py-2.5 md:py-3.5 font-bold flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white transition-all text-xs md:text-base"
+                  >
+                    <span className="material-symbols-outlined text-[18px] md:text-[22px]">check_circle</span>
+                    Đã nhập học · Vào lớp
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => handleOpenEnroll(e, activeCourses[0])}
+                    className="btn-primary rounded-xl w-full sm:w-auto px-4 sm:px-6 md:px-8 py-2.5 md:py-3.5 font-bold flex items-center justify-center gap-2 hover:scale-[1.02] transition-all duration-300 shadow-[0_0_20px_rgba(6,182,212,0.3)] text-xs md:text-base"
+                  >
+                    <span className="material-symbols-outlined text-[18px] md:text-[22px]">how_to_reg</span>
+                    Đăng ký ghi danh ngay
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenModal(activeCourses[0]);
+                  }}
+                  style={{ color: 'var(--color-on-surface)' }}
+                  className="glass-panel rounded-xl w-full sm:w-auto px-4 sm:px-6 py-2.5 md:py-3.5 font-semibold hover:bg-surface-variant transition-colors flex items-center justify-center gap-2 border border-outline-variant/50 backdrop-blur-md text-xs md:text-base"
+                >
+                  <span className="material-symbols-outlined text-[18px] md:text-[22px]">menu_book</span>
+                  Xem lộ trình &amp; Demo
                 </button>
               </div>
             </div>
-            
+
             <div className="hidden lg:flex w-full md:w-[320px] shrink-0 flex-col gap-3">
               <div className="glass-panel p-4 rounded-2xl border border-outline-variant/30 flex items-center gap-4">
                 <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary">
@@ -174,16 +267,20 @@ export default function CoursesStorePage() {
                 </div>
                 <div>
                   <div className="text-xl font-bold text-on-surface">{activeCourses[0].students}+</div>
-                  <div className="text-sm text-on-surface-variant">Học viên tin tưởng</div>
+                  <div className="text-sm text-on-surface-variant">Học viên theo học</div>
                 </div>
               </div>
               <div className="glass-panel p-4 rounded-2xl border border-outline-variant/30 flex items-center gap-4">
                 <div className="w-12 h-12 rounded-full bg-tertiary/20 flex items-center justify-center text-tertiary">
-                  <span className="material-symbols-outlined">star</span>
+                  <span className="material-symbols-outlined">calendar_month</span>
                 </div>
                 <div>
-                  <div className="text-xl font-bold text-on-surface">{activeCourses[0].rating} / 5</div>
-                  <div className="text-sm text-on-surface-variant">Đánh giá trung bình</div>
+                  <div className="text-xl font-bold text-on-surface">
+                    {activeCourses[0].schedules?.length || 0} ca học Live
+                  </div>
+                  <div className="text-sm text-on-surface-variant">
+                    {activeCourses[0].curriculum?.length || activeCourses[0].lessons || 0} bài giảng thực hành
+                  </div>
                 </div>
               </div>
             </div>
@@ -192,80 +289,118 @@ export default function CoursesStorePage() {
       )}
 
       {/* Combos Section */}
-      <div className="mb-12">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-headline-sm font-bold text-on-surface flex items-center gap-2">
-            <span className="material-symbols-outlined text-tertiary text-3xl">workspace_premium</span>
-            Combo Siêu Tiết Kiệm
-          </h2>
+      {combos.length > 0 && (
+        <div className="mb-12">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-headline-sm font-bold text-on-surface flex items-center gap-2">
+              <span className="material-symbols-outlined text-tertiary text-3xl">workspace_premium</span>
+              Lộ trình Đào tạo Toàn diện
+            </h2>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-2 gap-6">
+            {combos.map((combo) => {
+              const isEnrolled = purchasedCourseIds.has(combo.id);
+              const isHighlighted = highlightedCourseId === combo.id;
+              return (
+                <div
+                  key={combo.id}
+                  id={`course-card-${combo.id}`}
+                  className={`glass-card rounded-3xl overflow-hidden group border transition-all duration-300 shadow-lg hover:shadow-[0_0_30px_rgba(255,183,132,0.15)] flex flex-col cursor-pointer ${
+                    isHighlighted
+                      ? 'border-primary ring-2 ring-primary/50'
+                      : 'border-outline-variant/30 hover:border-tertiary/50'
+                  }`}
+                  onClick={() => handleOpenModal(combo)}
+                >
+                  <div className="relative h-56 bg-surface-container overflow-hidden">
+                    <img
+                      src={combo.thumbnail}
+                      alt={combo.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />
+                    <div className="absolute top-4 left-4 flex gap-2">
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold shadow-lg !bg-white dark:!bg-slate-800 border border-outline-variant/30 ${combo.tagColor}`}>
+                        {combo.tag}
+                      </span>
+                    </div>
+                    <div className="absolute bottom-4 left-4 right-4 flex justify-between items-end">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-black/50 px-3 py-1.5 rounded-full backdrop-blur-sm">
+                        <span className="material-symbols-outlined text-[15px]">person</span>
+                        {combo.instructor || 'Giảng viên TQ Academy'}
+                      </span>
+                      <div className="flex items-center gap-1 text-amber-400 bg-black/40 px-2 py-1 rounded backdrop-blur-sm">
+                        <span className="material-symbols-outlined text-[16px] fill-current" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                        <span className="text-sm font-bold">{combo.rating}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-4 md:p-6 flex flex-col flex-1 gap-4">
+                    <h3 className="text-base md:text-headline-sm font-bold text-on-surface group-hover:text-tertiary transition-colors">
+                      {combo.title}
+                    </h3>
+                    <p className="text-on-surface-variant text-sm line-clamp-2">
+                      {combo.description}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-4 text-sm text-on-surface-variant mt-2 border-t border-outline-variant/30 pt-4">
+                      <div className="flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[18px]">collections_bookmark</span>
+                        <span>{combo.curriculum?.length || 0} chuyên đề</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[18px]">videocam</span>
+                        <span>{combo.schedules?.length || 0} ca học</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[18px]">group</span>
+                        <span>{getEffectiveStudents(combo)} HV</span>
+                      </div>
+                    </div>
+                    <div className="mt-auto grid grid-cols-2 gap-2 sm:gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenModal(combo);
+                        }}
+                        style={{ color: 'var(--color-on-surface)' }}
+                        className="glass-panel py-2 md:py-3 rounded-xl font-semibold hover:bg-surface-variant transition-colors border border-outline-variant/50 flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-sm md:text-base"
+                      >
+                        <span className="material-symbols-outlined text-[16px] sm:text-[20px]">menu_book</span>
+                        Lộ trình
+                      </button>
+                      {isEnrolled ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.push('/dashboard/my-courses');
+                          }}
+                          className="bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-600 dark:text-emerald-400 py-2 md:py-3 rounded-xl font-bold flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-sm md:text-base text-center leading-tight border border-emerald-500/30 transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[16px] sm:text-[20px]">check_circle</span>
+                          Đã nhập học
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenEnroll(e, combo)}
+                          className="bg-tertiary hover:bg-tertiary/90 text-surface py-2 md:py-3 rounded-xl font-bold flex items-center justify-center gap-1 sm:gap-2 transition-colors text-xs sm:text-sm md:text-base text-center leading-tight"
+                        >
+                          <span className="material-symbols-outlined text-[16px] sm:text-[20px]">how_to_reg</span>
+                          Đăng ký
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-2 gap-6">
-          {combos.map((combo) => (
-            <div key={combo.id} className="glass-card rounded-3xl overflow-hidden group border border-outline-variant/30 hover:border-tertiary/50 transition-all duration-300 shadow-lg hover:shadow-[0_0_30px_rgba(255,183,132,0.15)] flex flex-col cursor-pointer" onClick={() => handleOpenModal(combo)}>
-              <div className="relative h-56 bg-surface-container overflow-hidden">
-                <img
-                  src={combo.thumbnail}
-                  alt={combo.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />
-                <div className="absolute top-4 left-4 flex gap-2">
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold shadow-lg !bg-white dark:!bg-slate-800 border border-outline-variant/30 ${combo.tagColor}`}>
-                    {combo.tag}
-                  </span>
-                </div>
-                <div className="absolute bottom-4 left-4 right-4 flex justify-between items-end">
-                  <div className="flex flex-col">
-                    <span className="text-on-surface-variant line-through text-sm">{formatPrice(combo.originalPrice)}</span>
-                    <span className="text-tertiary font-display-md text-2xl font-bold">{formatPrice(combo.salePrice * (1 - getDiscountFor('COURSE', combo.id)/100))}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-amber-400 bg-black/40 px-2 py-1 rounded backdrop-blur-sm">
-                    <span className="material-symbols-outlined text-[16px] fill-current" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                    <span className="text-sm font-bold">{combo.rating}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 flex flex-col flex-1 gap-4">
-                <h3 className="text-base md:text-headline-sm font-bold text-on-surface group-hover:text-tertiary transition-colors">
-                  {combo.title}
-                </h3>
-                <p className="text-on-surface-variant text-sm line-clamp-2">
-                  {combo.description}
-                </p>
-                <div className="flex items-center gap-4 text-sm text-on-surface-variant mt-2 border-t border-outline-variant/30 pt-4">
-                  <div className="flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[18px]">collections_bookmark</span>
-                    <span>{combo.curriculum?.length || 0} khóa học</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[18px]">group</span>
-                    <span>{getEffectiveStudents(combo)} HV</span>
-                  </div>
-                </div>
-                <div className="mt-auto grid grid-cols-2 gap-2 sm:gap-3 pt-2">
-                  <button onClick={(e) => { e.stopPropagation(); handleOpenModal(combo); }} style={{ color: 'var(--color-on-surface)' }} className="glass-panel py-2 md:py-3 rounded-xl font-semibold hover:bg-surface-variant transition-colors border border-outline-variant/50 flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-sm md:text-base">
-                    <span className="material-symbols-outlined text-[16px] sm:text-[20px]">menu_book</span>
-                    Lộ trình
-                  </button>
-                  {purchasedCourseIds.has(combo.id) ? (
-                  <button disabled className="bg-surface-variant/50 text-on-surface-variant py-2 md:py-3 rounded-xl font-bold flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-sm md:text-base text-center leading-tight cursor-not-allowed border border-outline-variant/30">
-                    <span className="material-symbols-outlined text-[16px] sm:text-[20px]">check_circle</span>
-                    Đã sở hữu
-                  </button>
-                ) : (
-                  <button onClick={(e) => handleBuy(e, combo)} className="bg-tertiary hover:bg-tertiary/90 text-surface py-2 md:py-3 rounded-xl font-bold flex items-center justify-center gap-1 sm:gap-2 transition-colors text-xs sm:text-sm md:text-base text-center leading-tight">
-                    <span className="material-symbols-outlined text-[16px] sm:text-[20px]">shopping_cart</span>
-                    Đăng ký<span className="hidden sm:inline"> Combo</span>
-                  </button>
-                )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
 
       {/* Individual Courses Section */}
       <div className="mb-12">
@@ -274,64 +409,97 @@ export default function CoursesStorePage() {
           Khóa học Chuyên sâu
         </h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {singles.map((course) => (
-            <div key={course.id} className="glass-card rounded-3xl overflow-hidden group border border-outline-variant/30 hover:border-primary/50 transition-all duration-300 shadow-lg hover:shadow-[0_0_30px_rgba(6,182,212,0.1)] flex flex-col cursor-pointer" onClick={() => handleOpenModal(course)}>
-              <div className="relative h-48 bg-surface-container overflow-hidden">
-                <img
-                  src={course.thumbnail}
-                  alt={course.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />
-                <div className="absolute top-4 left-4 flex gap-2">
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold shadow-lg !bg-white dark:!bg-slate-800 border border-outline-variant/30 ${course.tagColor}`}>
-                    {course.tag}
-                  </span>
-                </div>
-              </div>
-              <div className="p-4 md:p-5 flex flex-col flex-1 gap-3">
-                <div className="flex justify-between items-start">
-                  <h3 className="text-body-lg font-bold text-on-surface line-clamp-2 group-hover:text-primary transition-colors flex-1 pr-2">
-                    {course.title}
-                  </h3>
-                </div>
-                <div className="flex items-center gap-3 text-xs text-on-surface-variant font-medium">
-                  <div className="flex items-center gap-1 bg-surface-variant/50 px-2 py-1 rounded-md">
-                    <span className="material-symbols-outlined text-[16px]">menu_book</span>
-                    <span>{course.curriculum?.length || 0} bài học</span>
+          {singles.map((course) => {
+            const isEnrolled = purchasedCourseIds.has(course.id);
+            const isHighlighted = highlightedCourseId === course.id;
+            return (
+              <div
+                key={course.id}
+                id={`course-card-${course.id}`}
+                className={`glass-card rounded-3xl overflow-hidden group border transition-all duration-300 shadow-lg hover:shadow-[0_0_30px_rgba(6,182,212,0.1)] flex flex-col cursor-pointer ${
+                  isHighlighted
+                    ? 'border-primary ring-2 ring-primary/50'
+                    : 'border-outline-variant/30 hover:border-primary/50'
+                }`}
+                onClick={() => handleOpenModal(course)}
+              >
+                <div className="relative h-48 bg-surface-container overflow-hidden">
+                  <img
+                    src={course.thumbnail}
+                    alt={course.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />
+                  <div className="absolute top-4 left-4 flex gap-2">
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold shadow-lg !bg-white dark:!bg-slate-800 border border-outline-variant/30 ${course.tagColor}`}>
+                      {course.tag}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-1 bg-surface-variant/50 px-2 py-1 rounded-md">
-                    <span className="material-symbols-outlined text-[16px]">group</span>
-                    <span>{getEffectiveStudents(course)} HV</span>
-                  </div>
-                  <div className="flex items-center gap-1 bg-amber-500/10 text-amber-400 px-2 py-1 rounded-md ml-auto">
-                    <span className="material-symbols-outlined text-[14px] fill-current" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                    <span>{course.rating}</span>
-                  </div>
-                </div>
-                
-                <div className="mt-auto pt-4 border-t border-outline-variant/30 flex items-center justify-between">
-                  <div className="flex flex-col">
-                    <span className="text-on-surface-variant line-through text-xs">{formatPrice(course.originalPrice)}</span>
-                    <span className="text-primary font-bold text-lg">{formatPrice(course.salePrice * (1 - getDiscountFor('COURSE', course.id)/100))}</span>
-                  </div>
-                  {purchasedCourseIds.has(course.id) ? (
-                    <button disabled className="w-auto px-4 py-2 rounded-xl bg-surface-variant/50 text-on-surface-variant font-bold flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-outline-variant/30">
-                      <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                      Đã sở hữu
-                    </button>
-                  ) : (
-                    <button onClick={(e) => handleBuy(e, course)} className="w-auto px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-background font-bold transition-all flex items-center justify-center gap-2 text-sm shadow-[0_0_15px_rgba(6,182,212,0.3)]">
-                    <span className="material-symbols-outlined text-[18px]">shopping_cart</span>
-                    Đăng ký
-                  </button>
+                  {isEnrolled && (
+                    <span className="absolute top-4 right-4 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white shadow">
+                      Đã nhập học
+                    </span>
                   )}
                 </div>
+                <div className="p-4 md:p-5 flex flex-col flex-1 gap-3">
+                  <div className="flex justify-between items-start">
+                    <h3 className="text-body-lg font-bold text-on-surface line-clamp-2 group-hover:text-primary transition-colors flex-1 pr-2">
+                      {course.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-on-surface-variant flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[15px] text-primary">person</span>
+                    <span>{course.instructor || 'Giảng viên TQ Academy'}</span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant font-medium">
+                    <div className="flex items-center gap-1 bg-surface-variant/50 px-2 py-1 rounded-md">
+                      <span className="material-symbols-outlined text-[16px]">menu_book</span>
+                      <span>{course.curriculum?.length || 0} bài học</span>
+                    </div>
+                    <div className="flex items-center gap-1 bg-surface-variant/50 px-2 py-1 rounded-md">
+                      <span className="material-symbols-outlined text-[16px]">videocam</span>
+                      <span>{course.schedules?.length || 0} ca học</span>
+                    </div>
+                    <div className="flex items-center gap-1 bg-amber-500/10 text-amber-400 px-2 py-1 rounded-md ml-auto">
+                      <span className="material-symbols-outlined text-[14px] fill-current" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                      <span>{course.rating}</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-auto pt-4 border-t border-outline-variant/30 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs text-on-surface-variant">
+                      <span className="material-symbols-outlined text-[16px]">group</span>
+                      <span>{getEffectiveStudents(course)} học viên</span>
+                    </div>
+                    {isEnrolled ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          router.push('/dashboard/my-courses');
+                        }}
+                        className="w-auto px-4 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-600 dark:text-emerald-400 font-bold flex items-center justify-center gap-1.5 text-sm border border-emerald-500/30 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                        Đã nhập học
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenEnroll(e, course)}
+                        className="w-auto px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-background font-bold transition-all flex items-center justify-center gap-1.5 text-sm shadow-[0_0_15px_rgba(6,182,212,0.3)]"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">how_to_reg</span>
+                        Đăng ký
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -340,9 +508,10 @@ export default function CoursesStorePage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-background/80 backdrop-blur-md" onClick={handleCloseModal}></div>
           <div className="w-full max-w-4xl max-h-[90vh] bg-surface/95 backdrop-blur-2xl relative z-10 rounded-2xl md:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] animate-fade-in border border-outline-variant/50 flex flex-col">
-            
-            <button 
+            <button
+              type="button"
               onClick={handleCloseModal}
+              aria-label="Đóng chi tiết khóa học"
               className="absolute top-4 right-4 md:top-5 md:right-5 w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-full bg-surface border border-outline-variant text-on-surface hover:text-error hover:bg-surface-variant transition-colors z-[100] shadow-lg"
             >
               <span className="material-symbols-outlined text-[18px] md:text-[20px]">close</span>
@@ -350,170 +519,233 @@ export default function CoursesStorePage() {
 
             <div className="flex-1 overflow-y-auto custom-scrollbar rounded-2xl md:rounded-3xl">
               <div className="flex flex-col md:flex-row min-h-full">
-                {/* Left side: Video Demo & Info */}
+                {/* Left side: Video Demo & Academic Info */}
                 <div className="md:w-1/2 px-5 py-4 pt-12 md:p-6 lg:p-8 border-b md:border-b-0 md:border-r border-outline-variant/30 bg-surface/50">
                   <span className={`inline-block px-2 py-1 md:px-3 md:py-1 rounded-full text-[10px] md:text-xs font-bold mb-3 md:mb-4 ${selectedCourse.tagColor}`}>
-                {selectedCourse.tag}
-              </span>
-              <h2 className="text-lg md:text-headline-md font-bold text-on-surface mb-3 md:mb-4 leading-tight">
-                {selectedCourse.title}
-              </h2>
-              
-              <div className="flex flex-wrap items-center gap-y-3 gap-x-6 text-sm text-on-surface-variant mb-6 pb-6 border-b border-outline-variant/30">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary shrink-0">
-                    <span className="material-symbols-outlined text-[20px]">person</span>
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wider text-on-surface-variant font-medium mb-0.5">Người hướng dẫn</p>
-                    <p className="text-sm font-bold text-on-surface">{selectedCourse.instructor || 'Giảng viên TQ MEDIA'}</p>
-                  </div>
-                </div>
-                
-                <div className="h-8 w-px bg-outline-variant/30 hidden sm:block"></div>
-                
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-1 text-amber-400">
-                    <span className="material-symbols-outlined text-[18px] fill-current" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                    <span className="font-bold">{selectedCourse.rating}</span>
-                  </div>
-                  <span className="text-outline-variant/50">•</span>
-                  <span>{getEffectiveStudents(selectedCourse)} học viên</span>
-                  <span className="text-outline-variant/50">•</span>
-                  <span>{selectedCourse.type === 'combo' ? `${selectedCourse.curriculum?.length || 0} khóa học` : `${selectedCourse.curriculum?.length || 0} bài học`}</span>
-                </div>
-              </div>
+                    {selectedCourse.tag}
+                  </span>
+                  <h2 className="text-lg md:text-headline-md font-bold text-on-surface mb-3 md:mb-4 leading-tight">
+                    {selectedCourse.title}
+                  </h2>
 
-              {/* Video Demo Player */}
-              {selectedCourse.videoDemo ? (
-                <div className="relative rounded-2xl overflow-hidden aspect-video bg-black mb-6 shadow-lg border border-outline/20 group">
-                  
-                  {demoState === 'idle' && (
-                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center cursor-pointer bg-black/40 hover:bg-black/20 transition-colors" onClick={handlePlayDemo}>
-                      <img src={selectedCourse.thumbnail} alt="Thumbnail" className="absolute inset-0 w-full h-full object-cover opacity-50" />
-                      <div className="w-12 h-12 md:w-16 md:h-16 rounded-full bg-primary/90 flex items-center justify-center text-white z-10 shadow-[0_0_20px_rgba(6,182,212,0.5)] group-hover:scale-110 transition-transform">
-                        <span className="material-symbols-outlined text-3xl md:text-4xl">play_arrow</span>
+                  <div className="flex flex-wrap items-center gap-y-3 gap-x-6 text-sm text-on-surface-variant mb-6 pb-6 border-b border-outline-variant/30">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary shrink-0">
+                        <span className="material-symbols-outlined text-[20px]">person</span>
                       </div>
-                      <span className="z-10 mt-2 md:mt-3 font-bold text-white tracking-wider text-xs md:text-sm">XEM DEMO (15 GIÂY)</span>
-                    </div>
-                  )}
-
-                  {demoState === 'playing' && (() => {
-                    const ytUrl = getYoutubeEmbedUrl(selectedCourse.videoDemo);
-                    if (ytUrl) {
-                      return (
-                        <iframe 
-                          src={`${ytUrl}&autoplay=1`}
-                          className="w-full h-full border-0 relative z-10"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowFullScreen
-                        ></iframe>
-                      );
-                    }
-                    return (
-                      <video 
-                        autoPlay
-                        controls={false}
-                        className="w-full h-full object-cover relative z-10 pointer-events-none"
-                      >
-                        <source src={selectedCourse.videoDemo} type="video/mp4" />
-                        Trình duyệt của bạn không hỗ trợ thẻ video.
-                      </video>
-                    );
-                  })()}
-
-                  {demoState === 'finished' && (
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center animate-fade-in z-30">
-                      <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-4 shadow-[0_0_30px_rgba(6,182,212,0.3)]">
-                        <span className="material-symbols-outlined text-4xl">lock</span>
+                      <div>
+                        <p className="text-[11px] uppercase tracking-wider text-on-surface-variant font-medium mb-0.5">Giảng viên phụ trách</p>
+                        <p className="text-sm font-bold text-on-surface">{selectedCourse.instructor || 'Giảng viên TQ Academy'}</p>
                       </div>
-                      <h3 className="text-xl font-bold text-white mb-2">Đã hết thời gian Demo</h3>
-                      <p className="text-on-surface-variant text-sm mb-6 max-w-sm">
-                        Bạn đã xem hết 15 giây Demo. Vui lòng đăng ký khóa học này để xem trọn bộ nội dung và tài liệu thực hành.
-                      </p>
-                      <button 
-                        onClick={(e) => handleBuy(e, selectedCourse)}
-                        className="btn-primary px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
-                      >
-                        <span className="material-symbols-outlined">shopping_cart</span>
-                        Đăng ký ngay
-                      </button>
                     </div>
-                  )}
-                  
-                  <div className="absolute top-2 left-2 px-2 py-1 bg-red-500 text-white text-xs font-bold rounded shadow backdrop-blur-sm animate-pulse pointer-events-none z-40">
-                    VIDEO DEMO
-                  </div>
-                </div>
-              ) : (
-                <div className="relative rounded-2xl overflow-hidden aspect-video bg-surface-variant/30 mb-6 shadow-lg border border-outline-variant/30 flex flex-col items-center justify-center">
-                  <span className="material-symbols-outlined text-4xl text-outline-variant mb-2">videocam_off</span>
-                  <span className="text-on-surface-variant font-medium">Khóa học này chưa có Video Demo</span>
-                </div>
-              )}
 
-              <div className="bg-surface-variant/20 border-l-4 border-tertiary p-4 md:p-5 rounded-r-xl md:rounded-r-2xl mb-6 md:mb-8 shadow-sm">
-                <p className="text-on-surface text-sm md:font-body-lg leading-relaxed whitespace-pre-line italic">
-                  "{selectedCourse.description}"
-                </p>
-              </div>
+                    <div className="h-8 w-px bg-outline-variant/30 hidden sm:block"></div>
 
-              <div className="bg-primary-container p-4 md:p-6 lg:p-8 rounded-2xl md:rounded-3xl border border-primary/20 shadow-inner">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 md:mb-6 flex-wrap">
-                  <div>
-                    <span className="text-on-surface-variant line-through text-[10px] md:text-sm block mb-0.5 md:mb-1 font-medium">{formatPrice(selectedCourse.originalPrice)}</span>
-                    <span className="text-3xl sm:text-4xl md:text-5xl font-black text-on-primary-container block">
-                      {formatPrice(selectedCourse.salePrice * (1 - getDiscountFor('COURSE', selectedCourse.id)/100))}
-                    </span>
-                  </div>
-                  {selectedCourse.originalPrice > selectedCourse.salePrice && (
-                    <div className="bg-error/10 text-error px-3 py-1.5 md:px-4 md:py-2 rounded-lg md:rounded-xl text-[10px] md:text-sm font-bold animate-pulse border border-error/20 self-start sm:self-center shadow-[0_0_15px_rgba(239,68,68,0.3)] shrink-0 whitespace-nowrap">
-                      GIẢM {Math.round((1 - selectedCourse.salePrice / selectedCourse.originalPrice) * 100)}%
-                    </div>
-                  )}
-                </div>
-                <button onClick={(e) => handleBuy(e, selectedCourse)} className="w-full btn-primary py-3 md:py-4 rounded-xl md:rounded-2xl font-bold flex items-center justify-center gap-2 md:gap-3 text-sm md:text-lg transition-colors">
-                  <span className="material-symbols-outlined text-[20px] md:text-[24px]">shopping_cart_checkout</span>
-                  Xác nhận Đăng ký học
-                </button>
-              </div>
-            </div>
-
-            {/* Right side: Curriculum */}
-            <div className="md:w-1/2 p-4 md:p-6 lg:p-8 bg-surface-container-lowest">
-              <h3 className="text-lg md:text-xl font-bold text-on-surface mb-4 md:mb-6 flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">menu_book</span>
-                Lộ trình học / Giáo trình
-              </h3>
-              
-              <div className="space-y-6 mt-4">
-                {selectedCourse.curriculum.map((item: string, index: number) => (
-                  <div key={index} className="flex gap-4">
-                    {/* Left Column: Circle & Line */}
-                    <div className="relative flex flex-col items-center shrink-0">
-                      <div className="z-10 w-8 h-8 rounded-full bg-surface border-[3px] border-primary flex items-center justify-center shadow-lg shadow-primary/20">
-                        <span className="text-xs font-bold text-primary">{index + 1}</span>
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-1 text-amber-400">
+                        <span className="material-symbols-outlined text-[18px] fill-current" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                        <span className="font-bold">{selectedCourse.rating}</span>
                       </div>
-                      {/* Vertical line connecting to next item */}
-                      {index !== selectedCourse.curriculum.length - 1 && (
-                        <div className="absolute left-1/2 -translate-x-1/2 top-8 bottom-[-24px] w-[2px] bg-primary/40"></div>
+                      <span className="text-outline-variant/50">•</span>
+                      <span>{getEffectiveStudents(selectedCourse)} học viên</span>
+                      <span className="text-outline-variant/50">•</span>
+                      <span>
+                        {selectedCourse.type === 'combo'
+                          ? `${selectedCourse.curriculum?.length || 0} chuyên đề`
+                          : `${selectedCourse.curriculum?.length || 0} bài học`}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Video Demo Player */}
+                  {selectedCourse.videoDemo ? (
+                    <div className="relative rounded-2xl overflow-hidden aspect-video bg-black mb-6 shadow-lg border border-outline/20 group">
+                      {demoState === 'idle' && (
+                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center cursor-pointer bg-black/40 hover:bg-black/20 transition-colors" onClick={handlePlayDemo}>
+                          <img src={selectedCourse.thumbnail} alt="Thumbnail" className="absolute inset-0 w-full h-full object-cover opacity-50" />
+                          <div className="w-12 h-12 md:w-16 md:h-16 rounded-full bg-primary/90 flex items-center justify-center text-white z-10 shadow-[0_0_20px_rgba(6,182,212,0.5)] group-hover:scale-110 transition-transform">
+                            <span className="material-symbols-outlined text-3xl md:text-4xl">play_arrow</span>
+                          </div>
+                          <span className="z-10 mt-2 md:mt-3 font-bold text-white tracking-wider text-xs md:text-sm">XEM DEMO (15 GIÂY)</span>
+                        </div>
                       )}
+
+                      {demoState === 'playing' && (() => {
+                        const ytUrl = getYoutubeEmbedUrl(selectedCourse.videoDemo);
+                        if (ytUrl) {
+                          return (
+                            <iframe
+                              src={`${ytUrl}&autoplay=1`}
+                              className="w-full h-full border-0 relative z-10"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            ></iframe>
+                          );
+                        }
+                        return (
+                          <video
+                            autoPlay
+                            controls={false}
+                            className="w-full h-full object-cover relative z-10 pointer-events-none"
+                          >
+                            <source src={selectedCourse.videoDemo} type="video/mp4" />
+                            Trình duyệt của bạn không hỗ trợ thẻ video.
+                          </video>
+                        );
+                      })()}
+
+                      {demoState === 'finished' && (
+                        <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center animate-fade-in z-30">
+                          <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-4 shadow-[0_0_30px_rgba(6,182,212,0.3)]">
+                            <span className="material-symbols-outlined text-4xl">lock</span>
+                          </div>
+                          <h3 className="text-xl font-bold text-white mb-2">Đã hết thời gian Demo</h3>
+                          <p className="text-on-surface-variant text-sm mb-6 max-w-sm">
+                            Bạn đã xem hết 15 giây Demo. Hãy ghi danh vào lớp để truy cập toàn bộ bài giảng và lịch học trực tuyến.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => handleOpenEnroll(e, selectedCourse)}
+                            className="btn-primary px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
+                          >
+                            <span className="material-symbols-outlined">how_to_reg</span>
+                            {purchasedCourseIds.has(selectedCourse.id) ? 'Vào lớp ngay' : 'Ghi danh lớp học'}
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="absolute top-2 left-2 px-2 py-1 bg-red-500 text-white text-xs font-bold rounded shadow backdrop-blur-sm animate-pulse pointer-events-none z-40">
+                        VIDEO DEMO
+                      </div>
                     </div>
-                    {/* Right Column: Content */}
-                    <div className="glass-panel w-full p-4 rounded-xl border border-outline-variant/30 hover:bg-surface-variant/50 hover:border-primary/30 transition-all pb-4">
-                      <p className="font-medium text-on-surface text-sm sm:text-base">{item}</p>
+                  ) : (
+                    <div className="relative rounded-2xl overflow-hidden aspect-video bg-surface-variant/30 mb-6 shadow-lg border border-outline-variant/30 flex flex-col items-center justify-center">
+                      <span className="material-symbols-outlined text-4xl text-outline-variant mb-2">videocam_off</span>
+                      <span className="text-on-surface-variant font-medium">Khóa học này chưa có Video Demo</span>
+                    </div>
+                  )}
+
+                  {selectedCourse.description && (
+                    <div className="bg-surface-variant/20 border-l-4 border-tertiary p-4 md:p-5 rounded-r-xl md:rounded-r-2xl mb-6 shadow-sm">
+                      <p className="text-on-surface text-sm md:font-body-lg leading-relaxed whitespace-pre-line italic">
+                        &ldquo;{selectedCourse.description}&rdquo;
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Academic Enrollment Box */}
+                  <div className="bg-primary-container/60 p-4 md:p-6 rounded-2xl border border-primary/20 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <span className="material-symbols-outlined text-primary text-2xl mt-0.5">school</span>
+                      <div>
+                        <p className="text-sm font-bold text-on-surface">Ghi danh học thuật trực tiếp</p>
+                        <p className="text-xs text-on-surface-variant mt-0.5">
+                          {selectedCourse.schedules && selectedCourse.schedules.length > 0
+                            ? `Hiện có ${selectedCourse.schedules.length} ca học trực tuyến để bạn chọn ngay khi ghi danh.`
+                            : 'Ghi danh vào lớp để truy cập giáo trình, theo dõi tiến độ và cập nhật lịch học.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {purchasedCourseIds.has(selectedCourse.id) ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleCloseModal();
+                            router.push('/dashboard/my-courses');
+                          }}
+                          className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 text-sm transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                          Đã nhập học · Vào lớp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleCloseModal();
+                            router.push('/dashboard/schedule');
+                          }}
+                          className="w-full py-3 rounded-xl glass-panel border border-outline-variant/50 text-on-surface font-semibold flex items-center justify-center gap-2 text-sm hover:bg-surface-variant transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[20px]">calendar_month</span>
+                          Xem lịch học
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenEnroll(e, selectedCourse)}
+                        className="w-full btn-primary py-3 md:py-4 rounded-xl md:rounded-2xl font-bold flex items-center justify-center gap-2 text-sm md:text-base transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[20px] md:text-[22px]">how_to_reg</span>
+                        Đăng ký ghi danh lớp học
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right side: Schedules & Curriculum */}
+                <div className="md:w-1/2 p-4 md:p-6 lg:p-8 bg-surface-container-lowest">
+                  {selectedCourse.schedules && selectedCourse.schedules.length > 0 && (
+                    <div className="mb-6">
+                      <h3 className="text-base md:text-lg font-bold text-on-surface mb-3 flex items-center gap-2">
+                        <span className="material-symbols-outlined text-primary">calendar_month</span>
+                        Ca học trực tuyến hiện mở
+                      </h3>
+                      <div className="space-y-2">
+                        {selectedCourse.schedules.map((sched) => (
+                          <div
+                            key={sched.id}
+                            className="p-3 rounded-xl bg-surface-variant/40 border border-outline-variant/30 flex items-center justify-between gap-3 text-xs sm:text-sm"
+                          >
+                            <div>
+                              <p className="font-bold text-on-surface">{sched.name}</p>
+                              <p className="text-on-surface-variant">
+                                {sched.days ? `${sched.days} · ` : ''}{sched.time}
+                              </p>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full bg-primary/15 text-primary text-[11px] font-bold shrink-0">
+                              Live Class
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <h3 className="text-lg md:text-xl font-bold text-on-surface mb-4 md:mb-6 flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary">menu_book</span>
+                    Lộ trình học / Giáo trình
+                  </h3>
+
+                  <div className="space-y-6 mt-4">
+                    {selectedCourse.curriculum.map((item: string, index: number) => (
+                      <div key={index} className="flex gap-4">
+                        <div className="relative flex flex-col items-center shrink-0">
+                          <div className="z-10 w-8 h-8 rounded-full bg-surface border-[3px] border-primary flex items-center justify-center shadow-lg shadow-primary/20">
+                            <span className="text-xs font-bold text-primary">{index + 1}</span>
+                          </div>
+                          {index !== selectedCourse.curriculum.length - 1 && (
+                            <div className="absolute left-1/2 -translate-x-1/2 top-8 bottom-[-24px] w-[2px] bg-primary/40"></div>
+                          )}
+                        </div>
+                        <div className="glass-panel w-full p-4 rounded-xl border border-outline-variant/30 hover:bg-surface-variant/50 hover:border-primary/30 transition-all pb-4">
+                          <p className="font-medium text-on-surface text-sm sm:text-base">{item}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-8 p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-start gap-3">
+                    <span className="material-symbols-outlined text-primary mt-0.5">verified_user</span>
+                    <div>
+                      <h4 className="font-bold text-primary text-sm mb-1">Cam kết chất lượng đào tạo</h4>
+                      <p className="text-xs text-on-surface-variant">
+                        Truy cập giáo trình đầy đủ, tham gia lớp trực tiếp đúng ca học và được giảng viên giải đáp bài tập.
+                      </p>
                     </div>
                   </div>
-                ))}
-              </div>
-              
-              <div className="mt-8 p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-start gap-3">
-                <span className="material-symbols-outlined text-primary mt-0.5">verified_user</span>
-                <div>
-                  <h4 className="font-bold text-primary text-sm mb-1">Cam kết chất lượng</h4>
-                  <p className="text-xs text-on-surface-variant">Truy cập nội dung khóa học và được giảng viên hỗ trợ giải đáp thắc mắc.</p>
-                </div>
-              </div>
                 </div>
               </div>
             </div>
@@ -521,85 +753,198 @@ export default function CoursesStorePage() {
         </div>
       )}
 
-      {/* Confirm Purchase Modal */}
-      {confirmPurchaseCourse && (
+      {/* Academic Enrollment Confirmation Modal */}
+      {confirmEnrollCourse && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-background/80 backdrop-blur-md" onClick={() => setConfirmPurchaseCourse(null)}></div>
-          <div className="glass-panel w-full max-w-md relative z-10 rounded-3xl shadow-2xl animate-fade-in p-6 border border-outline-variant/50 text-center">
-            <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-primary mx-auto mb-4">
-              <span className="material-symbols-outlined text-3xl">shopping_cart_checkout</span>
-            </div>
-            <h3 className="text-xl font-bold text-on-surface mb-2">Xác nhận đăng ký</h3>
-            <p className="text-on-surface-variant mb-6">
-              Bạn có chắc muốn đăng ký khóa học <br/><strong className="text-primary">{confirmPurchaseCourse.title}</strong><br/>
-              với học phí <strong className="text-primary text-lg">{formatPrice(Math.max(0, confirmPurchaseCourse.salePrice * (1 - getDiscountFor('COURSE', confirmPurchaseCourse.id) / 100) - (appliedVoucher?.discountAmount || 0)))}</strong>.
-            </p>
-            
-            {/* Voucher Section inside Modal */}
-            <div className="bg-white/5 border border-outline-variant/30 rounded-xl p-4 flex flex-col gap-3 mb-6 text-left">
-              <label className="block text-sm font-medium text-on-surface-variant">Mã giảm giá (Nếu có)</label>
-              <div className="flex gap-2">
-                <input 
-                  type="text" 
-                  value={voucherCode}
-                  onChange={(e) => { setVoucherCode(e.target.value); setVoucherError(''); setAppliedVoucher(null); }}
-                  className="flex-1 min-w-0 bg-surface-variant/30 border border-outline-variant/30 text-on-surface rounded-lg px-4 py-2 focus:outline-none focus:border-cyan-500/50 uppercase placeholder:text-on-surface-variant/50 placeholder:normal-case"
-                  placeholder="Nhập mã giảm giá..."
-                />
-                <button type="button" onClick={handleApplyVoucher} className="bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-bold px-3 md:px-4 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 text-sm md:text-base">
-                  Áp dụng
-                </button>
+          <div
+            className="absolute inset-0 bg-background/80 backdrop-blur-md"
+            onClick={() => !isSubmitting && setConfirmEnrollCourse(null)}
+          ></div>
+          <div className="glass-panel w-full max-w-lg relative z-10 rounded-3xl shadow-2xl animate-fade-in p-6 md:p-7 border border-outline-variant/50">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-primary/15 flex items-center justify-center text-primary shrink-0">
+                  <span className="material-symbols-outlined text-2xl">how_to_reg</span>
+                </div>
+                <div>
+                  <h3 className="text-lg md:text-xl font-bold text-on-surface">Xác nhận ghi danh lớp học</h3>
+                  <p className="text-xs text-on-surface-variant">Đăng ký học thuật trực tiếp vào tài khoản học viên</p>
+                </div>
               </div>
-              {voucherError && <p className="text-red-400 text-xs">{voucherError}</p>}
-              {appliedVoucher && <p className="text-green-400 text-xs font-medium">Đã áp dụng mã {appliedVoucher.code}: Giảm {formatPrice(appliedVoucher.discountAmount)}</p>}
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setConfirmEnrollCourse(null)}
+                aria-label="Đóng hộp thoại ghi danh"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
             </div>
+
+            {/* Course summary */}
+            <div className="rounded-2xl bg-surface-variant/30 border border-outline-variant/40 p-4 mb-5 space-y-2">
+              <p className="text-base font-bold text-on-surface">{confirmEnrollCourse.title}</p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-on-surface-variant">
+                <span className="inline-flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[15px] text-primary">person</span>
+                  Giảng viên: <strong className="text-on-surface">{confirmEnrollCourse.instructor || 'Giảng viên TQ Academy'}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[15px] text-primary">menu_book</span>
+                  {confirmEnrollCourse.curriculum?.length || confirmEnrollCourse.lessons || 0} bài học
+                </span>
+              </div>
+            </div>
+
+            {/* Schedule selector (if course has schedules) */}
+            {confirmEnrollCourse.schedules && confirmEnrollCourse.schedules.length > 0 && (
+              <div className="mb-5 space-y-2.5">
+                <label className="block text-sm font-semibold text-on-surface">
+                  Chọn ca học trực tuyến
+                </label>
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {confirmEnrollCourse.schedules.map((sched) => {
+                    const checked = selectedScheduleId === sched.id;
+                    return (
+                      <label
+                        key={sched.id}
+                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-primary/10 border-primary text-on-surface'
+                            : 'bg-surface-variant/20 border-outline-variant/40 text-on-surface-variant hover:border-primary/40'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="enrollSchedule"
+                          value={sched.id}
+                          checked={checked}
+                          onChange={() => setSelectedScheduleId(sched.id)}
+                          className="mt-1 accent-primary"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-on-surface">{sched.name}</p>
+                          <p className="text-xs text-on-surface-variant">
+                            {sched.days ? `${sched.days} · ` : ''}{sched.time}
+                          </p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Optional academic note */}
+            <div className="mb-5 space-y-1.5">
+              <label htmlFor="enroll-note" className="block text-xs font-semibold text-on-surface-variant">
+                Ghi chú học vụ (không bắt buộc)
+              </label>
+              <textarea
+                id="enroll-note"
+                rows={2}
+                value={enrollNote}
+                onChange={(e) => setEnrollNote(e.target.value)}
+                disabled={isSubmitting}
+                placeholder="Ví dụ: Mục tiêu khóa học hoặc lưu ý khung giờ tham gia..."
+                className="w-full bg-surface-variant/30 border border-outline-variant/40 text-on-surface rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-primary/60 placeholder:text-on-surface-variant/50 resize-none"
+              />
+            </div>
+
+            {enrollError && (
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 dark:text-red-400 text-xs font-medium flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px] shrink-0">error</span>
+                <span>{enrollError}</span>
+              </div>
+            )}
 
             <div className="flex gap-3">
-              <button type="button" onClick={() => setConfirmPurchaseCourse(null)} className="flex-1 py-3 rounded-xl font-bold text-on-surface hover:bg-surface-variant transition-colors border border-outline-variant/50">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setConfirmEnrollCourse(null)}
+                className="flex-1 py-3 rounded-xl font-bold text-on-surface hover:bg-surface-variant transition-colors border border-outline-variant/50 disabled:opacity-50"
+              >
                 Hủy bỏ
               </button>
-              <button type="button" onClick={executePurchase} disabled={isSubmitting} className="flex-1 py-3 rounded-xl btn-primary font-bold transition-colors">
-                Xác nhận Mua
+              <button
+                type="button"
+                onClick={executeEnroll}
+                disabled={isSubmitting}
+                className="flex-1 py-3 rounded-xl btn-primary font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  {isSubmitting ? 'progress_activity' : 'check_circle'}
+                </span>
+                {isSubmitting ? 'Đang ghi danh...' : 'Xác nhận ghi danh'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Success Purchase Modal */}
-      {successPurchaseCourse && (
+      {/* Success Enrollment Modal */}
+      {successEnrollInfo && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-background/80 backdrop-blur-md" onClick={() => setSuccessPurchaseCourse(null)}></div>
-          <div className="glass-panel w-full max-w-md relative z-10 rounded-3xl shadow-2xl animate-fade-in p-8 border border-outline-variant/50 text-center">
-            <div className="w-20 h-20 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 mx-auto mb-6 shadow-[0_0_30px_rgba(74,222,128,0.3)]">
+          <div
+            className="absolute inset-0 bg-background/80 backdrop-blur-md"
+            onClick={() => setSuccessEnrollInfo(null)}
+          ></div>
+          <div className="glass-panel w-full max-w-md relative z-10 rounded-3xl shadow-2xl animate-fade-in p-7 md:p-8 border border-outline-variant/50 text-center">
+            <div className="w-20 h-20 rounded-full bg-green-500/20 flex items-center justify-center text-green-500 mx-auto mb-5 shadow-[0_0_30px_rgba(74,222,128,0.25)]">
               <span className="material-symbols-outlined text-5xl">check_circle</span>
             </div>
-            <h3 className="text-2xl font-display-md font-bold text-white mb-3">Đăng ký thành công!</h3>
-            <p className="text-on-surface-variant mb-6 leading-relaxed">
-              Chào mừng bạn đến với khóa học <strong className="text-primary">{successPurchaseCourse.title}</strong>.
-              <br/>Khóa học đã được đăng ký thành công vào tài khoản của bạn!
+            <h3 className="text-2xl font-display-md font-bold text-on-surface mb-2">
+              {successEnrollInfo.alreadyEnrolled ? 'Bạn đã ghi danh lớp này!' : 'Ghi danh thành công!'}
+            </h3>
+            <p className="text-on-surface-variant text-sm mb-5 leading-relaxed">
+              {successEnrollInfo.message}
+              <br />
+              Lớp học: <strong className="text-primary">{successEnrollInfo.course.title}</strong>
             </p>
-            <div className="p-4 bg-surface-container rounded-2xl border border-outline-variant/30 mb-8 text-left">
-              <p className="text-sm text-on-surface mb-2 flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-sm">info</span>
-                <strong>Hướng dẫn tiếp theo:</strong>
+            <div className="p-4 bg-surface-container rounded-2xl border border-outline-variant/30 mb-6 text-left space-y-1.5">
+              <p className="text-sm text-on-surface font-semibold flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-base">info</span>
+                Thông tin nhập học
               </p>
-              <ul className="text-sm text-on-surface-variant list-disc pl-5 space-y-1">
-                <li>Vào mục <strong>Khóa học của tôi</strong> để xem nội dung.</li>
-                <li>Xem Lịch học Live Class mới nhất.</li>
-                <li>Liên hệ Zalo người hướng dẫn để được hỗ trợ.</li>
-              </ul>
+              <p className="text-xs text-on-surface-variant">
+                Giảng viên: <strong className="text-on-surface">{successEnrollInfo.course.instructor || 'Giảng viên TQ Academy'}</strong>
+              </p>
+              {successEnrollInfo.schedule && (
+                <p className="text-xs text-on-surface-variant">
+                  Ca học đã chọn: <strong className="text-on-surface">{successEnrollInfo.schedule.name}</strong>
+                  {successEnrollInfo.schedule.days ? ` (${successEnrollInfo.schedule.days} · ${successEnrollInfo.schedule.time})` : ` (${successEnrollInfo.schedule.time})`}
+                </p>
+              )}
             </div>
-            <button 
-              onClick={() => {
-                setSuccessPurchaseCourse(null);
-                router.push('/dashboard/my-courses');
-              }} 
-              className="w-full py-4 rounded-xl btn-primary font-bold transition-colors flex items-center justify-center gap-2"
-            >
-              <span className="material-symbols-outlined">play_lesson</span>
-              Vào học ngay
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccessEnrollInfo(null);
+                  router.push('/dashboard/my-courses');
+                }}
+                className="flex-1 py-3.5 px-4 rounded-xl btn-primary font-bold transition-colors flex items-center justify-center gap-2 text-sm"
+              >
+                <span className="material-symbols-outlined text-[18px]">play_lesson</span>
+                Khóa học của tôi
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccessEnrollInfo(null);
+                  router.push('/dashboard/schedule');
+                }}
+                className="flex-1 py-3.5 px-4 rounded-xl glass-panel border border-outline-variant/50 text-on-surface font-bold hover:bg-surface-variant transition-colors flex items-center justify-center gap-2 text-sm"
+              >
+                <span className="material-symbols-outlined text-[18px]">calendar_month</span>
+                Xem lịch học
+              </button>
+            </div>
           </div>
         </div>
       )}
