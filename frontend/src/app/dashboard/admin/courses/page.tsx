@@ -2,8 +2,10 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 
-import { useCourses, Course, Enrollment, Schedule } from '@/hooks/useCourses';
+import { useCourses, Course, Enrollment } from '@/hooks/useCourses';
+import { ROUTES } from '@/lib/constants';
 import { useRole } from '@/context/RoleContext';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
@@ -142,7 +144,8 @@ export default function AdminCoursesPage() {
   const handleToggleStatus = (id: string) => {
     const course = courses.find(c => c.id === id);
     if (course) {
-      updateCourse({ ...course, status: course.status === 'active' ? 'inactive' : 'active' });
+      const { schedules: _omitSchedules, ...coursePayload } = course;
+      updateCourse({ ...coursePayload, status: course.status === 'active' ? 'inactive' : 'active' });
     }
   };
 
@@ -205,41 +208,14 @@ export default function AdminCoursesPage() {
         students: currentCourse.students || '0',
         lessons: currentCourse.lessons || 0,
         curriculum: currentCourse.curriculum || [],
-        schedules: currentCourse.schedules || [],
       };
       addCourse(newCourse);
     } else {
-      updateCourse({ ...(courses.find(c => c.id === currentCourse.id)!), ...currentCourse } as Course);
+      const merged = { ...(courses.find(c => c.id === currentCourse.id)!), ...currentCourse };
+      const { schedules: _omitSchedules, ...coursePayload } = merged;
+      updateCourse(coursePayload as Course);
     }
     closeModal();
-  };
-
-  const handleAddSchedule = () => {
-    const newSchedule: Schedule = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: '',
-      days: '',
-      time: '',
-      meetLink: ''
-    };
-    setCurrentCourse({
-      ...currentCourse,
-      schedules: [...(currentCourse.schedules || []), newSchedule]
-    });
-  };
-
-  const handleUpdateSchedule = (id: string, field: keyof Schedule, value: string) => {
-    setCurrentCourse({
-      ...currentCourse,
-      schedules: currentCourse.schedules?.map(s => s.id === id ? { ...s, [field]: value } : s)
-    });
-  };
-
-  const handleRemoveSchedule = (id: string) => {
-    setCurrentCourse({
-      ...currentCourse,
-      schedules: currentCourse.schedules?.filter(s => s.id !== id)
-    });
   };
 
   const handleDeleteCourse = async (id: string) => {
@@ -267,15 +243,24 @@ export default function AdminCoursesPage() {
           <h1 className="academy-page-title text-on-surface">Quản lý Khóa học</h1>
           <p className="text-on-surface-variant font-body-md mt-1">Quản lý thông tin và trạng thái các khóa học</p>
         </div>
-        {role === 'ADMIN' && (
-          <button
-            onClick={openAddModal}
-            className="btn-primary inline-flex items-center gap-2 self-start rounded-md px-4 py-2.5 text-sm font-semibold md:self-auto"
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+          <Link
+            href={ROUTES.admin_schedules}
+            className="inline-flex items-center gap-2 rounded-md border border-outline-variant bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
           >
-            <span className="material-symbols-outlined">add</span>
-            Thêm Khóa học
-          </button>
-        )}
+            <span className="material-symbols-outlined text-[19px]">calendar_view_week</span>
+            Quản lý Ca học
+          </Link>
+          {role === 'ADMIN' && (
+            <button
+              onClick={openAddModal}
+              className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold"
+            >
+              <span className="material-symbols-outlined">add</span>
+              Thêm Khóa học
+            </button>
+          )}
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -334,7 +319,7 @@ export default function AdminCoursesPage() {
           </div>
         </div>
         {coursesError ? (
-          <p role="alert" className="py-12 text-center">Không thể tải khóa học. <button onClick={refreshCourses} className="underline">Thử lại</button></p>
+          <p role="alert" className="py-12 text-center">Không thể tải khóa học. <button onClick={() => void refreshCourses(true)} className="underline">Thử lại</button></p>
         ) : coursesLoading ? (
           <p role="status" className="py-12 text-center">Đang tải khóa học…</p>
         ) : (
@@ -418,6 +403,14 @@ export default function AdminCoursesPage() {
                   </td>
                   <td className="p-4">
                     <div className="flex items-center justify-center gap-2">
+                      <Link
+                        href={`${ROUTES.admin_schedules}?courseId=${encodeURIComponent(course.id)}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface px-2 py-1 text-xs font-medium text-on-surface-variant hover:text-primary hover:border-primary/40 transition-colors"
+                        title="Quản lý ca học của khóa này"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">calendar_view_week</span>
+                        <span className="tabular-nums">{course.schedules?.length || 0}</span>
+                      </Link>
                       {role === 'ADMIN' && (
                         <>
                           <button
@@ -657,100 +650,74 @@ export default function AdminCoursesPage() {
                 </div>
 
                 <div className="pt-4 border-t border-on-surface-variant/20">
-                  <div className="flex items-center justify-between mb-4">
-                    <label className="text-sm text-on-surface-variant font-bold">Quản lý Ca học (Lịch Live Class)</label>
-                    <button type="button" onClick={handleAddSchedule} className="text-xs bg-primary/20 text-primary px-3 py-1.5 rounded-lg font-medium hover:bg-primary/30 transition-colors flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[16px]">add</span> Thêm Ca học
-                    </button>
-                  </div>
-                  
-                  {(!currentCourse.schedules || currentCourse.schedules.length === 0) ? (
-                    <div className="text-center py-6 bg-surface-variant/30 rounded-xl border border-dashed border-outline-variant/30">
-                      <span className="material-symbols-outlined text-outline text-3xl mb-2">calendar_month</span>
-                      <p className="text-sm text-on-surface-variant">Chưa có ca học nào được cấu hình.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {currentCourse.schedules.map((schedule, index) => (
-                        <div key={schedule.id} className="p-4 bg-surface-variant/30 rounded-xl border border-outline-variant/30 flex flex-col gap-3 relative">
-                          <div className="absolute top-2 right-2 flex items-center gap-2">
-                            <span className="text-xs font-bold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">Ca {index + 1}</span>
-                            <button type="button" onClick={() => handleRemoveSchedule(schedule.id)} className="text-error hover:bg-error/10 p-1 rounded transition-colors">
-                              <span className="material-symbols-outlined text-[16px]">delete</span>
-                            </button>
-                          </div>
-                          
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                            <div className="space-y-1">
-                              <label className="text-xs text-on-surface-variant">Tên Ca (VD: Ca Tối)</label>
-                              <input
-                                type="text"
-                                className="input-glass w-full px-3 py-1.5 bg-background/50 border border-on-surface-variant/20 rounded-md text-sm"
-                                value={schedule.name}
-                                onChange={(e) => handleUpdateSchedule(schedule.id, 'name', e.target.value)}
-                                placeholder="Nhập tên ca học..."
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-xs text-on-surface-variant">Ngày học</label>
-                              <input
-                                type="date"
-                                className="input-glass w-full px-3 py-1.5 bg-background/50 border border-on-surface-variant/20 rounded-md text-sm cursor-pointer"
-                                value={schedule.days || ''}
-                                onChange={(e) => handleUpdateSchedule(schedule.id, 'days', e.target.value)}
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-xs text-on-surface-variant">Thời gian (Giờ : Phút)</label>
-                              <div className="flex items-center gap-2">
-                                <select
-                                  className="input-glass flex-1 px-3 py-1.5 bg-background/50 border border-on-surface-variant/20 rounded-md text-sm cursor-pointer"
-                                  value={schedule.time ? schedule.time.split(' - ')[0] : ''}
-                                  onChange={(e) => {
-                                    const end = schedule.time ? schedule.time.split(' - ')[1] : '';
-                                    handleUpdateSchedule(schedule.id, 'time', `${e.target.value} - ${end || ''}`);
-                                  }}
-                                >
-                                  <option value="">Bắt đầu</option>
-                                  {Array.from({ length: 24 * 4 }).map((_, i) => {
-                                    const h = Math.floor(i / 4).toString().padStart(2, '0');
-                                    const m = ((i % 4) * 15).toString().padStart(2, '0');
-                                    return <option key={`start-${h}:${m}`} value={`${h}:${m}`}>{h}:{m}</option>;
-                                  })}
-                                </select>
-                                <span className="text-on-surface-variant font-bold">-</span>
-                                <select
-                                  className="input-glass flex-1 px-3 py-1.5 bg-background/50 border border-on-surface-variant/20 rounded-md text-sm cursor-pointer"
-                                  value={schedule.time ? schedule.time.split(' - ')[1] : ''}
-                                  onChange={(e) => {
-                                    const start = schedule.time ? schedule.time.split(' - ')[0] : '';
-                                    handleUpdateSchedule(schedule.id, 'time', `${start || ''} - ${e.target.value}`);
-                                  }}
-                                >
-                                  <option value="">Kết thúc</option>
-                                  {Array.from({ length: 24 * 4 }).map((_, i) => {
-                                    const h = Math.floor(i / 4).toString().padStart(2, '0');
-                                    const m = ((i % 4) * 15).toString().padStart(2, '0');
-                                    return <option key={`end-${h}:${m}`} value={`${h}:${m}`}>{h}:{m}</option>;
-                                  })}
-                                </select>
-                              </div>
-                            </div>
-                            <div className="space-y-1 md:col-span-2">
-                              <label className="text-xs text-on-surface-variant">Link Google Meet</label>
-                              <input
-                                type="url"
-                                className="input-glass w-full px-3 py-1.5 bg-background/50 border border-on-surface-variant/20 rounded-md text-sm"
-                                value={schedule.meetLink}
-                                onChange={(e) => handleUpdateSchedule(schedule.id, 'meetLink', e.target.value)}
-                                placeholder="https://meet.google.com/..."
-                              />
-                            </div>
-                          </div>
+                  <div className="rounded-xl border border-outline-variant bg-surface-container-low p-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-9 h-9 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-[20px]">calendar_view_week</span>
                         </div>
-                      ))}
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-semibold text-on-surface">
+                              Ca học &amp; Thời khóa biểu
+                            </h3>
+                            {modalMode === 'edit' && (
+                              <span className="rounded-full bg-primary-container px-2 py-0.5 text-xs font-semibold text-on-primary-container tabular-nums">
+                                {currentCourse.schedules?.length || 0} ca học
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-on-surface-variant mt-0.5">
+                            {modalMode === 'edit'
+                              ? 'Ca học được tổ chức riêng theo học kỳ, khung ca (Sáng/Chiều/Tối/Cuối tuần) và sĩ số. Lưu thông tin khóa học sẽ giữ nguyên toàn bộ ca hiện có.'
+                              : 'Sau khi tạo khóa học, bạn có thể mở và quản lý các ca học theo học kỳ & khung ca tại mục riêng Quản lý Ca học.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {modalMode === 'edit' && currentCourse.id ? (
+                        <Link
+                          href={`${ROUTES.admin_schedules}?courseId=${encodeURIComponent(currentCourse.id)}`}
+                          onClick={closeModal}
+                          className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary hover:opacity-90 transition-opacity shrink-0"
+                        >
+                          Quản lý ca học của khóa này →
+                        </Link>
+                      ) : (
+                        <Link
+                          href={ROUTES.admin_schedules}
+                          onClick={closeModal}
+                          className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors shrink-0"
+                        >
+                          Mở mục Quản lý Ca học →
+                        </Link>
+                      )}
                     </div>
-                  )}
+
+                    {modalMode === 'edit' && currentCourse.schedules && currentCourse.schedules.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {currentCourse.schedules.slice(0, 4).map((schedule) => (
+                          <div
+                            key={schedule.id}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs text-on-surface"
+                          >
+                            {schedule.code && (
+                              <span className="font-mono font-bold text-primary">{schedule.code}</span>
+                            )}
+                            <span className="font-medium">{schedule.name}</span>
+                            {schedule.time && (
+                              <span className="text-on-surface-variant">· {schedule.time}</span>
+                            )}
+                          </div>
+                        ))}
+                        {currentCourse.schedules.length > 4 && (
+                          <span className="inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium text-on-surface-variant">
+                            +{currentCourse.schedules.length - 4} ca khác
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </form>
             </div>

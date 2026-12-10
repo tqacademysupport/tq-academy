@@ -16,7 +16,15 @@ function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null)
 }
 
 export default function CoursesStorePage() {
-  const { courses, enrollCourse, isLoaded, purchasedCourseIds } = useCourses();
+  const {
+    courses,
+    enrollCourse,
+    isLoaded,
+    coursesLoading,
+    coursesError,
+    refreshCourses,
+    purchasedCourseIds,
+  } = useCourses({ status: 'active' });
   const router = useRouter();
 
   const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
@@ -52,7 +60,7 @@ export default function CoursesStorePage() {
   );
 
   useEffect(() => {
-    if (!isLoaded || !queryCourseId || activeCourses.length === 0) return;
+    if (coursesLoading || !isLoaded || !queryCourseId || activeCourses.length === 0) return;
     if (handledQueryCourseRef.current === queryCourseId) return;
 
     const target = activeCourses.find((c) => c.id === queryCourseId);
@@ -69,9 +77,9 @@ export default function CoursesStorePage() {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
-  }, [isLoaded, queryCourseId, activeCourses]);
+  }, [coursesLoading, isLoaded, queryCourseId, activeCourses]);
 
-  if (!isLoaded) return null;
+  const isCatalogLoading = coursesLoading || !isLoaded;
 
   const getEffectiveStudents = (course: Course & { realStudentCount?: number }) => {
     return course?.realStudentCount || 0;
@@ -186,6 +194,82 @@ export default function CoursesStorePage() {
         </div>
       </div>
 
+      {/* Loading / Error / Empty / Courses Content */}
+      {isCatalogLoading ? (
+        <div className="space-y-8" aria-busy="true" aria-label="Đang tải danh sách khóa học">
+          <div className="glass-card rounded-3xl p-6 lg:p-10 border border-outline-variant/30 animate-pulse">
+            <div className="flex flex-col md:flex-row gap-6">
+              <div className="flex-1 space-y-4">
+                <div className="flex gap-2">
+                  <div className="h-6 w-36 rounded-full bg-surface-variant" />
+                  <div className="h-6 w-32 rounded-full bg-surface-variant" />
+                </div>
+                <div className="h-8 w-3/4 rounded-xl bg-surface-variant" />
+                <div className="h-4 w-full max-w-xl rounded bg-surface-variant" />
+                <div className="h-4 w-2/3 max-w-md rounded bg-surface-variant" />
+                <div className="flex gap-3 pt-2">
+                  <div className="h-11 w-44 rounded-xl bg-surface-variant" />
+                  <div className="h-11 w-40 rounded-xl bg-surface-variant" />
+                </div>
+              </div>
+              <div className="hidden lg:flex w-[320px] shrink-0 flex-col gap-3">
+                <div className="h-20 rounded-2xl bg-surface-variant" />
+                <div className="h-20 rounded-2xl bg-surface-variant" />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="glass-card rounded-3xl overflow-hidden border border-outline-variant/30 animate-pulse"
+              >
+                <div className="h-48 bg-surface-variant" />
+                <div className="p-5 space-y-3">
+                  <div className="h-5 w-4/5 rounded bg-surface-variant" />
+                  <div className="h-3.5 w-1/2 rounded bg-surface-variant" />
+                  <div className="flex gap-2 pt-1">
+                    <div className="h-6 w-20 rounded-md bg-surface-variant" />
+                    <div className="h-6 w-20 rounded-md bg-surface-variant" />
+                  </div>
+                  <div className="pt-4 border-t border-outline-variant/30 flex items-center justify-between">
+                    <div className="h-4 w-24 rounded bg-surface-variant" />
+                    <div className="h-9 w-24 rounded-xl bg-surface-variant" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : coursesError && activeCourses.length === 0 ? (
+        <div className="glass-card rounded-3xl border border-outline-variant/40 p-10 text-center space-y-3 mb-12">
+          <span className="material-symbols-outlined text-4xl text-error">cloud_off</span>
+          <h2 className="text-lg font-bold text-on-surface">Không thể tải danh sách khóa học</h2>
+          <p className="text-sm text-on-surface-variant max-w-md mx-auto">
+            Kết nối tới máy chủ tạm thời bị gián đoạn. Vui lòng thử tải lại để xem các lớp đang mở.
+          </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => refreshCourses(true)}
+              className="btn-primary px-5 py-2.5 rounded-xl font-semibold text-sm inline-flex items-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px]">refresh</span>
+              Thử lại
+            </button>
+          </div>
+        </div>
+      ) : activeCourses.length === 0 ? (
+        <div className="glass-card rounded-3xl border border-outline-variant/40 p-10 text-center space-y-2 mb-12">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant">school</span>
+          <h2 className="text-lg font-bold text-on-surface">Hiện chưa có khóa học đang mở ghi danh</h2>
+          <p className="text-sm text-on-surface-variant">
+            Ban Đào tạo đang cập nhật lịch khai giảng mới. Bạn vui lòng quay lại sau hoặc liên hệ bộ phận học vụ.
+          </p>
+        </div>
+      ) : (
+        <>
       {/* Hero Banner (Feature Course) */}
       {activeCourses.length > 0 && (
         <div
@@ -403,6 +487,7 @@ export default function CoursesStorePage() {
       )}
 
       {/* Individual Courses Section */}
+      {singles.length > 0 && (
       <div className="mb-12">
         <h2 className="text-headline-sm font-bold text-on-surface mb-6 flex items-center gap-2">
           <span className="material-symbols-outlined text-primary text-3xl">play_lesson</span>
@@ -502,6 +587,9 @@ export default function CoursesStorePage() {
           })}
         </div>
       </div>
+      )}
+        </>
+      )}
 
       {/* Course Detail Modal */}
       {selectedCourse && (

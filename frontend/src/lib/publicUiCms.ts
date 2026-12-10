@@ -56,10 +56,10 @@ export interface PublicUiCmsConfig {
 export const DEFAULT_PUBLIC_UI_CMS: PublicUiCmsConfig = {
   hero: {
     eyebrow: 'Tuyển sinh Khóa mới · 2026',
-    titleLine1: 'Học Thực Chiến',
-    titleLine2: 'Cùng Giảng Viên',
+    titleLine1: 'Học Facebook Ads, TikTok Ads',
+    titleLine2: 'và vận hành livestream',
     description:
-      'Lịch học cố định theo ca, sửa bài trực tiếp 1-1 ngay trên lớp. Lưu trữ 100% video ghi hình buổi học, kho giáo trình riêng và nhắc lịch tự động qua Gmail.',
+      'Học trực tiếp theo ca cố định, được giảng viên sửa bài trực tiếp ngay tại lớp và xem lại trọn buổi học cùng giáo trình mọi lúc.',
     primaryCtaLabel: 'Khám phá Khóa học',
     primaryCtaHref: '/academy',
     secondaryCtaLabel: 'Cổng học viên',
@@ -179,6 +179,16 @@ function sanitizeLegacyFurniroImage(src: string | undefined, idx = 0): string {
   return src
 }
 
+const LEGACY_GENERIC_HERO_TITLES: ReadonlyArray<[string, string]> = [
+  ['học thực chiến', 'cùng giảng viên'],
+]
+
+function isLegacyGenericHero(line1?: string, line2?: string): boolean {
+  const n1 = (line1 || '').trim().toLowerCase()
+  const n2 = (line2 || '').trim().toLowerCase()
+  return LEGACY_GENERIC_HERO_TITLES.some(([old1, old2]) => n1 === old1 && n2 === old2)
+}
+
 export function parsePublicUiCms(rawContent?: string | null): PublicUiCmsConfig {
   if (!rawContent) return DEFAULT_PUBLIC_UI_CMS
   try {
@@ -200,6 +210,11 @@ export function parsePublicUiCms(rawContent?: string | null): PublicUiCmsConfig 
     const mergedHero = {
       ...DEFAULT_PUBLIC_UI_CMS.hero,
       ...(parsed.hero || {}),
+    }
+    if (isLegacyGenericHero(parsed.hero?.titleLine1, parsed.hero?.titleLine2)) {
+      mergedHero.titleLine1 = DEFAULT_PUBLIC_UI_CMS.hero.titleLine1
+      mergedHero.titleLine2 = DEFAULT_PUBLIC_UI_CMS.hero.titleLine2
+      mergedHero.description = DEFAULT_PUBLIC_UI_CMS.hero.description
     }
     mergedHero.heroImage = sanitizeLegacyFurniroImage(mergedHero.heroImage, 0)
 

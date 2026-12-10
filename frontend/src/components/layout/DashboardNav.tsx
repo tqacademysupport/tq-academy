@@ -189,15 +189,27 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                   <span className="text-[15px] text-on-surface">Hồ sơ cá nhân</span>
                 </Link>
                 {role === 'INSTRUCTOR' ? (
-                  <Link href={ROUTES.instructor_schedule} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                    <span className="material-symbols-outlined text-[20px] text-on-surface-variant">event_available</span>
-                    <span className="text-[15px] text-on-surface">Lịch dạy của tôi</span>
-                  </Link>
+                  <>
+                    <Link href={ROUTES.instructor_schedule} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
+                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">event_available</span>
+                      <span className="text-[15px] text-on-surface">Lịch dạy của tôi</span>
+                    </Link>
+                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
+                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_view_week</span>
+                      <span className="text-[15px] text-on-surface">Quản lý Ca học</span>
+                    </Link>
+                  </>
                 ) : role === 'ADMIN' ? (
-                  <Link href={ROUTES.admin_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                    <span className="material-symbols-outlined text-[20px] text-on-surface-variant">play_lesson</span>
-                    <span className="text-[15px] text-on-surface">Quản lý khóa học</span>
-                  </Link>
+                  <>
+                    <Link href={ROUTES.admin_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
+                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">play_lesson</span>
+                      <span className="text-[15px] text-on-surface">Quản lý khóa học</span>
+                    </Link>
+                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
+                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_view_week</span>
+                      <span className="text-[15px] text-on-surface">Quản lý Ca học</span>
+                    </Link>
+                  </>
                 ) : (
                   <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
                     <span className="material-symbols-outlined text-[20px] text-on-surface-variant">local_library</span>

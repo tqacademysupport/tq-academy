@@ -376,7 +376,7 @@
     --furniro-card: #FFFFFF;
     --furniro-ink: #0F2942;
     --furniro-muted: #64748B;
-    --scale-h1: clamp(2rem, 1.55rem + 1.85vw, 3.1rem);
+    --scale-h1: clamp(1.75rem, 1.32rem + 1.45vw, 2.65rem);
     --scale-h2: clamp(1.5rem, 1.25rem + 1vw, 2.15rem);
     --scale-h3: clamp(1.05rem, 0.98rem + 0.35vw, 1.225rem);
     --scale-section-y: clamp(3rem, 5vw, 4.75rem);
@@ -433,7 +433,7 @@
 
   .furniro-h1 {
     font-size: var(--scale-h1);
-    line-height: 1.14;
+    line-height: 1.18;
     letter-spacing: -0.024em;
   }
 

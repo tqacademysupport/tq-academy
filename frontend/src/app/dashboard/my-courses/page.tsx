@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 
 import { useCourses } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
@@ -9,10 +10,8 @@ import withReactContent from 'sweetalert2-react-content';
 const MySwal = withReactContent(Swal);
 
 export default function MyCoursesPage() {
-  const { courses, purchasedCourseIds, enrollments, isLoaded, registerSchedule, updateEnrollmentProgress } = useCourses();
+  const { courses, purchasedCourseIds, enrollments, isLoaded, updateEnrollmentProgress } = useCourses();
   const { settings } = useRole();
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [selectedSchedulesMap, setSelectedSchedulesMap] = useState<Record<string, string[]>>({});
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
   const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
 
@@ -47,12 +46,6 @@ export default function MyCoursesPage() {
     } else {
       setExpandedCourseId(courseId);
       setDemoState('idle');
-      // Initialize selected schedules
-      const enrollment = enrollments.find(e => e.courseId === courseId);
-      if (enrollment) {
-        const ids = enrollment.registeredSchedules?.map(s => s.id) || (enrollment.registeredScheduleId ? [enrollment.registeredScheduleId] : []);
-        setSelectedSchedulesMap(prev => ({ ...prev, [courseId]: ids }));
-      }
     }
   };
 
@@ -60,29 +53,8 @@ export default function MyCoursesPage() {
 
   const myPurchasedCourses = courses.filter(course => purchasedCourseIds.has(course.id));
 
-  const handleRegister = async (courseId: string, scheduleIds: string[]) => {
-    setIsRegistering(true);
-    const success = await registerSchedule(courseId, scheduleIds);
-    setIsRegistering(false);
-    if (success) {
-      MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Cập nhật đăng ký ca học thành công!' })
-    } else {
-      MySwal.fire({ icon: 'error', title: 'Thất bại', text: 'Cập nhật thất bại, vui lòng thử lại.' })
-    }
-  };
-
-  const handleToggleSchedule = (courseId: string, scheduleId: string) => {
-    setSelectedSchedulesMap(prev => {
-      const current = prev[courseId] || [];
-      if (current.includes(scheduleId)) {
-        return { ...prev, [courseId]: current.filter(id => id !== scheduleId) };
-      }
-      return { ...prev, [courseId]: [...current, scheduleId] };
-    });
-  };
-
   const handleOpenMeet = (link: string) => {
-    window.open(link, '_blank');
+    window.open(link, '_blank', 'noopener,noreferrer');
   };
 
   const handleToggleLesson = async (courseId: string, idx: number) => {
@@ -98,7 +70,7 @@ export default function MyCoursesPage() {
       <div className="mb-6">
         <h1 className="academy-page-title text-on-surface">Khóa học của tôi</h1>
         <p className="text-on-surface-variant font-body-md mt-2">
-          Hành trình nâng cấp kỹ năng của bạn. Đừng quên đăng ký Ca học Live để tương tác trực tiếp với Người hướng dẫn!
+          Theo dõi tiến độ học tập, lộ trình khóa học và thời khóa biểu ca học do trung tâm sắp xếp.
         </p>
       </div>
 
@@ -265,7 +237,7 @@ export default function MyCoursesPage() {
                   <div className="mt-auto space-y-2">
               <div className="p-3 bg-surface-variant/30 rounded-xl border border-outline-variant/30 text-sm text-on-surface-variant mb-4">
                 <p>Khóa học này được tổ chức dưới dạng <strong>Live Class (Google Meet)</strong>.</p>
-                <p className="mt-1">Vui lòng xem lịch và đăng ký Ca học ở bảng bên cạnh.</p>
+                <p className="mt-1">Lịch ca học do trung tâm chủ động xếp cố định và hiển thị ở bảng bên cạnh.</p>
               </div>
               <button onClick={() => {
                 if (settings?.contact_zalo) {
@@ -280,88 +252,116 @@ export default function MyCoursesPage() {
             </div>
           </div>
 
-          {/* Right: Live Class Schedules */}
+          {/* Right: Live Class Schedules (Read-only — assigned by center) */}
           <div className="flex-1 flex flex-col bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/20">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-full bg-tertiary/20 flex items-center justify-center text-tertiary">
-                <span className="material-symbols-outlined">video_camera_front</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-tertiary/20 flex items-center justify-center text-tertiary">
+                  <span className="material-symbols-outlined">video_camera_front</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-on-surface">Lịch Ca học (Live Class)</h3>
+                  <p className="text-sm text-on-surface-variant">Do trung tâm sắp xếp · Chế độ xem</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-on-surface">Đăng ký Ca học (Live Class)</h3>
-                <p className="text-sm text-on-surface-variant">Học trực tuyến qua Google Meet</p>
-              </div>
+              <Link
+                href="/dashboard/schedule"
+                className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+              >
+                <span className="material-symbols-outlined text-[15px]">calendar_month</span>
+                Xem toàn bộ lịch học
+              </Link>
             </div>
 
-            {course.schedules && course.schedules.length > 0 ? (
-              <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {course.schedules.map((schedule) => {
-                    const enrollment = enrollments.find(e => e.courseId === course.id);
-                    const isRegistered = enrollment?.registeredSchedules?.some((s: any) => typeof s === 'string' ? s === schedule.id : s?.id === schedule.id) || enrollment?.registeredScheduleId === schedule.id;
-                    const isSelected = (selectedSchedulesMap[course.id] || []).includes(schedule.id);
+            {(() => {
+              const assignedIds = new Set<string>([
+                ...(enrollment?.registeredSchedules || []).map((s: any) => (typeof s === 'string' ? s : s?.id)).filter(Boolean),
+                ...(enrollment?.registeredScheduleId ? [enrollment.registeredScheduleId] : []),
+              ]);
+              const assignedSchedules = (course.schedules || []).filter((s) => assignedIds.has(s.id));
 
-                    return (
-                      <div key={schedule.id} className={`p-4 rounded-2xl border transition-all cursor-pointer ${isSelected ? 'bg-primary/5 border-primary/50' : 'bg-surface-variant/30 border-outline-variant/30 hover:border-tertiary/40'}`} onClick={() => handleToggleSchedule(course.id, schedule.id)}>
-                        <div className="flex justify-between items-start mb-2">
-                          <div className="flex items-center gap-2">
-                            <div className={`w-5 h-5 rounded border flex items-center justify-center ${isSelected ? 'bg-primary border-primary text-on-primary' : 'border-outline-variant/50 bg-surface'}`}>
-                              {isSelected && <span className="material-symbols-outlined text-[14px]">check</span>}
+              if (assignedSchedules.length > 0) {
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {assignedSchedules.map((schedule) => (
+                      <div key={schedule.id} className="p-4 rounded-2xl border bg-primary/5 border-primary/40 flex flex-col justify-between gap-3">
+                        <div>
+                          <div className="flex justify-between items-start gap-2 mb-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {schedule.code && (
+                                <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-on-surface border border-outline-variant">
+                                  {schedule.code}
+                                </span>
+                              )}
+                              <h4 className="font-bold text-on-surface text-sm truncate">{schedule.name}</h4>
                             </div>
-                            <h4 className="font-bold text-on-surface text-sm">{schedule.name}</h4>
-                          </div>
-                          {isRegistered && (
-                            <span className="px-1.5 py-0.5 bg-green-500/20 text-green-400 text-[9px] font-bold rounded flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[10px]">check_circle</span>
+                            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold rounded-full flex items-center gap-1 shrink-0">
+                              <span className="material-symbols-outlined text-[12px]">check_circle</span>
+                              Đã xếp lịch
                             </span>
-                          )}
-                        </div>
-                        
-                        <div className="space-y-1 mb-3 pl-7">
-                          <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
-                            <span className="material-symbols-outlined text-[14px]">calendar_month</span>
-                            <span className="font-medium">{schedule.days || 'Chưa cập nhật ngày'}</span>
                           </div>
-                          <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
-                            <span className="material-symbols-outlined text-[14px]">schedule</span>
-                            <span className="font-medium">Thời gian (Từ - Đến): {schedule.time}</span>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
+                              <span className="material-symbols-outlined text-[14px]">calendar_month</span>
+                              <span className="font-medium">{schedule.days || 'Lịch cố định'}</span>
+                            </div>
+                            <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
+                              <span className="material-symbols-outlined text-[14px]">schedule</span>
+                              <span className="font-medium">Khung giờ: {schedule.time}</span>
+                            </div>
+                            {schedule.room && (
+                              <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
+                                <span className="material-symbols-outlined text-[14px]">meeting_room</span>
+                                <span className="font-medium">{schedule.room}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
 
-                        {isRegistered && (
-                          <button 
-                            onClick={(e) => { e.stopPropagation(); handleOpenMeet(schedule.meetLink); }}
-                            className="ml-7 w-[calc(100%-28px)] py-1.5 rounded-lg bg-blue-600/90 hover:bg-blue-500 text-white font-medium transition-all flex items-center justify-center gap-1 shadow-md text-[13px]"
+                        {schedule.meetLink && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenMeet(schedule.meetLink)}
+                            className="w-full py-2 rounded-lg bg-blue-600/90 hover:bg-blue-500 text-white font-medium transition-all flex items-center justify-center gap-1.5 shadow-sm text-[13px]"
                           >
                             <img src="https://img.icons8.com/color/48/google-meet--v1.png" alt="Google Meet" className="w-4 h-4" />
-                            Tham gia Meet
+                            Tham gia phòng học
                           </button>
                         )}
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
+                );
+              }
+
+              return (
+                <div className="flex-1 flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-dashed border-outline-variant bg-surface-variant/20 space-y-2">
+                  <span className="material-symbols-outlined text-4xl text-outline">event_upcoming</span>
+                  <p className="text-sm font-semibold text-on-surface">
+                    Trung tâm đang sắp xếp ca học cho bạn ở khóa này
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-md">
+                    Ngay khi có lịch học chính thức, hệ thống sẽ gửi thông báo qua email và hiển thị chi tiết phòng học tại đây.
+                  </p>
                 </div>
-                
-                <button 
-                  onClick={() => handleRegister(course.id, selectedSchedulesMap[course.id] || [])}
-                  disabled={isRegistering}
-                  className="w-full py-3 rounded-lg bg-primary hover:opacity-90 text-on-primary font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
-                >
-                  <span className="material-symbols-outlined text-[20px]">save</span>
-                  {isRegistering ? 'Đang lưu...' : 'Lưu đăng ký Ca học'}
-                </button>
+              );
+            })()}
+
+            <div className="mt-auto pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-outline-variant/20">
+              <div className="flex items-start gap-2.5 text-xs text-on-surface-variant">
+                <span className="material-symbols-outlined text-tertiary text-[18px] mt-0.5 shrink-0">info</span>
+                <p className="leading-relaxed">
+                  Lịch học do trung tâm chủ động sắp xếp và thông báo qua email. Học viên không tự đổi ca trên hệ thống.
+                </p>
               </div>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center opacity-70 p-6">
-                <span className="material-symbols-outlined text-4xl mb-2 text-outline">event_busy</span>
-                <p className="text-on-surface-variant">Khóa học này hiện chưa có lịch Live Class.</p>
-              </div>
-            )}
-            
-            <div className="mt-auto pt-6 flex items-start gap-3 opacity-80">
-              <span className="material-symbols-outlined text-tertiary text-[20px] mt-0.5">info</span>
-              <p className="text-xs text-on-surface-variant leading-relaxed">
-                Sau khi bấm <strong>"Đăng ký"</strong>, link phòng học Google Meet sẽ hiện ra ngay lập tức. Sếp/Học viên nhớ lưu lại khung giờ để vào học đúng giờ nhé. Nếu người hướng dẫn thêm link mới, hệ thống sẽ tự động cập nhật tại đây.
-              </p>
+              <Link
+                href="/contact"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors whitespace-nowrap shrink-0"
+              >
+                <span className="material-symbols-outlined text-[15px]">support_agent</span>
+                Lịch chưa phù hợp? Liên hệ trung tâm xếp lịch mới
+              </Link>
             </div>
           </div>
         </div>

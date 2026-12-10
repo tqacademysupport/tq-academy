@@ -4,8 +4,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -57,6 +58,7 @@ model User {
   authoredStudyDocuments  StudyDocument[]             @relation("StudyDocumentAuthor")
   userNotifications       UserNotification[]
   announcementsCreated    Announcement[]              @relation("AnnouncementAuthor")
+  sessionAttendances      SessionAttendance[]
 
   @@index([role])
   @@index([createdAt])
@@ -174,15 +176,71 @@ model Course {
 }
 
 model Schedule {
-  id       String @id @default(uuid())
-  courseId String
-  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  name     String
-  days     String @default("")
-  time     String
-  meetLink String
+  id             String   @id @default(uuid())
+  courseId       String
+  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  name           String
+  days           String   @default("")
+  startDate      String   @default("") // YYYY-MM-DD
+  endDate        String   @default("") // YYYY-MM-DD
+  time           String
+  meetLink       String
+  code           String   @default("")
+  semester       String   @default("HK1-2026")
+  shiftType      String   @default("TOI")
+  room           String   @default("Online · Google Meet")
+  instructorName String   @default("")
+  maxStudents    Int      @default(30)
+  status         String   @default("OPEN")
+  note           String   @default("")
+  isPublished    Boolean  @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+  overrides      ScheduleSessionOverride[]
+  attendances    SessionAttendance[]
 
   @@index([courseId])
+  @@index([courseId, status])
+  @@index([semester])
+  @@index([shiftType])
+  @@index([isPublished])
+}
+
+model SessionAttendance {
+  id          String   @id @default(uuid())
+  scheduleId  String
+  schedule    Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  sessionDate String   // YYYY-MM-DD (Asia/Ho_Chi_Minh)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String   @default("PRESENT") // PRESENT | ABSENT | EXCUSED | LATE
+  note        String   @default("")
+  markedById  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@unique([scheduleId, sessionDate, userId])
+  @@index([scheduleId, sessionDate])
+  @@index([userId, sessionDate])
+}
+
+model ScheduleSessionOverride {
+  id           String   @id @default(uuid())
+  scheduleId   String
+  schedule     Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  type         String   @default("RESCHEDULED") // RESCHEDULED | MAKEUP | CANCELLED
+  originalDate String   @default("") // YYYY-MM-DD
+  sessionDate  String   // YYYY-MM-DD
+  time         String   // HH:mm - HH:mm
+  room         String   @default("")
+  meetLink     String   @default("")
+  note         String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@index([scheduleId, sessionDate])
+  @@index([sessionDate])
 }
 
 model Enrollment {
@@ -205,6 +263,8 @@ model Enrollment {
   @@unique([courseId, userId])
   @@index([userId, createdAt])
   @@index([courseId, createdAt])
+  @@index([createdAt])
+  @@index([updatedAt])
 }
 
 model Page {
@@ -232,6 +292,8 @@ model Post {
   status    String   @default("Báº£n nhÃ¡p")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
 }
 
 model Notification {
@@ -241,6 +303,9 @@ model Notification {
   type       String             @default("ADMIN") // Ä�á»ƒ phÃ¢n biá»‡t vá»›i thÃ´ng bÃ¡o tá»± Ä‘á»™ng (náº¿u cáº§n sau nÃ y)
   createdAt  DateTime           @default(now())
   recipients UserNotification[]
+
+  @@index([createdAt])
+  @@index([type, createdAt])
 }
 
 model Voucher {
@@ -322,6 +387,9 @@ model SupportTicket {
   replyMessage String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([subject, email])
 }
 
 model AgencyDiscount {
@@ -425,6 +493,8 @@ model StudyDocument {
   @@index([accessLevel, createdAt])
   @@index([authorId])
   @@index([documentKey, status])
+  @@index([status, createdAt])
+  @@index([status, accessLevel, createdAt])
 }
 
 // LMS foundation: additive models keep the current TQMEDIA API backward-compatible.
@@ -990,6 +1060,9 @@ model SessionRecording {
   instructorName String   @default("Giảng viên")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  @@index([courseId, sessionDate])
+  @@index([createdAt])
 }
 
 model AbsenceRequest {
@@ -1010,6 +1083,10 @@ model AbsenceRequest {
   reviewedAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([courseId, status, createdAt])
+  @@index([status, createdAt])
 }
 
 model EmailLog {
@@ -1021,4 +1098,9 @@ model EmailLog {
   error     String?
   courseId  String?
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([courseId, createdAt])
+  @@index([toEmail, createdAt])
 }

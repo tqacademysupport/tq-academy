@@ -147,6 +147,20 @@ export async function fetchCachedJson<T>(
   return requestPromise
 }
 
+export function getClientCache<T>(
+  url: string,
+  options?: Pick<CachedFetchOptions, 'headers' | 'cacheKey'>
+): T | undefined {
+  const key = resolveCacheKey(url, options)
+  const cached = responseCache.get(key)
+  if (!cached) return undefined
+  if (Date.now() >= cached.expiresAt) {
+    responseCache.delete(key)
+    return undefined
+  }
+  return cached.value as T
+}
+
 export function setClientCache<T>(
   url: string,
   value: T,

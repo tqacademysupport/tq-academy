@@ -46,6 +46,8 @@ export default function RecordingsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editing, setEditing] = useState<RecordingItem | null>(null)
   const [courseId, setCourseId] = useState('')
+  const [scheduleIdParam, setScheduleIdParam] = useState<string>('')
+  const [dateParam, setDateParam] = useState<string>('')
   const [title, setTitle] = useState('')
   const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [videoUrl, setVideoUrl] = useState('')
@@ -79,6 +81,25 @@ export default function RecordingsPage() {
     fetchRecordings()
   }, [fetchRecordings])
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const qCourseId = params.get('courseId')
+    const qScheduleId = params.get('scheduleId')
+    const qDate = params.get('date')
+    if (qCourseId) {
+      setSelectedCourseFilter(qCourseId)
+      setCourseId(qCourseId)
+    }
+    if (qScheduleId) {
+      setScheduleIdParam(qScheduleId)
+    }
+    if (qDate && /^\d{4}-\d{2}-\d{2}$/.test(qDate)) {
+      setDateParam(qDate)
+      setSessionDate(qDate)
+    }
+  }, [])
+
   const filteredRecordings = useMemo(() => {
     if (selectedCourseFilter === 'ALL') return recordings
     return recordings.filter((r) => r.courseId === selectedCourseFilter)
@@ -86,9 +107,9 @@ export default function RecordingsPage() {
 
   const openCreate = () => {
     setEditing(null)
-    setCourseId(courses[0]?.id || '')
+    setCourseId(selectedCourseFilter !== 'ALL' ? selectedCourseFilter : courses[0]?.id || '')
     setTitle('')
-    setSessionDate(new Date().toISOString().slice(0, 10))
+    setSessionDate(dateParam || new Date().toISOString().slice(0, 10))
     setVideoUrl('')
     setDuration('')
     setSummary('')
@@ -124,6 +145,7 @@ export default function RecordingsPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           courseId,
+          scheduleId: scheduleIdParam || undefined,
           title,
           sessionDate,
           videoUrl,

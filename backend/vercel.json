@@ -1,7 +1,7 @@
 {
   "version": 2,
   "regions": ["icn1"],
-  "buildCommand": "npx prisma generate --schema=prisma/schema.postgresql.prisma",
+  "buildCommand": "npx prisma generate --schema=prisma/schema.postgresql.prisma && npx prisma db push --schema=prisma/schema.postgresql.prisma --skip-generate",
   "functions": {
     "api/index.ts": {
       "includeFiles": "node_modules/.prisma/client/**"

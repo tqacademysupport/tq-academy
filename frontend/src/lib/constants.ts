@@ -21,6 +21,7 @@ export const ROUTES = {
   // Admin academic routes
   users: '/dashboard/admin/users',
   admin_courses: '/dashboard/admin/courses',
+  admin_schedules: '/dashboard/admin/schedules',
   admin_enrollments: '/dashboard/admin/enrollments',
   admin_blog: '/dashboard/admin/blog',
   admin_vouchers: '/dashboard/admin/vouchers',
@@ -116,6 +117,7 @@ export const MENU_STUDENT_ACADEMIC: NavItem[] = [
 export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
   { label: 'Tổng quan Giảng dạy', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Lịch dạy Hôm nay', href: ROUTES.instructor_schedule, icon: 'event_available' },
+  { label: 'Quản lý Ca học', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
   { label: 'Xếp lớp & Ca học', href: ROUTES.schedule, icon: 'calendar_month' },
   { label: 'Video buổi học (Recording)', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Duyệt đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
@@ -133,6 +135,7 @@ export const MENU_INSTRUCTOR_CAMPUS: NavItem[] = [
 export const MENU_ADMIN_ACADEMIC: NavItem[] = [
   { label: 'Tổng quan Học viện', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Khóa học & Giáo trình', href: ROUTES.admin_courses, icon: 'play_lesson' },
+  { label: 'Quản lý Ca học', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
   { label: 'Xếp lớp & Ca học', href: ROUTES.schedule, icon: 'calendar_month' },
   { label: 'Video buổi học (Recording)', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Duyệt đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },

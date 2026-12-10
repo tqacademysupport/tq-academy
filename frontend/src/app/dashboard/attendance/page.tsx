@@ -30,6 +30,11 @@ export default function AttendancePage() {
   const [requests, setRequests] = useState<AbsenceItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL')
+  const [contextFilter, setContextFilter] = useState<{
+    courseId?: string
+    scheduleId?: string
+    date?: string
+  } | null>(null)
 
   // Student submit form
   const [courseId, setCourseId] = useState('')
@@ -77,10 +82,34 @@ export default function AttendancePage() {
     fetchRequests()
   }, [fetchRequests])
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const qCourseId = params.get('courseId') || ''
+    const qScheduleId = params.get('scheduleId') || ''
+    const qDate = params.get('date') || ''
+    if (qCourseId) setCourseId(qCourseId)
+    if (qScheduleId) setScheduleId(qScheduleId)
+    if (qDate && /^\d{4}-\d{2}-\d{2}$/.test(qDate)) setSessionDate(qDate)
+    if (qCourseId || qScheduleId || qDate) {
+      setContextFilter({
+        courseId: qCourseId || undefined,
+        scheduleId: qScheduleId || undefined,
+        date: qDate || undefined,
+      })
+    }
+  }, [])
+
   const filteredRequests = useMemo(() => {
-    if (statusFilter === 'ALL') return requests
-    return requests.filter((r) => r.status === statusFilter)
-  }, [requests, statusFilter])
+    return requests.filter((r) => {
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false
+      if (isStaff && contextFilter) {
+        if (contextFilter.courseId && r.courseId !== contextFilter.courseId) return false
+        if (contextFilter.date && r.sessionDate !== contextFilter.date) return false
+      }
+      return true
+    })
+  }, [requests, statusFilter, isStaff, contextFilter])
 
   const handleSubmitAbsence = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -298,6 +327,22 @@ export default function AttendancePage() {
       )}
 
       {/* Filter Tabs */}
+      {isStaff && contextFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-container/40 px-4 py-2.5 text-xs">
+          <span className="font-medium text-on-surface">
+            Đang lọc theo buổi học từ Thời khóa biểu
+            {contextFilter.date ? ` · Ngày ${contextFilter.date}` : ''}.
+          </span>
+          <button
+            type="button"
+            onClick={() => setContextFilter(null)}
+            className="font-bold text-primary hover:underline"
+          >
+            Xem tất cả đơn
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'ALL' as const, label: `Tất cả (${requests.length})` },
