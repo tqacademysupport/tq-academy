@@ -450,7 +450,7 @@ export default function AcademyHome() {
         {/* =================================================================
             1. ARCHITECTURAL SPLIT HERO — Crisp Academic Hierarchy, Unobstructed Photo
             ================================================================= */}
-        <section className="tq-hero-surface border-b border-slate-200/85 dark:border-white/10">
+        <section className="tq-hero-surface border-b border-slate-200 dark:border-white/10">
           <div
             data-tq-hero
             className="furniro-container py-9 sm:py-12 lg:py-16 grid gap-8 lg:grid-cols-12 lg:gap-10 items-center"
@@ -590,7 +590,8 @@ export default function AcademyHome() {
                     className="object-cover object-center"
                   />
                   {/* Subtle top-left non-intrusive live pill */}
-                  <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0F2942]/88 backdrop-blur-xs px-3 py-1.5 text-[11px] font-semibold shadow-sm"
+                  <div
+                    className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0F2942]/90 backdrop-blur-xs px-3 py-1.5 text-[11px] font-semibold shadow-sm"
                     style={{ color: '#FFFFFF' }}
                   >
                     <span className="size-2 rounded-full bg-[#34D399]" aria-hidden="true" />
@@ -730,7 +731,7 @@ export default function AcademyHome() {
             ================================================================= */}
         <section
           id="chuong-trinh"
-          className="scroll-mt-20 border-y border-slate-200/85 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#0E1623] py-12 lg:py-16"
+          className="scroll-mt-20 border-y border-slate-200 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#0E1623] py-12 lg:py-16"
           aria-labelledby="courses-title"
           data-tq-reveal
         >
@@ -825,7 +826,7 @@ export default function AcademyHome() {
                             onClick={() => toggleSave(course.id)}
                             title={isSaved ? 'Bỏ lưu khóa học' : 'Lưu khóa học'}
                             aria-label={isSaved ? 'Bỏ lưu khóa học' : 'Lưu khóa học'}
-                            className="grid size-8 cursor-pointer place-items-center rounded-lg bg-white/92 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-rose-600"
+                            className="grid size-8 cursor-pointer place-items-center rounded-lg bg-white/95 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-rose-600"
                           >
                             <span
                               className={`material-symbols-outlined text-[17px] ${
@@ -841,7 +842,7 @@ export default function AcademyHome() {
                             onClick={() => handleShareCourse(course.id)}
                             title="Sao chép liên kết khóa học"
                             aria-label="Sao chép liên kết khóa học"
-                            className="grid size-8 cursor-pointer place-items-center rounded-lg bg-white/92 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-[#102A4C]"
+                            className="grid size-8 cursor-pointer place-items-center rounded-lg bg-white/95 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-[#102A4C]"
                           >
                             <span className="material-symbols-outlined text-[17px]">share</span>
                           </button>
@@ -942,7 +943,7 @@ export default function AcademyHome() {
             ================================================================= */}
         <section
           id="khong-gian"
-          className="tq-navy-band scroll-mt-20 py-13 lg:py-16"
+          className="tq-navy-band scroll-mt-20 py-14 lg:py-16"
           aria-labelledby="rooms-title"
           data-tq-reveal
         >
@@ -994,7 +995,7 @@ export default function AcademyHome() {
                         onClick={() => setActiveRoomIdx(idx)}
                         className={`w-full cursor-pointer rounded-xl border px-4 py-3 text-left transition-all flex items-center justify-between gap-3 ${
                           selected
-                            ? 'border-emerald-400/50 bg-white/12 shadow-sm'
+                            ? 'border-emerald-400/50 bg-white/[0.12] shadow-sm'
                             : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08]'
                         }`}
                       >

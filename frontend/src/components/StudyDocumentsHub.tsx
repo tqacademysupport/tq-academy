@@ -398,7 +398,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               onClick={() => setViewMode('grid')}
               aria-pressed={viewMode === 'grid'}
               title="Dạng thẻ học liệu"
-              className={`size-7.5 inline-flex items-center justify-center rounded-md transition-colors ${
+              className={`h-7 w-8 inline-flex items-center justify-center rounded-md transition-colors ${
                 viewMode === 'grid'
                   ? 'bg-white dark:bg-[#1A2639] text-[#102A4C] dark:text-white shadow-2xs'
                   : 'text-slate-500 hover:text-[#102A4C] dark:hover:text-white'
@@ -411,7 +411,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               onClick={() => setViewMode('list')}
               aria-pressed={viewMode === 'list'}
               title="Dạng bảng mục lục"
-              className={`size-7.5 inline-flex items-center justify-center rounded-md transition-colors ${
+              className={`h-7 w-8 inline-flex items-center justify-center rounded-md transition-colors ${
                 viewMode === 'list'
                   ? 'bg-white dark:bg-[#1A2639] text-[#102A4C] dark:text-white shadow-2xs'
                   : 'text-slate-500 hover:text-[#102A4C] dark:hover:text-white'

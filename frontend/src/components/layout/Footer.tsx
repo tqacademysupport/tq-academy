@@ -204,7 +204,7 @@ export default function Footer() {
         </div>
 
         {/* Bottom Copyright Rule */}
-        <div className="mt-9 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-slate-200/85 dark:border-white/10 py-5">
+        <div className="mt-9 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-slate-200 dark:border-white/10 py-5">
           <p className="mb-0 text-xs text-slate-600 dark:text-slate-400">{copyright}</p>
           <p className="mb-0 text-xs font-medium text-slate-500 dark:text-slate-400">
             Trung tâm Đào tạo Thực chiến · Hệ thống Học vụ Trực tuyến

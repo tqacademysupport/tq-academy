@@ -57,7 +57,7 @@ export function FurniroPageBanner({
   const resolvedSubtitle = subtitle || meta.subtitle
 
   return (
-    <section className="tq-hero-surface relative overflow-hidden border-b border-slate-200/85 dark:border-white/10">
+    <section className="tq-hero-surface relative overflow-hidden border-b border-slate-200 dark:border-white/10">
       <div className="furniro-container relative py-7 sm:py-8 lg:py-9 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div className="max-w-2xl space-y-2">
           <nav aria-label="Đường dẫn trang">
@@ -130,7 +130,7 @@ export function FurniroFeaturesStrip({
 
   return (
     <section
-      className="bg-white dark:bg-[#0D1522] py-8 lg:py-10 border-t border-slate-200/85 dark:border-white/10"
+      className="bg-white dark:bg-[#0D1522] py-8 lg:py-10 border-t border-slate-200 dark:border-white/10"
       aria-label="Cam kết đào tạo TQ Academy"
     >
       <ul className="furniro-container mb-0 grid list-none gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4 ps-0">

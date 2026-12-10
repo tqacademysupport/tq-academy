@@ -20,7 +20,7 @@ export default function TopNavbar() {
 
   return (
     <header
-      className="sticky top-0 z-40 bg-white/95 dark:bg-[#0D1522]/95 backdrop-blur-md supports-[backdrop-filter]:bg-white/90 border-b border-slate-200/85 dark:border-white/10"
+      className="sticky top-0 z-40 bg-white/95 dark:bg-[#0D1522]/95 backdrop-blur-md supports-[backdrop-filter]:bg-white/90 border-b border-slate-200 dark:border-white/10"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !menuOpen) return
         setOpenOnPath(null)
@@ -48,15 +48,15 @@ export default function TopNavbar() {
               className="h-7 lg:h-8 w-auto object-contain dark:bg-white dark:px-2 dark:py-1 dark:rounded-md"
             />
           </Link>
-          <span className="hidden xl:inline-flex items-center gap-1.5 border-l border-slate-200 dark:border-white/15 pl-3 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
+          <span className="hidden 2xl:inline-flex items-center gap-1.5 border-l border-slate-200 dark:border-white/15 pl-3 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
             <span className="size-1.5 rounded-full bg-[#19864C]" aria-hidden="true" />
             Đào tạo Thực chiến
           </span>
         </div>
 
         {/* Center: Segmented Pill Navigation */}
-        <nav aria-label="Điều hướng chính" className="hidden lg:block">
-          <ul className="mb-0 flex list-none items-center gap-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/75 dark:bg-white/[0.04] p-1 ps-1">
+        <nav aria-label="Điều hướng chính" className="hidden lg:block shrink-0">
+          <ul className="mb-0 flex list-none items-center gap-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/[0.04] p-1 ps-1">
             {TOP_NAV_ITEMS.map((item) => {
               const href = item.href || '/'
               const active = isCurrent(href)
@@ -65,7 +65,7 @@ export default function TopNavbar() {
                   <Link
                     href={href}
                     aria-current={active ? 'page' : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-[0.875rem] no-underline transition-all ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[0.875rem] whitespace-nowrap no-underline transition-all ${
                       active
                         ? 'bg-white dark:bg-[#18263A] text-[#102A4C] dark:text-white font-semibold shadow-[0_1px_3px_rgba(15,41,66,0.08)]'
                         : 'font-medium text-slate-600 dark:text-slate-300 hover:text-[#102A4C] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.05]'
@@ -73,7 +73,7 @@ export default function TopNavbar() {
                   >
                     {active && (
                       <span
-                        className="size-1.5 rounded-full bg-[#19864C]"
+                        className="size-1.5 rounded-full bg-[#19864C] shrink-0"
                         aria-hidden="true"
                       />
                     )}
@@ -86,10 +86,10 @@ export default function TopNavbar() {
         </nav>
 
         {/* Right: Structured Utility + Clear Primary CTA */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/dashboard/schedule"
-            className="hidden md:inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 no-underline transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#102A4C] dark:hover:text-white"
+            className="hidden xl:inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap no-underline transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#102A4C] dark:hover:text-white"
             title="Lịch học trực tuyến"
           >
             <span className="material-symbols-outlined text-[18px] text-[#19864C]">
@@ -101,7 +101,7 @@ export default function TopNavbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            className="hidden sm:grid size-9 place-items-center rounded-lg border border-slate-200/90 dark:border-white/15 bg-white dark:bg-white/[0.04] text-slate-600 dark:text-slate-200 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.08]"
+            className="hidden sm:grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-white/[0.04] text-slate-600 dark:text-slate-200 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.08]"
             title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
             aria-label={theme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}
           >
@@ -113,23 +113,23 @@ export default function TopNavbar() {
           {user ? (
             <Link
               href="/dashboard"
-              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#102A4C] hover:bg-[#163863] px-4 text-xs font-semibold text-white no-underline shadow-xs transition-all"
+              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#102A4C] hover:bg-[#163863] px-4 text-xs font-semibold text-white whitespace-nowrap no-underline shadow-xs transition-all"
               style={{ color: '#FFFFFF' }}
             >
               <span className="material-symbols-outlined text-[17px]">school</span>
               <span>Vào Cổng Học Viên</span>
             </Link>
           ) : (
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
               <Link
                 href="/login"
-                className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 dark:border-white/15 bg-white dark:bg-transparent px-3.5 text-xs font-semibold text-[#102A4C] dark:text-white no-underline transition-colors hover:border-[#102A4C] hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                className="inline-flex h-9 items-center rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-transparent px-3.5 text-xs font-semibold text-[#102A4C] dark:text-white whitespace-nowrap no-underline transition-colors hover:border-[#102A4C] hover:bg-slate-50 dark:hover:bg-white/[0.06]"
               >
                 Đăng nhập
               </Link>
               <Link
                 href="/academy"
-                className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#102A4C] hover:bg-[#163863] px-4 text-xs font-semibold text-white no-underline shadow-xs transition-all"
+                className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#102A4C] hover:bg-[#163863] px-3.5 text-xs font-semibold text-white whitespace-nowrap no-underline shadow-xs transition-all"
                 style={{ color: '#FFFFFF' }}
               >
                 <span>Khám phá Khóa học</span>
