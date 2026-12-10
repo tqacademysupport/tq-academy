@@ -3,6 +3,7 @@
 import { mentionsLegacyPayments } from '@/lib/legacyPayments'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchAllItems, parsePageResult, PageResult } from '@/lib/pagination';
+import { invalidateClientCache } from '@/lib/clientCache';
 
 export interface Schedule {
   id: string;
@@ -185,6 +186,7 @@ export function useCourses(query: CourseQuery = {}) {
         body: JSON.stringify(course)
       });
       if (res.ok) {
+        invalidateClientCache('/api/academic/students');
         await fetchCourses();
         window.dispatchEvent(new Event('tq_local_sync'));
       }
@@ -203,6 +205,7 @@ export function useCourses(query: CourseQuery = {}) {
         body: JSON.stringify(updatedCourse)
       });
       if (res.ok) {
+        invalidateClientCache('/api/academic/students');
         await fetchCourses();
         window.dispatchEvent(new Event('tq_local_sync'));
       }
@@ -220,6 +223,7 @@ export function useCourses(query: CourseQuery = {}) {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
+        invalidateClientCache('/api/academic/students');
         await fetchCourses();
         window.dispatchEvent(new Event('tq_local_sync'));
       }
@@ -265,6 +269,9 @@ export function useCourses(query: CourseQuery = {}) {
               : [...prev, data.enrollment];
           });
         }
+        invalidateClientCache('/api/academic/students');
+        invalidateClientCache('/api/academic/my-schedule');
+        invalidateClientCache('/api/notifications');
         await refreshCourses();
         window.dispatchEvent(new Event('tq_local_sync'));
         return {
@@ -322,6 +329,8 @@ export function useCourses(query: CourseQuery = {}) {
         body: JSON.stringify({ courseId, scheduleIds })
       });
       if (res.ok) {
+        invalidateClientCache('/api/academic/students');
+        invalidateClientCache('/api/academic/my-schedule');
         await fetchEnrollments();
         window.dispatchEvent(new Event('tq_local_sync'));
         return true;

@@ -11,6 +11,7 @@ import { useCourses, Course } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
 import { isLearningNotice } from '@/lib/legacyPayments';
+import { fetchCachedJson, fetchNotifications } from '@/lib/clientCache';
 
 type SchoolTab = 'classes' | 'schedule' | 'instructors' | 'notices';
 
@@ -62,17 +63,16 @@ export default function AcademyPage() {
   useEffect(() => {
     const loadCampusFeeds = async () => {
       try {
-        const [notifRes, postsRes] = await Promise.all([
-          fetch('/api/notifications', { cache: 'no-store' }),
-          fetch('/api/posts', { cache: 'no-store' }),
+        const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
+        const [notifsData, postsData] = await Promise.all([
+          fetchNotifications({ token }),
+          fetchCachedJson<BlogPostItem[]>('/api/posts', { ttlMs: 30_000 }),
         ]);
-        if (notifRes.ok) {
-          const data = await notifRes.json();
-          if (Array.isArray(data)) setNotices(data.filter(isLearningNotice).slice(0, 6));
+        if (Array.isArray(notifsData)) {
+          setNotices(notifsData.filter(isLearningNotice).slice(0, 6));
         }
-        if (postsRes.ok) {
-          const data = await postsRes.json();
-          if (Array.isArray(data)) setPosts(data.slice(0, 6));
+        if (Array.isArray(postsData)) {
+          setPosts(postsData.slice(0, 6));
         }
       } catch {
         // Ignore if offline
@@ -195,7 +195,7 @@ export default function AcademyPage() {
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
 
   return (
-    <div className="furniro-public min-h-screen flex flex-col">
+    <div className="furniro-public min-h-screen flex flex-col bg-[#FDFCFA] dark:bg-[#11100E]">
       <Suspense fallback={null}>
         <AcademyCourseQuerySync onCourseQuery={setQueryCourseId} />
       </Suspense>
@@ -210,204 +210,181 @@ export default function AcademyPage() {
         ]}
       />
 
-      {/* Furniro Warm Highlight Toolbar */}
-      <div className="bg-[var(--furniro-highlight)] border-b border-black/[0.06] dark:border-white/10">
-        <div className="furniro-container flex flex-wrap items-center justify-between gap-3 py-3.5 lg:min-h-[4.5rem]">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <main className="flex-1 py-8 lg:py-10 furniro-container space-y-6">
+        {/* Unified Architectural Filter & Search Bar */}
+        <div className="rounded-xl border border-[#E6DFD3] dark:border-white/10 bg-white dark:bg-[#181614] p-2.5 sm:px-3.5 sm:py-3 shadow-[0_2px_12px_rgba(16,42,76,0.03)] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 overflow-x-auto pb-1 xl:pb-0">
             {[
-              { id: 'classes' as SchoolTab, label: 'Khóa học & Lộ trình', icon: 'menu_book', count: activeCourses.length },
-              { id: 'schedule' as SchoolTab, label: 'Lịch học trực tuyến', icon: 'calendar_month', count: allSchedules.length },
-              { id: 'instructors' as SchoolTab, label: 'Giảng viên', icon: 'groups', count: instructors.length },
-              { id: 'notices' as SchoolTab, label: 'Bảng tin học vụ', icon: 'campaign', count: notices.length + posts.length },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                aria-pressed={activeTab === tab.id}
-                style={activeTab === tab.id ? { color: '#FFFFFF' } : undefined}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-[0.8125rem] font-semibold transition-colors ${
-                  activeTab === tab.id
-                    ? 'bg-[#B88E2F] text-white'
-                    : 'bg-white dark:bg-[#1C1A18] text-[#3A3A3A] dark:text-slate-200 hover:text-[#B88E2F]'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
-                <span>{tab.label}</span>
-                <span
-                  className={`px-1.5 py-0.5 text-[10px] font-bold ${
-                    activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-[#F9F1E7] dark:bg-white/10 text-[#B88E2F]'
+              { id: 'classes' as SchoolTab, label: 'Khóa học', count: activeCourses.length },
+              { id: 'schedule' as SchoolTab, label: 'Lịch học trực tuyến', count: allSchedules.length },
+              { id: 'instructors' as SchoolTab, label: 'Giảng viên', count: instructors.length },
+              { id: 'notices' as SchoolTab, label: 'Bảng tin học vụ', count: notices.length + posts.length },
+            ].map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-pressed={active}
+                  style={active ? { color: '#FFFFFF' } : undefined}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all whitespace-nowrap ${
+                    active
+                      ? 'bg-[#102A4C] text-white font-semibold shadow-2xs'
+                      : 'text-[#57534E] dark:text-slate-300 hover:bg-[#FAF7F2] dark:hover:bg-white/10 hover:text-[#102A4C] dark:hover:text-white font-medium'
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            ))}
+                  <span>{tab.label}</span>
+                  {tab.count > 0 && (
+                    <span className={`text-[11px] ${active ? 'text-white/80' : 'text-[#8C857B]'}`}>
+                      ({tab.count})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {activeTab === 'classes' && (
-            <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto">
-              <div className="relative flex-1 sm:w-60">
-                <span className="material-symbols-outlined text-[17px] text-[#9F9F9F] absolute left-3 top-1/2 -translate-y-1/2">
-                  search
-                </span>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm môn học, giảng viên..."
-                  aria-label="Tìm khóa học hoặc giảng viên"
-                  className="w-full pl-9 pr-3 h-10 bg-white dark:bg-[#1C1A18] border border-transparent focus:border-[#B88E2F] text-xs sm:text-sm text-[#333333] dark:text-white focus:outline-none"
-                />
-              </div>
-              <div className="flex bg-white dark:bg-[#1C1A18] p-1">
-                {[
-                  { id: 'all' as const, label: 'Tất cả' },
-                  { id: 'combo' as const, label: 'Lộ trình' },
-                  { id: 'single' as const, label: 'Môn lẻ' },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => setCourseFilter(f.id)}
-                    aria-pressed={courseFilter === f.id}
-                    style={courseFilter === f.id ? { color: '#FFFFFF' } : undefined}
-                    className={`px-3 py-1 text-xs font-semibold transition-colors ${
-                      courseFilter === f.id
-                        ? 'bg-[#B88E2F] text-white'
-                        : 'text-[#666666] dark:text-slate-300 hover:text-[#B88E2F]'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            {activeTab === 'classes' && (
+              <>
+                <div className="inline-flex items-center rounded-lg border border-[#E2DACB] dark:border-white/15 bg-[#FAF8F4] dark:bg-[#1F1C19] p-0.5 h-9">
+                  {[
+                    { id: 'all' as const, label: 'Tất cả' },
+                    { id: 'combo' as const, label: 'Lộ trình' },
+                    { id: 'single' as const, label: 'Môn lẻ' },
+                  ].map((f) => {
+                    const active = courseFilter === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCourseFilter(f.id)}
+                        aria-pressed={active}
+                        style={active ? { color: '#FFFFFF' } : undefined}
+                        className={`h-full px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#B88E2F] text-white font-semibold'
+                            : 'text-[#57534E] dark:text-slate-300 hover:text-[#102A4C] dark:hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative flex-1 sm:flex-none sm:w-52">
+                  <span className="material-symbols-outlined text-[16px] text-[#8C857B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                    search
+                  </span>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Tìm khóa học..."
+                    aria-label="Tìm khóa học hoặc giảng viên"
+                    className="h-9 w-full pl-8 pr-3 rounded-lg bg-[#FAF8F4] dark:bg-[#1F1C19] border border-[#E2DACB] dark:border-white/15 text-xs text-[#1B2124] dark:text-slate-100 placeholder:text-[#8C857B] focus:border-[#102A4C] focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
+
+            {user && studentSummary.enrolledCount > 0 && (
+              <Link
+                href="/dashboard/my-courses"
+                className="h-9 px-3 rounded-lg border border-[#B88E2F]/60 text-[#9A7320] hover:bg-[#B88E2F] hover:text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors no-underline whitespace-nowrap"
+              >
+                Lớp của tôi ({studentSummary.enrolledCount})
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
-
-      <main className="flex-1 py-10 furniro-container space-y-8">
-        {/* Compact Student Enrollment Bar */}
-        <section className="rounded-[0.625rem] bg-[var(--furniro-cream)] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <div className="space-y-1.5 max-w-2xl">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#333333] dark:text-slate-300">
-              Cổng đào tạo thực chiến · TQ Academy
-            </p>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#B88E2F]">
-              {user ? `Xin chào, ${user.name || user.email}` : 'Lộ trình học theo ca cố định cùng giảng viên'}
-            </h2>
-            <p className="text-sm text-[#333333] dark:text-slate-300">
-              {user
-                ? `Bạn đang theo học ${studentSummary.enrolledCount} lớp · Hoàn thành ${studentSummary.completedLessons}/${studentSummary.totalLessons} bài giảng (${studentSummary.progressPercent}%).`
-                : 'Xem trước đề cương chi tiết từng buổi và lịch ca dạy trực tuyến trước khi đăng ký vào lớp.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              href={user ? '/dashboard/my-courses' : '/login'}
-              className="furniro-btn-gold h-10 px-5 text-xs uppercase tracking-wider no-underline"
-              style={{ color: '#FFFFFF' }}
-            >
-              {user ? 'Lớp học của tôi' : 'Đăng nhập học viên'}
-            </Link>
-            <Link
-              href="/documents"
-              className="furniro-btn-outline h-10 px-5 text-xs uppercase tracking-wider bg-white/70 dark:bg-transparent no-underline"
-            >
-              Kho tài liệu
-            </Link>
-          </div>
-        </section>
 
         <section className="space-y-6">
-
           {/* TAB 1: CLASSES */}
           {activeTab === 'classes' && (
             <>
               {!isLoaded ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-72 rounded-lg bg-surface border border-outline-variant" />
+                    <div key={i} className="h-80 rounded-[10px] bg-surface border border-black/[0.06] dark:border-white/10 animate-pulse" />
                   ))}
                 </div>
               ) : filteredCourses.length === 0 ? (
-                <div className="rounded-lg bg-surface border border-outline-variant p-12 text-center space-y-2">
-                  <span className="material-symbols-outlined text-4xl text-slate-400">school</span>
-                  <h3 className="text-base font-bold text-on-surface">Chưa có lớp học phù hợp</h3>
-                  <p className="text-sm text-on-surface-variant">Thử đổi từ khóa tìm kiếm hoặc bộ lọc bên trên.</p>
+                <div className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-12 text-center space-y-2">
+                  <span className="material-symbols-outlined text-4xl text-[#B0B0B0]">school</span>
+                  <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">Chưa có khóa học phù hợp</h3>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {filteredCourses.map((course) => {
                     const enrolled = purchasedCourseIds.has(course.id);
                     const enr = enrollments.find((e) => e.courseId === course.id);
                     const total = course.curriculum?.length || course.lessons || 0;
                     const done = enr?.completedCurriculumIndexes?.length || 0;
                     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+                    const scheduleCount = course.schedules?.length || 0;
 
                     return (
-                      <div
+                      <article
                         key={course.id}
-                        className="group rounded-lg bg-surface border border-outline-variant overflow-hidden flex flex-col justify-between hover:border-primary/50 transition-colors duration-150 ease-out motion-reduce:transition-none"
+                        className="group rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 overflow-hidden flex flex-col justify-between hover:border-[#B88E2F]/60 hover:shadow-[0_8px_24px_rgba(0,0,0,0.05)] transition-all duration-150"
                       >
                         <div>
-                          <div className="relative aspect-[16/9] bg-surface-container overflow-hidden">
+                          <div className="relative aspect-[16/10] bg-[#F4F5F7] dark:bg-[#221F1C] overflow-hidden">
                             {course.thumbnail ? (
                               <OptimizedImage
                                 src={course.thumbnail}
                                 alt={publicCourseTitle(course.title)}
                                 fill
                                 sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                                className="object-cover"
+                                className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center bg-[#0B213F]" style={{ color: '#FFFFFF' }}>
-                                <span className="material-symbols-outlined text-5xl">school</span>
+                              <div className="w-full h-full flex items-center justify-center bg-[#F9F1E7] text-[#B88E2F]">
+                                <span className="material-symbols-outlined text-4xl">school</span>
                               </div>
                             )}
-                            <div className="absolute top-3 left-3 flex gap-1.5">
-                              <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#0B213F]" style={{ color: '#FFFFFF' }}>
-                                {course.type === 'combo' ? 'Lộ trình Combo' : 'Môn học'}
-                              </span>
-                            </div>
                             {enrolled && (
-                              <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#1A8742] text-white">
+                              <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-[4px] text-[11px] font-semibold bg-[#1A8742] text-white">
                                 Đã nhập học
                               </span>
                             )}
                           </div>
 
-                          <div className="p-5 space-y-3 min-w-0">
-                            <h3 className="text-base font-extrabold text-on-surface line-clamp-2 leading-snug">
+                          <div className="p-5 space-y-2 min-w-0">
+                            <p className="text-[11px] font-medium text-[#898989] flex items-center gap-1.5">
+                              <span>{course.type === 'combo' ? 'Lộ trình' : 'Khóa học'}</span>
+                              <span>·</span>
+                              <span>{total} bài</span>
+                              {scheduleCount > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span>{scheduleCount} ca Live</span>
+                                </>
+                              )}
+                            </p>
+
+                            <h3 className="text-[16px] font-semibold text-[#1B2124] dark:text-white line-clamp-2 leading-snug">
                               {publicCourseTitle(course.title)}
                             </h3>
-                            <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
-                              <span className="inline-flex items-center gap-1 font-medium">
-                                <span className="material-symbols-outlined text-[15px] text-primary">person</span>
-                                {course.instructor}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[15px] text-amber-500">star</span>
+
+                            <div className="flex items-center justify-between gap-2 text-xs text-[#7A7A7A] dark:text-slate-400">
+                              <span className="truncate">{course.instructor}</span>
+                              <span className="inline-flex items-center gap-0.5 shrink-0 text-[#555555] dark:text-slate-300 font-medium">
+                                <span className="material-symbols-outlined text-[14px] text-[#B88E2F]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
                                 {Number(course.rating || 5).toFixed(1)}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
-                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-surface-container">
-                                <span className="material-symbols-outlined text-[14px]">play_lesson</span>
-                                {total} bài học
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-surface-container">
-                                <span className="material-symbols-outlined text-[14px]">videocam</span>
-                                {course.schedules?.length || 0} ca học
                               </span>
                             </div>
 
                             {enrolled && (
-                              <div className="space-y-1 pt-1">
-                                <div className="flex justify-between text-[11px] text-on-surface-variant">
-                                  <span>Tiến độ lớp</span>
-                                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{pct}%</span>
+                              <div className="space-y-1 pt-2">
+                                <div className="flex justify-between text-[11px] text-[#7A7A7A]">
+                                  <span>Tiến độ</span>
+                                  <span className="font-semibold text-[#1A8742]">{pct}%</span>
                                 </div>
-                                <div className="h-1.5 w-full rounded-full bg-surface-container overflow-hidden">
+                                <div className="h-1.5 w-full rounded-full bg-black/[0.06] dark:bg-white/10 overflow-hidden">
                                   <div className="h-full bg-[#1A8742] rounded-full" style={{ width: `${pct}%` }} />
                                 </div>
                               </div>
@@ -415,34 +392,35 @@ export default function AcademyPage() {
                           </div>
                         </div>
 
-                        <div className="px-5 py-4 bg-surface-container-low border-t border-outline-variant flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <div className="text-base font-extrabold text-on-surface">
+                        <div className="px-5 py-3.5 border-t border-black/[0.06] dark:border-white/10 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[15px] font-bold text-[#1B2124] dark:text-white tabular-nums">
                               {formatPrice(course.salePrice)}
                             </div>
                             {course.originalPrice > course.salePrice && (
-                              <div className="text-[11px] text-slate-400 line-through">
+                              <div className="text-[11px] text-[#9F9F9F] line-through tabular-nums">
                                 {formatPrice(course.originalPrice)}
                               </div>
                             )}
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
+                              type="button"
                               onClick={() => setSelectedCourse(course)}
-                              className="px-3 py-2 rounded-lg text-xs font-semibold border border-outline-variant text-on-surface hover:bg-surface-container-high transition-colors duration-150 ease-out motion-reduce:transition-none"
+                              className="h-8 px-3 rounded-[6px] text-xs font-medium border border-black/[0.14] dark:border-white/15 text-[#3A3A3A] dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#B88E2F] transition-colors"
                             >
                               Giáo trình
                             </button>
                             <Link
                               href={getEnrollHref(course.id, enrolled)}
-                              className="px-3.5 py-2 rounded-lg text-xs font-bold btn-primary transition-colors"
+                              className="inline-flex items-center h-8 px-3.5 rounded-[6px] text-xs font-semibold bg-[#B88E2F] hover:bg-[#A07A24] text-white transition-colors no-underline"
                               style={{ color: '#FFFFFF' }}
                             >
                               {enrolled ? 'Vào lớp' : 'Đăng ký'}
                             </Link>
                           </div>
                         </div>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>
@@ -452,44 +430,38 @@ export default function AcademyPage() {
 
           {/* TAB 2: SCHEDULE */}
           {activeTab === 'schedule' && (
-            <div className="rounded-lg bg-surface border border-outline-variant overflow-hidden">
+            <div className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 overflow-hidden">
               {allSchedules.length === 0 ? (
                 <div className="p-12 text-center space-y-2">
-                  <span className="material-symbols-outlined text-4xl text-slate-400">event_busy</span>
-                  <h3 className="text-base font-bold text-on-surface">Chưa có lịch học trực tuyến</h3>
-                  <p className="text-sm text-on-surface-variant">Lịch mới sẽ hiển thị tại đây sau khi được giảng viên cập nhật.</p>
+                  <span className="material-symbols-outlined text-4xl text-[#B0B0B0]">event_busy</span>
+                  <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">Chưa có lịch học trực tuyến</h3>
                 </div>
               ) : (
-                <div className="divide-y divide-outline-variant">
+                <div className="divide-y divide-black/[0.06] dark:divide-white/10">
                   {allSchedules.map((item) => (
                     <div
                       key={item.id}
-                      className="p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 hover:bg-surface-container-high transition-colors duration-150 ease-out motion-reduce:transition-none"
+                      className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors"
                     >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-primary-container text-primary">
-                            {item.name}
-                          </span>
-                          {item.days && <span className="text-xs text-on-surface-variant">{item.days}</span>}
-                          <span className="text-xs font-semibold text-on-surface">{item.time}</span>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-semibold text-[#B88E2F]">{item.name}</span>
+                          {item.days && <span className="text-[#7A7A7A]">{item.days}</span>}
+                          <span className="font-medium text-[#1B2124] dark:text-white">{item.time}</span>
                         </div>
-                        <h4 className="text-base font-bold text-on-surface">{item.courseTitle}</h4>
-                        <p className="text-xs text-on-surface-variant">Giảng viên: {item.instructor}</p>
+                        <h4 className="text-[15px] font-semibold text-[#1B2124] dark:text-white">{item.courseTitle}</h4>
+                        <p className="text-xs text-[#7A7A7A]">{item.instructor}</p>
                       </div>
                       <Link
                         href={getEnrollHref(item.courseId, item.isEnrolled)}
                         style={{ color: '#FFFFFF' }}
-                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                        className={`inline-flex items-center justify-center h-8 px-3.5 rounded-[6px] text-xs font-semibold transition-colors no-underline shrink-0 ${
                           item.isEnrolled
-                            ? 'bg-[#157336] hover:bg-[#146B34] text-white'
-                            : 'btn-primary'
+                            ? 'bg-[#1A8742] hover:bg-[#146B34] text-white'
+                            : 'bg-[#B88E2F] hover:bg-[#A07A24] text-white'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[16px]">
-                          {item.isEnrolled ? 'videocam' : 'how_to_reg'}
-                        </span>
-                        {item.isEnrolled ? 'Chọn ca / Vào lớp' : 'Đăng ký khóa học'}
+                        {item.isEnrolled ? 'Vào lớp' : 'Đăng ký'}
                       </Link>
                     </div>
                   ))}
@@ -500,39 +472,38 @@ export default function AcademyPage() {
 
           {/* TAB 3: INSTRUCTORS */}
           {activeTab === 'instructors' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {instructors.length === 0 ? (
-                <div className="col-span-full rounded-lg bg-surface border border-outline-variant p-12 text-center">
-                  <p className="text-sm text-on-surface-variant">Chưa có thông tin giảng viên.</p>
+                <div className="col-span-full rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-12 text-center">
+                  <p className="text-sm text-[#7A7A7A]">Chưa có thông tin giảng viên.</p>
                 </div>
               ) : (
                 instructors.map((inst) => (
                   <div
                     key={inst.name}
-                    className="rounded-lg bg-surface border border-outline-variant p-6 space-y-4"
+                    className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-5 space-y-4"
                   >
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-lg btn-primary font-extrabold text-lg flex items-center justify-center shrink-0" style={{ color: '#FFFFFF' }}>
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-[8px] bg-[#B88E2F] font-bold text-base flex items-center justify-center shrink-0 text-white" style={{ color: '#FFFFFF' }}>
                         {inst.name.charAt(0).toUpperCase()}
                       </div>
-                      <div>
-                        <h3 className="text-base font-extrabold text-on-surface">{inst.name}</h3>
-                        <p className="text-xs text-on-surface-variant">
-                          Phụ trách {inst.courses.length} lớp · {inst.totalLessons} bài giảng
+                      <div className="min-w-0">
+                        <h3 className="text-[15px] font-semibold text-[#1B2124] dark:text-white truncate">{inst.name}</h3>
+                        <p className="text-xs text-[#7A7A7A]">
+                          {inst.courses.length} khóa · {inst.totalLessons} bài giảng
                         </p>
                       </div>
                     </div>
-                    <div className="space-y-1.5">
+                    <ul className="space-y-1.5 ps-0 list-none mb-0">
                       {inst.courses.slice(0, 3).map((c) => (
-                        <div
+                        <li
                           key={c.id}
-                          className="text-xs text-on-surface-variant flex items-center gap-2 bg-surface-container rounded-lg px-3 py-2"
+                          className="text-xs text-[#555555] dark:text-slate-300 flex items-center gap-2 py-1 border-t border-black/[0.05] dark:border-white/5 truncate"
                         >
-                          <span className="material-symbols-outlined text-[14px] text-primary">book</span>
                           <span className="truncate">{publicCourseTitle(c.title)}</span>
-                        </div>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </div>
                 ))
               )}
@@ -541,63 +512,57 @@ export default function AcademyPage() {
 
           {/* TAB 4: NOTICES & ARTICLES */}
           {activeTab === 'notices' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-lg bg-surface border border-outline-variant p-6 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-base font-extrabold text-on-surface flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary">campaign</span>
-                    Thông báo học vụ
-                  </h3>
-                  <Link href="/dashboard/notifications" className="text-xs font-bold text-primary hover:underline">
+                  <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">Thông báo học vụ</h3>
+                  <Link href="/dashboard/notifications" className="text-xs font-medium text-[#B88E2F] hover:underline no-underline">
                     Xem tất cả
                   </Link>
                 </div>
                 {notices.length === 0 ? (
-                  <p className="text-sm text-on-surface-variant">Chưa có thông báo mới.</p>
+                  <p className="text-xs text-[#7A7A7A]">Chưa có thông báo mới.</p>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="divide-y divide-black/[0.06] dark:divide-white/10">
                     {notices.map((n) => (
-                      <div key={n.id} className="p-4 rounded-lg bg-surface-container border border-outline-variant space-y-1">
+                      <div key={n.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <h4 className="text-sm font-bold text-on-surface">{n.title}</h4>
-                          <span className="text-[11px] text-on-surface-variant shrink-0">
+                          <h4 className="text-sm font-semibold text-[#1B2124] dark:text-white">{n.title}</h4>
+                          <span className="text-[11px] text-[#9F9F9F] shrink-0">
                             {new Date(n.createdAt).toLocaleDateString('vi-VN')}
                           </span>
                         </div>
-                        <p className="text-xs text-on-surface-variant line-clamp-2">{n.content}</p>
+                        <p className="text-xs text-[#7A7A7A] line-clamp-2">{n.content}</p>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-lg bg-surface border border-outline-variant p-6 space-y-4">
+              <div className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-base font-extrabold text-on-surface flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary">article</span>
-                    Bài viết học thuật
-                  </h3>
-                  <Link href="/dashboard/blog" className="text-xs font-bold text-primary hover:underline">
+                  <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">Bài viết học thuật</h3>
+                  <Link href="/dashboard/blog" className="text-xs font-medium text-[#B88E2F] hover:underline no-underline">
                     Mở thư viện
                   </Link>
                 </div>
                 {posts.length === 0 ? (
-                  <p className="text-sm text-on-surface-variant">Chưa có bài viết mới.</p>
+                  <p className="text-xs text-[#7A7A7A]">Chưa có bài viết mới.</p>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="divide-y divide-black/[0.06] dark:divide-white/10">
                     {posts.map((p) => (
                       <Link
                         key={p.id}
                         href={`/dashboard/blog/${p.id}`}
-                        className="block p-4 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors"
+                        className="block py-3 first:pt-0 last:pb-0 hover:text-[#B88E2F] transition-colors no-underline"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-primary">{p.category}</span>
-                          <span className="text-[11px] text-on-surface-variant">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[#B88E2F]">{p.category}</span>
+                          <span className="text-[#9F9F9F]">
                             {new Date(p.createdAt).toLocaleDateString('vi-VN')}
                           </span>
                         </div>
-                        <h4 className="text-sm font-bold text-on-surface mt-1 line-clamp-2">{p.title}</h4>
+                        <h4 className="text-sm font-semibold text-[#1B2124] dark:text-white mt-1 line-clamp-2">{p.title}</h4>
                       </Link>
                     ))}
                   </div>
@@ -611,45 +576,47 @@ export default function AcademyPage() {
       {/* Syllabus Modal */}
       {selectedCourse && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setSelectedCourse(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-lg bg-surface border border-outline-variant p-6 md:p-8 space-y-5 shadow-2xl"
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-[10px] bg-white dark:bg-[#181614] border border-black/10 dark:border-white/10 p-6 md:p-7 space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <span className="text-xs font-bold text-primary uppercase tracking-wider">
+                <span className="text-[11px] font-semibold text-[#B88E2F] uppercase tracking-wider">
                   Giáo trình môn học
                 </span>
-                <h3 className="text-2xl font-extrabold text-on-surface mt-1">{publicCourseTitle(selectedCourse.title)}</h3>
-                <p className="text-xs text-on-surface-variant mt-1">
-                  Giảng viên: {selectedCourse.instructor} · {selectedCourse.curriculum?.length || selectedCourse.lessons || 0} bài học
+                <h3 className="text-xl font-bold text-[#1B2124] dark:text-white mt-1">{publicCourseTitle(selectedCourse.title)}</h3>
+                <p className="text-xs text-[#7A7A7A] mt-1">
+                  {selectedCourse.instructor} · {selectedCourse.curriculum?.length || selectedCourse.lessons || 0} bài học
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedCourse(null)}
-                className="w-9 h-9 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high"
+                aria-label="Đóng giáo trình"
+                className="w-8 h-8 rounded-[6px] hover:bg-black/[0.05] dark:hover:bg-white/10 flex items-center justify-center text-[#555555] dark:text-slate-300"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
             {selectedCourse.description && (
-              <p className="text-sm text-on-surface-variant leading-relaxed">{selectedCourse.description}</p>
+              <p className="text-sm text-[#555555] dark:text-slate-300 leading-relaxed">{selectedCourse.description}</p>
             )}
 
             <div className="space-y-2">
-              <h4 className="text-sm font-bold text-on-surface">Nội dung chương trình</h4>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#898989]">Nội dung chương trình</h4>
               {selectedCourse.curriculum && selectedCourse.curriculum.length > 0 ? (
-                <ol className="space-y-2">
+                <ol className="divide-y divide-black/[0.06] dark:divide-white/10 border-y border-black/[0.06] dark:border-white/10">
                   {selectedCourse.curriculum.map((lesson, idx) => (
                     <li
                       key={idx}
-                      className="flex items-start gap-3 p-3 rounded-lg bg-surface-container border border-outline-variant text-sm text-on-surface"
+                      className="flex items-start gap-3 py-2.5 text-sm text-[#1B2124] dark:text-slate-100"
                     >
-                      <span className="w-6 h-6 rounded-md bg-primary-container text-primary font-bold text-xs flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-[4px] bg-[#FFF3E3] text-[#B88E2F] font-semibold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                         {idx + 1}
                       </span>
                       <span>{lesson}</span>
@@ -657,15 +624,15 @@ export default function AcademyPage() {
                   ))}
                 </ol>
               ) : (
-                <p className="text-sm text-on-surface-variant">Giáo trình chi tiết đang được cập nhật.</p>
+                <p className="text-sm text-[#7A7A7A]">Giáo trình chi tiết đang được cập nhật.</p>
               )}
             </div>
 
-            <div className="pt-4 border-t border-outline-variant flex items-center justify-between">
-              <div className="text-lg font-extrabold text-on-surface">{formatPrice(selectedCourse.salePrice)}</div>
+            <div className="pt-2 flex items-center justify-between gap-3">
+              <div className="text-base font-bold text-[#1B2124] dark:text-white tabular-nums">{formatPrice(selectedCourse.salePrice)}</div>
               <Link
                 href={getEnrollHref(selectedCourse.id, purchasedCourseIds.has(selectedCourse.id))}
-                className="px-5 py-2.5 rounded-lg btn-primary font-bold text-sm transition-colors"
+                className="inline-flex items-center h-9 px-5 rounded-[6px] bg-[#B88E2F] hover:bg-[#A07A24] text-white font-semibold text-xs transition-colors no-underline"
                 style={{ color: '#FFFFFF' }}
               >
                 {purchasedCourseIds.has(selectedCourse.id) ? 'Vào học ngay' : 'Đi tới đăng ký'}

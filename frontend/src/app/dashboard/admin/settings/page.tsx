@@ -9,7 +9,11 @@ import {
   parsePublicUiCms,
   type PublicUiCmsConfig,
 } from '@/lib/publicUiCms';
-import { fetchPublicPage, invalidateClientCache } from '@/lib/clientCache';
+import {
+  fetchNotifications as fetchCachedNotifications,
+  fetchPublicPage,
+  invalidateClientCache,
+} from '@/lib/clientCache';
 const MySwal = withReactContent(Swal);
 
 export default function AdminSettingsPage() {
@@ -206,15 +210,15 @@ export default function AdminSettingsPage() {
         })
         .catch(err => console.error(err));
     } else if (activeTab === 'notifications') {
-      fetchNotifications();
+      loadNotifications();
     }
   }, [activeTab, selectedPage]);
 
-  const fetchNotifications = async () => {
+  const loadNotifications = async (force = false) => {
     try {
-      const res = await fetch('/api/notifications');
-      if (res.ok) {
-        const data = await res.json();
+      const token = localStorage.getItem('tq_token');
+      const data = await fetchCachedNotifications({ token, force });
+      if (Array.isArray(data)) {
         setNotifications(data);
       }
     } catch (err) {
@@ -335,10 +339,11 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({ title: notifTitle, content: notifContent, type: notifType })
       });
       if (res.ok) {
+        invalidateClientCache('/api/notifications');
         MySwal.fire({ icon: 'success', title: 'Đã phát sóng!', text: 'Thông báo đã được gửi đến tất cả người dùng.' });
         setNotifTitle('');
         setNotifContent('');
-        fetchNotifications();
+        loadNotifications(true);
       } else {
         MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể gửi thông báo.' });
       }
@@ -365,8 +370,9 @@ export default function AdminSettingsPage() {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
+        invalidateClientCache('/api/notifications');
         MySwal.fire('Đã xóa', 'Xóa thông báo thành công', 'success');
-        fetchNotifications();
+        loadNotifications(true);
       } else {
         MySwal.fire('Lỗi', 'Không thể xóa', 'error');
       }

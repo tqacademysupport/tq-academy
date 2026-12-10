@@ -8,6 +8,7 @@ import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 import PaginationControls from '@/components/PaginationControls'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
+import { fetchCachedJson, invalidateClientCache } from '@/lib/clientCache'
 
 const MySwal = withReactContent(Swal)
 const PAGE_SIZE = 20
@@ -50,16 +51,20 @@ export default function AdminEnrollmentsPage() {
 
   useEffect(() => {
     if (role !== 'ADMIN' || !isAddModalOpen) return
-    const controller = new AbortController()
     const token = localStorage.getItem('tq_token')
-    fetch('/api/admin/users', {
+    if (!token) return
+    let active = true
+    fetchCachedJson<any>('/api/admin/users?page=1&pageSize=100', {
+      ttlMs: 30_000,
       headers: { Authorization: 'Bearer ' + token },
-      signal: controller.signal,
     })
-      .then(res => res.ok ? res.json() : [])
-      .then(data => setAvailableUsers(Array.isArray(data) ? data : []))
-      .catch(err => { if (!controller.signal.aborted) console.error(err) })
-    return () => controller.abort()
+      .then(data => {
+        if (!active) return
+        const list = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []
+        setAvailableUsers(list)
+      })
+      .catch(err => console.error(err))
+    return () => { active = false }
   }, [role, isAddModalOpen])
 
   const handleDelete = async (courseId: string, userId: string) => {
@@ -71,6 +76,8 @@ export default function AdminEnrollmentsPage() {
         headers: { 'Authorization': `Bearer ${token}` }
       })
       if (res.ok) {
+        invalidateClientCache('/api/academic/students')
+        invalidateClientCache('/api/admin/stats')
         refresh()
       } else {
         const data = await res.json()
@@ -92,6 +99,8 @@ export default function AdminEnrollmentsPage() {
         body: JSON.stringify({ email: addEmail, courseId: addCourseId })
       })
       if (res.ok) {
+        invalidateClientCache('/api/academic/students')
+        invalidateClientCache('/api/admin/stats')
         setIsAddModalOpen(false)
         setAddEmail('')
         setAddCourseId('')

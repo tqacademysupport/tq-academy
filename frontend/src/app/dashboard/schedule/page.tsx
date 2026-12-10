@@ -3,6 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRole } from '@/context/RoleContext'
+import {
+  fetchAcademicStudents,
+  fetchCachedJson,
+  invalidateClientCache,
+} from '@/lib/clientCache'
 
 interface ScheduleItem {
   id: string
@@ -67,25 +72,27 @@ export default function SchedulePage() {
   const [isSaving, setIsSaving] = useState(false)
   const [remindingKey, setRemindingKey] = useState<string | null>(null)
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (force = false) => {
     const token = localStorage.getItem('tq_token')
     if (!token) return
     setIsLoading(true)
     try {
       const headers = { Authorization: `Bearer ${token}` }
       if (isStaff) {
-        const res = await fetch('/api/academic/students', { headers, cache: 'no-store' })
-        if (res.ok) {
-          const data = await res.json()
+        const data = await fetchAcademicStudents(token, { force })
+        if (data) {
           setStudents(data.students || [])
           setCourses(data.courses || [])
           setEnrollments(data.enrollments || [])
         }
       } else {
-        const res = await fetch('/api/academic/my-schedule', { headers, cache: 'no-store' })
-        if (res.ok) {
-          const data = await res.json()
-          setMySchedule(Array.isArray(data) ? data : [])
+        const data = await fetchCachedJson<MyScheduleCourse[]>('/api/academic/my-schedule', {
+          ttlMs: 20_000,
+          force,
+          headers,
+        })
+        if (Array.isArray(data)) {
+          setMySchedule(data)
         }
       }
     } catch (err) {
@@ -150,7 +157,9 @@ export default function SchedulePage() {
           : ''
         : ''
       setFeedback({ type: 'success', text: `Đã cập nhật xếp lớp & ca học thành công.${mailNote}` })
-      await loadData()
+      invalidateClientCache('/api/academic/students')
+      invalidateClientCache('/api/academic/my-schedule')
+      await loadData(true)
     } catch {
       setFeedback({ type: 'error', text: 'Lỗi kết nối tới máy chủ.' })
     } finally {

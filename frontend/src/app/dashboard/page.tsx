@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ROUTES, getAcademicRoleMeta } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { fetchAdminStats, fetchNotifications } from '@/lib/clientCache'
 
 export default function DashboardPage() {
   const { user, role } = useRole()
@@ -21,21 +22,17 @@ export default function DashboardPage() {
         const token = localStorage.getItem('tq_token')
         if (!token) return
 
-        const [notifsRes, adminStatsRes] = await Promise.all([
-          fetch('/api/notifications', { cache: 'no-store' }),
-          role === 'ADMIN'
-            ? fetch('/api/admin/stats', { headers: { Authorization: `Bearer ${token}` } })
-            : Promise.resolve(null),
+        const [notifsData, adminStatsData] = await Promise.all([
+          fetchNotifications({ token }),
+          role === 'ADMIN' ? fetchAdminStats(token) : Promise.resolve(null),
         ])
 
-        if (notifsRes.ok) {
-          const data = await notifsRes.json()
-          if (Array.isArray(data)) setNotifications(data.filter(isLearningNotice).slice(0, 5))
+        if (Array.isArray(notifsData)) {
+          setNotifications(notifsData.filter(isLearningNotice).slice(0, 5))
         }
 
-        if (adminStatsRes && adminStatsRes.ok) {
-          const data = await adminStatsRes.json()
-          setAdminStats(data)
+        if (adminStatsData) {
+          setAdminStats(adminStatsData)
         }
       } catch (err) {
         console.error(err)

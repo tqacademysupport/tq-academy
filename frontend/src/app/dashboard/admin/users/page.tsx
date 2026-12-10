@@ -6,6 +6,7 @@ import withReactContent from 'sweetalert2-react-content';
 import { useRole } from '@/context/RoleContext';
 import PaginationControls from '@/components/PaginationControls'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
+import { invalidateClientCache } from '@/lib/clientCache'
 const MySwal = withReactContent(Swal);
 
 const PAGE_SIZE = 20
@@ -47,6 +48,9 @@ const handleRoleChange = async (userId: string, newRole: string) => {
         body: JSON.stringify({ role: newRole })
       })
       if (res.ok) {
+        invalidateClientCache('/api/admin/users')
+        invalidateClientCache('/api/admin/stats')
+        invalidateClientCache('/api/academic/students')
         fetchUsers()
       } else {
         MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Có lỗi xảy ra khi cập nhật cấp bậc!' })
@@ -66,6 +70,9 @@ const handleRoleChange = async (userId: string, newRole: string) => {
         headers: { 'Authorization': `Bearer ${token}` },
       })
       if (res.ok) {
+        invalidateClientCache('/api/admin/users')
+        invalidateClientCache('/api/admin/stats')
+        invalidateClientCache('/api/academic/students')
         fetchUsers()
       } else {
         MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Lỗi khi xóa thành viên.' })
@@ -109,6 +116,9 @@ const handleRoleChange = async (userId: string, newRole: string) => {
       
       const data = await res.json()
       if (res.ok) {
+        invalidateClientCache('/api/admin/users')
+        invalidateClientCache('/api/admin/stats')
+        invalidateClientCache('/api/academic/students')
         setIsModalOpen(false)
         fetchUsers() // Refresh list
       } else {

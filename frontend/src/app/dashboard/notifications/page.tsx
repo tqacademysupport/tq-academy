@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 import EmailTemplatePreview from '@/components/EmailTemplatePreview'
+import { fetchNotifications, invalidateClientCache } from '@/lib/clientCache'
 
 interface EmailLogItem {
   id: string
@@ -36,39 +37,36 @@ export default function NotificationsPage() {
   const [emailLogs, setEmailLogs] = useState<EmailLogItem[]>([])
   const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false)
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (force = false) => {
     try {
       const token = localStorage.getItem('tq_token')
       if (!token) return
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [notifRes, logsRes] = await Promise.all([
-        fetch('/api/notifications', { cache: 'no-store' }),
+      const [adminData, logsRes] = await Promise.all([
+        fetchNotifications({ token, force }),
         isStaff ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' }) : Promise.resolve(null),
       ])
 
       let allNotifs: any[] = []
 
-      if (notifRes.ok) {
-        const adminData = await notifRes.json()
-        if (Array.isArray(adminData)) {
-          allNotifs = [
-            ...allNotifs,
-            ...adminData.filter(isLearningNotice).map((a: any) => ({
-              ...a,
-              desc: a.title,
-              type: a.type || 'ADMIN_INFO',
-              dateObj: new Date(a.createdAt),
-              time: new Intl.DateTimeFormat('vi-VN', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              }).format(new Date(a.createdAt)),
-            })),
-          ]
-        }
+      if (Array.isArray(adminData)) {
+        allNotifs = [
+          ...allNotifs,
+          ...adminData.filter(isLearningNotice).map((a: any) => ({
+            ...a,
+            desc: a.title,
+            type: a.type || 'ADMIN_INFO',
+            dateObj: new Date(a.createdAt),
+            time: new Intl.DateTimeFormat('vi-VN', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }).format(new Date(a.createdAt)),
+          })),
+        ]
       }
 
       if (logsRes && logsRes.ok) {
@@ -128,7 +126,8 @@ export default function NotificationsPage() {
         }
       }
       setFeedback({ type: 'success', text: `Đã đăng thông báo học vụ.${mailText}` })
-      await loadAll()
+      invalidateClientCache('/api/notifications')
+      await loadAll(true)
     } catch {
       setFeedback({ type: 'error', text: 'Lỗi kết nối tới máy chủ.' })
     } finally {

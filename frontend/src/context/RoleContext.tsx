@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
-import { fetchPublicSettings } from '@/lib/clientCache'
+import { fetchPublicSettings, invalidateClientCache } from '@/lib/clientCache'
 
 export type UserRole = 'GUEST' | 'HOC_VIEN' | 'DAI_LY_1' | 'DAI_LY_2' | 'DAI_LY_3' | 'DAI_LY_4' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
 
@@ -39,6 +39,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
   const [settings, setSettings] = useState<any>({})
 
   const logout = () => {
+    invalidateClientCache()
     localStorage.removeItem('tq_token')
     setUser(null)
     setRole('GUEST')
@@ -93,6 +94,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
           setRole(currentRole as UserRole);
           setUser(userData);
         } else if (userRes && (userRes.status === 401 || userRes.status === 403 || userRes.status === 404)) {
+          invalidateClientCache();
           localStorage.removeItem('tq_token');
           setUser(null);
           setRole('GUEST');

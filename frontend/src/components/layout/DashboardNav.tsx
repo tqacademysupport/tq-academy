@@ -9,11 +9,15 @@ import { usePathname, useRouter } from 'next/navigation'
 
 import { useRole } from '@/context/RoleContext'
 import { useTheme } from '@/context/ThemeContext'
+import {
+  fetchNotifications as fetchCachedNotifications,
+  invalidateClientCache,
+} from '@/lib/clientCache'
 
 export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: () => void; menuOpen?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { role, user } = useRole()
+  const { role, user, logout } = useRole()
   const { theme, toggleTheme } = useTheme()
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
@@ -22,28 +26,24 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   const profileRef = useRef<HTMLDivElement>(null)
   const initials = (user?.name || user?.email || 'TQ').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
 
-  const fetchNotifications = async () => {
+  const loadNotifications = async () => {
     try {
       const token = localStorage.getItem('tq_token');
       if (!token) return;
-      
-      const notifRes = await fetch('/api/notifications', { cache: 'no-store' });
-      let allNotifs: any[] = [];
 
-      if (notifRes.ok) {
-        const adminData = await notifRes.json();
-        const mappedAdmin = (Array.isArray(adminData) ? adminData : []).filter(isLearningNotice).map((a: any) => ({
-          ...a,
-          desc: a.title, // Map title to desc for display
-          type: a.type || 'ADMIN_PROMO',
-          dateObj: new Date(a.createdAt),
-          time: new Intl.DateTimeFormat('vi-VN', {
-            day: '2-digit', month: '2-digit', year: 'numeric',
-            hour: '2-digit', minute: '2-digit'
-          }).format(new Date(a.createdAt))
-        }));
-        allNotifs = [...allNotifs, ...mappedAdmin];
-      }
+      const adminData = await fetchCachedNotifications({ token });
+      if (!adminData) return;
+
+      const allNotifs = adminData.filter(isLearningNotice).map((a: any) => ({
+        ...a,
+        desc: a.title, // Map title to desc for display
+        type: a.type || 'ADMIN_PROMO',
+        dateObj: new Date(a.createdAt),
+        time: new Intl.DateTimeFormat('vi-VN', {
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        }).format(new Date(a.createdAt))
+      }));
 
       // Sort descending by date
       allNotifs.sort((a, b) => b.dateObj.getTime() - a.dateObj.getTime());
@@ -107,7 +107,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                 router.push('/dashboard/notifications');
                 return;
               }
-              if (!showNotifs) fetchNotifications()
+              if (!showNotifs) loadNotifications()
               setShowNotifs(!showNotifs)
             }} 
             className="relative flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors"
@@ -208,9 +208,9 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               <div className="py-2 border-t border-outline-variant/30">
                 <button 
                   onClick={() => {
-                    localStorage.removeItem('tq_token');
+                    invalidateClientCache();
                     localStorage.removeItem('tq_user');
-                    window.location.href = '/login';
+                    logout();
                   }}
                   className="w-full flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors"
                 >

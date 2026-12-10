@@ -5,7 +5,7 @@ import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSec
 
 export default function PublicDocumentsPage() {
   return (
-    <div className="furniro-public min-h-screen flex flex-col">
+    <div className="furniro-public min-h-screen flex flex-col bg-[#FDFCFA] dark:bg-[#11100E]">
       <TopNavbar />
       <FurniroPageBanner
         title="Thư Viện Học Liệu"
@@ -15,7 +15,7 @@ export default function PublicDocumentsPage() {
           { label: 'Tài liệu' },
         ]}
       />
-      <main className="flex-1 py-10 furniro-container">
+      <main className="flex-1 py-8 lg:py-10 furniro-container">
         <StudyDocumentsHub mode="public" />
       </main>
       <FurniroFeaturesStrip />

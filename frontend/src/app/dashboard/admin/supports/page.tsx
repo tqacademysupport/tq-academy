@@ -1,11 +1,14 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
 import EmailTemplatePreview from '@/components/EmailTemplatePreview'
+import PaginationControls from '@/components/PaginationControls'
+import { usePaginatedList } from '@/hooks/usePaginatedList'
 
 const MySwal = withReactContent(Swal)
+const PAGE_SIZE = 20
 
 interface Ticket {
   id: string
@@ -79,8 +82,27 @@ const Modal = ({
 }
 
 export default function SupportsPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([])
-  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(PAGE_SIZE),
+    limit: String(PAGE_SIZE),
+  })
+  const identityTickets = useCallback((items: Ticket[]) => items, [])
+  const {
+    result: ticketPage,
+    loading,
+    error: ticketsError,
+    refresh: fetchTickets,
+  } = usePaginatedList<Ticket>(
+    '/api/admin/support-tickets?' + params,
+    page,
+    PAGE_SIZE,
+    identityTickets,
+    setPage
+  )
+  const tickets = ticketPage?.items ?? []
+
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null)
   const [replyText, setReplyText] = useState('')
   const [showReplyPreview, setShowReplyPreview] = useState(true)
@@ -94,28 +116,6 @@ export default function SupportsPage() {
     message: EMAIL_PRESETS[0].message,
   })
   const [isSendingEmail, setIsSendingEmail] = useState(false)
-
-  useEffect(() => {
-    fetchTickets()
-  }, [])
-
-  const fetchTickets = async () => {
-    try {
-      const res = await fetch('/api/admin/support-tickets', {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
-        },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setTickets(Array.isArray(data) ? data : [])
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const handleReply = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -265,6 +265,15 @@ export default function SupportsPage() {
                     Đang tải danh sách yêu cầu...
                   </td>
                 </tr>
+              ) : ticketsError ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-10 text-rose-600 dark:text-rose-400">
+                    Không thể tải danh sách yêu cầu hỗ trợ.{' '}
+                    <button onClick={fetchTickets} className="underline font-semibold">
+                      Thử lại
+                    </button>
+                  </td>
+                </tr>
               ) : tickets.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-10 text-[#4D595E] dark:text-slate-400">
@@ -322,6 +331,11 @@ export default function SupportsPage() {
             </tbody>
           </table>
         </div>
+        {!ticketsError && (
+          <div className="border-t border-[#DBE6EB] dark:border-white/10">
+            <PaginationControls result={ticketPage} onPageChange={setPage} busy={loading} />
+          </div>
+        )}
       </div>
 
       {/* Ticket Detail & Reply Modal */}

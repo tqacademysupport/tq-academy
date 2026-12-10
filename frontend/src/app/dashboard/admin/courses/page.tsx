@@ -10,6 +10,7 @@ import withReactContent from 'sweetalert2-react-content';
 import PaginationControls from '@/components/PaginationControls';
 import { useDebouncedSearch } from '@/hooks/usePaginatedList';
 import { fetchAllItems, parsePageResult } from '@/lib/pagination';
+import { fetchCachedJson } from '@/lib/clientCache';
 
 type ManagedEnrollment = Enrollment & { totalAmount?: number };
 
@@ -95,17 +96,23 @@ export default function AdminCoursesPage() {
     };
   }, [role, managerId]);
 
-  // Fetch instructors if admin
+  // Fetch instructors if admin (server-filtered + cached)
   React.useEffect(() => {
     if (role === 'ADMIN') {
       const token = localStorage.getItem('tq_token');
-      fetch('/api/admin/users', { headers: { Authorization: `Bearer ${token}` } })
-        .then(r => {
-          if (!r.ok) throw new Error(`Không thể tải danh sách giảng viên (${r.status})`);
-          return r.json();
+      if (!token) return;
+      let active = true;
+      fetchCachedJson<any>('/api/admin/users?role=INSTRUCTOR&page=1&pageSize=100', {
+        ttlMs: 30_000,
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then(data => {
+          if (!active) return;
+          const list = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+          setInstructors(list.filter((u: any) => u.role === 'INSTRUCTOR'));
         })
-        .then(data => setInstructors(Array.isArray(data) ? data.filter((u: any) => u.role === 'INSTRUCTOR') : []))
         .catch(console.error);
+      return () => { active = false; };
     }
   }, [role]);
 
