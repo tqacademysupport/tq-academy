@@ -177,10 +177,14 @@ export default function MyCoursesPage() {
               ?? classes.find((item) => item.scheduleId && assignedIds.has(item.scheduleId))
               ?? (assignedIds.size === 0 ? classes[0] : undefined);
             const progress = classInfo?.progressPercent != null ? classInfo : enrollment;
-            const curriculum = course.curriculum ?? [];
+            const curriculum: unknown[] = Array.isArray(course.curriculum) ? course.curriculum : [];
             const roadmap = Array.from(
               { length: progress?.totalProgressSessions || curriculum.length },
-              (_, index) => curriculum[index] || `Buổi ${index + 1}`,
+              (_, index) => {
+                const lesson = curriculum[index];
+                const title = typeof lesson === 'object' && lesson !== null && 'title' in lesson ? lesson.title : lesson;
+                return (typeof title === 'string' && title.trim()) || `Buổi ${index + 1}`;
+              },
             );
             const verifiedIndexes = new Set(progress?.verifiedCurriculumIndexes);
             for (const completion of progress?.verifiedCompletions ?? []) {
