@@ -358,62 +358,95 @@
   }
 
   /* =====================================================================
-     FURNIRO PUBLIC DESIGN SYSTEM — CALIBRATED FLUID SCALE (1.25 RATIO)
+     TQ ACADEMY PUBLIC DESIGN SYSTEM — EXECUTIVE EDTECH PALETTE
      ===================================================================== */
   .furniro-public {
     font-family: 'Plus Jakarta Sans', var(--font-inter), system-ui, sans-serif;
     background-color: #FFFFFF;
-    color: #333333;
-    font-size: 0.9375rem; /* 15px calibrated base */
-    line-height: 1.55;
-    --furniro-gold: #B88E2F;
-    --furniro-gold-dark: #A07A24;
-    --furniro-cream: #FFF3E3;
-    --furniro-sand: #FCF8F3;
-    --furniro-highlight: #F9F1E7;
-    --furniro-card: #F4F5F7;
-    --furniro-ink: #3A3A3A;
-    --furniro-muted: #898989;
-    --scale-h1: clamp(1.875rem, 1.45rem + 1.65vw, 2.75rem); /* 30px -> 44px */
-    --scale-h2: clamp(1.5rem, 1.25rem + 0.95vw, 2.0625rem); /* 24px -> 33px */
-    --scale-h3: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem); /* 17px -> 20px */
-    --scale-section-y: clamp(2.75rem, 4.5vw, 4.25rem); /* 44px -> 68px */
+    color: #1E293B;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    --furniro-gold: #102A4C;
+    --furniro-gold-dark: #0B1F3A;
+    --furniro-emerald: #19864C;
+    --furniro-emerald-dark: #146C3D;
+    --furniro-cream: #F8FAFC;
+    --furniro-sand: #F4F7FA;
+    --furniro-highlight: #F1F5F9;
+    --furniro-card: #FFFFFF;
+    --furniro-ink: #0F2942;
+    --furniro-muted: #64748B;
+    --scale-h1: clamp(2rem, 1.55rem + 1.85vw, 3.1rem);
+    --scale-h2: clamp(1.5rem, 1.25rem + 1vw, 2.15rem);
+    --scale-h3: clamp(1.05rem, 0.98rem + 0.35vw, 1.225rem);
+    --scale-section-y: clamp(3rem, 5vw, 4.75rem);
   }
 
   .dark .furniro-public {
-    background-color: #121110;
-    color: #F4EFE8;
-    --furniro-cream: #241F17;
-    --furniro-sand: #1B1814;
-    --furniro-highlight: #1E1A15;
-    --furniro-card: #1C1A18;
-    --furniro-ink: #F5F0E8;
-    --furniro-muted: #A8A095;
+    background-color: #0B111B;
+    color: #E2E8F0;
+    --furniro-cream: #111A27;
+    --furniro-sand: #0F1724;
+    --furniro-highlight: #131E2E;
+    --furniro-card: #131C2B;
+    --furniro-ink: #F8FAFC;
+    --furniro-muted: #94A3B8;
+  }
+
+  .tq-hero-surface {
+    background-color: #F8FAFC;
+    background-image:
+      radial-gradient(circle at 8% 18%, rgba(25, 134, 76, 0.08), transparent 42%),
+      radial-gradient(circle at 90% 22%, rgba(16, 42, 76, 0.07), transparent 46%),
+      linear-gradient(to right, rgba(15, 41, 66, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 41, 66, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px;
+  }
+
+  .dark .tq-hero-surface {
+    background-color: #0D1522;
+    background-image:
+      radial-gradient(circle at 12% 20%, rgba(25, 134, 76, 0.14), transparent 45%),
+      radial-gradient(circle at 88% 24%, rgba(56, 189, 248, 0.08), transparent 46%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px;
+  }
+
+  .tq-navy-band {
+    background-color: #0F2942;
+    color: #FFFFFF;
+    background-image:
+      radial-gradient(circle at 85% 15%, rgba(25, 134, 76, 0.22), transparent 45%),
+      radial-gradient(circle at 10% 90%, rgba(56, 189, 248, 0.12), transparent 45%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 72px 72px, 72px 72px;
   }
 
   .furniro-container {
     margin-inline: auto;
     width: 100%;
-    max-width: 1200px;
+    max-width: 1220px;
     padding-inline: clamp(1rem, 3.5vw, 2.25rem);
   }
 
   .furniro-h1 {
     font-size: var(--scale-h1);
-    line-height: 1.16;
-    letter-spacing: -0.015em;
+    line-height: 1.14;
+    letter-spacing: -0.024em;
   }
 
   .furniro-h2 {
     font-size: var(--scale-h2);
-    line-height: 1.22;
-    letter-spacing: -0.012em;
+    line-height: 1.2;
+    letter-spacing: -0.018em;
   }
 
   .furniro-h3 {
     font-size: var(--scale-h3);
-    line-height: 1.3;
-    letter-spacing: -0.008em;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
   }
 
   .furniro-btn-gold {
@@ -421,17 +454,37 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    background-color: #B88E2F;
+    background-color: #102A4C;
     color: #FFFFFF !important;
-    font-weight: 700;
-    border: 1px solid #B88E2F;
-    border-radius: 0;
-    transition: background-color 200ms ease, border-color 200ms ease, transform 150ms ease;
+    font-weight: 600;
+    border: 1px solid #102A4C;
+    border-radius: 10px;
+    transition: background-color 180ms ease, border-color 180ms ease, transform 150ms ease, box-shadow 180ms ease;
   }
 
   .furniro-btn-gold:hover {
-    background-color: #A07A24;
-    border-color: #A07A24;
+    background-color: #163863;
+    border-color: #163863;
+    box-shadow: 0 8px 20px -6px rgba(16, 42, 76, 0.35);
+  }
+
+  .furniro-btn-emerald {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #19864C;
+    color: #FFFFFF !important;
+    font-weight: 600;
+    border: 1px solid #19864C;
+    border-radius: 10px;
+    transition: background-color 180ms ease, border-color 180ms ease, transform 150ms ease, box-shadow 180ms ease;
+  }
+
+  .furniro-btn-emerald:hover {
+    background-color: #146E3E;
+    border-color: #146E3E;
+    box-shadow: 0 8px 20px -6px rgba(25, 134, 76, 0.38);
   }
 
   .furniro-btn-outline {
@@ -439,16 +492,29 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    background-color: transparent;
-    color: #B88E2F;
+    background-color: #FFFFFF;
+    color: #102A4C;
     font-weight: 600;
-    border: 1px solid #B88E2F;
-    border-radius: 0;
-    transition: background-color 200ms ease, color 200ms ease, transform 150ms ease;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 150ms ease;
+  }
+
+  .dark .furniro-btn-outline {
+    background-color: rgba(255, 255, 255, 0.04);
+    color: #F1F5F9;
+    border-color: rgba(255, 255, 255, 0.16);
   }
 
   .furniro-btn-outline:hover {
-    background-color: #B88E2F;
+    border-color: #102A4C;
+    background-color: #F8FAFC;
+    color: #102A4C;
+  }
+
+  .dark .furniro-btn-outline:hover {
+    border-color: #38BDF8;
+    background-color: rgba(255, 255, 255, 0.08);
     color: #FFFFFF !important;
   }
 
@@ -458,14 +524,14 @@
     justify-content: center;
     gap: 0.5rem;
     background-color: #FFFFFF;
-    color: #B88E2F !important;
+    color: #102A4C !important;
     font-weight: 600;
-    border-radius: 0;
-    transition: background-color 200ms ease, color 200ms ease;
+    border-radius: 10px;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   .furniro-btn-light:hover {
-    background-color: #B88E2F;
+    background-color: #19864C;
     color: #FFFFFF !important;
   }
 
@@ -564,12 +630,26 @@
     @apply bg-[#0B213F] text-[#FFFFFF] hover:bg-[#183755];
   }
 
-  .public-academy [class~="rounded-md"] {
+  .public-academy [class~="rounded-md"],
+  .furniro-public [class~="rounded-md"],
+  .academy-dashboard-shell [class~="rounded-md"] {
     border-radius: 6px;
   }
 
-  .public-academy [class~="rounded-lg"] {
+  .public-academy [class~="rounded-lg"],
+  .furniro-public [class~="rounded-lg"],
+  .academy-dashboard-shell [class~="rounded-lg"] {
     border-radius: 8px;
+  }
+
+  .furniro-public [class~="rounded-xl"],
+  .academy-dashboard-shell [class~="rounded-xl"] {
+    border-radius: 10px;
+  }
+
+  .furniro-public [class~="rounded-2xl"],
+  .academy-dashboard-shell [class~="rounded-2xl"] {
+    border-radius: 14px;
   }
 
   .public-academy :is(.btn-primary, .btn-social, button) {
@@ -889,6 +969,15 @@ html:not(.dark) .bg-blue-700 .text-white,
 html:not(.dark) .bg-blue-700.text-white,
 html:not(.dark) .bg-indigo-600 .text-white,
 html:not(.dark) .bg-indigo-600.text-white,
+html:not(.dark) .bg-\[\#102A4C\] .text-white,
+html:not(.dark) .bg-\[\#102A4C\].text-white,
+html:not(.dark) .bg-\[\#0F2942\] .text-white,
+html:not(.dark) .bg-\[\#0F2942\].text-white,
+html:not(.dark) .tq-navy-band .text-white,
+html:not(.dark) .bg-\[\#19864C\] .text-white,
+html:not(.dark) .bg-\[\#19864C\].text-white,
+html:not(.dark) .bg-\[\#16794B\] .text-white,
+html:not(.dark) .bg-\[\#16794B\].text-white,
 html:not(.dark) .bg-\[\#B88E2F\] .text-white,
 html:not(.dark) .bg-\[\#B88E2F\].text-white,
 html:not(.dark) .bg-\[\#3385F0\] .text-white,

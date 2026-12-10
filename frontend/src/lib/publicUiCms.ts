@@ -120,21 +120,21 @@ export const DEFAULT_PUBLIC_UI_CMS: PublicUiCmsConfig = {
       tag: 'Học vụ Tự động',
       title: 'Nhắc lịch ca học qua Gmail',
       href: '/login',
-      image: '/images/furniro/gallery-desk.webp',
+      image: '/images/hero-studio.jpg',
     },
   ],
-  galleryEyebrow: 'Hình ảnh thực tế từ lớp học & góc học tập',
-  galleryHashtag: '#TQAcademy',
+  galleryEyebrow: 'Không gian đào tạo & thực hành trực tiếp',
+  galleryHashtag: 'Lớp Học Thực Chiến TQ Academy',
   galleryImages: [
-    '/images/furniro/room-bright-dining.webp',
-    '/images/furniro/gallery-armchair.webp',
     '/images/hero-studio.jpg',
-    '/images/furniro/gallery-stools.webp',
     '/images/classroom-session.jpg',
     '/images/library-materials.jpg',
-    '/images/furniro/gallery-frame.webp',
-    '/images/furniro/gallery-desk.webp',
-    '/images/furniro/gallery-brick.webp',
+    '/images/hero-studio.jpg',
+    '/images/classroom-session.jpg',
+    '/images/library-materials.jpg',
+    '/images/hero-studio.jpg',
+    '/images/classroom-session.jpg',
+    '/images/library-materials.jpg',
   ],
   features: [
     {
@@ -166,30 +166,56 @@ export const DEFAULT_PUBLIC_UI_CMS: PublicUiCmsConfig = {
     'Để nhận tư vấn chi tiết về lộ trình học thực chiến, lịch khai giảng ca tối hoặc hỗ trợ tài khoản học viên, bạn vui lòng để lại lời nhắn bên dưới.',
 }
 
+const CLEAN_EDU_FALLBACKS = [
+  '/images/hero-studio.jpg',
+  '/images/classroom-session.jpg',
+  '/images/library-materials.jpg',
+]
+
+function sanitizeLegacyFurniroImage(src: string | undefined, idx = 0): string {
+  if (!src || src.includes('/images/furniro/')) {
+    return CLEAN_EDU_FALLBACKS[idx % CLEAN_EDU_FALLBACKS.length]
+  }
+  return src
+}
+
 export function parsePublicUiCms(rawContent?: string | null): PublicUiCmsConfig {
   if (!rawContent) return DEFAULT_PUBLIC_UI_CMS
   try {
     const parsed = JSON.parse(rawContent) as Partial<PublicUiCmsConfig>
     if (!parsed || typeof parsed !== 'object') return DEFAULT_PUBLIC_UI_CMS
+    const rawCategories =
+      Array.isArray(parsed.categories) && parsed.categories.length > 0
+        ? parsed.categories
+        : DEFAULT_PUBLIC_UI_CMS.categories
+    const rawRooms =
+      Array.isArray(parsed.rooms) && parsed.rooms.length > 0
+        ? parsed.rooms
+        : DEFAULT_PUBLIC_UI_CMS.rooms
+    const rawGallery =
+      Array.isArray(parsed.galleryImages) && parsed.galleryImages.length === 9
+        ? parsed.galleryImages
+        : DEFAULT_PUBLIC_UI_CMS.galleryImages
+
+    const mergedHero = {
+      ...DEFAULT_PUBLIC_UI_CMS.hero,
+      ...(parsed.hero || {}),
+    }
+    mergedHero.heroImage = sanitizeLegacyFurniroImage(mergedHero.heroImage, 0)
+
     return {
       ...DEFAULT_PUBLIC_UI_CMS,
       ...parsed,
-      hero: {
-        ...DEFAULT_PUBLIC_UI_CMS.hero,
-        ...(parsed.hero || {}),
-      },
-      categories:
-        Array.isArray(parsed.categories) && parsed.categories.length > 0
-          ? parsed.categories
-          : DEFAULT_PUBLIC_UI_CMS.categories,
-      rooms:
-        Array.isArray(parsed.rooms) && parsed.rooms.length > 0
-          ? parsed.rooms
-          : DEFAULT_PUBLIC_UI_CMS.rooms,
-      galleryImages:
-        Array.isArray(parsed.galleryImages) && parsed.galleryImages.length === 9
-          ? parsed.galleryImages
-          : DEFAULT_PUBLIC_UI_CMS.galleryImages,
+      hero: mergedHero,
+      categories: rawCategories.map((c, idx) => ({
+        ...c,
+        image: sanitizeLegacyFurniroImage(c.image, idx),
+      })),
+      rooms: rawRooms.map((r, idx) => ({
+        ...r,
+        image: sanitizeLegacyFurniroImage(r.image, idx),
+      })),
+      galleryImages: rawGallery.map((img, idx) => sanitizeLegacyFurniroImage(img, idx)),
       features:
         Array.isArray(parsed.features) && parsed.features.length > 0
           ? parsed.features

@@ -10,6 +10,7 @@ export default function Footer() {
   const [subStatus, setSubStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  const logoSrc = settings?.ui_logo || '/tq-academy-header.svg'
   const address =
     settings.contact_address ||
     '123 Đường Tôn Đức Thắng, Quận 1, TP. Hồ Chí Minh, Việt Nam'
@@ -65,37 +66,61 @@ export default function Footer() {
   }
 
   return (
-    <footer className="border-t border-black/[0.1] dark:border-white/10 bg-white dark:bg-[#121110]">
-      <div className="furniro-container pt-10 lg:pt-12">
-        <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] xl:grid-cols-[minmax(0,21rem)_11rem_12rem_minmax(0,1fr)]">
-          {/* Column 1: Brand & Address */}
-          <div className="sm:col-span-2 md:col-span-3 xl:col-span-1 xl:pe-6">
-            <p className="mb-0 text-xl leading-7 font-bold text-[#000000] dark:text-white">
-              TQ Academy.
+    <footer className="border-t border-slate-200/90 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#0B111B]">
+      <div className="furniro-container pt-11 lg:pt-14">
+        <div className="grid gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_10.5rem_11.5rem_minmax(0,1.3fr)]">
+          {/* Column 1: Brand & Verified Office Info */}
+          <div className="sm:col-span-2 lg:col-span-1 lg:pe-4">
+            <Link href="/" className="inline-flex items-center no-underline">
+              <img
+                src={logoSrc}
+                alt="TQ Academy"
+                className="h-8 w-auto object-contain dark:bg-white dark:px-2 dark:py-1 dark:rounded-md"
+              />
+            </Link>
+            <p className="mt-3.5 mb-0 text-xs sm:text-[13.5px] leading-relaxed text-slate-600 dark:text-slate-400">
+              Hệ thống đào tạo thực chiến theo lịch cố định, sửa bài trực tiếp 1–1 cùng giảng viên và lưu trữ trọn bộ video buổi học 24/7.
             </p>
-            <address className="mt-4 text-sm leading-6 text-[#898989] not-italic xl:mt-6 space-y-1">
-              <span className="block">{address}</span>
-              <span className="block">Hotline học vụ: {hotline}</span>
-              <span className="block">{email}</span>
+            <address className="mt-4 text-xs sm:text-[13px] leading-6 text-slate-600 dark:text-slate-400 not-italic space-y-1.5">
+              <span className="flex items-start gap-2">
+                <span className="material-symbols-outlined text-[16px] text-[#19864C] mt-0.5 shrink-0">
+                  location_on
+                </span>
+                <span>{address}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[16px] text-[#102A4C] dark:text-sky-400 shrink-0">
+                  call
+                </span>
+                <span>
+                  Hotline học vụ: <strong className="text-[#0F2942] dark:text-white">{hotline}</strong>
+                </span>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[16px] text-[#19864C] shrink-0">
+                  mail
+                </span>
+                <span>{email}</span>
+              </span>
             </address>
           </div>
 
-          {/* Column 2: Links */}
-          <nav aria-label="Liên kết chính">
-            <h2 className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-[#9F9F9F]">
-              Liên kết
+          {/* Column 2: Navigation */}
+          <nav aria-label="Điều hướng">
+            <h2 className="mb-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#102A4C] dark:text-slate-300">
+              Điều hướng
             </h2>
-            <ul className="mt-4 mb-0 list-none space-y-3.5 ps-0 xl:mt-6">
+            <ul className="mt-4 mb-0 list-none space-y-3 ps-0">
               {[
                 { label: 'Trang chủ', href: '/' },
-                { label: 'Khóa học', href: '/academy' },
-                { label: 'Tài liệu', href: '/documents' },
-                { label: 'Liên hệ', href: '/contact' },
+                { label: 'Khóa học & Lịch học', href: '/academy' },
+                { label: 'Thư viện Học liệu', href: '/documents' },
+                { label: 'Liên hệ Học vụ', href: '/contact' },
               ].map((link) => (
                 <li key={link.label}>
                   <Link
                     href={link.href}
-                    className="text-sm font-medium text-[#1B2124] dark:text-white no-underline transition-colors hover:text-[#B88E2F]"
+                    className="text-sm font-medium text-slate-600 dark:text-slate-300 no-underline transition-colors hover:text-[#19864C]"
                   >
                     {link.label}
                   </Link>
@@ -104,22 +129,22 @@ export default function Footer() {
             </ul>
           </nav>
 
-          {/* Column 3: Academic Help */}
-          <nav aria-label="Học vụ">
-            <h2 className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-[#9F9F9F]">
-              Học vụ
+          {/* Column 3: Student Portal */}
+          <nav aria-label="Cổng học viên">
+            <h2 className="mb-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#102A4C] dark:text-slate-300">
+              Cổng học viên
             </h2>
-            <ul className="mt-4 mb-0 list-none space-y-3.5 ps-0 xl:mt-6">
+            <ul className="mt-4 mb-0 list-none space-y-3 ps-0">
               {[
-                { label: 'Cổng học viên', href: '/login' },
-                { label: 'Lịch học trực tuyến', href: '/dashboard/schedule' },
+                { label: 'Đăng nhập lớp học', href: '/login' },
+                { label: 'Thời khóa biểu ca tối', href: '/dashboard/schedule' },
                 { label: 'Kho video buổi học', href: '/dashboard/recordings' },
                 { label: 'Chính sách bảo mật', href: '/privacy' },
               ].map((link) => (
                 <li key={link.label}>
                   <Link
                     href={link.href}
-                    className="text-sm font-medium text-[#1B2124] dark:text-white no-underline transition-colors hover:text-[#B88E2F]"
+                    className="text-sm font-medium text-slate-600 dark:text-slate-300 no-underline transition-colors hover:text-[#19864C]"
                   >
                     {link.label}
                   </Link>
@@ -128,14 +153,17 @@ export default function Footer() {
             </ul>
           </nav>
 
-          {/* Column 4: Furniro Underline Newsletter Form */}
-          <div className="sm:col-span-2 md:col-span-1">
-            <h2 className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-[#9F9F9F]">
-              Nhận lịch khai giảng
-            </h2>
-            <div className="mt-4 xl:mt-6">
+          {/* Column 4: Clean Academic Newsletter Card */}
+          <div className="sm:col-span-2 lg:col-span-1">
+            <div className="rounded-xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,41,66,0.03)]">
+              <h2 className="mb-1 text-xs font-bold uppercase tracking-[0.1em] text-[#19864C]">
+                Nhận lịch khai giảng mới
+              </h2>
+              <p className="mb-3.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Để lại Gmail để nhận thông báo lịch mở ca học mới và tài liệu nhập môn miễn phí.
+              </p>
               <form onSubmit={handleSubscribe} noValidate>
-                <div className="flex flex-wrap sm:flex-nowrap items-end gap-3">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <label htmlFor="newsletter-email" className="sr-only">
                     Địa chỉ Gmail của bạn
                   </label>
@@ -146,24 +174,25 @@ export default function Footer() {
                     value={subEmail}
                     onChange={(e) => setSubEmail(e.target.value)}
                     disabled={isSubmitting}
-                    placeholder="Nhập địa chỉ Gmail của bạn"
-                    className="w-full max-w-[14rem] min-w-0 border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs sm:text-sm text-[#000000] dark:text-white placeholder:text-[#9F9F9F] focus:border-[#B88E2F] focus:outline-none disabled:opacity-60"
+                    placeholder="Nhập Gmail của bạn..."
+                    className="h-10 flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#0D1522] px-3 text-xs sm:text-[13px] text-[#0F2942] dark:text-white placeholder:text-slate-400 focus:border-[#102A4C] focus:bg-white focus:outline-none disabled:opacity-60"
                   />
                   <button
                     type="submit"
                     disabled={isSubmitting}
                     aria-busy={isSubmitting}
-                    className="shrink-0 cursor-pointer border-0 border-b border-[#333333] dark:border-white bg-transparent px-0 pb-1.5 text-xs font-semibold text-[#000000] dark:text-white uppercase tracking-wider transition-colors hover:border-[#B88E2F] hover:text-[#B88E2F] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="h-10 shrink-0 cursor-pointer rounded-lg bg-[#102A4C] hover:bg-[#163863] px-4 text-xs font-semibold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    style={{ color: '#FFFFFF' }}
                   >
-                    {isSubmitting ? 'ĐANG GỬI...' : 'ĐĂNG KÝ'}
+                    {isSubmitting ? 'Đang gửi...' : 'Đăng ký'}
                   </button>
                 </div>
                 {subStatus && (
                   <p
                     role="status"
                     aria-live="polite"
-                    className={`mt-2 mb-0 text-xs font-medium ${
-                      subStatus.ok ? 'text-[#2EC1AC]' : 'text-[#E97171]'
+                    className={`mt-2.5 mb-0 text-xs font-medium ${
+                      subStatus.ok ? 'text-[#19864C]' : 'text-rose-600'
                     }`}
                   >
                     {subStatus.text}
@@ -175,9 +204,9 @@ export default function Footer() {
         </div>
 
         {/* Bottom Copyright Rule */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[#E5E5E5] dark:border-white/10 py-5 lg:mt-10">
-          <p className="mb-0 text-xs sm:text-sm text-[#333333] dark:text-slate-200">{copyright}</p>
-          <p className="mb-0 text-xs text-[#9F9F9F]">
+        <div className="mt-9 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-slate-200/85 dark:border-white/10 py-5">
+          <p className="mb-0 text-xs text-slate-600 dark:text-slate-400">{copyright}</p>
+          <p className="mb-0 text-xs font-medium text-slate-500 dark:text-slate-400">
             Trung tâm Đào tạo Thực chiến · Hệ thống Học vụ Trực tuyến
           </p>
         </div>

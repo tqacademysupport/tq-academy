@@ -195,7 +195,7 @@ export default function AcademyPage() {
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
 
   return (
-    <div className="furniro-public min-h-screen flex flex-col bg-[#FDFCFA] dark:bg-[#11100E]">
+    <div className="furniro-public min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B111B]">
       <Suspense fallback={null}>
         <AcademyCourseQuerySync onCourseQuery={setQueryCourseId} />
       </Suspense>
@@ -212,7 +212,7 @@ export default function AcademyPage() {
 
       <main className="flex-1 py-8 lg:py-10 furniro-container space-y-6">
         {/* Unified Architectural Filter & Search Bar */}
-        <div className="rounded-xl border border-[#E6DFD3] dark:border-white/10 bg-white dark:bg-[#181614] p-2.5 sm:px-3.5 sm:py-3 shadow-[0_2px_12px_rgba(16,42,76,0.03)] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="rounded-xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] p-2.5 sm:px-3.5 sm:py-3 shadow-[0_2px_12px_rgba(15,41,66,0.03)] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex items-center gap-1 overflow-x-auto pb-1 xl:pb-0">
             {[
               { id: 'classes' as SchoolTab, label: 'Khóa học', count: activeCourses.length },
@@ -231,12 +231,12 @@ export default function AcademyPage() {
                   className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all whitespace-nowrap ${
                     active
                       ? 'bg-[#102A4C] text-white font-semibold shadow-2xs'
-                      : 'text-[#57534E] dark:text-slate-300 hover:bg-[#FAF7F2] dark:hover:bg-white/10 hover:text-[#102A4C] dark:hover:text-white font-medium'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-[#102A4C] dark:hover:text-white font-medium'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tab.count > 0 && (
-                    <span className={`text-[11px] ${active ? 'text-white/80' : 'text-[#8C857B]'}`}>
+                    <span className={`text-[11px] ${active ? 'text-white/80' : 'text-slate-400'}`}>
                       ({tab.count})
                     </span>
                   )}
@@ -248,7 +248,7 @@ export default function AcademyPage() {
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
             {activeTab === 'classes' && (
               <>
-                <div className="inline-flex items-center rounded-lg border border-[#E2DACB] dark:border-white/15 bg-[#FAF8F4] dark:bg-[#1F1C19] p-0.5 h-9">
+                <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#0D1522] p-0.5 h-9">
                   {[
                     { id: 'all' as const, label: 'Tất cả' },
                     { id: 'combo' as const, label: 'Lộ trình' },
@@ -264,8 +264,8 @@ export default function AcademyPage() {
                         style={active ? { color: '#FFFFFF' } : undefined}
                         className={`h-full px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                           active
-                            ? 'bg-[#B88E2F] text-white font-semibold'
-                            : 'text-[#57534E] dark:text-slate-300 hover:text-[#102A4C] dark:hover:text-white'
+                            ? 'bg-[#19864C] text-white font-semibold'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-[#102A4C] dark:hover:text-white'
                         }`}
                       >
                         {f.label}
@@ -275,7 +275,7 @@ export default function AcademyPage() {
                 </div>
 
                 <div className="relative flex-1 sm:flex-none sm:w-52">
-                  <span className="material-symbols-outlined text-[16px] text-[#8C857B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                  <span className="material-symbols-outlined text-[16px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
                     search
                   </span>
                   <input
@@ -284,7 +284,7 @@ export default function AcademyPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm khóa học..."
                     aria-label="Tìm khóa học hoặc giảng viên"
-                    className="h-9 w-full pl-8 pr-3 rounded-lg bg-[#FAF8F4] dark:bg-[#1F1C19] border border-[#E2DACB] dark:border-white/15 text-xs text-[#1B2124] dark:text-slate-100 placeholder:text-[#8C857B] focus:border-[#102A4C] focus:outline-none"
+                    className="h-9 w-full pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-[#0D1522] border border-slate-200 dark:border-white/15 text-xs text-[#0F2942] dark:text-slate-100 placeholder:text-slate-400 focus:border-[#102A4C] focus:bg-white focus:outline-none"
                   />
                 </div>
               </>
@@ -293,7 +293,7 @@ export default function AcademyPage() {
             {user && studentSummary.enrolledCount > 0 && (
               <Link
                 href="/dashboard/my-courses"
-                className="h-9 px-3 rounded-lg border border-[#B88E2F]/60 text-[#9A7320] hover:bg-[#B88E2F] hover:text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors no-underline whitespace-nowrap"
+                className="h-9 px-3 rounded-lg border border-[#19864C]/50 text-[#19864C] hover:bg-[#19864C] hover:text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors no-underline whitespace-nowrap"
               >
                 Lớp của tôi ({studentSummary.enrolledCount})
               </Link>
@@ -329,10 +329,10 @@ export default function AcademyPage() {
                     return (
                       <article
                         key={course.id}
-                        className="group rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 overflow-hidden flex flex-col justify-between hover:border-[#B88E2F]/60 hover:shadow-[0_8px_24px_rgba(0,0,0,0.05)] transition-all duration-150"
+                        className="group rounded-2xl bg-white dark:bg-[#131C2B] border border-slate-200/90 dark:border-white/10 overflow-hidden flex flex-col justify-between hover:border-[#102A4C]/35 hover:shadow-[0_14px_30px_-10px_rgba(15,41,66,0.12)] transition-all duration-200"
                       >
                         <div>
-                          <div className="relative aspect-[16/10] bg-[#F4F5F7] dark:bg-[#221F1C] overflow-hidden">
+                          <div className="relative aspect-[16/10] bg-slate-100 dark:bg-slate-800 overflow-hidden">
                             {course.thumbnail ? (
                               <OptimizedImage
                                 src={course.thumbnail}
@@ -342,63 +342,66 @@ export default function AcademyPage() {
                                 className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center bg-[#F9F1E7] text-[#B88E2F]">
+                              <div className="w-full h-full flex items-center justify-center bg-slate-100 text-[#102A4C]">
                                 <span className="material-symbols-outlined text-4xl">school</span>
                               </div>
                             )}
                             {enrolled && (
-                              <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-[4px] text-[11px] font-semibold bg-[#1A8742] text-white">
+                              <span
+                                className="absolute top-3 right-3 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#19864C] text-white"
+                                style={{ color: '#FFFFFF' }}
+                              >
                                 Đã nhập học
                               </span>
                             )}
                           </div>
 
                           <div className="p-5 space-y-2 min-w-0">
-                            <p className="text-[11px] font-medium text-[#898989] flex items-center gap-1.5">
-                              <span>{course.type === 'combo' ? 'Lộ trình' : 'Khóa học'}</span>
-                              <span>·</span>
-                              <span>{total} bài</span>
+                            <p className="text-[11.5px] font-semibold text-[#19864C] flex items-center gap-1.5">
+                              <span>{course.type === 'combo' ? 'Lộ trình Combo' : 'Lớp Live thực chiến'}</span>
+                              <span className="text-slate-300">·</span>
+                              <span className="text-slate-500 dark:text-slate-400 font-medium">{total || 12} buổi</span>
                               {scheduleCount > 0 && (
                                 <>
-                                  <span>·</span>
-                                  <span>{scheduleCount} ca Live</span>
+                                  <span className="text-slate-300">·</span>
+                                  <span className="text-slate-500 dark:text-slate-400 font-medium">{scheduleCount} ca Live</span>
                                 </>
                               )}
                             </p>
 
-                            <h3 className="text-[16px] font-semibold text-[#1B2124] dark:text-white line-clamp-2 leading-snug">
+                            <h3 className="text-[1.05rem] font-bold text-[#0F2942] dark:text-white line-clamp-2 leading-snug">
                               {publicCourseTitle(course.title)}
                             </h3>
 
-                            <div className="flex items-center justify-between gap-2 text-xs text-[#7A7A7A] dark:text-slate-400">
-                              <span className="truncate">{course.instructor}</span>
-                              <span className="inline-flex items-center gap-0.5 shrink-0 text-[#555555] dark:text-slate-300 font-medium">
-                                <span className="material-symbols-outlined text-[14px] text-[#B88E2F]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                              <span className="truncate">GV. {course.instructor}</span>
+                              <span className="inline-flex items-center gap-0.5 shrink-0 text-slate-600 dark:text-slate-300 font-semibold">
+                                <span className="material-symbols-outlined text-[14px] text-amber-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
                                 {Number(course.rating || 5).toFixed(1)}
                               </span>
                             </div>
 
                             {enrolled && (
                               <div className="space-y-1 pt-2">
-                                <div className="flex justify-between text-[11px] text-[#7A7A7A]">
+                                <div className="flex justify-between text-[11px] text-slate-500">
                                   <span>Tiến độ</span>
-                                  <span className="font-semibold text-[#1A8742]">{pct}%</span>
+                                  <span className="font-semibold text-[#19864C]">{pct}%</span>
                                 </div>
-                                <div className="h-1.5 w-full rounded-full bg-black/[0.06] dark:bg-white/10 overflow-hidden">
-                                  <div className="h-full bg-[#1A8742] rounded-full" style={{ width: `${pct}%` }} />
+                                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                                  <div className="h-full bg-[#19864C] rounded-full" style={{ width: `${pct}%` }} />
                                 </div>
                               </div>
                             )}
                           </div>
                         </div>
 
-                        <div className="px-5 py-3.5 border-t border-black/[0.06] dark:border-white/10 flex items-center justify-between gap-3">
+                        <div className="px-5 py-3.5 border-t border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="text-[15px] font-bold text-[#1B2124] dark:text-white tabular-nums">
+                            <div className="text-[15.5px] font-extrabold text-[#0F2942] dark:text-white tabular-nums">
                               {formatPrice(course.salePrice)}
                             </div>
                             {course.originalPrice > course.salePrice && (
-                              <div className="text-[11px] text-[#9F9F9F] line-through tabular-nums">
+                              <div className="text-[11px] text-slate-400 line-through tabular-nums">
                                 {formatPrice(course.originalPrice)}
                               </div>
                             )}
@@ -407,16 +410,16 @@ export default function AcademyPage() {
                             <button
                               type="button"
                               onClick={() => setSelectedCourse(course)}
-                              className="h-8 px-3 rounded-[6px] text-xs font-medium border border-black/[0.14] dark:border-white/15 text-[#3A3A3A] dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#B88E2F] transition-colors"
+                              className="h-8.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-white/15 bg-white dark:bg-white/[0.05] text-[#102A4C] dark:text-slate-200 hover:border-[#102A4C] hover:bg-slate-100 transition-colors"
                             >
-                              Giáo trình
+                              Đề cương
                             </button>
                             <Link
                               href={getEnrollHref(course.id, enrolled)}
-                              className="inline-flex items-center h-8 px-3.5 rounded-[6px] text-xs font-semibold bg-[#B88E2F] hover:bg-[#A07A24] text-white transition-colors no-underline"
+                              className="inline-flex items-center h-8.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#102A4C] hover:bg-[#163863] text-white transition-colors no-underline"
                               style={{ color: '#FFFFFF' }}
                             >
-                              {enrolled ? 'Vào lớp' : 'Đăng ký'}
+                              {enrolled ? 'Vào lớp' : 'Ghi danh'}
                             </Link>
                           </div>
                         </div>
@@ -445,7 +448,7 @@ export default function AcademyPage() {
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-semibold text-[#B88E2F]">{item.name}</span>
+                          <span className="font-semibold text-[#19864C]">{item.name}</span>
                           {item.days && <span className="text-[#7A7A7A]">{item.days}</span>}
                           <span className="font-medium text-[#1B2124] dark:text-white">{item.time}</span>
                         </div>
@@ -458,7 +461,7 @@ export default function AcademyPage() {
                         className={`inline-flex items-center justify-center h-8 px-3.5 rounded-[6px] text-xs font-semibold transition-colors no-underline shrink-0 ${
                           item.isEnrolled
                             ? 'bg-[#1A8742] hover:bg-[#146B34] text-white'
-                            : 'bg-[#B88E2F] hover:bg-[#A07A24] text-white'
+                            : 'bg-[#102A4C] hover:bg-[#163863] text-white'
                         }`}
                       >
                         {item.isEnrolled ? 'Vào lớp' : 'Đăng ký'}
@@ -484,7 +487,7 @@ export default function AcademyPage() {
                     className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-5 space-y-4"
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className="w-11 h-11 rounded-[8px] bg-[#B88E2F] font-bold text-base flex items-center justify-center shrink-0 text-white" style={{ color: '#FFFFFF' }}>
+                      <div className="w-11 h-11 rounded-[8px] bg-[#102A4C] font-bold text-base flex items-center justify-center shrink-0 text-white" style={{ color: '#FFFFFF' }}>
                         {inst.name.charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
@@ -516,7 +519,7 @@ export default function AcademyPage() {
               <div className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">Thông báo học vụ</h3>
-                  <Link href="/dashboard/notifications" className="text-xs font-medium text-[#B88E2F] hover:underline no-underline">
+                  <Link href="/dashboard/notifications" className="text-xs font-semibold text-[#19864C] hover:underline no-underline">
                     Xem tất cả
                   </Link>
                 </div>
@@ -542,7 +545,7 @@ export default function AcademyPage() {
               <div className="rounded-[10px] bg-white dark:bg-[#181614] border border-black/[0.08] dark:border-white/10 p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">Bài viết học thuật</h3>
-                  <Link href="/dashboard/blog" className="text-xs font-medium text-[#B88E2F] hover:underline no-underline">
+                  <Link href="/dashboard/blog" className="text-xs font-semibold text-[#19864C] hover:underline no-underline">
                     Mở thư viện
                   </Link>
                 </div>
@@ -554,10 +557,10 @@ export default function AcademyPage() {
                       <Link
                         key={p.id}
                         href={`/dashboard/blog/${p.id}`}
-                        className="block py-3 first:pt-0 last:pb-0 hover:text-[#B88E2F] transition-colors no-underline"
+                        className="block py-3 first:pt-0 last:pb-0 hover:text-[#19864C] transition-colors no-underline"
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-semibold text-[#B88E2F]">{p.category}</span>
+                          <span className="font-semibold text-[#19864C]">{p.category}</span>
                           <span className="text-[#9F9F9F]">
                             {new Date(p.createdAt).toLocaleDateString('vi-VN')}
                           </span>
@@ -585,7 +588,7 @@ export default function AcademyPage() {
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <span className="text-[11px] font-semibold text-[#B88E2F] uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-[#19864C] uppercase tracking-wider">
                   Giáo trình môn học
                 </span>
                 <h3 className="text-xl font-bold text-[#1B2124] dark:text-white mt-1">{publicCourseTitle(selectedCourse.title)}</h3>
@@ -616,7 +619,10 @@ export default function AcademyPage() {
                       key={idx}
                       className="flex items-start gap-3 py-2.5 text-sm text-[#1B2124] dark:text-slate-100"
                     >
-                      <span className="w-5 h-5 rounded-[4px] bg-[#FFF3E3] text-[#B88E2F] font-semibold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                      <span
+                        className="w-5 h-5 rounded-md bg-[#102A4C] text-white font-semibold text-[11px] flex items-center justify-center shrink-0 mt-0.5"
+                        style={{ color: '#FFFFFF' }}
+                      >
                         {idx + 1}
                       </span>
                       <span>{lesson}</span>
@@ -632,7 +638,7 @@ export default function AcademyPage() {
               <div className="text-base font-bold text-[#1B2124] dark:text-white tabular-nums">{formatPrice(selectedCourse.salePrice)}</div>
               <Link
                 href={getEnrollHref(selectedCourse.id, purchasedCourseIds.has(selectedCourse.id))}
-                className="inline-flex items-center h-9 px-5 rounded-[6px] bg-[#B88E2F] hover:bg-[#A07A24] text-white font-semibold text-xs transition-colors no-underline"
+                className="inline-flex items-center h-9 px-5 rounded-lg bg-[#102A4C] hover:bg-[#163863] text-white font-semibold text-xs transition-colors no-underline"
                 style={{ color: '#FFFFFF' }}
               >
                 {purchasedCourseIds.has(selectedCourse.id) ? 'Vào học ngay' : 'Đi tới đăng ký'}

@@ -9,7 +9,7 @@ import withReactContent from 'sweetalert2-react-content'
 import { useRole } from '@/context/RoleContext'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { usePublicUiCms } from '@/hooks/usePublicUiCms'
-import type { PublicUiCmsConfig, RoomSlideItem } from '@/lib/publicUiCms'
+import type { PublicUiCmsConfig } from '@/lib/publicUiCms'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import { FurniroFeaturesStrip } from '@/components/FurniroSections'
@@ -25,24 +25,32 @@ interface CatalogCourseCard {
   subtitle: string
   instructor: string
   lessons: number
+  courseType: 'combo' | 'single'
   price: number
   oldPrice?: number
-  badge?: { label: string; tone: 'danger' | 'info' }
+  discountPct?: number
   image: string
   href: string
   curriculum: string[]
 }
 
+const FALLBACK_IMAGES = [
+  '/images/hero-studio.jpg',
+  '/images/classroom-session.jpg',
+  '/images/library-materials.jpg',
+]
+
 const FALLBACK_CATALOG_COURSES: CatalogCourseCard[] = [
   {
     id: 'fb-ads-mastery',
-    title: 'Quản trị Ads Thực chiến',
-    subtitle: 'GV. Lâm Trần Quân · 16 buổi Live',
+    title: 'Khóa Học Quảng Cáo Facebook Thực Chiến',
+    subtitle: 'GV. Lâm Trần Quân · 12 buổi Live',
     instructor: 'Lâm Trần Quân',
-    lessons: 16,
-    price: 2_500_000,
-    oldPrice: 3_500_000,
-    badge: { label: '-28%', tone: 'danger' },
+    lessons: 12,
+    courseType: 'single',
+    price: 2_000_000,
+    oldPrice: 2_500_000,
+    discountPct: 20,
     image: '/images/hero-studio.jpg',
     href: '/academy',
     curriculum: [
@@ -53,12 +61,14 @@ const FALLBACK_CATALOG_COURSES: CatalogCourseCard[] = [
   },
   {
     id: 'tiktok-commerce',
-    title: 'Vận hành Kênh & Live Studio',
-    subtitle: 'Ban Giảng huấn TQ · 14 buổi Live',
-    instructor: 'Ban Giảng huấn TQ',
-    lessons: 14,
-    price: 2_800_000,
-    badge: { label: 'Mới', tone: 'info' },
+    title: 'Vận Hành Kênh & Live Studio TikTok',
+    subtitle: 'GV. Lâm Trần Quân · 12 buổi Live',
+    instructor: 'Lâm Trần Quân',
+    lessons: 12,
+    courseType: 'single',
+    price: 2_500_000,
+    oldPrice: 3_000_000,
+    discountPct: 17,
     image: '/images/classroom-session.jpg',
     href: '/academy',
     curriculum: [
@@ -68,129 +78,64 @@ const FALLBACK_CATALOG_COURSES: CatalogCourseCard[] = [
     ],
   },
   {
-    id: 'growth-analytics',
-    title: 'Phân tích Chỉ số Tăng trưởng',
-    subtitle: 'GV. Lâm Trần Quân · 12 buổi Live',
+    id: 'multi-channel-combo',
+    title: 'Lộ Trình Đa Kênh Toàn Diện TikTok & Facebook',
+    subtitle: 'GV. Lâm Trần Quân · 24 buổi Live',
     instructor: 'Lâm Trần Quân',
-    lessons: 12,
-    price: 3_200_000,
-    oldPrice: 4_500_000,
-    badge: { label: '-29%', tone: 'danger' },
+    lessons: 24,
+    courseType: 'combo',
+    price: 7_000_000,
+    oldPrice: 7_500_000,
+    discountPct: 7,
     image: '/images/library-materials.jpg',
     href: '/academy',
     curriculum: [
-      'Thiết lập bảng theo dõi phễu chuyển đổi và chi phí theo ngày',
-      'Xử lý biến động chi phí quảng cáo và tối ưu điểm chạm khách hàng',
-      'Bảo vệ kế hoạch tối ưu thực tế 1-1 cùng giảng viên',
-    ],
-  },
-  {
-    id: 'content-system',
-    title: 'Biên tập Nội dung Chuyển đổi',
-    subtitle: 'Ban Giảng huấn TQ · 10 buổi Live',
-    instructor: 'Ban Giảng huấn TQ',
-    lessons: 10,
-    price: 1_950_000,
-    badge: { label: 'Mới', tone: 'info' },
-    image: '/images/furniro/gallery-desk.webp',
-    href: '/academy',
-    curriculum: [
-      'Cấu trúc thông điệp thuyết phục & tiêu đề thu hút đúng tệp',
-      'Thực hành sản xuất và sửa bài trực tiếp từng học viên trên lớp',
-      'Chuẩn hóa quy trình kiểm duyệt nội dung trước khi phân phối',
-    ],
-  },
-  {
-    id: 'multi-channel-combo',
-    title: 'Lộ trình Đa kênh Toàn diện',
-    subtitle: 'Combo Thực chiến · 28 buổi Live',
-    instructor: 'Lâm Trần Quân',
-    lessons: 28,
-    price: 4_900_000,
-    oldPrice: 7_000_000,
-    badge: { label: '-30%', tone: 'danger' },
-    image: '/images/furniro/range-living.webp',
-    href: '/academy',
-    curriculum: [
       'Kết hợp đồng bộ chiến dịch quảng cáo, nội dung và vận hành phiên Live',
-      'Kèm cặp sát sao qua từng giai đoạn triển khai dự án thật',
+      'Kèm cặp 1–1 trực tiếp qua từng giai đoạn triển khai dự án thật',
       'Trọn bộ giáo trình, biểu mẫu và lưu trữ video ghi hình 24/7',
     ],
   },
+]
+
+const ECOSYSTEM_META = [
   {
-    id: 'creative-production',
-    title: 'Sản xuất Video Ngắn Thực tế',
-    subtitle: 'Studio Thực hành · 12 buổi Live',
-    instructor: 'Ban Giảng huấn TQ',
-    lessons: 12,
-    price: 2_200_000,
-    image: '/images/furniro/room-bright-dining.webp',
-    href: '/academy',
-    curriculum: [
-      'Thiết lập góc máy, ánh sáng tự nhiên và bố cục khung hình gọn đẹp',
-      'Dựng nhịp nhanh, chèn điểm nhấn thị giác và tối ưu tỷ lệ xem hết',
-      'Sửa trực tiếp sản phẩm của học viên sau mỗi ca học',
-    ],
+    icon: 'cast_for_education',
+    desc: 'Học trực tuyến theo ca tối cố định hàng tuần, giảng viên mở tài khoản thật hướng dẫn và sửa bài 1–1 ngay trên lớp.',
+    cta: 'Xem lịch & lớp học',
   },
   {
-    id: 'crm-automation',
-    title: 'Tối ưu Chăm sóc & Giữ chân',
-    subtitle: 'Chuyên đề Vận hành · 08 buổi Live',
-    instructor: 'Lâm Trần Quân',
-    lessons: 8,
-    price: 1_650_000,
-    badge: { label: 'Mới', tone: 'info' },
-    image: '/images/furniro/range-dining.webp',
-    href: '/academy',
-    curriculum: [
-      'Thiết kế kịch bản phản hồi nhanh và phân nhóm khách hàng tiềm năng',
-      'Đo lường tỷ lệ quay lại và tối ưu quy trình phối hợp đội nhóm',
-    ],
+    icon: 'video_library',
+    desc: 'Toàn bộ buổi dạy đều được ghi hình chuẩn HD và đồng bộ tự động vào Cổng học viên để ôn tập bất kỳ lúc nào.',
+    cta: 'Mở kho video mẫu',
   },
   {
-    id: 'executive-mentoring',
-    title: 'Cố vấn Chiến lược 1-1 Tại lớp',
-    subtitle: 'Lớp giới hạn sĩ số · 15 buổi Live',
-    instructor: 'Lâm Trần Quân',
-    lessons: 15,
-    price: 5_500_000,
-    oldPrice: 6_800_000,
-    badge: { label: '-19%', tone: 'danger' },
-    image: '/images/furniro/room-inner-peace.webp',
-    href: '/academy',
-    curriculum: [
-      'Chẩn đoán trực tiếp mô hình và tài khoản vận hành của từng học viên',
-      'Xây dựng lộ trình tối ưu riêng và theo dõi kết quả hàng tuần',
-    ],
+    icon: 'menu_book',
+    desc: 'Hệ thống giáo trình đóng bộ, slide thuyết giảng, checklist thực hành và biểu mẫu phân tích cập nhật theo khóa.',
+    cta: 'Khám phá học liệu',
   },
 ]
 
-/**
- * Calibrated 9-tile collage coordinates (scaled proportionally to 0.84x so it fits
- * comfortably without overpowering laptop viewports).
- */
-const GALLERY_BOXES: readonly [number, number, number, number][] = [
-  [-150, 48, 232, 320],
-  [-150, 384, 320, 270],
-  [92, 108, 378, 262],
-  [182, 384, 288, 204],
-  [484, 178, 248, 328],
-  [746, 132, 244, 292],
-  [746, 438, 150, 204],
-  [910, 438, 218, 166],
-  [1004, 60, 356, 364],
+const CLASSROOM_CAPTIONS = [
+  {
+    tag: 'Buổi học thực hành',
+    title: 'Sửa bài & tối ưu trực tiếp cùng giảng viên',
+  },
+  {
+    tag: 'Thảo luận nhóm nhỏ',
+    title: 'Giới hạn sĩ số để theo sát tiến độ từng học viên',
+  },
+  {
+    tag: 'Tài nguyên học thuật',
+    title: 'Giáo trình, biểu mẫu & kho video lưu trữ trọn khóa',
+  },
 ]
 
-const FALLBACK_IMAGES = [
-  '/images/hero-studio.jpg',
-  '/images/classroom-session.jpg',
-  '/images/library-materials.jpg',
-  '/images/furniro/gallery-desk.webp',
-  '/images/furniro/range-living.webp',
-  '/images/furniro/room-bright-dining.webp',
-  '/images/furniro/range-dining.webp',
-  '/images/furniro/room-inner-peace.webp',
-]
+function sanitizeImage(src: string | undefined, idx = 0): string {
+  if (!src || src.includes('/images/furniro/')) {
+    return FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length]
+  }
+  return src
+}
 
 function formatVnd(price: number) {
   return new Intl.NumberFormat('vi-VN').format(price || 0) + 'đ'
@@ -202,185 +147,34 @@ function mapLiveCourseToCard(course: Course, idx: number): CatalogCourseCard {
   const sale = course.salePrice || 2_500_000
   const orig = course.originalPrice && course.originalPrice > sale ? course.originalPrice : undefined
   const pct = orig ? Math.round(((orig - sale) / orig) * 100) : 0
-
-  let badge: CatalogCourseCard['badge'] = undefined
-  if (pct >= 5) {
-    badge = { label: `-${pct}%`, tone: 'danger' }
-  } else if (idx % 2 === 1) {
-    badge = { label: 'Mới', tone: 'info' }
-  }
+  const defaultHighlights =
+    course.type === 'combo'
+      ? [
+          'Lộ trình tích hợp đa nền tảng từ nền tảng đến tối ưu chuyên sâu',
+          'Giảng viên kèm trực tiếp theo ca cố định & lưu trữ 100% video HD',
+        ]
+      : [
+          'Thực hành trực tiếp theo lịch cố định & sửa bài 1–1 tại lớp',
+          'Trọn bộ giáo trình riêng và quyền xem lại video buổi học 24/7',
+        ]
 
   return {
     id: course.id,
     title: cleanTitle,
-    subtitle: `${course.instructor || 'Giảng viên TQ'} · ${lessons} bài học`,
-    instructor: course.instructor || 'Giảng viên TQ',
+    subtitle: `GV. ${course.instructor || 'Lâm Trần Quân'} · ${lessons} buổi học`,
+    instructor: course.instructor || 'Lâm Trần Quân',
     lessons,
+    courseType: course.type === 'combo' ? 'combo' : 'single',
     price: sale,
     oldPrice: orig,
-    badge,
-    image: course.thumbnail || FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length],
+    discountPct: pct >= 5 ? pct : undefined,
+    image: sanitizeImage(course.thumbnail, idx),
     href: '/academy',
     curriculum:
       course.curriculum && course.curriculum.length > 0
         ? course.curriculum
-        : ['Thực hành trực tiếp theo lịch cố định cùng giảng viên và xem lại video ghi hình 24/7.'],
+        : defaultHighlights,
   }
-}
-
-function RoomsInspirationCarousel({ rooms }: { rooms: RoomSlideItem[] }) {
-  const n = Math.max(1, rooms.length)
-  const track = [...rooms, ...rooms]
-  const [pos, setPos] = useState(0)
-  const [animate, setAnimate] = useState(true)
-  const drag = useRef<{ x: number } | null>(null)
-  const active = pos % n
-
-  useEffect(() => {
-    if (animate) return
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => setAnimate(true)))
-    return () => cancelAnimationFrame(id)
-  }, [animate])
-
-  const next = () => setPos((p) => Math.min(p + 1, 2 * n - 1))
-  const prev = () => {
-    if (pos === 0) {
-      setAnimate(false)
-      setPos(n)
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          setAnimate(true)
-          setPos(n - 1)
-        })
-      )
-    } else {
-      setPos((p) => p - 1)
-    }
-  }
-
-  const handleTransitionEnd = (e: React.TransitionEvent) => {
-    if (e.target !== e.currentTarget) return
-    if (pos >= n) {
-      setAnimate(false)
-      setPos(pos - n)
-    }
-  }
-
-  return (
-    <div
-      className="relative overflow-hidden py-1 pe-5 sm:pe-0"
-      role="region"
-      aria-roledescription="carousel"
-      aria-label="Không gian học tập tại TQ Academy"
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') {
-          e.preventDefault()
-          next()
-        }
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault()
-          prev()
-        }
-      }}
-      onPointerDown={(e) => {
-        if (e.pointerType === 'mouse' && e.button !== 0) return
-        drag.current = { x: e.clientX }
-      }}
-      onPointerUp={(e) => {
-        if (!drag.current) return
-        const dx = e.clientX - drag.current.x
-        drag.current = null
-        if (Math.abs(dx) > 40) (dx < 0 ? next : prev)()
-      }}
-    >
-      {/* Calibrated height: 22rem mobile / 28.5rem desktop */}
-      <div
-        className="flex h-[21.5rem] sm:h-[28rem] items-start gap-4 sm:gap-5 select-none"
-        style={{
-          transform: `translateX(calc(${pos} * -1 * (min(18.5rem, 64vw) + 1.25rem)))`,
-          transition: animate ? 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-        }}
-        onTransitionEnd={handleTransitionEnd}
-      >
-        {track.map((room, i) => {
-          const isActive = i === pos
-          return (
-            <div
-              key={`${room.title}-${i}`}
-              className="relative shrink-0 overflow-hidden transition-all duration-500"
-              style={{
-                width: isActive ? 'min(20.75rem, 72vw)' : 'min(18.5rem, 64vw)',
-                height: isActive ? '100%' : '86%',
-              }}
-            >
-              <OptimizedImage
-                src={room.image}
-                alt={room.title}
-                fill
-                sizes="(max-width: 640px) 72vw, 332px"
-                draggable={false}
-                className="object-cover"
-              />
-              <div
-                className={`absolute bottom-4 left-4 right-4 sm:right-auto flex items-end transition-all duration-500 ${
-                  isActive
-                    ? 'translate-y-0 opacity-100'
-                    : 'pointer-events-none translate-y-3 opacity-0'
-                }`}
-              >
-                <div className="bg-white/90 dark:bg-[#181614]/92 px-4 pt-4 pb-3.5 backdrop-blur-xs sm:px-5 sm:pt-5 sm:pb-4 max-w-[14.5rem]">
-                  <p className="mb-0 flex items-center gap-1.5 text-xs font-medium text-[#616161] dark:text-slate-300">
-                    <span>{String((i % n) + 1).padStart(2, '0')}</span>
-                    <span className="h-px w-5 bg-[#616161] dark:bg-slate-400" aria-hidden="true" />
-                    <span className="truncate">{room.tag}</span>
-                  </p>
-                  <h3 className="mt-1 mb-0 text-base sm:text-xl leading-[1.25] font-bold text-[#3A3A3A] dark:text-white">
-                    {room.title}
-                  </h3>
-                </div>
-                <Link
-                  href={room.href}
-                  className="grid size-10 shrink-0 place-items-center bg-[#B88E2F] text-white transition-colors hover:bg-[#A07A24]"
-                  style={{ color: '#FFFFFF' }}
-                  aria-label={`Khám phá ${room.title}`}
-                >
-                  <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                </Link>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Calibrated 42px Circular Next Button */}
-      <button
-        type="button"
-        onClick={next}
-        className="absolute top-1/2 -translate-y-1/2 right-4 sm:right-6 grid size-10 cursor-pointer place-items-center rounded-full bg-white text-[#B88E2F] shadow-[0_4px_14px_1px_rgba(0,0,0,0.16)] transition-colors hover:bg-[#B88E2F] hover:text-white"
-        aria-label="Không gian tiếp theo"
-      >
-        <span className="material-symbols-outlined text-[22px]">chevron_right</span>
-      </button>
-
-      {/* Furniro Active Ring Dots */}
-      <div
-        className="mt-4 flex items-center justify-center sm:justify-start sm:ps-[min(22rem,74vw)] gap-1"
-        role="group"
-        aria-label="Chọn trang trình chiếu"
-      >
-        {rooms.map((room, i) => (
-          <button
-            key={`${room.title}-dot-${i}`}
-            type="button"
-            className="furniro-dot cursor-pointer"
-            aria-label={`Xem ${room.title}`}
-            aria-current={i === active}
-            onClick={() => setPos(i)}
-          />
-        ))}
-      </div>
-    </div>
-  )
 }
 
 export default function AcademyHome() {
@@ -392,7 +186,7 @@ export default function AcademyHome() {
 
   const [savedIds, setSavedIds] = useState<string[]>([])
   const [previewCourse, setPreviewCourse] = useState<CatalogCourseCard | null>(null)
-  const [openOverlayId, setOpenOverlayId] = useState<string | null>(null)
+  const [activeRoomIdx, setActiveRoomIdx] = useState(0)
 
   useEffect(() => {
     try {
@@ -450,6 +244,11 @@ export default function AcademyHome() {
     liveActive.length > 0
       ? liveActive.slice(0, 8).map(mapLiveCourseToCard)
       : FALLBACK_CATALOG_COURSES
+
+  const courseGridCols =
+    catalogCards.length >= 4 && catalogCards.length % 4 === 0
+      ? 'lg:grid-cols-4'
+      : 'lg:grid-cols-3'
 
   const getEnrollHref = (courseId: string) => {
     const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`
@@ -529,30 +328,30 @@ export default function AcademyHome() {
     gsap.registerPlugin(ScrollTrigger)
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        '[data-furniro-hero]',
-        { y: 16, opacity: 0 },
+        '[data-tq-hero]',
+        { y: 14, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.65,
-          ease: 'power3.out',
+          duration: 0.55,
+          ease: 'power2.out',
           clearProps: 'transform,opacity',
         }
       )
 
-      gsap.utils.toArray<HTMLElement>('[data-furniro-reveal]').forEach((el) => {
+      gsap.utils.toArray<HTMLElement>('[data-tq-reveal]').forEach((el) => {
         gsap.fromTo(
           el,
-          { y: 20, opacity: 0 },
+          { y: 18, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.65,
-            ease: 'power3.out',
+            duration: 0.55,
+            ease: 'power2.out',
             clearProps: 'transform,opacity',
             scrollTrigger: {
               trigger: el,
-              start: 'top 87%',
+              start: 'top 88%',
               once: true,
             },
           }
@@ -564,8 +363,22 @@ export default function AcademyHome() {
   }, [])
 
   const editHighlight = isEditingUi
-    ? 'ring-2 ring-dashed ring-[#B88E2F] rounded px-1 -mx-1 cursor-text bg-white/40 dark:bg-black/20'
+    ? 'ring-2 ring-dashed ring-[#19864C] rounded px-1 -mx-1 cursor-text bg-emerald-50/70 dark:bg-emerald-950/30'
     : ''
+
+  const rooms = activeCms.rooms && activeCms.rooms.length > 0 ? activeCms.rooms : []
+  const currentRoom = rooms[activeRoomIdx % Math.max(1, rooms.length)] || {
+    tag: 'Studio Thực hành',
+    title: 'Sửa bài trực tiếp tại lớp',
+    href: '/academy',
+    image: '/images/hero-studio.jpg',
+  }
+
+  const cleanGalleryPhotos = [
+    sanitizeImage(activeCms.galleryImages?.[0], 0),
+    sanitizeImage(activeCms.galleryImages?.[1], 1),
+    sanitizeImage(activeCms.galleryImages?.[2], 2),
+  ]
 
   return (
     <div ref={rootRef} className="furniro-public min-h-screen flex flex-col">
@@ -575,15 +388,18 @@ export default function AcademyHome() {
       {isAdmin && (
         <div className="fixed bottom-5 left-5 z-50 flex flex-wrap items-center gap-2">
           {isEditingUi ? (
-            <div className="flex items-center gap-2 rounded-full bg-[#1B2124] px-3.5 py-2 shadow-xl border border-white/15">
-              <span className="text-xs font-semibold text-[#D9B56A] px-1">
+            <div className="flex items-center gap-2 rounded-full bg-[#0F2942] px-3.5 py-2 shadow-xl border border-white/15">
+              <span
+                className="text-xs font-semibold px-1"
+                style={{ color: '#6EE7B7' }}
+              >
                 Chế độ sửa trực tiếp
               </span>
               <button
                 type="button"
                 disabled={isSavingUi}
                 onClick={handleSaveLiveUi}
-                className="rounded-full bg-[#B88E2F] hover:bg-[#A07A24] px-3.5 py-1.5 text-xs font-bold text-white transition-colors"
+                className="rounded-full bg-[#19864C] hover:bg-[#146E3E] px-3.5 py-1.5 text-xs font-bold text-white transition-colors"
                 style={{ color: '#FFFFFF' }}
               >
                 {isSavingUi ? 'Đang lưu...' : 'Lưu trang chủ'}
@@ -601,7 +417,7 @@ export default function AcademyHome() {
                   setDraftCms(cms)
                   setIsEditingUi(false)
                 }}
-                className="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-medium text-slate-200"
+                className="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-medium text-white"
                 style={{ color: '#FFFFFF' }}
               >
                 Hủy
@@ -612,7 +428,7 @@ export default function AcademyHome() {
               <button
                 type="button"
                 onClick={() => setIsEditingUi(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#1B2124] hover:bg-[#2F373B] px-4 py-2.5 text-xs font-bold text-white shadow-lg border border-white/15 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#102A4C] hover:bg-[#163863] px-4 py-2.5 text-xs font-bold text-white shadow-lg border border-white/15 transition-colors"
                 style={{ color: '#FFFFFF' }}
               >
                 <span className="material-symbols-outlined text-[16px]">edit_note</span>
@@ -620,9 +436,9 @@ export default function AcademyHome() {
               </button>
               <Link
                 href="/dashboard/admin/settings"
-                className="inline-flex items-center gap-1 rounded-full bg-white hover:bg-[#FFF3E3] px-3.5 py-2.5 text-xs font-bold text-[#1B2124] shadow-lg border border-black/10 no-underline transition-colors"
+                className="inline-flex items-center gap-1 rounded-full bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-[#102A4C] shadow-lg border border-slate-200 no-underline transition-colors"
               >
-                <span className="material-symbols-outlined text-[16px] text-[#B88E2F]">tune</span>
+                <span className="material-symbols-outlined text-[16px] text-[#19864C]">tune</span>
                 Quản trị CMS
               </Link>
             </div>
@@ -632,381 +448,666 @@ export default function AcademyHome() {
 
       <main className="flex-1">
         {/* =================================================================
-            1. FURNIRO HERO — Calibrated Viewport Height (37.5rem) & Card (33rem)
+            1. ARCHITECTURAL SPLIT HERO — Crisp Academic Hierarchy, Unobstructed Photo
             ================================================================= */}
-        <section className="relative mx-auto max-w-[110rem] lg:h-[37.5rem] xl:h-[39.5rem]">
-          <div className="relative h-[19rem] w-full overflow-hidden sm:h-[24rem] lg:absolute lg:inset-0 lg:h-full">
-            <OptimizedImage
-              src={activeCms.hero.heroImage || '/images/hero-studio.jpg'}
-              alt="Giảng viên trực tiếp hướng dẫn nhóm học viên thực hành tại TQ Academy"
-              fill
-              priority
-              sizes="(max-width: 1760px) 100vw, 1760px"
-              className="object-cover object-[35%_center]"
-            />
-          </div>
-
+        <section className="tq-hero-surface border-b border-slate-200/85 dark:border-white/10">
           <div
-            data-furniro-hero
-            className="relative z-10 mx-4 -mt-16 rounded-[0.625rem] bg-[var(--furniro-cream)] px-5 pt-7 pb-6 shadow-[0_12px_32px_rgba(0,0,0,0.08)] sm:mx-auto sm:max-w-[33rem] sm:px-8 lg:absolute lg:top-1/2 lg:-translate-y-1/2 lg:right-[max(1.75rem,calc(50%-35.5rem))] lg:mt-0 lg:w-[32.5rem] lg:max-w-none lg:px-9 lg:py-9"
+            data-tq-hero
+            className="furniro-container py-9 sm:py-12 lg:py-16 grid gap-8 lg:grid-cols-12 lg:gap-10 items-center"
           >
-            <p
-              contentEditable={isEditingUi}
-              suppressContentEditableWarning
-              onBlur={(e) =>
-                setDraftCms({
-                  ...draftCms,
-                  hero: { ...draftCms.hero, eyebrow: e.currentTarget.textContent || '' },
-                })
-              }
-              className={`mb-0 text-xs sm:text-[0.8125rem] leading-5 font-semibold uppercase tracking-[0.16em] text-[#333333] dark:text-slate-200 ${editHighlight}`}
-            >
-              {activeCms.hero.eyebrow}
-            </p>
+            {/* Left Column: Academic Copy, CTAs & Proof Metrics */}
+            <div className="lg:col-span-6 space-y-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#19864C]/25 bg-white dark:bg-white/[0.06] px-3.5 py-1.5 shadow-[0_1px_4px_rgba(15,41,66,0.05)]">
+                <span className="size-2 rounded-full bg-[#19864C]" aria-hidden="true" />
+                <span
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({
+                      ...draftCms,
+                      hero: { ...draftCms.hero, eyebrow: e.currentTarget.textContent || '' },
+                    })
+                  }
+                  className={`text-[11.5px] font-bold uppercase tracking-[0.12em] text-[#102A4C] dark:text-emerald-300 ${editHighlight}`}
+                >
+                  {activeCms.hero.eyebrow}
+                </span>
+              </div>
 
-            <h1 className="furniro-h1 mt-1.5 mb-0 font-bold text-[#B88E2F]">
-              <span
+              <h1 className="furniro-h1 mb-0 font-extrabold text-[#0F2942] dark:text-white">
+                <span
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({
+                      ...draftCms,
+                      hero: { ...draftCms.hero, titleLine1: e.currentTarget.textContent || '' },
+                    })
+                  }
+                  className={`block ${editHighlight}`}
+                >
+                  {activeCms.hero.titleLine1}
+                </span>
+                <span
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({
+                      ...draftCms,
+                      hero: { ...draftCms.hero, titleLine2: e.currentTarget.textContent || '' },
+                    })
+                  }
+                  className={`block text-[#19864C] dark:text-emerald-400 mt-1 ${editHighlight}`}
+                >
+                  {activeCms.hero.titleLine2}
+                </span>
+              </h1>
+
+              <p
                 contentEditable={isEditingUi}
                 suppressContentEditableWarning
                 onBlur={(e) =>
                   setDraftCms({
                     ...draftCms,
-                    hero: { ...draftCms.hero, titleLine1: e.currentTarget.textContent || '' },
+                    hero: { ...draftCms.hero, description: e.currentTarget.textContent || '' },
                   })
                 }
-                className={`block ${editHighlight}`}
+                className={`mb-0 max-w-xl text-[0.95rem] sm:text-[1.02rem] leading-[1.68] text-slate-600 dark:text-slate-300 ${editHighlight}`}
               >
-                {activeCms.hero.titleLine1}
-              </span>
-              <span
-                contentEditable={isEditingUi}
-                suppressContentEditableWarning
-                onBlur={(e) =>
-                  setDraftCms({
-                    ...draftCms,
-                    hero: { ...draftCms.hero, titleLine2: e.currentTarget.textContent || '' },
-                  })
-                }
-                className={`block ${editHighlight}`}
-              >
-                {activeCms.hero.titleLine2}
-              </span>
-            </h1>
+                {activeCms.hero.description}
+              </p>
 
-            <p
-              contentEditable={isEditingUi}
-              suppressContentEditableWarning
-              onBlur={(e) =>
-                setDraftCms({
-                  ...draftCms,
-                  hero: { ...draftCms.hero, description: e.currentTarget.textContent || '' },
-                })
-              }
-              className={`mt-3 mb-0 max-w-[30rem] text-sm sm:text-[0.95rem] leading-6 font-medium text-[#333333] dark:text-slate-300 ${editHighlight}`}
-            >
-              {activeCms.hero.description}
-            </p>
+              <div className="pt-1 flex flex-wrap items-center gap-3">
+                <Link
+                  href={activeCms.hero.primaryCtaHref || '/academy'}
+                  className="furniro-btn-gold h-12 w-full sm:w-auto px-7 text-sm no-underline"
+                  style={{ color: '#FFFFFF' }}
+                >
+                  <span>{activeCms.hero.primaryCtaLabel}</span>
+                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                </Link>
+                <Link
+                  href={user ? '/dashboard' : activeCms.hero.secondaryCtaHref || '/login'}
+                  className="furniro-btn-outline h-12 w-full sm:w-auto px-6 text-sm no-underline"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-[#19864C]">
+                    school
+                  </span>
+                  <span>{user ? 'Vào Cổng Học Viên' : activeCms.hero.secondaryCtaLabel}</span>
+                </Link>
+              </div>
 
-            <div className="mt-6 lg:mt-7 flex flex-wrap items-center gap-3">
-              <Link
-                href={activeCms.hero.primaryCtaHref || '/academy'}
-                className="furniro-btn-gold h-11 sm:h-12 w-full sm:w-auto px-7 sm:px-8 text-xs sm:text-[0.8125rem] uppercase tracking-wider no-underline"
-                style={{ color: '#FFFFFF' }}
-              >
-                {activeCms.hero.primaryCtaLabel}
-              </Link>
-              <Link
-                href={user ? '/dashboard' : activeCms.hero.secondaryCtaHref || '/login'}
-                className="furniro-btn-outline h-11 sm:h-12 w-full sm:w-auto px-6 text-xs sm:text-[0.8125rem] uppercase tracking-wider bg-white/65 dark:bg-transparent no-underline"
-              >
-                {activeCms.hero.secondaryCtaLabel}
-              </Link>
+              {/* Verified Academic Metrics Strip */}
+              <div className="pt-5 border-t border-slate-200/80 dark:border-white/10 grid grid-cols-3 gap-3 sm:gap-5">
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-[#0F2942] dark:text-white">
+                    <span className="material-symbols-outlined text-[18px] text-[#19864C]">
+                      cast_for_education
+                    </span>
+                    <span>100% Live</span>
+                  </div>
+                  <p className="mt-0.5 mb-0 text-[11.5px] sm:text-xs text-slate-500 dark:text-slate-400">
+                    Sửa bài 1–1 ngay tại lớp
+                  </p>
+                </div>
+
+                <div className="border-l border-slate-200/80 dark:border-white/10 pl-3 sm:pl-5">
+                  <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-[#0F2942] dark:text-white">
+                    <span className="material-symbols-outlined text-[18px] text-[#102A4C] dark:text-sky-400">
+                      smart_display
+                    </span>
+                    <span>Video 24/7</span>
+                  </div>
+                  <p className="mt-0.5 mb-0 text-[11.5px] sm:text-xs text-slate-500 dark:text-slate-400">
+                    Lưu trữ HD trọn buổi học
+                  </p>
+                </div>
+
+                <div className="border-l border-slate-200/80 dark:border-white/10 pl-3 sm:pl-5">
+                  <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-[#0F2942] dark:text-white">
+                    <span className="material-symbols-outlined text-[18px] text-[#19864C]">
+                      mark_email_read
+                    </span>
+                    <span>Học vụ số</span>
+                  </div>
+                  <p className="mt-0.5 mb-0 text-[11.5px] sm:text-xs text-slate-500 dark:text-slate-400">
+                    Giáo trình &amp; lịch qua Gmail
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Unobstructed Framed Studio Classroom Showcase */}
+            <div className="lg:col-span-6">
+              <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] p-2.5 sm:p-3 shadow-[0_20px_48px_-16px_rgba(15,41,66,0.14)]">
+                <div className="relative aspect-[16/10.5] w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+                  <OptimizedImage
+                    src={sanitizeImage(activeCms.hero.heroImage, 0)}
+                    alt="Giảng viên trực tiếp hướng dẫn nhóm học viên thực hành tại TQ Academy"
+                    fill
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 580px"
+                    className="object-cover object-center"
+                  />
+                  {/* Subtle top-left non-intrusive live pill */}
+                  <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0F2942]/88 backdrop-blur-xs px-3 py-1.5 text-[11px] font-semibold shadow-sm"
+                    style={{ color: '#FFFFFF' }}
+                  >
+                    <span className="size-2 rounded-full bg-[#34D399]" aria-hidden="true" />
+                    <span>Lớp thực chiến giới hạn sĩ số</span>
+                  </div>
+                </div>
+
+                {/* Nested Live Academic Bar — zero overlap on people in the photo */}
+                <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-slate-200/75 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#0D1522] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#19864C]/10 text-[#19864C] dark:bg-[#19864C]/20 dark:text-emerald-300">
+                      <span className="material-symbols-outlined text-[19px]">verified</span>
+                    </span>
+                    <div className="min-w-0">
+                      <p className="mb-0 text-xs font-bold text-[#0F2942] dark:text-white truncate">
+                        Lịch học theo ca cố định · Kèm trực tiếp trên tài khoản thật
+                      </p>
+                      <p className="mb-0 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        Tự động mở kho Video ghi hình &amp; Giáo trình riêng sau từng buổi
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/academy"
+                    className="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-[#102A4C] dark:text-sky-300 no-underline hover:text-[#19864C] whitespace-nowrap"
+                  >
+                    <span>Xem lịch mở lớp</span>
+                    <span className="material-symbols-outlined text-[15px]">chevron_right</span>
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
         {/* =================================================================
-            2. BROWSE THE RANGE — Calibrated 3 Rounded Cards
+            2. HỆ SINH THÁI HỌC TẬP — 3 Structured Landscape Academic Pillars
             ================================================================= */}
         <section
-          className="furniro-container pt-12 lg:pt-14"
+          className="furniro-container py-12 lg:py-16"
           aria-labelledby="range-title"
-          data-furniro-reveal
+          data-tq-reveal
         >
-          <div className="text-center max-w-xl mx-auto">
-            <h2
-              id="range-title"
-              contentEditable={isEditingUi}
-              suppressContentEditableWarning
-              onBlur={(e) =>
-                setDraftCms({ ...draftCms, rangeTitle: e.currentTarget.textContent || '' })
-              }
-              className={`furniro-h2 mb-0 font-bold text-[#333333] dark:text-white ${editHighlight}`}
-            >
-              {activeCms.rangeTitle}
-            </h2>
-            <p
-              contentEditable={isEditingUi}
-              suppressContentEditableWarning
-              onBlur={(e) =>
-                setDraftCms({ ...draftCms, rangeSubtitle: e.currentTarget.textContent || '' })
-              }
-              className={`mt-1.5 mb-0 text-sm sm:text-[0.95rem] leading-6 text-[#666666] dark:text-slate-400 ${editHighlight}`}
-            >
-              {activeCms.rangeSubtitle}
-            </p>
-          </div>
-
-          <ul className="mx-auto mt-7 mb-0 grid max-w-[68rem] list-none grid-cols-1 sm:grid-cols-3 gap-5 ps-0 lg:mt-9">
-            {activeCms.categories.map((cat, idx) => (
-              <li key={`${cat.label}-${idx}`}>
-                <Link href={cat.href} className="group block text-center no-underline">
-                  <span className="relative block aspect-[4/4.3] overflow-hidden rounded-[0.625rem] bg-[#F4F5F7]">
-                    <OptimizedImage
-                      src={cat.image}
-                      alt={cat.label}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 33vw"
-                      className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                    />
-                  </span>
-                  <span className="mt-3.5 block text-base sm:text-lg font-semibold text-[#333333] dark:text-white transition-colors group-hover:text-[#B88E2F]">
-                    {cat.label}
-                  </span>
-                  <span className="mt-0.5 block text-xs sm:text-[0.8125rem] text-[#898989]">
-                    {cat.subtitle}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* =================================================================
-            3. CHƯƠNG TRÌNH ĐÀO TẠO — Calibrated 4x2 Card Grid
-            ================================================================= */}
-        <section
-          id="chuong-trinh"
-          className="furniro-container scroll-mt-24 pt-12 lg:pt-14"
-          aria-labelledby="courses-title"
-          data-furniro-reveal
-        >
-          <div className="text-center max-w-xl mx-auto">
-            <h2
-              id="courses-title"
-              contentEditable={isEditingUi}
-              suppressContentEditableWarning
-              onBlur={(e) =>
-                setDraftCms({ ...draftCms, coursesTitle: e.currentTarget.textContent || '' })
-              }
-              className={`furniro-h2 mb-0 font-bold text-[#3A3A3A] dark:text-white ${editHighlight}`}
-            >
-              {activeCms.coursesTitle}
-            </h2>
-            <p
-              contentEditable={isEditingUi}
-              suppressContentEditableWarning
-              onBlur={(e) =>
-                setDraftCms({ ...draftCms, coursesSubtitle: e.currentTarget.textContent || '' })
-              }
-              className={`mt-1.5 mb-0 text-sm text-[#898989] ${editHighlight}`}
-            >
-              {activeCms.coursesSubtitle}
-            </p>
-          </div>
-
-          <ul className="mx-auto mt-7 lg:mt-9 mb-0 grid list-none grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 ps-0 lg:grid-cols-4">
-            {catalogCards.map((course) => {
-              const isSaved = savedIds.includes(course.id)
-              const isOpen = openOverlayId === course.id
-              return (
-                <li key={course.id} className="flex [&>*]:w-full">
-                  <article
-                    data-open={isOpen ? 'true' : undefined}
-                    onClick={(e) => {
-                      if (
-                        typeof window !== 'undefined' &&
-                        window.matchMedia('(hover: hover)').matches
-                      )
-                        return
-                      if ((e.target as HTMLElement).closest('button,a')) return
-                      setOpenOverlayId(isOpen ? null : course.id)
-                    }}
-                    onMouseLeave={() => setOpenOverlayId(null)}
-                    className="furniro-card relative flex flex-col justify-between h-full overflow-hidden bg-[var(--furniro-card)]"
-                  >
-                    <div>
-                      <div className="relative aspect-[4/3.8] w-full overflow-hidden bg-[#E8E8E8]">
-                        <OptimizedImage
-                          src={course.image}
-                          alt={course.title}
-                          fill
-                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                          className="object-cover"
-                        />
-                        {course.badge && (
-                          <span
-                            className={`absolute top-3 right-3 grid size-10 place-items-center rounded-full text-xs font-semibold text-white ${
-                              course.badge.tone === 'danger' ? 'bg-[#E97171]' : 'bg-[#2EC1AC]'
-                            }`}
-                            style={{ color: '#FFFFFF' }}
-                          >
-                            {course.badge.label}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="px-3.5 pt-3.5 pb-4 sm:px-4 sm:pt-4 sm:pb-5">
-                        <h3 className="furniro-h3 mb-0 font-semibold text-[#3A3A3A] dark:text-white line-clamp-2">
-                          <Link
-                            href={`/academy?course=${encodeURIComponent(course.id)}`}
-                            className="text-inherit no-underline hover:text-[#B88E2F]"
-                          >
-                            {course.title}
-                          </Link>
-                        </h3>
-                        <p className="mt-1 mb-0 text-xs sm:text-[0.8125rem] font-medium text-[#898989] truncate">
-                          {course.subtitle}
-                        </p>
-                        <p className="mt-2 mb-0 flex flex-wrap items-baseline justify-between gap-x-2 whitespace-nowrap">
-                          <span className="text-[0.95rem] sm:text-base font-bold text-[#3A3A3A] dark:text-white tabular-nums">
-                            {formatVnd(course.price)}
-                          </span>
-                          {course.oldPrice && (
-                            <del className="text-xs text-[#B0B0B0] tabular-nums">
-                              {formatVnd(course.oldPrice)}
-                            </del>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Furniro Hover / Focus Scrim Overlay */}
-                    <div className="furniro-card-overlay absolute inset-0 flex flex-col items-center justify-center bg-[#3A3A3A]/75 px-4">
-                      <div className="furniro-overlay-inner flex flex-col items-center gap-4 w-full">
-                        <Link
-                          href={getEnrollHref(course.id)}
-                          className="furniro-btn-light h-10 w-[11rem] max-w-full text-xs sm:text-sm shadow-md no-underline"
-                        >
-                          Đăng ký học
-                        </Link>
-
-                        <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-xs font-semibold text-white">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewCourse(course)}
-                            className="flex cursor-pointer items-center gap-1 hover:text-[#D9B56A]"
-                            style={{ color: '#FFFFFF' }}
-                          >
-                            <span className="material-symbols-outlined text-[15px]">menu_book</span>
-                            Đề cương
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleShareCourse(course.id)}
-                            className="flex cursor-pointer items-center gap-1 hover:text-[#D9B56A]"
-                            style={{ color: '#FFFFFF' }}
-                          >
-                            <span className="material-symbols-outlined text-[15px]">share</span>
-                            Chia sẻ
-                          </button>
-                          <button
-                            type="button"
-                            aria-pressed={isSaved}
-                            onClick={() => toggleSave(course.id)}
-                            className="flex cursor-pointer items-center gap-1 hover:text-[#D9B56A]"
-                            style={{ color: isSaved ? '#D9B56A' : '#FFFFFF' }}
-                          >
-                            <span
-                              className="material-symbols-outlined text-[15px]"
-                              style={isSaved ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                            >
-                              favorite
-                            </span>
-                            {isSaved ? 'Đã lưu' : 'Lưu'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                </li>
-              )
-            })}
-          </ul>
-
-          <div className="mt-8 text-center">
-            <Link
-              href="/academy"
-              className="furniro-btn-outline h-11 w-[13.5rem] text-sm no-underline"
-            >
-              Xem tất cả khóa học
-            </Link>
-          </div>
-        </section>
-
-        {/* =================================================================
-            4. ROOMS INSPIRATION BAND — Calibrated Proportions
-            ================================================================= */}
-        <section
-          id="khong-gian"
-          className="mt-14 scroll-mt-24 bg-[var(--furniro-sand)] py-10 lg:mt-16 lg:py-12"
-          aria-labelledby="rooms-title"
-          data-furniro-reveal
-        >
-          <div className="flex flex-col gap-8 ps-5 md:ps-8 lg:flex-row lg:items-center lg:gap-10 lg:ps-[max(1.75rem,calc(50%-35.5rem))]">
-            <div className="pe-5 md:pe-8 lg:w-[23rem] lg:shrink-0 lg:pe-0">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#19864C]">
+                MÔ HÌNH ĐÀO TẠO ĐỒNG BỘ
+              </p>
               <h2
-                id="rooms-title"
+                id="range-title"
                 contentEditable={isEditingUi}
                 suppressContentEditableWarning
                 onBlur={(e) =>
-                  setDraftCms({ ...draftCms, roomsTitle: e.currentTarget.textContent || '' })
+                  setDraftCms({ ...draftCms, rangeTitle: e.currentTarget.textContent || '' })
                 }
-                className={`furniro-h2 mb-0 font-bold text-[#3A3A3A] dark:text-white ${editHighlight}`}
+                className={`furniro-h2 mb-0 font-extrabold text-[#0F2942] dark:text-white ${editHighlight}`}
               >
-                {activeCms.roomsTitle}
+                {activeCms.rangeTitle}
               </h2>
               <p
                 contentEditable={isEditingUi}
                 suppressContentEditableWarning
                 onBlur={(e) =>
-                  setDraftCms({ ...draftCms, roomsDescription: e.currentTarget.textContent || '' })
+                  setDraftCms({ ...draftCms, rangeSubtitle: e.currentTarget.textContent || '' })
                 }
-                className={`mt-2.5 mb-0 max-w-[22rem] text-sm sm:text-[0.9375rem] font-medium text-[#616161] dark:text-slate-300 leading-relaxed ${editHighlight}`}
+                className={`mt-1.5 mb-0 text-sm sm:text-[0.95rem] leading-relaxed text-slate-600 dark:text-slate-400 ${editHighlight}`}
               >
-                {activeCms.roomsDescription}
+                {activeCms.rangeSubtitle}
               </p>
+            </div>
+            <Link
+              href="/documents"
+              className="shrink-0 inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#102A4C] dark:text-sky-300 no-underline hover:text-[#19864C]"
+            >
+              <span>Xem thư viện học liệu</span>
+              <span className="material-symbols-outlined text-[17px]">arrow_forward</span>
+            </Link>
+          </div>
+
+          <ul className="mt-7 lg:mt-9 mb-0 grid list-none grid-cols-1 md:grid-cols-3 gap-6 ps-0">
+            {activeCms.categories.map((cat, idx) => {
+              const meta = ECOSYSTEM_META[idx % ECOSYSTEM_META.length]
+              return (
+                <li key={`${cat.label}-${idx}`} className="flex">
+                  <Link
+                    href={cat.href}
+                    className="group flex flex-col w-full rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] overflow-hidden no-underline shadow-[0_2px_12px_rgba(15,41,66,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#19864C]/45 hover:shadow-[0_14px_30px_-10px_rgba(15,41,66,0.12)]"
+                  >
+                    <div className="relative aspect-[16/9.5] w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                      <OptimizedImage
+                        src={sanitizeImage(cat.image, idx)}
+                        alt={cat.label}
+                        fill
+                        sizes="(max-width: 768px) 100vw, 33vw"
+                        className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                      />
+                      <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-md bg-white/95 dark:bg-[#0F1724]/95 px-2.5 py-1 text-[11px] font-extrabold text-[#102A4C] dark:text-white shadow-xs">
+                        <span>0{idx + 1}</span>
+                        <span className="text-[#19864C]">·</span>
+                        <span>{cat.subtitle}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-5">
+                      <div>
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] dark:bg-white/[0.06] text-[#102A4C] dark:text-emerald-300 transition-colors group-hover:bg-[#19864C] group-hover:text-white">
+                            <span className="material-symbols-outlined text-[19px]">
+                              {meta.icon}
+                            </span>
+                          </span>
+                          <h3 className="mb-0 text-base sm:text-[1.08rem] font-bold text-[#0F2942] dark:text-white group-hover:text-[#19864C] transition-colors">
+                            {cat.label}
+                          </h3>
+                        </div>
+                        <p className="mt-2.5 mb-0 text-xs sm:text-[13.5px] leading-relaxed text-slate-600 dark:text-slate-400">
+                          {meta.desc}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs font-bold text-[#102A4C] dark:text-sky-300 group-hover:text-[#19864C]">
+                        <span>{meta.cta}</span>
+                        <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
+                          arrow_forward
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        {/* =================================================================
+            3. CHƯƠNG TRÌNH ĐÀO TẠO — Transparent EdTech Course Cards (Always-Visible Info & CTA)
+            ================================================================= */}
+        <section
+          id="chuong-trinh"
+          className="scroll-mt-20 border-y border-slate-200/85 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#0E1623] py-12 lg:py-16"
+          aria-labelledby="courses-title"
+          data-tq-reveal
+        >
+          <div className="furniro-container">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#19864C]">
+                  CHƯƠNG TRÌNH TUYỂN SINH
+                </p>
+                <h2
+                  id="courses-title"
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({ ...draftCms, coursesTitle: e.currentTarget.textContent || '' })
+                  }
+                  className={`furniro-h2 mb-0 font-extrabold text-[#0F2942] dark:text-white ${editHighlight}`}
+                >
+                  {activeCms.coursesTitle}
+                </h2>
+                <p
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({ ...draftCms, coursesSubtitle: e.currentTarget.textContent || '' })
+                  }
+                  className={`mt-1.5 mb-0 text-sm text-slate-600 dark:text-slate-400 ${editHighlight}`}
+                >
+                  Lộ trình học trực tiếp cùng giảng viên theo lịch cố định, minh bạch học phí và quyền lợi học tập trọn khóa.
+                </p>
+              </div>
+
               <Link
-                href={activeCms.roomsCtaHref || '/documents'}
-                className="furniro-btn-gold mt-6 h-11 px-7 text-sm no-underline"
-                style={{ color: '#FFFFFF' }}
+                href="/academy"
+                className="furniro-btn-outline h-10 px-4 text-xs sm:text-[13px] shrink-0 no-underline"
               >
-                {activeCms.roomsCtaLabel}
+                <span>Xem tất cả khóa học</span>
+                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </Link>
             </div>
 
-            <div className="min-w-0 grow">
-              <RoomsInspirationCarousel rooms={activeCms.rooms} />
+            <ul
+              className={`mt-7 lg:mt-9 mb-0 grid list-none grid-cols-1 md:grid-cols-2 ${courseGridCols} gap-6 ps-0`}
+            >
+              {catalogCards.map((course) => {
+                const isSaved = savedIds.includes(course.id)
+                return (
+                  <li key={course.id} className="flex">
+                    <article className="group flex flex-col w-full overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] shadow-[0_2px_14px_rgba(15,41,66,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#102A4C]/30 hover:shadow-[0_16px_34px_-10px_rgba(15,41,66,0.13)]">
+                      {/* Course Thumbnail Header */}
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                        <OptimizedImage
+                          src={course.image}
+                          alt={course.title}
+                          fill
+                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                        />
+
+                        {/* Left Academic Type / Discount Pill */}
+                        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold shadow-xs ${
+                              course.courseType === 'combo'
+                                ? 'bg-[#102A4C] text-white'
+                                : 'bg-white/95 text-[#102A4C]'
+                            }`}
+                            style={course.courseType === 'combo' ? { color: '#FFFFFF' } : undefined}
+                          >
+                            <span className="material-symbols-outlined text-[13px] text-[#19864C]">
+                              {course.courseType === 'combo' ? 'workspace_premium' : 'sensors'}
+                            </span>
+                            <span>
+                              {course.courseType === 'combo' ? 'Lộ trình Combo' : 'Lớp Live thực chiến'}
+                            </span>
+                          </span>
+                          {course.discountPct && (
+                            <span
+                              className="rounded-md bg-[#19864C] px-2 py-1 text-[11px] font-bold text-white shadow-xs"
+                              style={{ color: '#FFFFFF' }}
+                            >
+                              -{course.discountPct}%
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Top-right Save & Share Quick Buttons */}
+                        <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-pressed={isSaved}
+                            onClick={() => toggleSave(course.id)}
+                            title={isSaved ? 'Bỏ lưu khóa học' : 'Lưu khóa học'}
+                            aria-label={isSaved ? 'Bỏ lưu khóa học' : 'Lưu khóa học'}
+                            className="grid size-8 cursor-pointer place-items-center rounded-lg bg-white/92 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-rose-600"
+                          >
+                            <span
+                              className={`material-symbols-outlined text-[17px] ${
+                                isSaved ? 'text-rose-600' : ''
+                              }`}
+                              style={isSaved ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                            >
+                              favorite
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleShareCourse(course.id)}
+                            title="Sao chép liên kết khóa học"
+                            aria-label="Sao chép liên kết khóa học"
+                            className="grid size-8 cursor-pointer place-items-center rounded-lg bg-white/92 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-[#102A4C]"
+                          >
+                            <span className="material-symbols-outlined text-[17px]">share</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Course Structured Body */}
+                      <div className="flex flex-1 flex-col p-5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                          <span className="inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[15px] text-[#19864C]">
+                              person
+                            </span>
+                            <span>GV. {course.instructor}</span>
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[15px] text-[#102A4C] dark:text-sky-400">
+                              event_note
+                            </span>
+                            <span>{course.lessons} buổi học</span>
+                          </span>
+                        </div>
+
+                        <h3 className="mt-2 mb-0 text-[1.08rem] leading-[1.35] font-bold text-[#0F2942] dark:text-white line-clamp-2">
+                          <Link
+                            href={`/academy?course=${encodeURIComponent(course.id)}`}
+                            className="text-inherit no-underline hover:text-[#19864C] transition-colors"
+                          >
+                            {course.title}
+                          </Link>
+                        </h3>
+
+                        {/* Direct Curriculum Highlights */}
+                        <ul className="mt-3 mb-0 space-y-1.5 ps-0 list-none flex-1">
+                          {course.curriculum.slice(0, 2).map((point, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300"
+                            >
+                              <span className="material-symbols-outlined text-[15px] text-[#19864C] mt-0.5 shrink-0">
+                                check_circle
+                              </span>
+                              <span className="line-clamp-2">{point}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {/* Course Tuition & Action Footer */}
+                      <div className="border-t border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] px-5 py-3.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                            Học phí trọn khóa
+                          </span>
+                          <div className="flex flex-wrap items-baseline gap-1.5">
+                            <span className="text-base sm:text-[1.08rem] font-extrabold text-[#0F2942] dark:text-white tabular-nums">
+                              {formatVnd(course.price)}
+                            </span>
+                            {course.oldPrice && (
+                              <del className="text-xs text-slate-400 tabular-nums">
+                                {formatVnd(course.oldPrice)}
+                              </del>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewCourse(course)}
+                            className="h-9 cursor-pointer rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-white/[0.05] px-2.5 text-xs font-semibold text-[#102A4C] dark:text-slate-200 transition-colors hover:border-[#102A4C] hover:bg-slate-100"
+                          >
+                            Đề cương
+                          </button>
+                          <Link
+                            href={getEnrollHref(course.id)}
+                            className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#102A4C] hover:bg-[#163863] px-3.5 text-xs font-semibold text-white no-underline shadow-2xs transition-colors"
+                            style={{ color: '#FFFFFF' }}
+                          >
+                            <span>Ghi danh</span>
+                            <span className="material-symbols-outlined text-[14px]">
+                              arrow_forward
+                            </span>
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </section>
+
+        {/* =================================================================
+            4. QUY TRÌNH & TRẢI NGHIỆM LỚP HỌC — Deep Academic Navy Interactive Showcase
+            ================================================================= */}
+        <section
+          id="khong-gian"
+          className="tq-navy-band scroll-mt-20 py-13 lg:py-16"
+          aria-labelledby="rooms-title"
+          data-tq-reveal
+        >
+          <div className="furniro-container grid gap-8 lg:grid-cols-12 lg:gap-10 items-center">
+            {/* Left Interactive Selector */}
+            <div className="lg:col-span-5 space-y-5">
+              <div>
+                <p
+                  className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em]"
+                  style={{ color: '#6EE7B7' }}
+                >
+                  TRẢI NGHIỆM HỌC TẬP CHUẨN HÓA
+                </p>
+                <h2
+                  id="rooms-title"
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({ ...draftCms, roomsTitle: e.currentTarget.textContent || '' })
+                  }
+                  className={`furniro-h2 mb-0 font-extrabold ${editHighlight}`}
+                  style={{ color: '#FFFFFF' }}
+                >
+                  {activeCms.roomsTitle}
+                </h2>
+                <p
+                  contentEditable={isEditingUi}
+                  suppressContentEditableWarning
+                  onBlur={(e) =>
+                    setDraftCms({ ...draftCms, roomsDescription: e.currentTarget.textContent || '' })
+                  }
+                  className={`mt-2.5 mb-0 text-sm leading-relaxed ${editHighlight}`}
+                  style={{ color: 'rgba(226, 232, 240, 0.86)' }}
+                >
+                  {activeCms.roomsDescription}
+                </p>
+              </div>
+
+              {rooms.length > 0 && (
+                <div className="space-y-2" role="tablist" aria-label="Các khâu tổ chức lớp học">
+                  {rooms.map((room, idx) => {
+                    const selected = idx === activeRoomIdx % rooms.length
+                    return (
+                      <button
+                        key={`${room.title}-${idx}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setActiveRoomIdx(idx)}
+                        className={`w-full cursor-pointer rounded-xl border px-4 py-3 text-left transition-all flex items-center justify-between gap-3 ${
+                          selected
+                            ? 'border-emerald-400/50 bg-white/12 shadow-sm'
+                            : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-extrabold ${
+                              selected ? 'bg-[#19864C]' : 'bg-white/10'
+                            }`}
+                            style={{ color: '#FFFFFF' }}
+                          >
+                            0{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <span
+                              className="block text-[11px] font-semibold uppercase tracking-wider"
+                              style={{ color: selected ? '#6EE7B7' : 'rgba(203, 213, 225, 0.75)' }}
+                            >
+                              {room.tag}
+                            </span>
+                            <span
+                              className="block text-sm font-bold truncate"
+                              style={{ color: '#FFFFFF' }}
+                            >
+                              {room.title}
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className="material-symbols-outlined text-[18px] shrink-0"
+                          style={{ color: selected ? '#6EE7B7' : 'rgba(203, 213, 225, 0.5)' }}
+                        >
+                          chevron_right
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="pt-1">
+                <Link
+                  href={activeCms.roomsCtaHref || '/documents'}
+                  className="furniro-btn-emerald h-11 px-6 text-sm no-underline"
+                  style={{ color: '#FFFFFF' }}
+                >
+                  <span>{activeCms.roomsCtaLabel}</span>
+                  <span className="material-symbols-outlined text-[17px]">arrow_forward</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Right Active Visual Frame */}
+            <div className="lg:col-span-7">
+              <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-2.5 sm:p-3.5 backdrop-blur-xs shadow-2xl">
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-[#0A1C2E]">
+                  <OptimizedImage
+                    src={sanitizeImage(currentRoom.image, activeRoomIdx)}
+                    alt={currentRoom.title}
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 660px"
+                    className="object-cover transition-all duration-500"
+                  />
+                  <div
+                    className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-wrap items-end justify-between gap-3"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(10,25,41,0) 0%, rgba(10,25,41,0.88) 100%)',
+                    }}
+                  >
+                    <div>
+                      <span
+                        className="inline-block rounded-md bg-[#19864C] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: '#FFFFFF' }}
+                      >
+                        {currentRoom.tag}
+                      </span>
+                      <h3
+                        className="mt-1.5 mb-0 text-lg sm:text-xl font-bold"
+                        style={{ color: '#FFFFFF' }}
+                      >
+                        {currentRoom.title}
+                      </h3>
+                    </div>
+                    <Link
+                      href={currentRoom.href || '/documents'}
+                      className="inline-flex h-9 items-center gap-1 rounded-lg bg-white px-3.5 text-xs font-bold text-[#102A4C] no-underline shadow-sm transition-colors hover:bg-emerald-50"
+                    >
+                      <span>Trải nghiệm ngay</span>
+                      <span className="material-symbols-outlined text-[15px]">north_east</span>
+                    </Link>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
         {/* =================================================================
-            5. #TQAcademy 9-TILE COLLAGE GALLERY (Scaled 0.84x for Laptop Balance)
+            5. KHÔNG GIAN LỚP HỌC & ĐĂNG KÝ TƯ VẤN LỘ TRÌNH
             ================================================================= */}
         <section
-          className="relative mt-14 overflow-hidden pb-10 lg:mt-16 xl:h-[43.5rem] xl:pb-0"
+          className="furniro-container py-12 lg:py-16 space-y-10"
           aria-labelledby="gallery-title"
-          data-furniro-reveal
+          data-tq-reveal
         >
-          <div className="relative z-10 px-5 text-center">
+          <div className="text-center max-w-2xl mx-auto">
             <p
               contentEditable={isEditingUi}
               suppressContentEditableWarning
               onBlur={(e) =>
                 setDraftCms({ ...draftCms, galleryEyebrow: e.currentTarget.textContent || '' })
               }
-              className={`mb-0 text-sm sm:text-base leading-6 font-semibold text-[#616161] dark:text-slate-400 ${editHighlight}`}
+              className={`mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#19864C] ${editHighlight}`}
             >
               {activeCms.galleryEyebrow}
             </p>
@@ -1017,50 +1118,95 @@ export default function AcademyHome() {
               onBlur={(e) =>
                 setDraftCms({ ...draftCms, galleryHashtag: e.currentTarget.textContent || '' })
               }
-              className={`furniro-h2 mt-0.5 mb-0 font-bold text-[#3A3A3A] dark:text-white ${editHighlight}`}
+              className={`furniro-h2 mb-0 font-extrabold text-[#0F2942] dark:text-white ${editHighlight}`}
             >
               {activeCms.galleryHashtag}
             </h2>
           </div>
 
-          <ul className="mt-6 mb-0 list-none columns-2 gap-3.5 px-5 ps-5 sm:columns-3 md:px-8 xl:mt-0 xl:columns-auto xl:p-0">
-            {GALLERY_BOXES.map((box, idx) => {
-              const [x, y, w, h] = box
-              const imgSrc =
-                activeCms.galleryImages[idx] || FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length]
+          {/* Clean 3-Card Real Studio & Learning Gallery */}
+          <ul className="mb-0 grid list-none grid-cols-1 md:grid-cols-3 gap-5 ps-0">
+            {cleanGalleryPhotos.map((imgSrc, idx) => {
+              const cap = CLASSROOM_CAPTIONS[idx % CLASSROOM_CAPTIONS.length]
               return (
                 <li
                   key={idx}
-                  className="mb-3.5 break-inside-avoid overflow-hidden xl:absolute xl:mb-0"
-                  style={
-                    {
-                      '--x': `${x / 16}rem`,
-                      '--y': `${y / 16}rem`,
-                      '--w': `${w / 16}rem`,
-                      '--h': `${h / 16}rem`,
-                      top: 'var(--y)',
-                      left: 'calc(50% - 38rem + var(--x))',
-                      width: 'var(--w)',
-                      height: 'var(--h)',
-                    } as React.CSSProperties
-                  }
+                  className="group relative overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-slate-100 aspect-[16/10.5] shadow-xs"
                 >
                   <OptimizedImage
                     src={imgSrc}
-                    alt={`Hình ảnh hoạt động TQ Academy ${idx + 1}`}
-                    width={w}
-                    height={h}
-                    sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 378px"
-                    className="w-full h-auto transition-transform duration-700 ease-out hover:scale-[1.04] xl:size-full xl:object-cover"
+                    alt={cap.title}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
                   />
+                  <div
+                    className="absolute inset-x-0 bottom-0 p-4"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(15,41,66,0) 0%, rgba(15,41,66,0.84) 100%)',
+                    }}
+                  >
+                    <span
+                      className="text-[10.5px] font-bold uppercase tracking-wider"
+                      style={{ color: '#6EE7B7' }}
+                    >
+                      {cap.tag}
+                    </span>
+                    <p
+                      className="mt-0.5 mb-0 text-sm font-bold leading-snug"
+                      style={{ color: '#FFFFFF' }}
+                    >
+                      {cap.title}
+                    </p>
+                  </div>
                 </li>
               )
             })}
           </ul>
+
+          {/* Direct Academic Consultation Banner */}
+          <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#131C2B] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-[0_4px_20px_rgba(15,41,66,0.04)]">
+            <div className="flex items-start gap-4 max-w-2xl">
+              <span className="hidden sm:inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#102A4C] text-white shadow-xs"
+                style={{ color: '#FFFFFF' }}
+              >
+                <span className="material-symbols-outlined text-[24px]">support_agent</span>
+              </span>
+              <div>
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#19864C]">
+                  TƯ VẤN HỌC VỤ 1–1
+                </p>
+                <h3 className="mb-1 text-lg sm:text-xl font-extrabold text-[#0F2942] dark:text-white">
+                  Cần tư vấn chọn lộ trình hoặc xếp ca tối phù hợp lịch làm việc?
+                </h3>
+                <p className="mb-0 text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Ban Đào tạo TQ Academy hỗ trợ kiểm tra nền tảng hiện tại, gợi ý lớp phù hợp và gửi đề cương chi tiết qua Gmail trước khi ghi danh.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <Link
+                href="/contact"
+                className="furniro-btn-gold h-11 px-6 text-xs sm:text-sm no-underline"
+                style={{ color: '#FFFFFF' }}
+              >
+                <span>Nhận tư vấn lộ trình</span>
+                <span className="material-symbols-outlined text-[17px]">arrow_forward</span>
+              </Link>
+              <Link
+                href="/documents"
+                className="furniro-btn-outline h-11 px-5 text-xs sm:text-sm no-underline"
+              >
+                <span>Xem tài liệu mẫu</span>
+              </Link>
+            </div>
+          </div>
         </section>
 
         {/* =================================================================
-            6. FURNIRO WARM HIGHLIGHT FEATURES STRIP
+            6. CAM KẾT ĐÀO TẠO STRIP
             ================================================================= */}
         <FurniroFeaturesStrip items={activeCms.features} />
       </main>
@@ -1068,37 +1214,45 @@ export default function AcademyHome() {
       {/* Quick Syllabus Preview Modal */}
       {previewCourse && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewCourse(null)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-[#1C1A18] p-6 shadow-2xl space-y-4 border border-black/10"
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#131C2B] p-6 shadow-2xl space-y-4 border border-slate-200 dark:border-white/10"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#B88E2F]">
+                <p className="mb-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#19864C]">
                   Đề cương tóm tắt
                 </p>
-                <h3 className="mt-1 text-xl font-bold text-[#3A3A3A] dark:text-white">
+                <h3 className="mt-1 mb-0 text-xl font-extrabold text-[#0F2942] dark:text-white">
                   {previewCourse.title}
                 </h3>
-                <p className="mt-0.5 text-xs text-[#898989]">{previewCourse.subtitle}</p>
+                <p className="mt-0.5 mb-0 text-xs text-slate-500 dark:text-slate-400">
+                  {previewCourse.subtitle}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewCourse(null)}
-                className="grid size-8 place-items-center text-[#3A3A3A] dark:text-white hover:text-[#B88E2F]"
+                className="grid size-8 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#102A4C] dark:text-slate-300 dark:hover:bg-white/10"
                 aria-label="Đóng đề cương"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
-            <ul className="space-y-2 ps-0 list-none border-y border-black/10 dark:border-white/10 py-3.5">
-              {previewCourse.curriculum.slice(0, 5).map((item, idx) => (
-                <li key={idx} className="flex items-start gap-2.5 text-sm text-[#333333] dark:text-slate-200">
-                  <span className="grid size-5 shrink-0 place-items-center bg-[#FFF3E3] text-[#B88E2F] text-[11px] font-bold mt-0.5">
+            <ul className="space-y-2.5 ps-0 list-none border-y border-slate-200 dark:border-white/10 py-4">
+              {previewCourse.curriculum.slice(0, 6).map((item, idx) => (
+                <li
+                  key={idx}
+                  className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                >
+                  <span
+                    className="grid size-5 shrink-0 place-items-center rounded-md bg-[#102A4C] text-[11px] font-bold mt-0.5"
+                    style={{ color: '#FFFFFF' }}
+                  >
                     {idx + 1}
                   </span>
                   <span className="leading-relaxed">{item}</span>
@@ -1108,21 +1262,25 @@ export default function AcademyHome() {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-lg font-bold text-[#3A3A3A] dark:text-white tabular-nums">
+                <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                  Học phí trọn khóa
+                </span>
+                <span className="text-lg font-extrabold text-[#0F2942] dark:text-white tabular-nums">
                   {formatVnd(previewCourse.price)}
                 </span>
                 {previewCourse.oldPrice && (
-                  <del className="ms-2 text-xs text-[#B0B0B0] tabular-nums">
+                  <del className="ms-2 text-xs text-slate-400 tabular-nums">
                     {formatVnd(previewCourse.oldPrice)}
                   </del>
                 )}
               </div>
               <Link
                 href={getEnrollHref(previewCourse.id)}
-                className="furniro-btn-gold h-10 px-6 text-xs uppercase tracking-wider no-underline"
+                className="furniro-btn-gold h-10 px-6 text-xs no-underline"
                 style={{ color: '#FFFFFF' }}
               >
-                Xem chi tiết &amp; Ghi danh
+                <span>Tiếp tục Ghi danh</span>
+                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </Link>
             </div>
           </div>
