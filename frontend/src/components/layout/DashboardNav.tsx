@@ -211,10 +211,16 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                     </Link>
                   </>
                 ) : (
-                  <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                    <span className="material-symbols-outlined text-[20px] text-on-surface-variant">local_library</span>
-                    <span className="text-[15px] text-on-surface">Lớp học của tôi</span>
-                  </Link>
+                  <>
+                    <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
+                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">local_library</span>
+                      <span className="text-[15px] text-on-surface">Lớp học của tôi</span>
+                    </Link>
+                    <Link href={ROUTES.assignments} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
+                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">assignment</span>
+                      <span className="text-[15px] text-on-surface">Bài tập của tôi</span>
+                    </Link>
+                  </>
                 )}
               </div>
               <div className="py-2 border-t border-outline-variant/30">

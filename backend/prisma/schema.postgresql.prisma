@@ -14,6 +14,7 @@ model User {
   name                    String
   email                   String                      @unique
   phone                   String?
+  studentCode             String?                     @unique
   password                String
   balance                 Float                       @default(0)
   role                    String                      @default("USER")
@@ -59,6 +60,7 @@ model User {
   userNotifications       UserNotification[]
   announcementsCreated    Announcement[]              @relation("AnnouncementAuthor")
   sessionAttendances      SessionAttendance[]
+  assignmentSubmissions   AssignmentSubmission[]
 
   @@index([role])
   @@index([createdAt])
@@ -144,6 +146,7 @@ model Transaction {
 model Course {
   id             String          @id @default(uuid())
   title          String
+  codePrefix     String          @default("")
   instructor     String
   instructorId   String?
   type           String // 'single' or 'combo'
@@ -186,6 +189,8 @@ model Schedule {
   time           String
   meetLink       String
   code           String   @default("")
+  totalSessions  Int      @default(0)
+  scheduleConfig String   @default("")
   semester       String   @default("HK1-2026")
   shiftType      String   @default("TOI")
   room           String   @default("Online · Google Meet")
@@ -199,12 +204,93 @@ model Schedule {
   updatedAt      DateTime @default(now()) @updatedAt
   overrides      ScheduleSessionOverride[]
   attendances    SessionAttendance[]
+  sessions       ClassSession[]
+  assignments    ClassAssignment[]
 
   @@index([courseId])
   @@index([courseId, status])
+  @@index([courseId, code])
   @@index([semester])
   @@index([shiftType])
   @@index([isPublished])
+}
+
+model ClassSession {
+  id             String   @id @default(uuid())
+  scheduleId     String
+  schedule       Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  sessionNumber  Int      @default(1)
+  title          String   @default("")
+  sessionDate    String
+  startTime      String
+  endTime        String
+  meetLink       String   @default("")
+  room           String   @default("")
+  status         String   @default("SCHEDULED") // SCHEDULED | RESCHEDULED | MAKEUP | CANCELLED
+  originalDate   String   @default("")
+  note           String   @default("")
+  isCustomEdited Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([scheduleId, sessionDate])
+  @@index([sessionDate])
+}
+
+model ClassTransferLog {
+  id             String   @id @default(uuid())
+  enrollmentId   String
+  userId         String
+  courseId       String
+  fromScheduleId String?
+  toScheduleId   String
+  reason         String   @default("")
+  transferredBy  String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([enrollmentId, createdAt])
+}
+
+model ClassAssignment {
+  id            String                 @id @default(uuid())
+  scheduleId    String
+  schedule      Schedule               @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  courseId      String
+  sessionId     String?
+  title         String
+  description   String                 @default("")
+  attachmentUrl String                 @default("")
+  dueAt         DateTime
+  allowLate     Boolean                @default(true)
+  isPublished   Boolean                @default(true)
+  createdById   String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  submissions   AssignmentSubmission[]
+
+  @@index([scheduleId, dueAt])
+  @@index([courseId, dueAt])
+}
+
+model AssignmentSubmission {
+  id            String          @id @default(uuid())
+  assignmentId  String
+  assignment    ClassAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduleId    String
+  contentText   String          @default("")
+  submissionUrl String          @default("")
+  status        String          @default("SUBMITTED") // SUBMITTED | LATE | GRADED
+  grade         String          @default("")
+  feedback      String          @default("")
+  submittedAt   DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([assignmentId, userId])
+  @@index([userId, submittedAt])
+  @@index([assignmentId, status])
 }
 
 model SessionAttendance {

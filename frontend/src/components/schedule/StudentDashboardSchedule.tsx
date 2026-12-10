@@ -4,12 +4,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ROUTES } from '@/lib/constants'
 import {
+  AssignmentDeadlineItem,
   StudentTimetableCourse,
   StudentTimetableResponse,
   TimetableSession,
   addDaysIso,
   apiFetch,
   formatDateVi,
+  getAssignmentStatusMeta,
   getSessionBadgeInfo,
   getSessionCode,
   getSessionDateIso,
@@ -27,6 +29,22 @@ interface MonthCell {
   day: number
   inMonth: boolean
 }
+
+type UnifiedTimelineItem =
+  | {
+      kind: 'SESSION'
+      key: string
+      dateIso: string
+      sortTime: string
+      session: TimetableSession
+    }
+  | {
+      kind: 'DEADLINE'
+      key: string
+      dateIso: string
+      sortTime: string
+      deadline: AssignmentDeadlineItem
+    }
 
 const WEEKDAY_SHORT_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const
 const TIMELINE_INITIAL_LIMIT = 4
@@ -61,7 +79,7 @@ function diffDaysIso(startIso: string, endIso: string): number {
 function buildMonthGrid(year: number, month: number): MonthCell[] {
   const { monthStart } = getMonthBoundsIso(year, month)
   const firstDate = parseIsoDateUtc(monthStart)
-  const jsDay = firstDate.getUTCDay() // 0 = Sun, 1 = Mon, ... 6 = Sat
+  const jsDay = firstDate.getUTCDay()
   const leadingDays = jsDay === 0 ? 6 : jsDay - 1
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
   const totalCells = Math.ceil((leadingDays + daysInMonth) / 7) * 7
@@ -95,8 +113,7 @@ function formatSessionTimeRange(sess: TimetableSession): string {
     return `${sess.startTime}–${sess.endTime}`
   }
   if (sess.time) {
-    const cleaned = sess.time.replace(/\s*[-–]\s*/g, '–').trim()
-    return cleaned
+    return sess.time.replace(/\s*[-–]\s*/g, '–').trim()
   }
   return '—'
 }
@@ -105,6 +122,46 @@ function getSessionSortTime(sess: TimetableSession): string {
   if (sess.startTime) return sess.startTime
   if (sess.time) return parseTimeRange(sess.time).start
   return '99:99'
+}
+
+function getDeadlineDateIso(d: AssignmentDeadlineItem): string {
+  if (d.dueDate) return d.dueDate.slice(0, 10)
+  if (d.dueAt) {
+    const dt = new Date(d.dueAt)
+    if (!Number.isNaN(dt.getTime())) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(dt)
+      const y = parts.find((p) => p.type === 'year')?.value || '2026'
+      const m = parts.find((p) => p.type === 'month')?.value || '01'
+      const day = parts.find((p) => p.type === 'day')?.value || '01'
+      return `${y}-${m}-${day}`
+    }
+    return d.dueAt.slice(0, 10)
+  }
+  return ''
+}
+
+function getDeadlineTimeText(d: AssignmentDeadlineItem): string {
+  if (d.dueTime) return d.dueTime.slice(0, 5)
+  if (d.dueAt) {
+    const dt = new Date(d.dueAt)
+    if (!Number.isNaN(dt.getTime())) {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(dt)
+      const h = parts.find((p) => p.type === 'hour')?.value || '23'
+      const min = parts.find((p) => p.type === 'minute')?.value || '59'
+      return `${h}:${min}`
+    }
+  }
+  return '23:59'
 }
 
 function compareSessions(a: TimetableSession, b: TimetableSession): number {
@@ -120,12 +177,21 @@ function mergeUniqueSessions(lists: TimetableSession[][]): TimetableSession[] {
   for (const list of lists) {
     for (const item of list) {
       const key = getSessionKey(item)
-      if (!seen.has(key)) {
-        seen.set(key, item)
-      }
+      if (!seen.has(key)) seen.set(key, item)
     }
   }
   return Array.from(seen.values()).sort(compareSessions)
+}
+
+function mergeUniqueDeadlines(lists: AssignmentDeadlineItem[][]): AssignmentDeadlineItem[] {
+  const seen = new Map<string, AssignmentDeadlineItem>()
+  for (const list of lists) {
+    for (const item of list) {
+      const key = item.assignmentId || item.id
+      if (key && !seen.has(key)) seen.set(key, item)
+    }
+  }
+  return Array.from(seen.values())
 }
 
 function isStatusBadgeVisible(kind: ReturnType<typeof getSessionBadgeInfo>['kind']): boolean {
@@ -146,10 +212,6 @@ export default function StudentDashboardSchedule() {
   const [detailSession, setDetailSession] = useState<TimetableSession | null>(null)
 
   const [data, setData] = useState<StudentTimetableResponse | null>(null)
-  const [courseNextSession, setCourseNextSession] = useState<{
-    courseId: string
-    session: TimetableSession | null
-  } | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [loaded, setLoaded] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
@@ -197,6 +259,10 @@ export default function StudentDashboardSchedule() {
         mergedResponse = {
           ...timelineRes,
           sessions: mergeUniqueSessions([timelineRes.sessions || [], monthRes.sessions || []]),
+          assignmentDeadlines: mergeUniqueDeadlines([
+            timelineRes.assignmentDeadlines || [],
+            monthRes.assignmentDeadlines || [],
+          ]),
         }
       }
 
@@ -230,53 +296,10 @@ export default function StudentDashboardSchedule() {
     void fetchTimetable()
   }, [fetchTimetable])
 
-  // Keep course-filtered nextSession accurate only when student picks a specific course with 0 sessions in the current window
-  useEffect(() => {
-    if (selectedCourseId === 'ALL' || !loaded) {
-      setCourseNextSession(null)
-      return
-    }
-    const hasSessionInRange = (data?.sessions || []).some((s) => {
-      const dateIso = getSessionDateIso(s)
-      return s.courseId === selectedCourseId && dateIso >= timelineStart && dateIso <= timelineEnd
-    })
-    if (hasSessionInRange) {
-      setCourseNextSession(null)
-      return
-    }
-    if (data?.nextSession && data.nextSession.courseId === selectedCourseId) {
-      setCourseNextSession({ courseId: selectedCourseId, session: data.nextSession })
-      return
-    }
-
-    let cancelled = false
-    const checkCourseNext = async () => {
-      try {
-        const res = await apiFetch<StudentTimetableResponse>(
-          `/api/academic/my-timetable?startDate=${encodeURIComponent(timelineStart)}&endDate=${encodeURIComponent(timelineEnd)}&courseId=${encodeURIComponent(selectedCourseId)}`
-        )
-        if (!cancelled) {
-          setCourseNextSession({
-            courseId: selectedCourseId,
-            session: res.nextSession || null,
-          })
-        }
-      } catch {
-        // Silent fallback: client-side filtered sessions already cover the loaded window
-      }
-    }
-    void checkCourseNext()
-    return () => {
-      cancelled = true
-    }
-  }, [selectedCourseId, loaded, data?.sessions, data?.nextSession, timelineStart, timelineEnd])
-
-  // Reset expanded timeline when changing filter scope
   useEffect(() => {
     setShowAllTimeline(false)
   }, [rangeDays, selectedCourseId])
 
-  // Close session detail modal on Escape
   useEffect(() => {
     if (!detailSession) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -286,12 +309,19 @@ export default function StudentDashboardSchedule() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [detailSession])
 
-  // Course filter options (server `courses` + fallback derived from notices/sessions)
+  // Course filter options
   const courseOptions = useMemo<StudentTimetableCourse[]>(() => {
     const map = new Map<string, StudentTimetableCourse>()
     for (const c of data?.courses || []) {
-      if (c.courseId && !map.has(c.courseId)) {
-        map.set(c.courseId, c)
+      if (c.courseId && !map.has(c.courseId)) map.set(c.courseId, c)
+    }
+    for (const mc of data?.myClasses || []) {
+      if (mc.courseId && !map.has(mc.courseId)) {
+        map.set(mc.courseId, {
+          courseId: mc.courseId,
+          courseTitle: mc.courseTitle,
+          instructor: mc.instructor,
+        })
       }
     }
     for (const s of data?.sessions || []) {
@@ -303,16 +333,7 @@ export default function StudentDashboardSchedule() {
         })
       }
     }
-    for (const u of data?.unassignedCourses || []) {
-      if (u.courseId && !map.has(u.courseId)) {
-        map.set(u.courseId, {
-          courseId: u.courseId,
-          courseTitle: u.courseTitle,
-          instructor: u.instructor,
-        })
-      }
-    }
-    for (const u of data?.unpublishedCourses || []) {
+    for (const u of [...(data?.unassignedCourses || []), ...(data?.unpublishedCourses || [])]) {
       if (u.courseId && !map.has(u.courseId)) {
         map.set(u.courseId, {
           courseId: u.courseId,
@@ -324,15 +345,27 @@ export default function StudentDashboardSchedule() {
     return Array.from(map.values())
   }, [data])
 
-  // Shared filtered sessions for BOTH Timeline and Monthly Calendar
+  const selectedCourseTitle = useMemo(() => {
+    if (selectedCourseId === 'ALL') return ''
+    return courseOptions.find((c) => c.courseId === selectedCourseId)?.courseTitle || ''
+  }, [courseOptions, selectedCourseId])
+
   const filteredSessions = useMemo(() => {
     const all = data?.sessions || []
     const list =
-      selectedCourseId === 'ALL'
-        ? all
-        : all.filter((s) => s.courseId === selectedCourseId)
+      selectedCourseId === 'ALL' ? all : all.filter((s) => s.courseId === selectedCourseId)
     return [...list].sort(compareSessions)
   }, [data?.sessions, selectedCourseId])
+
+  const filteredDeadlines = useMemo(() => {
+    const all = data?.assignmentDeadlines || []
+    if (selectedCourseId === 'ALL') return all
+    return all.filter((d) => {
+      if (d.courseId) return d.courseId === selectedCourseId
+      if (selectedCourseTitle && d.courseTitle) return d.courseTitle === selectedCourseTitle
+      return true
+    })
+  }, [data?.assignmentDeadlines, selectedCourseId, selectedCourseTitle])
 
   const filteredUnassigned = useMemo(() => {
     const list = data?.unassignedCourses || []
@@ -346,36 +379,63 @@ export default function StudentDashboardSchedule() {
     return list.filter((c) => c.courseId === selectedCourseId)
   }, [data?.unpublishedCourses, selectedCourseId])
 
-  // Timeline sessions within [todayIso, todayIso + rangeDays]
-  const timelineSessions = useMemo(() => {
-    return filteredSessions.filter((sess) => {
+  // Unified timeline items (Sessions + Assignment Deadlines) within [todayIso, todayIso + rangeDays]
+  const timelineItems = useMemo<UnifiedTimelineItem[]>(() => {
+    const merged: UnifiedTimelineItem[] = []
+    for (let i = 0; i < filteredSessions.length; i += 1) {
+      const sess = filteredSessions[i]
       const dateIso = getSessionDateIso(sess)
-      return dateIso >= timelineStart && dateIso <= timelineEnd
+      if (dateIso >= timelineStart && dateIso <= timelineEnd) {
+        merged.push({
+          kind: 'SESSION',
+          key: `sess-${getSessionKey(sess, i)}`,
+          dateIso,
+          sortTime: getSessionSortTime(sess),
+          session: sess,
+        })
+      }
+    }
+    for (const dl of filteredDeadlines) {
+      const dateIso = getDeadlineDateIso(dl)
+      if (dateIso >= timelineStart && dateIso <= timelineEnd) {
+        merged.push({
+          kind: 'DEADLINE',
+          key: `dl-${dl.assignmentId || dl.id}`,
+          dateIso,
+          sortTime: getDeadlineTimeText(dl),
+          deadline: dl,
+        })
+      }
+    }
+    merged.sort((a, b) => {
+      const d = a.dateIso.localeCompare(b.dateIso)
+      if (d !== 0) return d
+      const t = a.sortTime.localeCompare(b.sortTime)
+      if (t !== 0) return t
+      return a.kind === 'SESSION' ? -1 : 1
     })
-  }, [filteredSessions, timelineStart, timelineEnd])
+    return merged
+  }, [filteredSessions, filteredDeadlines, timelineStart, timelineEnd])
 
-  const visibleTimelineSessions = useMemo(() => {
-    if (showAllTimeline) return timelineSessions
-    return timelineSessions.slice(0, TIMELINE_INITIAL_LIMIT)
-  }, [timelineSessions, showAllTimeline])
+  const visibleTimelineItems = useMemo(() => {
+    if (showAllTimeline) return timelineItems
+    return timelineItems.slice(0, TIMELINE_INITIAL_LIMIT)
+  }, [timelineItems, showAllTimeline])
 
-  const remainingTimelineCount = Math.max(
-    0,
-    timelineSessions.length - visibleTimelineSessions.length
-  )
+  const remainingTimelineCount = Math.max(0, timelineItems.length - visibleTimelineItems.length)
 
   const groupedTimeline = useMemo(() => {
-    const groups: { dateIso: string; label: string; isToday: boolean; items: TimetableSession[] }[] =
-      []
-    const byDate = new Map<string, TimetableSession[]>()
-    for (const sess of visibleTimelineSessions) {
-      const dateIso = getSessionDateIso(sess)
-      const existing = byDate.get(dateIso)
-      if (existing) {
-        existing.push(sess)
-      } else {
-        byDate.set(dateIso, [sess])
-      }
+    const groups: {
+      dateIso: string
+      label: string
+      isToday: boolean
+      items: UnifiedTimelineItem[]
+    }[] = []
+    const byDate = new Map<string, UnifiedTimelineItem[]>()
+    for (const item of visibleTimelineItems) {
+      const existing = byDate.get(item.dateIso)
+      if (existing) existing.push(item)
+      else byDate.set(item.dateIso, [item])
     }
     for (const [dateIso, items] of byDate.entries()) {
       groups.push({
@@ -386,28 +446,9 @@ export default function StudentDashboardSchedule() {
       })
     }
     return groups
-  }, [visibleTimelineSessions, todayIso])
+  }, [visibleTimelineItems, todayIso])
 
-  // Next session respecting course filter
-  const effectiveNextSession = useMemo<TimetableSession | null>(() => {
-    if (selectedCourseId === 'ALL') {
-      return data?.nextSession || null
-    }
-    if (courseNextSession && courseNextSession.courseId === selectedCourseId) {
-      return courseNextSession.session
-    }
-    if (data?.nextSession && data.nextSession.courseId === selectedCourseId) {
-      return data.nextSession
-    }
-    const candidate = filteredSessions.find((sess) => {
-      const dateIso = getSessionDateIso(sess)
-      const badge = getSessionBadgeInfo(sess)
-      return dateIso >= todayIso && badge.kind !== 'CANCELLED'
-    })
-    return candidate || null
-  }, [selectedCourseId, data?.nextSession, courseNextSession, filteredSessions, todayIso])
-
-  // Calendar grid & per-day map (applies shared course filter)
+  // Month calendar grid & per-day maps (sessions + deadlines)
   const monthCells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth])
 
   const sessionsByDateMap = useMemo(() => {
@@ -416,18 +457,31 @@ export default function StudentDashboardSchedule() {
       const dateIso = getSessionDateIso(sess)
       if (!dateIso) continue
       const arr = map.get(dateIso)
-      if (arr) {
-        arr.push(sess)
-      } else {
-        map.set(dateIso, [sess])
-      }
+      if (arr) arr.push(sess)
+      else map.set(dateIso, [sess])
     }
     return map
   }, [filteredSessions])
 
+  const deadlinesByDateMap = useMemo(() => {
+    const map = new Map<string, AssignmentDeadlineItem[]>()
+    for (const dl of filteredDeadlines) {
+      const dateIso = getDeadlineDateIso(dl)
+      if (!dateIso) continue
+      const arr = map.get(dateIso)
+      if (arr) arr.push(dl)
+      else map.set(dateIso, [dl])
+    }
+    return map
+  }, [filteredDeadlines])
+
   const selectedDaySessions = useMemo(
     () => sessionsByDateMap.get(selectedDate) || [],
     [sessionsByDateMap, selectedDate]
+  )
+  const selectedDayDeadlines = useMemo(
+    () => deadlinesByDateMap.get(selectedDate) || [],
+    [deadlinesByDateMap, selectedDate]
   )
 
   const handleShiftMonth = (delta: number) => {
@@ -461,41 +515,21 @@ export default function StudentDashboardSchedule() {
     }
   }
 
-  // Determine empty state kind for Timeline (5 distinct states: loading, error, waiting class, unpublished, empty window)
-  const timelineEmptyKind = useMemo<
-    'NONE' | 'WAITING_CLASS' | 'UNPUBLISHED_SCHEDULE' | 'EMPTY_WINDOW'
-  >(() => {
-    if (timelineSessions.length > 0) return 'NONE'
-    const hasAnyPublished = filteredSessions.length > 0 || Boolean(effectiveNextSession)
-    if (!hasAnyPublished && filteredUnassigned.length > 0) return 'WAITING_CLASS'
-    if (!hasAnyPublished && filteredUnpublished.length > 0) return 'UNPUBLISHED_SCHEDULE'
-    return 'EMPTY_WINDOW'
-  }, [
-    timelineSessions.length,
-    filteredSessions.length,
-    effectiveNextSession,
-    filteredUnassigned.length,
-    filteredUnpublished.length,
-  ])
+  const hasPendingNotices = filteredUnassigned.length > 0 || filteredUnpublished.length > 0
 
-  // Initial loading state — render clean skeletons, never flash empty messages
   if (loading && !loaded) {
     return (
       <section
         aria-label="Lịch học học viên"
         aria-busy="true"
-        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,360px)] gap-5 items-start"
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,360px)] gap-5 items-start"
       >
         <div className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="h-5 w-36 rounded-md bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-36 rounded-lg bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
-              <div className="h-8 w-40 rounded-lg bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
-            </div>
+            <div className="h-8 w-44 rounded-lg bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
           </div>
           <div className="space-y-3 border-t border-[#DBE6EB] dark:border-white/10 pt-4">
-            <div className="h-4 w-32 rounded bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
             {[1, 2, 3].map((idx) => (
               <div
                 key={idx}
@@ -504,12 +538,8 @@ export default function StudentDashboardSchedule() {
             ))}
           </div>
         </div>
-
         <div className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="h-5 w-36 rounded-md bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
-            <div className="h-4 w-28 rounded bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
-          </div>
+          <div className="h-5 w-36 rounded-md bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
           <div className="grid grid-cols-7 gap-1">
             {Array.from({ length: 35 }).map((_, idx) => (
               <div
@@ -518,13 +548,11 @@ export default function StudentDashboardSchedule() {
               />
             ))}
           </div>
-          <div className="h-12 rounded-lg bg-[#F4F8FB] dark:bg-white/5 animate-pulse" />
         </div>
       </section>
     )
   }
 
-  // Error state (only blocks view when initial load failed)
   if (error && !loaded) {
     return (
       <section
@@ -536,7 +564,7 @@ export default function StudentDashboardSchedule() {
         </div>
         <div className="space-y-1">
           <h2 className="text-base font-bold text-[#1B2124] dark:text-white">
-            Tải lịch thất bại
+            Tải lịch học thất bại
           </h2>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 max-w-md mx-auto">
             {error}
@@ -545,7 +573,7 @@ export default function StudentDashboardSchedule() {
         <button
           type="button"
           onClick={() => void fetchTimetable()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#3385F0] hover:bg-[#2B71CC] px-4 py-2 text-xs font-semibold text-white transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-semibold text-white transition-colors"
         >
           <span className="material-symbols-outlined text-[16px]">refresh</span>
           Thử lại
@@ -557,32 +585,34 @@ export default function StudentDashboardSchedule() {
   return (
     <>
       <section
-        aria-label="Lịch học học viên"
-        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,360px)] gap-5 items-start"
+        aria-label="Mốc thời gian và lịch học"
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,360px)] gap-5 items-start"
       >
-        {/* KHỐI 1: MỐC THỜI GIAN */}
+        {/* KHỐI 1: MỐC THỜI GIAN (Buổi học + Hạn nộp bài tập) */}
         <div className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5">
-          {/* Header & Filters */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#DBE6EB] dark:border-white/10">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="text-base font-bold text-[#1B2124] dark:text-white truncate">
                 Mốc thời gian
               </h2>
+              {data?.studentCode && (
+                <span className="rounded bg-[#E6F5F0] dark:bg-emerald-950/60 px-2 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300 shrink-0">
+                  {data.studentCode}
+                </span>
+              )}
               {refreshing && (
                 <span
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#3385F0] dark:text-[#7DB1F5]"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#146B34] dark:text-emerald-300"
                   role="status"
                 >
                   <span className="material-symbols-outlined text-[14px] animate-spin">
                     progress_activity
                   </span>
-                  Đang cập nhật
                 </span>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              {/* Range filter: 7 / 30 days */}
               <div
                 className="inline-flex rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-[#F4F8FB] dark:bg-white/5 p-0.5 text-xs shrink-0"
                 role="group"
@@ -598,7 +628,7 @@ export default function StudentDashboardSchedule() {
                       onClick={() => setRangeDays(days)}
                       className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                         active
-                          ? 'bg-[#3385F0] text-white shadow-sm'
+                          ? 'bg-[#146B34] text-white shadow-sm'
                           : 'text-[#4D595E] dark:text-slate-300 hover:text-[#1B2124] dark:hover:text-white'
                       }`}
                     >
@@ -608,34 +638,59 @@ export default function StudentDashboardSchedule() {
                 })}
               </div>
 
-              {/* Shared Course filter */}
-              <select
-                aria-label="Lọc theo khóa học"
-                value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
-                className="h-8 min-w-0 max-w-full flex-1 sm:flex-initial sm:max-w-[210px] rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-2.5 text-xs font-medium text-[#1B2124] dark:text-slate-100 focus:border-[#3385F0] focus:outline-none"
-              >
-                <option value="ALL">Tất cả khóa học</option>
-                {courseOptions.map((c) => (
-                  <option key={c.courseId} value={c.courseId}>
-                    {c.courseTitle}
-                  </option>
-                ))}
-              </select>
+              {courseOptions.length > 1 && (
+                <select
+                  aria-label="Lọc theo khóa học"
+                  value={selectedCourseId}
+                  onChange={(e) => setSelectedCourseId(e.target.value)}
+                  className="h-8 min-w-0 max-w-full flex-1 sm:flex-initial sm:max-w-[200px] rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-2.5 text-xs font-medium text-[#1B2124] dark:text-slate-100 focus:border-[#146B34] focus:outline-none"
+                >
+                  <option value="ALL">Tất cả khóa học</option>
+                  {courseOptions.map((c) => (
+                    <option key={c.courseId} value={c.courseId}>
+                      {c.courseTitle}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
-          {/* Inline refresh error banner if previous load succeeded */}
           {error && loaded && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
               <span>Tải lịch thất bại: {error}</span>
               <button
                 type="button"
                 onClick={() => void fetchTimetable()}
-                className="font-semibold underline hover:no-underline"
+                className="font-semibold underline"
               >
                 Thử lại
               </button>
+            </div>
+          )}
+
+          {/* Consolidated compact notice for waiting / unpublished classes */}
+          {hasPendingNotices && (
+            <div className="mt-3 rounded-lg border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 px-3.5 py-2.5 text-xs text-[#4D595E] dark:text-slate-300 space-y-1">
+              {filteredUnassigned.length > 0 && (
+                <p>
+                  <strong className="text-amber-800 dark:text-amber-300">Đang chờ xếp lớp:</strong>{' '}
+                  {filteredUnassigned.map((c) => c.courseTitle).join(', ')}.
+                </p>
+              )}
+              {filteredUnpublished.length > 0 && (
+                <p>
+                  <strong className="text-[#146B34] dark:text-emerald-300">
+                    Chưa công bố lịch:
+                  </strong>{' '}
+                  {filteredUnpublished
+                    .map((c) =>
+                      c.scheduleCode ? `${c.courseTitle} (${c.scheduleCode})` : c.courseTitle
+                    )
+                    .join(', ')}
+                  .
+                </p>
+              )}
             </div>
           )}
 
@@ -650,14 +705,63 @@ export default function StudentDashboardSchedule() {
                         {group.label}
                       </h3>
                       {group.isToday && (
-                        <span className="rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 text-[10px] font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
+                        <span className="rounded-full bg-[#E6F5F0] dark:bg-emerald-950/60 px-2 py-0.5 text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
                           Hôm nay
                         </span>
                       )}
                     </div>
 
                     <div className="divide-y divide-[#EBF2F5] dark:divide-white/10 rounded-lg border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.02]">
-                      {group.items.map((sess, idx) => {
+                      {group.items.map((item) => {
+                        if (item.kind === 'DEADLINE') {
+                          const dl = item.deadline
+                          const stMeta = getAssignmentStatusMeta(dl.submissionStatus)
+                          const targetHref = `${ROUTES.assignments}?id=${encodeURIComponent(
+                            dl.assignmentId || dl.id
+                          )}`
+                          return (
+                            <Link
+                              key={item.key}
+                              href={targetHref}
+                              className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 transition-colors hover:bg-amber-50/55 dark:hover:bg-amber-950/20 no-underline"
+                            >
+                              <div className="flex items-center justify-between gap-2 sm:contents">
+                                <span className="text-xs font-bold tabular-nums text-[#1B2124] dark:text-white shrink-0 sm:w-[88px]">
+                                  {getDeadlineTimeText(dl)}
+                                </span>
+                                <span className="inline-flex items-center rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0">
+                                  Hạn nộp
+                                </span>
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs sm:text-[13px] font-semibold text-[#1B2124] dark:text-slate-100 truncate">
+                                  {dl.title}
+                                </div>
+                                {(dl.courseTitle || dl.scheduleCode) && (
+                                  <div className="text-[11px] text-[#77878F] dark:text-slate-400 truncate">
+                                    {dl.scheduleCode ? `[${dl.scheduleCode}] ` : ''}
+                                    {dl.courseTitle || ''}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span
+                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${stMeta.badgeClass}`}
+                                >
+                                  {stMeta.label}
+                                </span>
+                                <span className="material-symbols-outlined text-[16px] text-[#77878F]">
+                                  chevron_right
+                                </span>
+                              </div>
+                            </Link>
+                          )
+                        }
+
+                        // SESSION ITEM
+                        const sess = item.session
                         const badge = getSessionBadgeInfo(sess)
                         const isCancelled = badge.kind === 'CANCELLED'
                         const showBadge = isStatusBadgeVisible(badge.kind)
@@ -666,65 +770,48 @@ export default function StudentDashboardSchedule() {
 
                         return (
                           <div
-                            key={getSessionKey(sess, idx)}
-                            className={`px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 transition-colors hover:bg-[#F1F7FE]/70 dark:hover:bg-white/[0.04] ${
+                            key={item.key}
+                            className={`px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 transition-colors hover:bg-[#E6F5F0]/45 dark:hover:bg-white/[0.04] ${
                               isCancelled ? 'opacity-75' : ''
                             }`}
                           >
-                            {/* Time */}
                             <div className="flex items-center justify-between gap-2 sm:contents">
                               <span className="text-xs font-bold tabular-nums text-[#1B2124] dark:text-white shrink-0 sm:w-[88px]">
                                 {timeLabel}
                               </span>
-
-                              {/* Mobile meta cluster (code + status) */}
-                              <div className="flex items-center gap-1.5 sm:hidden">
-                                <span className="rounded border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
-                                  {code}
-                                </span>
-                                {showBadge && (
-                                  <span
-                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${badge.badgeClass}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
-                              </div>
+                              <span className="inline-flex items-center rounded-full border border-[#BBE4D5] dark:border-emerald-600/40 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-0.5 text-[10px] font-bold text-[#146B34] dark:text-emerald-300 shrink-0">
+                                Buổi học
+                              </span>
                             </div>
 
-                            {/* Course title button (opens detail modal) */}
                             <button
                               type="button"
                               onClick={() => setDetailSession(sess)}
-                              className={`min-w-0 flex-1 text-left text-xs sm:text-[13px] font-semibold text-[#1B2124] dark:text-slate-100 hover:text-[#3385F0] dark:hover:text-[#7DB1F5] transition-colors break-words sm:truncate ${
+                              className={`min-w-0 flex-1 text-left text-xs sm:text-[13px] font-semibold text-[#1B2124] dark:text-slate-100 hover:text-[#146B34] dark:hover:text-emerald-300 transition-colors break-words sm:truncate ${
                                 isCancelled ? 'line-through' : ''
                               }`}
-                              title={sess.courseTitle}
+                              title={sess.title || sess.courseTitle}
                             >
-                              {sess.courseTitle}
+                              {sess.title ? `${sess.courseTitle} — ${sess.title}` : sess.courseTitle}
                             </button>
 
-                            {/* Desktop code + status + Meet button */}
-                            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                              <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-                                <span className="rounded border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
-                                  {code}
+                            <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+                              <span className="rounded border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0]/70 dark:bg-emerald-950/40 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
+                                {code}
+                              </span>
+                              {showBadge && (
+                                <span
+                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${badge.badgeClass}`}
+                                >
+                                  {badge.label}
                                 </span>
-                                {showBadge && (
-                                  <span
-                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${badge.badgeClass}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
-                              </div>
-
+                              )}
                               {sess.meetLink && !isCancelled && (
                                 <a
                                   href={sess.meetLink}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-md bg-[#3385F0] hover:bg-[#2B71CC] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors shrink-0"
+                                  className="inline-flex items-center gap-1 rounded-md bg-[#146B34] hover:bg-[#0F5428] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors shrink-0"
                                 >
                                   <span className="material-symbols-outlined text-[14px]">
                                     videocam
@@ -740,13 +827,12 @@ export default function StudentDashboardSchedule() {
                   </div>
                 ))}
 
-                {/* Expand / Collapse button when > 4 sessions */}
-                {timelineSessions.length > TIMELINE_INITIAL_LIMIT && (
+                {timelineItems.length > TIMELINE_INITIAL_LIMIT && (
                   <div className="pt-1 flex justify-center sm:justify-start">
                     <button
                       type="button"
                       onClick={() => setShowAllTimeline((prev) => !prev)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#3385F0] dark:text-[#7DB1F5] hover:bg-[#EAF3FD]/60 dark:hover:bg-white/10 transition-colors"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#146B34] dark:text-emerald-300 hover:bg-[#E6F5F0]/60 dark:hover:bg-white/10 transition-colors"
                     >
                       {showAllTimeline ? (
                         <>
@@ -757,7 +843,7 @@ export default function StudentDashboardSchedule() {
                         </>
                       ) : (
                         <>
-                          Xem thêm ({remainingTimelineCount} buổi)
+                          Xem thêm ({remainingTimelineCount} mục)
                           <span className="material-symbols-outlined text-[16px]">
                             expand_more
                           </span>
@@ -766,154 +852,33 @@ export default function StudentDashboardSchedule() {
                     </button>
                   </div>
                 )}
-
-                {/* Compact notice if other enrolled courses are still waiting or unpublished */}
-                {(filteredUnassigned.length > 0 || filteredUnpublished.length > 0) && (
-                  <div className="pt-2 border-t border-[#EBF2F5] dark:border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#77878F] dark:text-slate-400">
-                    {filteredUnassigned.length > 0 && (
-                      <span>
-                        Đang chờ xếp lớp:{' '}
-                        <strong className="text-[#4D595E] dark:text-slate-300">
-                          {filteredUnassigned.map((c) => c.courseTitle).join(', ')}
-                        </strong>
-                      </span>
-                    )}
-                    {filteredUnpublished.length > 0 && (
-                      <span>
-                        Chưa công bố lịch:{' '}
-                        <strong className="text-[#4D595E] dark:text-slate-300">
-                          {filteredUnpublished.map((c) => c.courseTitle).join(', ')}
-                        </strong>
-                      </span>
-                    )}
-                  </div>
-                )}
               </div>
             ) : (
-              <div className="space-y-3">
-                {/* Explicit state: Waiting for class assignment */}
-                {timelineEmptyKind === 'WAITING_CLASS' ? (
-                  <div className="rounded-lg border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 p-4 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">
-                        hourglass_top
-                      </span>
-                      <h3 className="text-sm font-bold text-[#1B2124] dark:text-white">
-                        Đang chờ xếp lớp
-                      </h3>
-                    </div>
-                    <p className="text-xs text-[#4D595E] dark:text-slate-300 leading-relaxed">
-                      Khóa học{' '}
-                      <strong>
-                        {filteredUnassigned.map((c) => c.courseTitle).join(', ')}
-                      </strong>{' '}
-                      đang được trung tâm xếp ca học phù hợp. Lịch học sẽ tự động hiển thị tại đây ngay khi hoàn tất.
-                    </p>
-                  </div>
-                ) : timelineEmptyKind === 'UNPUBLISHED_SCHEDULE' ? (
-                  <div className="rounded-lg border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD]/55 dark:bg-[#143560]/30 p-4 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[18px] text-[#3385F0] dark:text-[#7DB1F5]">
-                        schedule
-                      </span>
-                      <h3 className="text-sm font-bold text-[#1B2124] dark:text-white">
-                        Lớp chưa công bố lịch
-                      </h3>
-                    </div>
-                    <p className="text-xs text-[#4D595E] dark:text-slate-300 leading-relaxed">
-                      Bạn đã được xếp lớp cho{' '}
-                      <strong>
-                        {filteredUnpublished
-                          .map((c) =>
-                            c.scheduleCode
-                              ? `${c.courseTitle} (${c.scheduleCode})`
-                              : c.courseTitle
-                          )
-                          .join(', ')}
-                      </strong>
-                      . Thời khóa biểu sẽ xuất hiện ngay khi giảng viên công bố lịch học.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.02] px-4 py-5 text-center space-y-1">
-                    <p className="text-sm font-semibold text-[#1B2124] dark:text-white">
-                      Không có buổi học trong khoảng đang xem
-                    </p>
-                    <p className="text-xs text-[#77878F] dark:text-slate-400">
-                      Không có buổi học nào được công bố trong {rangeDays} ngày tới.
-                    </p>
-                  </div>
-                )}
-
-                {/* Compact Next Session card when window has 0 sessions but nextSession exists */}
-                {effectiveNextSession && (() => {
-                  const nextDate = getSessionDateIso(effectiveNextSession)
-                  const nextBadge = getSessionBadgeInfo(effectiveNextSession)
-                  const nextCancelled = nextBadge.kind === 'CANCELLED'
-                  return (
-                    <div className="rounded-lg border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD]/60 dark:bg-[#143560]/35 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
-                            Buổi học sắp tới
-                          </span>
-                          <span className="text-[11px] text-[#77878F]">·</span>
-                          <span className="text-xs font-semibold tabular-nums text-[#1B2124] dark:text-white">
-                            {nextDate
-                              ? `${getWeekdayViFromIso(nextDate)}, ${formatDateVi(nextDate)}`
-                              : ''}{' '}
-                            · {formatSessionTimeRange(effectiveNextSession)}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => setDetailSession(effectiveNextSession)}
-                            className="text-left text-xs sm:text-[13px] font-bold text-[#1B2124] dark:text-white hover:text-[#3385F0] dark:hover:text-[#7DB1F5] break-words"
-                          >
-                            {effectiveNextSession.courseTitle}
-                          </button>
-                          <span className="rounded border border-[#BFDCFB] dark:border-[#244E86] bg-white/80 dark:bg-[#143560] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2B71CC] dark:text-[#7DB1F5] shrink-0">
-                            {getSessionCode(effectiveNextSession)}
-                          </span>
-                        </div>
-                      </div>
-
-                      {effectiveNextSession.meetLink && !nextCancelled && (
-                        <a
-                          href={effectiveNextSession.meetLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-1 rounded-md bg-[#3385F0] hover:bg-[#2B71CC] px-3 py-1.5 text-xs font-semibold text-white transition-colors shrink-0"
-                        >
-                          <span className="material-symbols-outlined text-[15px]">videocam</span>
-                          Vào Meet
-                        </a>
-                      )}
-                    </div>
-                  )
-                })()}
-              </div>
+              <p className="py-3 text-xs sm:text-sm text-[#77878F] dark:text-slate-400">
+                Không có buổi học hay hạn nộp bài tập nào trong {rangeDays} ngày tới.
+              </p>
             )}
           </div>
         </div>
 
-        {/* KHỐI 2: LỊCH HỌC THEO THÁNG */}
+        {/* KHỐI 2: LỊCH THÁNG (320-360px, ô 40px, chấm báo buổi học + hạn nộp) */}
         <div className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-3.5 sm:p-5">
-          {/* Header */}
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DBE6EB] dark:border-white/10">
             <h2 className="text-base font-bold text-[#1B2124] dark:text-white truncate">
-              Lịch học theo tháng
+              Lịch tháng
             </h2>
-            <Link
-              href={ROUTES.schedule}
-              className="text-xs font-semibold text-[#3385F0] dark:text-[#7DB1F5] hover:underline shrink-0"
-            >
-              Xem toàn bộ thời khóa biểu
-            </Link>
+            <div className="flex items-center gap-2 text-[10px] font-semibold text-[#77878F] dark:text-slate-400">
+              <span className="inline-flex items-center gap-1">
+                <span className="size-1.5 rounded-full bg-[#099F69]" />
+                Buổi học
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="size-1.5 rounded-full bg-[#F68D2A]" />
+                Hạn nộp
+              </span>
+            </div>
           </div>
 
-          {/* Month navigation */}
           <div className="flex items-center justify-between gap-2 py-2.5">
             <span className="text-xs sm:text-[13px] font-bold text-[#1B2124] dark:text-white tabular-nums">
               Tháng {viewMonth}, {viewYear}
@@ -924,15 +889,14 @@ export default function StudentDashboardSchedule() {
                 type="button"
                 onClick={() => handleShiftMonth(-1)}
                 aria-label="Tháng trước"
-                title="Tháng trước"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 text-[#4D595E] dark:text-slate-300 hover:bg-[#EAF3FD]/60 hover:text-[#2B71CC] transition-colors"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 text-[#4D595E] dark:text-slate-300 hover:bg-[#E6F5F0]/60 hover:text-[#146B34]"
               >
                 <span className="material-symbols-outlined text-[16px]">chevron_left</span>
               </button>
               <button
                 type="button"
                 onClick={handleGoToday}
-                className="h-7 rounded-md border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-2 text-[11px] font-bold text-[#2B71CC] dark:text-[#7DB1F5] hover:bg-[#DCEBFC] dark:hover:bg-[#1B4275] transition-colors"
+                className="h-7 rounded-md border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 text-[11px] font-bold text-[#146B34] dark:text-emerald-300"
               >
                 Hôm nay
               </button>
@@ -940,15 +904,13 @@ export default function StudentDashboardSchedule() {
                 type="button"
                 onClick={() => handleShiftMonth(1)}
                 aria-label="Tháng sau"
-                title="Tháng sau"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 text-[#4D595E] dark:text-slate-300 hover:bg-[#EAF3FD]/60 hover:text-[#2B71CC] transition-colors"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 text-[#4D595E] dark:text-slate-300 hover:bg-[#E6F5F0]/60 hover:text-[#146B34]"
               >
                 <span className="material-symbols-outlined text-[16px]">chevron_right</span>
               </button>
             </div>
           </div>
 
-          {/* 7-column weekday header (Mon -> Sun) */}
           <div className="grid grid-cols-7 gap-1 text-center mb-1">
             {WEEKDAY_SHORT_HEADERS.map((wd) => (
               <div
@@ -960,36 +922,43 @@ export default function StudentDashboardSchedule() {
             ))}
           </div>
 
-          {/* 7-column compact day grid (40px cells, zero horizontal scroll) */}
-          <div className="grid grid-cols-7 gap-1" role="grid" aria-label={`Lịch tháng ${viewMonth} năm ${viewYear}`}>
+          {/* Compact 40px cells */}
+          <div
+            className="grid grid-cols-7 gap-1"
+            role="grid"
+            aria-label={`Lịch tháng ${viewMonth} năm ${viewYear}`}
+          >
             {monthCells.map((cell) => {
               const isToday = cell.iso === todayIso
               const isSelected = cell.iso === selectedDate
-              const dayList = sessionsByDateMap.get(cell.iso) || []
-              const hasSessions = dayList.length > 0
+              const daySessions = sessionsByDateMap.get(cell.iso) || []
+              const dayDeadlines = deadlinesByDateMap.get(cell.iso) || []
+              const hasSessions = daySessions.length > 0
+              const hasDeadlines = dayDeadlines.length > 0
 
               let cellStyle =
-                'text-[#1B2124] dark:text-slate-200 hover:bg-[#F1F7FE] dark:hover:bg-white/5 border border-transparent'
-              let dotClass = 'bg-[#3385F0] dark:bg-[#7DB1F5]'
+                'text-[#1B2124] dark:text-slate-200 hover:bg-[#E6F5F0]/55 dark:hover:bg-white/5 border border-transparent'
+              let sessDot = 'bg-[#099F69]'
+              let dlDot = 'bg-[#F68D2A]'
 
               if (!cell.inMonth) {
                 cellStyle =
                   'text-[#9CAAB1] dark:text-slate-600 hover:bg-[#F4F8FB] dark:hover:bg-white/[0.03] border border-transparent'
-                dotClass = 'bg-[#3385F0]/40 dark:bg-[#7DB1F5]/40'
+                sessDot = 'bg-[#099F69]/40'
+                dlDot = 'bg-[#F68D2A]/40'
               }
 
               if (isSelected && isToday) {
                 cellStyle =
-                  'bg-[#3385F0] text-white font-bold border border-[#3385F0] ring-2 ring-[#3385F0]/30'
-                dotClass = 'bg-white'
+                  'bg-[#146B34] text-white font-bold border border-[#146B34] ring-2 ring-[#146B34]/30'
+                sessDot = 'bg-white'
+                dlDot = 'bg-amber-300'
               } else if (isSelected) {
                 cellStyle =
-                  'bg-[#EAF3FD] dark:bg-[#143560] text-[#1D5DB8] dark:text-[#93C2FA] font-bold border-2 border-[#3385F0]'
-                dotClass = 'bg-[#3385F0] dark:bg-[#7DB1F5]'
+                  'bg-[#E6F5F0] dark:bg-emerald-950/60 text-[#146B34] dark:text-emerald-300 font-bold border-2 border-[#146B34]'
               } else if (isToday) {
                 cellStyle =
-                  'bg-[#F3F8FF] dark:bg-[#143560]/60 text-[#2B71CC] dark:text-[#7DB1F5] font-bold border border-[#3385F0]/75'
-                dotClass = 'bg-[#3385F0] dark:bg-[#7DB1F5]'
+                  'bg-[#E6F5F0]/50 dark:bg-emerald-950/35 text-[#146B34] dark:text-emerald-300 font-bold border border-[#146B34]/60'
               }
 
               return (
@@ -998,22 +967,22 @@ export default function StudentDashboardSchedule() {
                   type="button"
                   onClick={() => handleSelectDay(cell)}
                   aria-label={`${getWeekdayViFromIso(cell.iso)}, ${formatDateVi(cell.iso)}${
-                    hasSessions ? `, có ${dayList.length} buổi học` : ''
-                  }`}
+                    hasSessions ? `, ${daySessions.length} buổi học` : ''
+                  }${hasDeadlines ? `, ${dayDeadlines.length} hạn nộp bài` : ''}`}
                   aria-pressed={isSelected}
                   className={`h-10 w-full min-w-0 rounded-lg flex flex-col items-center justify-center gap-0.5 text-xs tabular-nums transition-colors ${cellStyle}`}
                 >
                   <span className="leading-none">{cell.day}</span>
-                  <span
-                    aria-hidden="true"
-                    className={`size-1.5 rounded-full ${hasSessions ? dotClass : 'opacity-0'}`}
-                  />
+                  <span className="flex items-center justify-center gap-0.5 h-1.5" aria-hidden="true">
+                    {hasSessions && <span className={`size-1.5 rounded-full ${sessDot}`} />}
+                    {hasDeadlines && <span className={`size-1.5 rounded-full ${dlDot}`} />}
+                  </span>
                 </button>
               )
             })}
           </div>
 
-          {/* Selected date sessions list below grid */}
+          {/* Selected date details: Sessions + Deadlines */}
           <div className="mt-3 pt-3 border-t border-[#DBE6EB] dark:border-white/10 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -1021,79 +990,107 @@ export default function StudentDashboardSchedule() {
                   {getWeekdayViFromIso(selectedDate)}, {formatDateVi(selectedDate)}
                 </span>
                 {selectedDate === todayIso && (
-                  <span className="rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-1.5 py-0.5 text-[10px] font-bold text-[#2B71CC] dark:text-[#7DB1F5] shrink-0">
+                  <span className="rounded-full bg-[#E6F5F0] dark:bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-bold text-[#146B34] dark:text-emerald-300 shrink-0">
                     Hôm nay
                   </span>
                 )}
               </div>
-              {selectedDaySessions.length > 0 && (
+              {selectedDaySessions.length + selectedDayDeadlines.length > 0 && (
                 <span className="text-[11px] font-semibold tabular-nums text-[#77878F] dark:text-slate-400 shrink-0">
-                  {selectedDaySessions.length} buổi
+                  {selectedDaySessions.length + selectedDayDeadlines.length} mục
                 </span>
               )}
             </div>
 
-            {selectedDaySessions.length === 0 ? (
+            {selectedDaySessions.length === 0 && selectedDayDeadlines.length === 0 ? (
               <p className="text-xs text-[#77878F] dark:text-slate-400">
-                Không có buổi học trong ngày này.
+                Không có buổi học hay hạn nộp bài trong ngày này.
               </p>
             ) : (
               <div className="space-y-2">
                 {selectedDaySessions.map((sess, idx) => {
                   const badge = getSessionBadgeInfo(sess)
                   const isCancelled = badge.kind === 'CANCELLED'
-                  const showBadge = isStatusBadgeVisible(badge.kind)
                   const code = getSessionCode(sess)
-
                   return (
                     <div
                       key={getSessionKey(sess, idx)}
-                      className={`rounded-lg border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.02] p-2.5 space-y-1.5 ${
+                      className={`rounded-lg border border-[#BBE4D5]/70 dark:border-emerald-800/40 bg-[#F7FCFA] dark:bg-emerald-950/15 p-2.5 space-y-1.5 ${
                         isCancelled ? 'opacity-75' : ''
                       }`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="text-[11px] font-bold tabular-nums text-[#2B71CC] dark:text-[#7DB1F5]">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-bold tabular-nums text-[#146B34] dark:text-emerald-300">
                           {formatSessionTimeRange(sess)}
                         </span>
                         <div className="flex items-center gap-1">
-                          <span className="rounded border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
+                          <span className="rounded-full bg-[#E6F5F0] dark:bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
+                            Buổi học
+                          </span>
+                          <span className="rounded border border-[#BBE4D5] dark:border-emerald-700/40 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
                             {code}
                           </span>
-                          {showBadge && (
-                            <span
-                              className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${badge.badgeClass}`}
-                            >
-                              {badge.label}
-                            </span>
-                          )}
                         </div>
                       </div>
-
                       <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setDetailSession(sess)}
-                          className={`min-w-0 flex-1 text-left text-xs font-semibold text-[#1B2124] dark:text-slate-100 hover:text-[#3385F0] dark:hover:text-[#7DB1F5] leading-snug break-words ${
+                          className={`min-w-0 flex-1 text-left text-xs font-semibold text-[#1B2124] dark:text-slate-100 hover:text-[#146B34] leading-snug break-words ${
                             isCancelled ? 'line-through' : ''
                           }`}
                         >
                           {sess.courseTitle}
                         </button>
-
                         {sess.meetLink && !isCancelled && (
                           <a
                             href={sess.meetLink}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-md bg-[#3385F0] hover:bg-[#2B71CC] px-2 py-1 text-[11px] font-semibold text-white transition-colors shrink-0"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#146B34] hover:bg-[#0F5428] px-2 py-1 text-[11px] font-semibold text-white shrink-0"
                           >
-                            <span className="material-symbols-outlined text-[13px]">videocam</span>
                             Vào Meet
                           </a>
                         )}
                       </div>
                     </div>
+                  )
+                })}
+
+                {selectedDayDeadlines.map((dl) => {
+                  const stMeta = getAssignmentStatusMeta(dl.submissionStatus)
+                  return (
+                    <Link
+                      key={dl.assignmentId || dl.id}
+                      href={`${ROUTES.assignments}?id=${encodeURIComponent(
+                        dl.assignmentId || dl.id
+                      )}`}
+                      className="block rounded-lg border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/55 dark:bg-amber-950/20 p-2.5 space-y-1 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors no-underline"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-bold tabular-nums text-amber-800 dark:text-amber-300">
+                          Hạn {getDeadlineTimeText(dl)}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <span className="rounded-full border border-amber-300 bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">
+                            Hạn nộp
+                          </span>
+                          <span
+                            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${stMeta.badgeClass}`}
+                          >
+                            {stMeta.label}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-xs font-semibold text-[#1B2124] dark:text-slate-100 leading-snug break-words">
+                        {dl.title}
+                      </div>
+                      {dl.scheduleCode && (
+                        <div className="text-[10px] font-mono font-semibold text-[#77878F] dark:text-slate-400">
+                          Lớp {dl.scheduleCode}
+                        </div>
+                      )}
+                    </Link>
                   )
                 })}
               </div>
@@ -1111,12 +1108,6 @@ export default function StudentDashboardSchedule() {
         const code = getSessionCode(detailSession)
         const instructor = getSessionInstructor(detailSession)
         const noteText = detailSession.changeNote || detailSession.note || ''
-        const recordingsHref = detailSession.courseId
-          ? `${ROUTES.recordings}?courseId=${encodeURIComponent(detailSession.courseId)}`
-          : ROUTES.recordings
-        const attendanceHref = detailSession.courseId
-          ? `${ROUTES.attendance}?courseId=${encodeURIComponent(detailSession.courseId)}`
-          : ROUTES.attendance
 
         return (
           <div
@@ -1131,11 +1122,10 @@ export default function StudentDashboardSchedule() {
               aria-hidden="true"
             />
             <div className="relative z-10 w-full max-w-md rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] shadow-xl overflow-hidden">
-              {/* Modal Header */}
               <div className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 px-5 py-4">
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 font-mono text-[11px] font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
+                    <span className="rounded border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
                       {code}
                     </span>
                     {showBadge && (
@@ -1154,6 +1144,11 @@ export default function StudentDashboardSchedule() {
                   >
                     {detailSession.courseTitle}
                   </h3>
+                  {detailSession.title && (
+                    <p className="text-xs font-medium text-[#146B34] dark:text-emerald-300">
+                      {detailSession.title}
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -1166,11 +1161,10 @@ export default function StudentDashboardSchedule() {
                 </button>
               </div>
 
-              {/* Modal Body */}
               <div className="px-5 py-4 space-y-3 text-xs sm:text-[13px]">
                 <dl className="space-y-2.5">
                   <div className="flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-[17px] text-[#3385F0] mt-0.5">
+                    <span className="material-symbols-outlined text-[17px] text-[#146B34] mt-0.5">
                       schedule
                     </span>
                     <div className="min-w-0">
@@ -1181,21 +1175,17 @@ export default function StudentDashboardSchedule() {
                       </dd>
                     </div>
                   </div>
-
                   <div className="flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-[17px] text-[#3385F0] mt-0.5">
+                    <span className="material-symbols-outlined text-[17px] text-[#146B34] mt-0.5">
                       person
                     </span>
                     <div className="min-w-0">
                       <dt className="text-[11px] text-[#77878F] dark:text-slate-400">Giảng viên</dt>
-                      <dd className="font-semibold text-[#1B2124] dark:text-white">
-                        {instructor}
-                      </dd>
+                      <dd className="font-semibold text-[#1B2124] dark:text-white">{instructor}</dd>
                     </div>
                   </div>
-
                   <div className="flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-[17px] text-[#3385F0] mt-0.5">
+                    <span className="material-symbols-outlined text-[17px] text-[#146B34] mt-0.5">
                       meeting_room
                     </span>
                     <div className="min-w-0">
@@ -1210,67 +1200,32 @@ export default function StudentDashboardSchedule() {
                   </div>
                 </dl>
 
-                {detailSession.originalDate && detailSession.originalDate !== dateIso && (
-                  <div className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                    <strong>Thay đổi lịch:</strong> Dời từ ngày{' '}
-                    {formatDateVi(detailSession.originalDate)}
-                    {detailSession.changeLabel ? ` (${detailSession.changeLabel})` : ''}.
-                  </div>
-                )}
-
                 {noteText && (
                   <div className="rounded-lg border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] px-3 py-2 text-xs text-[#4D595E] dark:text-slate-300">
                     <span className="font-semibold text-[#1B2124] dark:text-white">Ghi chú: </span>
                     {noteText}
                   </div>
                 )}
-
-                {isCancelled && (
-                  <div className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
-                    Buổi học này đã được thông báo hủy.
-                  </div>
-                )}
               </div>
 
-              {/* Modal Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBE6EB] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.02] px-5 py-3">
-                <div className="flex items-center gap-3 text-xs">
-                  <Link
-                    href={recordingsHref}
-                    onClick={() => setDetailSession(null)}
-                    className="inline-flex items-center gap-1 font-semibold text-[#3385F0] dark:text-[#7DB1F5] hover:underline"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">smart_display</span>
-                    Video buổi học
-                  </Link>
-                  <Link
-                    href={attendanceHref}
-                    onClick={() => setDetailSession(null)}
-                    className="inline-flex items-center gap-1 font-semibold text-[#4D595E] dark:text-slate-300 hover:underline"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">event_busy</span>
-                    Xin vắng
-                  </Link>
-                </div>
-
-                {detailSession.meetLink && !isCancelled ? (
+              <div className="flex items-center justify-end gap-2 border-t border-[#DBE6EB] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.02] px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setDetailSession(null)}
+                  className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-[#1B2124] dark:text-white"
+                >
+                  Đóng
+                </button>
+                {detailSession.meetLink && !isCancelled && (
                   <a
                     href={detailSession.meetLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3385F0] hover:bg-[#2B71CC] px-3.5 py-2 text-xs font-semibold text-white transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-3.5 py-2 text-xs font-semibold text-white transition-colors"
                   >
                     <span className="material-symbols-outlined text-[16px]">videocam</span>
                     Vào Meet
                   </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setDetailSession(null)}
-                    className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-[#1B2124] dark:text-white hover:bg-[#F4F8FB] dark:hover:bg-white/10"
-                  >
-                    Đóng
-                  </button>
                 )}
               </div>
             </div>

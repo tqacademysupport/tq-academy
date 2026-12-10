@@ -6,6 +6,7 @@ export const ROUTES = {
   documents: '/documents',
   dashboard_documents: '/dashboard/documents',
   schedule: '/dashboard/schedule',
+  assignments: '/dashboard/assignments',
   recordings: '/dashboard/recordings',
   attendance: '/dashboard/attendance',
   courses: '/dashboard/courses',
@@ -102,6 +103,7 @@ export function getAcademicRoleMeta(role?: string | null): RoleMeta {
 export const MENU_STUDENT_STUDY: NavItem[] = [
   { label: 'Tổng quan Học tập', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Lịch học của tôi', href: ROUTES.schedule, icon: 'calendar_month' },
+  { label: 'Bài tập của tôi', href: ROUTES.assignments, icon: 'assignment' },
   { label: 'Lớp học của tôi', href: ROUTES.my_courses, icon: 'local_library' },
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Xin vắng mặt', href: ROUTES.attendance, icon: 'event_busy' },

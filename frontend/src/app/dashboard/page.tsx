@@ -240,10 +240,17 @@ export default function DashboardPage() {
       {/* AURORA ROLE HEADER — Calibrated Dense Scale */}
       <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-2.5 py-0.5 text-[11px] font-bold text-[#3385F0] dark:text-[#7DB1F5]">
-            <span className="size-1.5 rounded-full bg-[#3385F0]" aria-hidden="true" />
-            {roleMeta.label} · TQ Academy
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F5F0] dark:bg-emerald-950/60 px-2.5 py-0.5 text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+              <span className="size-1.5 rounded-full bg-[#099F69]" aria-hidden="true" />
+              {roleMeta.label} · TQ Academy
+            </span>
+            {roleMeta.key === 'STUDENT' && user?.studentCode && (
+              <span className="inline-flex items-center rounded-full border border-[#BBE4D5] dark:border-emerald-800/40 bg-white dark:bg-[#172130] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+                Mã HV: {user.studentCode}
+              </span>
+            )}
+          </div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
             {roleMeta.key === 'ADMIN' ? 'Tổng quan học vụ & đào tạo' : roleMeta.key === 'INSTRUCTOR' ? 'Bàn làm việc giảng viên' : 'Không gian học tập của bạn'}
           </h1>
@@ -252,85 +259,63 @@ export default function DashboardPage() {
               ? 'Theo dõi lớp học, giảng viên, học viên và các công việc đào tạo trong ngày.'
               : roleMeta.key === 'INSTRUCTOR'
               ? 'Xem lịch dạy hôm nay, danh sách học viên và nội dung các lớp bạn phụ trách.'
-              : 'Tiếp tục khóa học theo ca, mở video ghi hình buổi học và tra cứu giáo trình lớp.'}
+              : 'Theo dõi buổi học sắp tới, hạn nộp bài tập và lịch học theo tháng tại một nơi duy nhất.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {roleMeta.key === 'ADMIN' ? (
-            <>
-              <Link
-                href={ROUTES.admin_courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                Quản lý Khóa học
-              </Link>
-              <Link
-                href={ROUTES.admin_enrollments}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">assignment_ind</span>
-                Ghi danh &amp; Tiến độ
-              </Link>
-              <Link
-                href={ROUTES.dashboard_documents}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                Đăng tài liệu mới
-              </Link>
-            </>
-          ) : roleMeta.key === 'INSTRUCTOR' ? (
-            <>
-              <Link
-                href={ROUTES.instructor_schedule}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">event_available</span>
-                Lịch dạy Hôm nay
-              </Link>
-              <Link
-                href={ROUTES.admin_enrollments}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">groups</span>
-                Học viên lớp tôi
-              </Link>
-              <Link
-                href={ROUTES.dashboard_documents}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                Đăng tài liệu mới
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link
-                href={ROUTES.my_courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">local_library</span>
-                Vào lớp của tôi
-              </Link>
-              <Link
-                href={ROUTES.courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">menu_book</span>
-                Đăng ký khóa học
-              </Link>
-              <Link
-                href={ROUTES.dashboard_documents}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">folder_copy</span>
-                Tài liệu học tập
-              </Link>
-            </>
-          )}
-        </div>
+        {roleMeta.key !== 'STUDENT' && (
+          <div className="flex flex-wrap gap-2">
+            {roleMeta.key === 'ADMIN' ? (
+              <>
+                <Link
+                  href={ROUTES.admin_courses}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                >
+                  <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                  Quản lý Khóa học
+                </Link>
+                <Link
+                  href={ROUTES.admin_enrollments}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]">assignment_ind</span>
+                  Ghi danh &amp; Tiến độ
+                </Link>
+                <Link
+                  href={ROUTES.dashboard_documents}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                >
+                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
+                  Đăng tài liệu mới
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href={ROUTES.instructor_schedule}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                >
+                  <span className="material-symbols-outlined text-[18px]">event_available</span>
+                  Lịch dạy Hôm nay
+                </Link>
+                <Link
+                  href={ROUTES.admin_enrollments}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]">groups</span>
+                  Học viên lớp tôi
+                </Link>
+                <Link
+                  href={ROUTES.dashboard_documents}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                >
+                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
+                  Đăng tài liệu mới
+                </Link>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* STUDENT SCHEDULE OVERVIEW — Mốc thời gian & Lịch học theo tháng */}

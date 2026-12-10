@@ -12,6 +12,7 @@ import jwt from 'jsonwebtoken';
 const backend = fileURLToPath(new URL('../', import.meta.url));
 const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'dev.db');
 const migration = join(backend, 'prisma', 'migrations', '20261210094500_schedule_dates_and_attendance', 'migration.sql');
+const academicMigration = join(backend, 'prisma', 'migrations', '20261210103500_academic_portal_v2', 'migration.sql');
 const directory = await mkdtemp(join(tmpdir(), 'tq-schedule-http-'));
 const database = join(directory, 'schedule.db');
 const mockMail = process.argv.includes('--mock-mail');
@@ -32,7 +33,9 @@ try {
     '    applied = {"startDate", "endDate"} <= columns and target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("SessionAttendance",)).fetchone()',
     '    if not applied:',
     '        target.executescript(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8-sig"))',
-  ].join('\n'), resolve(source), database, migration], { stdio: 'inherit' });
+    '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("ClassSession",)).fetchone():',
+    '        target.executescript(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8-sig"))',
+  ].join('\n'), resolve(source), database, migration, academicMigration], { stdio: 'inherit' });
 
   process.env.VERCEL = '1';
   process.env.NODE_ENV = 'test';
@@ -42,6 +45,7 @@ try {
   process.env.SMTP_EMAIL = '';
   process.env.SMTP_USER = '';
   process.env.SMTP_PASSWORD = '';
+  process.env.TURNSTILE_SECRET_KEY = '';
   globalThis.fetch = async (input, init) => {
     if (String(input).startsWith('http://127.0.0.1:')) return originalFetch(input, init);
     assert.equal(String(input), 'https://api.resend.com/emails');
@@ -471,6 +475,250 @@ try {
   await startLater(horizon);
   assert.equal((await call(timetableRange(today, today), bob)).nextSession.date, horizon);
   console.log('PASS next session includes day +90 and excludes day +91');
+
+  const courseV2 = await course('Facebook Ads V2 fixture', teacherB);
+  await prisma.course.update({
+    where: { id: courseV2.id }, data: { codePrefix: 'FBADS', curriculum: JSON.stringify(['Tổng quan', { title: 'Tạo chiến dịch' }]) },
+  });
+  // Reserve the first two numbers in the copied fixture, including when the source already has them.
+  await prisma.schedule.updateMany({ where: { code: { startsWith: 'FBADS-' } }, data: { code: 'EXISTING-ACADEMIC-FIXTURE' } });
+  await prisma.schedule.createMany({
+    data: ['FBADS-01', 'FBADS-02'].map((code) => ({ courseId: courseV2.id, code, name: code, semester, time: '', meetLink: '' })),
+  });
+  const previewCodes = base + '/preview-codes?courseId=' + courseV2.id + '&count=2';
+  assert.deepEqual(await call(previewCodes, teacherB), { coursePrefix: 'FBADS', nextCodes: ['FBADS-03', 'FBADS-04'] });
+  await call(previewCodes, teacherA, { expect: 403 });
+  const batch = (count: number, user = teacherB, expect = 201) => call(base + '/batch', user, {
+    method: 'POST', expect, body: { courseId: courseV2.id, count, semester, instructorName: teacherB.name,
+      maxStudents: 2, startDate: classDate(0), room: 'Phòng V2', meetLink: 'https://meet.example.test/course-v2' },
+  });
+  await batch(1, teacherA, 403);
+  const { created: [classA, classB] } = await batch(2);
+  assert.deepEqual([classA.code, classB.code], ['FBADS-03', 'FBADS-04']);
+  const concurrentBatches = await Promise.all([batch(1), batch(1)]);
+  assert.deepEqual(concurrentBatches.map(({ created }) => created[0].code).sort(), ['FBADS-05', 'FBADS-06']);
+  const { schedule: renamed } = await call(base + '/' + classA.id, teacherB, {
+    method: 'PUT', body: { code: 'CHANGED', instructorName: 'V2 instructor' },
+  });
+  assert.equal(renamed.code, classA.code);
+  assert.equal((await call(base + '?scheduleId=' + classA.id, teacherB)).items[0].scheduleState, 'UNSCHEDULED');
+
+  const createStudent = async (name: string) => {
+    const { user } = await call('/api/admin/users', admin, {
+      method: 'POST', body: { name, email: prefix + name + '@example.test', password: 'fixture-password', role: 'USER' },
+    });
+    assert.match(user.studentCode, /^HV-\d{4,}$/);
+    assert.equal((await call('/api/auth/me', user)).studentCode, user.studentCode);
+    return user;
+  };
+  const [v2Alice, v2Bob, v2Third] = await Promise.all(['v2-alice', 'v2-bob', 'v2-third'].map(createStudent));
+  assert.equal(new Set([v2Alice.studentCode, v2Bob.studentCode, v2Third.studentCode]).size, 3);
+  const v2Enrollment = await addEnrollment(courseV2.id, v2Alice.id);
+  await addEnrollment(courseV2.id, v2Bob.id);
+  await addEnrollment(courseV2.id, v2Third.id);
+  const unassignedV2 = await call(base + '/unassigned-students?courseId=' + courseV2.id, teacherB);
+  assert.equal(unassignedV2.students.find((row: { userId: string }) => row.userId === v2Alice.id).studentCode, v2Alice.studentCode);
+  console.log('PASS academic v2 batch code preview, concurrent class/student codes, stable code on edits and ownership checks');
+
+  const v2Config = {
+    startDate: classDate(0), totalSessions: 15, holidays: [classDate(7)],
+    weekdays: [{ day: 1, startTime: '08:00', endTime: '09:00' }, { day: 3, startTime: '09:00', endTime: '10:00' }],
+  };
+  const planPath = (id: string) => base + '/' + id + '/plan-sessions';
+  const previewPlan = (id: string, body: unknown, user = teacherB, expect = 200) =>
+    call(planPath(id) + '/preview', user, { method: 'POST', body, expect });
+  const savePlan = (id: string, body: unknown, expect = 200) => call(planPath(id), teacherB, { method: 'POST', body, expect });
+  await previewPlan(classA.id, v2Config, teacherA, 403);
+  const v2Preview = await previewPlan(classA.id, v2Config);
+  assert.equal(v2Preview.sessions.length, 15);
+  assert.deepEqual(v2Preview.sessions.slice(0, 3).map((row: { sessionDate: string; title: string }) => [row.sessionDate, row.title]),
+    [[classDate(0), 'Tổng quan'], [classDate(2), 'Tạo chiến dịch'], [classDate(9), 'Buổi 3']]);
+  assert(!v2Preview.sessions.some((row: { sessionDate: string }) => row.sessionDate === classDate(7)));
+  const planned = await savePlan(classA.id, {
+    ...v2Config, sessions: v2Preview.sessions.map((row: { sessionNumber: number }) =>
+      row.sessionNumber === 2 ? { ...row, title: 'Buổi chỉnh riêng', startTime: '10:00', endTime: '11:00', isCustomEdited: true } : row),
+  });
+  assert.equal(planned.sessions.length, 15);
+  const plannedClass = (await call(base + '?scheduleId=' + classA.id, teacherB)).items[0];
+  assert.equal(plannedClass.sessionCount, 15);
+  assert.equal(plannedClass.scheduleState, 'DRAFT');
+  assert.equal(plannedClass.isOverduePublish, false);
+  await savePlan(classB.id, v2Config, 409);
+  await savePlan(classB.id, {
+    ...v2Config, weekdays: [{ day: 2, startTime: '10:00', endTime: '11:00' }],
+  });
+  const historicClass = concurrentBatches[0].created[0];
+  const past = dateFrom(todayMs, -14);
+  const historyConfig = { startDate: past, weekdays: [{ day: new Date(past).getUTCDay(), startTime: '05:00', endTime: '06:00' }], totalSessions: 2 };
+  const historyPlan = await savePlan(historicClass.id, historyConfig);
+  const historyPlanAgain = await savePlan(historicClass.id, {
+    ...historyConfig, startDate: today,
+  });
+  assert.deepEqual(historyPlanAgain.sessions.map((row: { id: string; sessionDate: string }) => [row.id, row.sessionDate]),
+    historyPlan.sessions.map((row: { id: string; sessionDate: string }) => [row.id, row.sessionDate]));
+  assert.equal((await call(base + '?scheduleId=' + historicClass.id, teacherB)).items[0].isOverduePublish, true);
+  await assign(classA.id, [v2Alice.id], teacherB);
+  await assign(classB.id, [v2Bob.id], teacherB);
+  assert.equal((await assign(classB.id, [v2Alice.id], teacherB)).skipped[0].code, 'CLASS_TRANSFER_REQUIRED');
+  const roster = await call(base + '/' + classA.id + '/students', teacherB);
+  assert.equal(roster.students[0].studentCode, v2Alice.studentCode);
+  assert.equal((await call('/api/enrollments', v2Alice))[0].studentCode, v2Alice.studentCode);
+
+  const linkedSession = planned.sessions[1];
+  assert.equal((await attendance(classA.id, linkedSession.sessionDate, teacherB, 200, v2Alice)).savedCount, 1);
+  const v2Recording = await prisma.sessionRecording.create({
+    data: { courseId: courseV2.id, courseTitle: courseV2.title, scheduleId: classA.id, sessionDate: linkedSession.sessionDate,
+      title: 'Video V2', videoUrl: 'https://example.test/v2-video' },
+  });
+  const v2Absence = await prisma.absenceRequest.create({
+    data: { courseId: courseV2.id, courseTitle: courseV2.title, scheduleId: classA.id, sessionDate: linkedSession.sessionDate,
+      userId: v2Alice.id, studentName: v2Alice.name, studentEmail: v2Alice.email, reason: 'Fixture V2' },
+  });
+  const assignmentRoot = '/api/academic/assignments/';
+  const assignmentAdmin = '/api/admin/assignments/';
+  const makeAssignment = async (scheduleId: string, title: string, fields: Record<string, unknown> = {}) =>
+    (await call(base + '/' + scheduleId + '/assignments', teacherB, {
+      method: 'POST', expect: 201, body: { title, description: 'Bài tập theo lớp', dueAt: classDate(5) + 'T23:30:00+07:00', ...fields },
+    })).assignment;
+  const assignmentA = await makeAssignment(classA.id, 'Bài A', { sessionId: linkedSession.id });
+  const assignmentB = await makeAssignment(classB.id, 'Bài B');
+  const draftAssignment = await makeAssignment(classB.id, 'Bài nháp', { isPublished: false });
+  await call(base + '/' + classA.id + '/assignments', teacherA, { expect: 403 });
+  await call(assignmentRoot + assignmentA.id, v2Bob, { expect: 403 });
+  await call(assignmentRoot + assignmentA.id + '/submit', v2Bob, { method: 'POST', body: { contentText: 'Sai lớp' }, expect: 403 });
+  await call(assignmentRoot + draftAssignment.id, v2Bob, { expect: 403 });
+  await call(assignmentAdmin + draftAssignment.id, teacherB, { method: 'DELETE' });
+  const replan = await savePlan(classA.id, v2Config);
+  assert.equal(replan.sessions[1].title, 'Buổi chỉnh riêng');
+  assert.equal(replan.sessions[1].id, linkedSession.id);
+  const newSessionDate = classDate(3);
+  const movedPlan = await savePlan(classA.id, {
+    ...v2Config, sessions: replan.sessions.map((row: { id: string }) =>
+      row.id === linkedSession.id ? { ...row, sessionDate: newSessionDate, isCustomEdited: true } : row),
+  });
+  assert.equal(movedPlan.sessions[1].id, linkedSession.id);
+  const movedDetails = await details(classA.id, newSessionDate, teacherB);
+  assert.equal(movedDetails.session.sessionId, linkedSession.id);
+  assert.equal(movedDetails.session.sessionTitle, linkedSession.title);
+  assert.equal(movedDetails.session.originalDate, linkedSession.sessionDate);
+  assert.equal(movedDetails.students[0].attendanceStatus, 'LATE');
+  assert.equal(movedDetails.recordings[0].id, v2Recording.id);
+  assert.equal(movedDetails.absenceRequests[0].id, v2Absence.id);
+  assert.equal((await prisma.classAssignment.findUniqueOrThrow({ where: { id: assignmentA.id } })).dueAt.toISOString(), assignmentA.dueAt);
+  const publishV2 = await call(base + '/publish', teacherB, {
+    method: 'POST', body: { scheduleIds: [classA.id, classB.id], notifyEmail: false },
+  });
+  assert.equal(publishV2.success, true);
+  const adminV2Week = await call(base + '/timetable?scheduleId=' + classA.id + '&weekStart=' + classDate(0), teacherB);
+  assert(adminV2Week.sessions.some((row: { sessionId: string; date: string }) => row.sessionId === linkedSession.id && row.date === newSessionDate));
+  console.log('PASS academic v2 15 sessions, skipped holiday, curriculum, custom edits, historic lock, conflicts and moved session links');
+
+  const myAssignments = '/api/academic/my-assignments';
+  const v2Week = timetableRange(classDate(0), classDate(6)) + '&courseId=' + courseV2.id;
+  const v2Before = await call(v2Week, v2Alice);
+  assert.equal(v2Before.studentCode, v2Alice.studentCode);
+  assert.equal(v2Before.myClasses[0].scheduleId, classA.id);
+  assert.equal(v2Before.sessions.find((row: { sessionId: string }) => row.sessionId === linkedSession.id).date, newSessionDate);
+  assert.deepEqual(v2Before.assignmentDeadlines.map((row: { assignmentId: string }) => row.assignmentId), [assignmentA.id]);
+  assert.equal(v2Before.assignmentDeadlines[0].dueDate, classDate(5));
+  assert.equal(v2Before.assignmentDeadlines[0].dueTime, '23:30');
+  assert.equal(v2Before.assignmentDeadlines[0].submissionStatus, 'NOT_SUBMITTED');
+  assert.deepEqual((await call(myAssignments, v2Alice)).activeAssignments.map((row: { id: string }) => row.id), [assignmentA.id]);
+  assert.deepEqual((await call(myAssignments, v2Bob)).activeAssignments.map((row: { id: string }) => row.id), [assignmentB.id]);
+  const submitted = (await call(assignmentRoot + assignmentA.id + '/submit', v2Alice, {
+    method: 'POST', body: { contentText: 'Nội dung của Alice', submissionUrl: 'https://example.test/submission' },
+  })).submission;
+  assert.equal(submitted.status, 'SUBMITTED');
+  assert.equal(submitted.scheduleId, classA.id);
+  const teacherResults = await call(assignmentAdmin + assignmentA.id + '/submissions', teacherB);
+  assert.deepEqual(teacherResults.summary, { totalStudents: 1, submitted: 1, late: 0, notSubmitted: 0, overdue: 0 });
+  assert.equal(teacherResults.submissions[0].contentText, submitted.contentText);
+  assert.equal(teacherResults.submissions[0].studentCode, v2Alice.studentCode);
+  const teacherAssignment = (await call(base + '/' + classA.id + '/assignments', teacherB)).assignments[0];
+  assert.equal(teacherAssignment.sessionId, linkedSession.id);
+  assert.equal(teacherAssignment.submittedCount, 1);
+  await call(assignmentAdmin + assignmentA.id, teacherB, { method: 'PUT', body: { dueAt: classDate(6) + 'T00:30:00' } });
+  const deadlineVn = (await call(timetableRange(classDate(6), classDate(6)), v2Alice)).assignmentDeadlines[0];
+  assert.equal(deadlineVn.dueDate, classDate(6));
+  assert.equal(deadlineVn.dueTime, '00:30');
+  assert.equal(deadlineVn.status, 'SUBMITTED');
+  assert.equal((await prisma.classSession.findUniqueOrThrow({ where: { id: linkedSession.id } })).sessionDate, newSessionDate);
+  const adjustPlanned = (sessionDate: string, expect: number) => call(base + '/' + classA.id + '/overrides', teacherB, {
+    method: 'POST', expect, body: {
+      type: 'RESCHEDULED', originalDate: linkedSession.sessionDate, sessionDate, time: '10:30 - 11:30', notifyEmail: false,
+    },
+  });
+  await adjustPlanned(classDate(1), 409);
+  const overrideDay = classDate(4);
+  await adjustPlanned(overrideDay, 201);
+  const overridden = await details(classA.id, overrideDay, teacherB);
+  assert.equal(overridden.session.sessionId, linkedSession.id);
+  assert.equal(overridden.recordings[0].id, v2Recording.id);
+  assert.equal(overridden.absenceRequests[0].id, v2Absence.id);
+  assert.equal(overridden.students[0].attendanceStatus, 'LATE');
+
+  const transfer = (userId: string, user = teacherB, expect = 200, from: string | null = classA.id) => call(base + '/transfer-student', user, {
+    method: 'POST', expect, body: { userId, courseId: courseV2.id, fromScheduleId: from, toScheduleId: classB.id, reason: 'Fixture transfer', notifyEmail: true },
+  });
+  await transfer(v2Alice.id, teacherA, 403);
+  const { schedule: occupiedClass } = await create('V2-OCCUPIED', courseSameTeacher.id, teacherA, {
+    days: 'T3', time: '10:30 - 11:30',
+  });
+  const otherEnrollment = await addEnrollment(courseSameTeacher.id, v2Alice.id, occupiedClass.id);
+  const transferConflict = await transfer(v2Alice.id, teacherB, 409);
+  assert.equal(transferConflict.conflict.scheduleId, occupiedClass.id);
+  assert.equal(await prisma.classTransferLog.count({ where: { enrollmentId: v2Enrollment.id } }), 0);
+  assert.equal((await prisma.enrollment.findUniqueOrThrow({ where: { id: v2Enrollment.id } })).registeredScheduleId, classA.id);
+  await prisma.enrollment.delete({ where: { id: otherEnrollment.id } });
+  const emailsBeforeTransfer = deliveries.length;
+  const transferred = await transfer(v2Alice.id);
+  assert.equal(transferred.enrollment.registeredScheduleId, classB.id);
+  assert.equal(transferred.enrollment.studentCode, v2Alice.studentCode);
+  assert.equal(transferred.nextSession.scheduleId, classB.id);
+  assert.equal(transferred.transferLog.enrollmentId, v2Enrollment.id);
+  assert.equal(transferred.transferLog.fromScheduleId, classA.id);
+  assert.equal(transferred.transferLog.toScheduleId, classB.id);
+  assert.equal((await transfer(v2Alice.id)).transferLog.id, transferred.transferLog.id);
+  await transfer(v2Third.id, teacherB, 409, null);
+  assert.equal(deliveries.length - emailsBeforeTransfer, mockMail ? 1 : 0);
+  assert.equal(await prisma.classTransferLog.count({ where: { enrollmentId: v2Enrollment.id } }), 1);
+  assert.equal(await prisma.userNotification.count({ where: { userId: v2Alice.id, notification: { type: 'CLASS_TRANSFERRED' } } }), 1);
+  assert.equal((await call(base + '/' + classA.id + '/students', teacherB)).schedule.enrolledCount, 0);
+  assert.equal((await call(base + '/' + classB.id + '/students', teacherB)).schedule.enrolledCount, 2);
+  const after = await call(v2Week, v2Alice);
+  assert.equal(after.studentCode, v2Alice.studentCode);
+  assert.equal(after.myClasses[0].scheduleId, classB.id);
+  assert(after.sessions.length && after.sessions.every((row: { scheduleId: string }) => row.scheduleId === classB.id));
+  assert.deepEqual(after.assignmentDeadlines.map((row: { assignmentId: string }) => row.assignmentId), [assignmentB.id]);
+  const myAfter = await call(myAssignments, v2Alice);
+  assert.deepEqual(myAfter.activeAssignments.map((row: { id: string }) => row.id), [assignmentB.id]);
+  assert.equal(myAfter.pastSubmissions[0].id, submitted.id);
+  assert.equal(myAfter.pastSubmissions[0].scheduleCode, classA.code);
+  assert.equal((await call(assignmentRoot + assignmentA.id, v2Alice)).submission.id, submitted.id);
+  await call(assignmentRoot + assignmentA.id + '/submit', v2Alice, { method: 'POST', body: { contentText: 'Nộp lại' }, expect: 403 });
+  assert.equal(await prisma.sessionAttendance.count({ where: { scheduleId: classA.id, userId: v2Alice.id, sessionDate: newSessionDate } }), 1);
+  const overdueDue = dateFrom(todayMs, -1) + 'T23:59:59+07:00';
+  const lateAllowed = await makeAssignment(classB.id, 'Nộp muộn', { dueAt: overdueDue, allowLate: true });
+  const lateBlocked = await makeAssignment(classB.id, 'Quá hạn', { dueAt: overdueDue, allowLate: false });
+  const lateSubmission = await call(assignmentRoot + lateAllowed.id + '/submit', v2Bob, {
+    method: 'POST', body: { contentText: 'Bài nộp muộn' },
+  });
+  assert.equal(lateSubmission.submission.status, 'LATE');
+  await call(assignmentRoot + lateBlocked.id + '/submit', v2Bob, { method: 'POST', body: { contentText: 'Quá hạn' }, expect: 409 });
+  const lateReport = await call(assignmentAdmin + lateAllowed.id + '/submissions', teacherB);
+  assert.equal(lateReport.summary.late, 1);
+  assert.equal(lateReport.summary.overdue, 1);
+  console.log('PASS academic v2 class assignment RBAC, local deadlines, late submissions, atomic transfer, capacity, preserved history and email deduplication');
+
+  if (mockMail) {
+    const registration = { name: 'Self registered V2', email: prefix + 'v2-register@example.test', password: 'fixture-password' };
+    const response = await call('/api/auth/register', admin, { method: 'POST', body: registration });
+    assert.equal(response.requireEmailVerification, true);
+    const registered = await prisma.user.findUniqueOrThrow({ where: { email: registration.email } });
+    assert.match(registered.studentCode ?? '', /^HV-\d{4,}$/);
+    console.log('PASS academic v2 registration issues a student code');
+  }
+
 } finally {
   globalThis.fetch = originalFetch;
   if (server) await new Promise<void>((done) => server!.close(() => done()));

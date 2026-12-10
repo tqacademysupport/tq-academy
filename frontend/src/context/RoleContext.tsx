@@ -8,6 +8,7 @@ export type UserRole = 'GUEST' | 'HOC_VIEN' | 'DAI_LY_1' | 'DAI_LY_2' | 'DAI_LY_
 interface UserData {
   agencyDiscounts?: any[];
   id: string
+  studentCode?: string | null
   name: string
   email: string
   role: UserRole

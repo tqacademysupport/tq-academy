@@ -4,16 +4,25 @@ export const VN_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
 export type ShiftType = 'SANG' | 'CHIEU' | 'TOI' | 'CUOI_TUAN'
 export type ScheduleStatus = 'OPEN' | 'FULL' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type ScheduleState = 'UNSCHEDULED' | 'DRAFT' | 'PUBLISHED'
 export type PublishFilterValue =
   | 'ALL'
+  | 'UNSCHEDULED'
   | 'DRAFT'
   | 'PUBLISHED'
+  | 'OVERDUE'
   | 'OPEN'
   | 'FULL'
   | 'CANCELLED'
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED' | 'LATE'
 export type SessionOverrideType = 'RESCHEDULED' | 'MAKEUP' | 'CANCELLED'
 export type AssignmentStatus = 'NO_CLASS' | 'NO_SHIFT' | 'ASSIGNED'
+export type AssignmentSubmissionDisplayStatus =
+  | 'NOT_SUBMITTED'
+  | 'SUBMITTED'
+  | 'LATE'
+  | 'OVERDUE'
+  | 'GRADED'
 
 export interface CourseBrief {
   id: string
@@ -45,6 +54,11 @@ export interface AdminScheduleItem {
   status: ScheduleStatus
   isPublished: boolean
   publishedAt?: string | null
+  scheduleState?: ScheduleState
+  sessionCount?: number
+  totalSessions?: number
+  isOverduePublish?: boolean
+  scheduleConfig?: string | null
   needsClassAssignment?: boolean
   note?: string | null
   course?: CourseBrief | null
@@ -76,6 +90,7 @@ export interface ScheduleStudent {
   id?: string
   userId?: string
   enrollmentId?: string
+  studentCode?: string | null
   name: string
   email: string
   phone?: string | null
@@ -85,6 +100,7 @@ export interface ScheduleStudent {
 export interface AvailableStudent {
   id?: string
   userId?: string
+  studentCode?: string | null
   name: string
   email: string
   phone?: string | null
@@ -328,6 +344,7 @@ export interface OpenScheduleBrief {
 export interface UnassignedStudentRow {
   enrollmentId: string
   userId: string
+  studentCode?: string | null
   name: string
   email: string
   phone?: string | null
@@ -418,6 +435,40 @@ export interface StudentTimetableCourse {
   instructor?: string | null
 }
 
+export interface AssignmentDeadlineItem {
+  id: string
+  assignmentId: string
+  scheduleId?: string
+  courseId?: string
+  scheduleCode?: string | null
+  scheduleName?: string | null
+  courseTitle?: string | null
+  title: string
+  dueAt: string
+  dueDate: string
+  dueTime: string
+  submissionStatus: AssignmentSubmissionDisplayStatus | string
+}
+
+export interface StudentMyClassItem {
+  enrollmentId?: string
+  courseId: string
+  courseTitle: string
+  instructor?: string | null
+  scheduleId?: string | null
+  scheduleCode?: string | null
+  scheduleName?: string | null
+  startDate?: string | null
+  endDate?: string | null
+  days?: string | null
+  time?: string | null
+  room?: string | null
+  meetLink?: string | null
+  isPublished?: boolean
+  scheduleState?: ScheduleState
+  sessionCount?: number
+}
+
 export interface StudentTimetableResponse {
   weekStart: string
   weekEnd: string
@@ -425,12 +476,296 @@ export interface StudentTimetableResponse {
   endDate?: string
   today?: string
   timezone?: string
+  studentCode?: string | null
   days: TimetableDay[]
   sessions: TimetableSession[]
+  assignmentDeadlines?: AssignmentDeadlineItem[]
+  myClasses?: StudentMyClassItem[]
   courses?: StudentTimetableCourse[]
   nextSession?: TimetableSession | null
   unassignedCourses: UnassignedCourseNotice[]
   unpublishedCourses: UnpublishedCourseNotice[]
+}
+
+// ==================== V2 ACADEMIC CONTRACT TYPES ====================
+
+export interface PreviewCodesResponse {
+  coursePrefix: string
+  nextCodes: string[]
+  existingCount?: number
+}
+
+export interface BatchCreateClassesPayload {
+  courseId: string
+  count: number
+  semester?: string
+  shiftType?: ShiftType
+  instructorName?: string
+  maxStudents?: number
+  startDate?: string
+  room?: string
+  meetLink?: string
+  note?: string
+}
+
+export interface BatchCreateClassesResponse {
+  success: boolean
+  created: AdminScheduleItem[]
+}
+
+export interface PlanSessionsWeekdayInput {
+  day: number
+  startTime: string
+  endTime: string
+}
+
+export interface PlannedSessionItem {
+  id?: string
+  sessionNumber: number
+  title: string
+  sessionDate: string
+  weekday?: string
+  startTime: string
+  endTime: string
+  time?: string
+  meetLink?: string
+  room?: string
+  status?: string
+  note?: string
+  isCustomEdited?: boolean
+}
+
+export interface PlanSessionsPreviewPayload {
+  startDate: string
+  weekdays: PlanSessionsWeekdayInput[]
+  totalSessions: number
+  holidays: string[]
+  meetLink?: string
+  room?: string
+}
+
+export interface PlanSessionsPreviewResponse {
+  sessions: PlannedSessionItem[]
+  startDate?: string
+  endDate?: string
+  days?: string
+  time?: string
+  totalSessions?: number
+  conflicts?: QuickSessionConflict[]
+}
+
+export interface PlanSessionsSavePayload extends PlanSessionsPreviewPayload {
+  sessions: PlannedSessionItem[]
+}
+
+export interface PlanSessionsSaveResponse {
+  success: boolean
+  sessions: PlannedSessionItem[]
+  schedule?: AdminScheduleItem
+  conflicts?: QuickSessionConflict[]
+}
+
+export interface TransferStudentPayload {
+  userId: string
+  courseId: string
+  fromScheduleId?: string
+  toScheduleId: string
+  reason?: string
+  notifyEmail?: boolean
+}
+
+export interface TransferStudentResponse {
+  success: boolean
+  transferLog?: {
+    id: string
+    enrollmentId?: string
+    userId: string
+    courseId: string
+    fromScheduleId?: string | null
+    toScheduleId: string
+    reason?: string
+    createdAt?: string
+  }
+  enrollment?: any
+  nextSession?: TimetableSession | null
+  emailSummary?: EmailSummary
+}
+
+export interface StudentSubmissionRecord {
+  id: string
+  assignmentId: string
+  userId: string
+  scheduleId?: string
+  studentCode?: string | null
+  studentName?: string
+  studentEmail?: string
+  contentText?: string
+  submissionUrl?: string
+  status?: string
+  displayStatus?: AssignmentSubmissionDisplayStatus | string
+  grade?: string
+  feedback?: string
+  submittedAt?: string | null
+  updatedAt?: string | null
+  assignmentTitle?: string
+  scheduleCode?: string
+  scheduleName?: string
+  courseTitle?: string
+  dueAt?: string | null
+}
+
+export interface ClassAssignmentItem {
+  id: string
+  scheduleId: string
+  courseId?: string
+  sessionId?: string | null
+  sessionNumber?: number | null
+  sessionTitle?: string | null
+  scheduleCode?: string | null
+  scheduleName?: string | null
+  courseTitle?: string | null
+  title: string
+  description?: string
+  attachmentUrl?: string
+  dueAt: string
+  dueDate?: string
+  dueTime?: string
+  allowLate?: boolean
+  isPublished?: boolean
+  createdAt?: string
+  updatedAt?: string
+  submissionCount?: number
+  submittedCount?: number
+  totalStudents?: number
+  studentCount?: number
+  lateCount?: number
+  overdueCount?: number
+  submissionStatus?: AssignmentSubmissionDisplayStatus | string
+  mySubmission?: StudentSubmissionRecord | null
+  submission?: StudentSubmissionRecord | null
+}
+
+export interface AssignmentSubmissionsRow {
+  userId: string
+  studentCode?: string | null
+  name?: string
+  studentName?: string
+  email?: string
+  studentEmail?: string
+  status: AssignmentSubmissionDisplayStatus | string
+  submission?: StudentSubmissionRecord | null
+  contentText?: string
+  submissionUrl?: string
+  submittedAt?: string | null
+  grade?: string
+  feedback?: string
+}
+
+export interface AssignmentSubmissionsResponse {
+  assignment: ClassAssignmentItem
+  schedule?: AdminScheduleItem
+  submissions: AssignmentSubmissionsRow[]
+  summary?: {
+    totalStudents?: number
+    submitted?: number
+    late?: number
+    notSubmitted?: number
+    overdue?: number
+  }
+}
+
+export interface StudentMyAssignmentsResponse {
+  studentCode?: string | null
+  activeAssignments: ClassAssignmentItem[]
+  pastSubmissions: StudentSubmissionRecord[]
+}
+
+export function resolveScheduleState(
+  item?: Pick<AdminScheduleItem, 'scheduleState' | 'isPublished' | 'sessionCount' | 'days' | 'time'> | null
+): ScheduleState {
+  if (!item) return 'UNSCHEDULED'
+  if (
+    item.scheduleState === 'UNSCHEDULED' ||
+    item.scheduleState === 'DRAFT' ||
+    item.scheduleState === 'PUBLISHED'
+  ) {
+    return item.scheduleState
+  }
+  if (item.isPublished) return 'PUBLISHED'
+  if ((item.sessionCount ?? 0) > 0 || (Boolean(item.days?.trim()) && Boolean(item.time?.trim()))) {
+    return 'DRAFT'
+  }
+  return 'UNSCHEDULED'
+}
+
+export const SCHEDULE_STATE_META: Record<
+  ScheduleState,
+  { label: string; badgeClass: string; dotClass: string }
+> = {
+  UNSCHEDULED: {
+    label: 'Chưa lập lịch',
+    badgeClass:
+      'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    dotClass: 'bg-amber-500',
+  },
+  DRAFT: {
+    label: 'Lịch nháp',
+    badgeClass:
+      'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    dotClass: 'bg-slate-400',
+  },
+  PUBLISHED: {
+    label: 'Đã công bố',
+    badgeClass:
+      'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    dotClass: 'bg-emerald-500',
+  },
+}
+
+export function getAssignmentStatusMeta(rawStatus?: string | null): {
+  key: AssignmentSubmissionDisplayStatus
+  label: string
+  badgeClass: string
+} {
+  const norm = (rawStatus || '').toUpperCase().trim()
+  if (norm === 'LATE' || norm === 'SUBMITTED_LATE') {
+    return {
+      key: 'LATE',
+      label: 'Nộp muộn',
+      badgeClass:
+        'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    }
+  }
+  if (norm === 'OVERDUE' || norm === 'PAST_DUE' || norm === 'MISSING') {
+    return {
+      key: 'OVERDUE',
+      label: 'Quá hạn',
+      badgeClass:
+        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+    }
+  }
+  if (norm === 'GRADED') {
+    return {
+      key: 'GRADED',
+      label: 'Đã chấm',
+      badgeClass:
+        'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    }
+  }
+  if (norm === 'SUBMITTED' || norm === 'ON_TIME' || norm === 'DONE') {
+    return {
+      key: 'SUBMITTED',
+      label: 'Đã nộp',
+      badgeClass:
+        'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    }
+  }
+  return {
+    key: 'NOT_SUBMITTED',
+    label: 'Chưa nộp',
+    badgeClass:
+      'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  }
 }
 
 export const WEEKDAY_CHIPS = [
@@ -596,6 +931,7 @@ export function invalidateAllScheduleCaches() {
   invalidateClientCache('/api/academic/students')
   invalidateClientCache('/api/academic/my-schedule')
   invalidateClientCache('/api/academic/my-timetable')
+  invalidateClientCache('/api/academic/my-assignments')
   invalidateClientCache('/api/courses')
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('tq_local_sync'))
