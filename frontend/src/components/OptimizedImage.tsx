@@ -21,6 +21,7 @@ function isNextImageCompatible(src: string): boolean {
   const trimmed = src.trim()
   if (!trimmed) return false
   if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return false
+  if (trimmed.startsWith('/media/') || trimmed.startsWith('/api/media/')) return false
   if (/\.svg(\?.*)?$/i.test(trimmed)) return false
   return (
     trimmed.startsWith('/') ||

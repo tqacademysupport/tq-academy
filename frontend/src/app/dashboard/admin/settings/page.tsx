@@ -14,7 +14,64 @@ import {
   fetchPublicPage,
   invalidateClientCache,
 } from '@/lib/clientCache';
+import { uploadAdminMediaSlot } from '@/lib/imageUploadClient';
 const MySwal = withReactContent(Swal);
+
+function CmsUploadButton({
+  slotKey,
+  label,
+  onUploaded,
+}: {
+  slotKey: string;
+  label: string;
+  onUploaded: (url: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <label
+      className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#102A4C] hover:bg-[#19864C] px-2.5 text-xs font-semibold text-white transition-colors ${
+        busy ? 'opacity-60 pointer-events-none' : ''
+      }`}
+      style={{ color: '#FFFFFF' }}
+      title="Tải ảnh từ máy tính"
+    >
+      <span className="material-symbols-outlined text-[15px]">upload_file</span>
+      <span>{busy ? 'Đang tải...' : 'Tải ảnh'}</span>
+      <input
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.currentTarget.value = '';
+          if (!file) return;
+          setBusy(true);
+          try {
+            const url = await uploadAdminMediaSlot(slotKey, file, label);
+            onUploaded(url);
+            MySwal.fire({
+              icon: 'success',
+              title: 'Đã tải ảnh lên!',
+              text: 'Nhấn "Lưu thay đổi" ở cuối trang để lưu cấu hình.',
+              toast: true,
+              position: 'top-end',
+              timer: 2200,
+              showConfirmButton: false,
+            });
+          } catch (err: any) {
+            MySwal.fire({
+              icon: 'error',
+              title: 'Lỗi tải ảnh',
+              text: err?.message || 'Không thể tải ảnh lên.',
+            });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </label>
+  );
+}
 
 export default function AdminSettingsPage() {
   const [activeTab, setActiveTab] = useState('home');
@@ -880,13 +937,25 @@ export default function AdminSettingsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Ảnh nền Hero (URL hoặc /images/...)</label>
-                    <input
-                      type="text"
-                      className="input-glass w-full px-3 py-2 rounded-lg text-sm"
-                      value={furniroCms.hero.heroImage}
-                      onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, heroImage: e.target.value } })}
-                    />
+                    <label className="block text-xs font-semibold text-on-surface-variant mb-1">Ảnh chính Khung mở đầu (Hero)</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        className="input-glass w-full px-3 py-2 rounded-lg text-sm"
+                        value={furniroCms.hero.heroImage}
+                        onChange={e => setFurniroCms({ ...furniroCms, hero: { ...furniroCms.hero, heroImage: e.target.value } })}
+                      />
+                      <CmsUploadButton
+                        slotKey="hero"
+                        label="Ảnh chính Khung mở đầu (Hero)"
+                        onUploaded={(url) =>
+                          setFurniroCms((prev) => ({
+                            ...prev,
+                            hero: { ...prev.hero, heroImage: url },
+                          }))
+                        }
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-on-surface-variant mb-1">Nút chính (Chữ &amp; Đường dẫn)</label>
@@ -976,17 +1045,30 @@ export default function AdminSettingsPage() {
                           setFurniroCms({ ...furniroCms, categories: next });
                         }}
                       />
-                      <input
-                        type="text"
-                        placeholder="Link ảnh (/images/...)"
-                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
-                        value={cat.image}
-                        onChange={e => {
-                          const next = [...furniroCms.categories];
-                          next[idx] = { ...next[idx], image: e.target.value };
-                          setFurniroCms({ ...furniroCms, categories: next });
-                        }}
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Link ảnh (/images/...)"
+                          className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                          value={cat.image}
+                          onChange={e => {
+                            const next = [...furniroCms.categories];
+                            next[idx] = { ...next[idx], image: e.target.value };
+                            setFurniroCms({ ...furniroCms, categories: next });
+                          }}
+                        />
+                        <CmsUploadButton
+                          slotKey={`ecosystem-${idx}`}
+                          label={`Ảnh Hệ sinh thái #0${idx + 1}`}
+                          onUploaded={(url) => {
+                            setFurniroCms((prev) => {
+                              const next = [...prev.categories];
+                              next[idx] = { ...next[idx], image: url };
+                              return { ...prev, categories: next };
+                            });
+                          }}
+                        />
+                      </div>
                       <input
                         type="text"
                         placeholder="Đường dẫn (/academy)"
@@ -1073,17 +1155,30 @@ export default function AdminSettingsPage() {
                           setFurniroCms({ ...furniroCms, rooms: next });
                         }}
                       />
-                      <input
-                        type="text"
-                        placeholder="Ảnh (/images/...)"
-                        className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
-                        value={slide.image}
-                        onChange={e => {
-                          const next = [...furniroCms.rooms];
-                          next[idx] = { ...next[idx], image: e.target.value };
-                          setFurniroCms({ ...furniroCms, rooms: next });
-                        }}
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Ảnh (/images/...)"
+                          className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                          value={slide.image}
+                          onChange={e => {
+                            const next = [...furniroCms.rooms];
+                            next[idx] = { ...next[idx], image: e.target.value };
+                            setFurniroCms({ ...furniroCms, rooms: next });
+                          }}
+                        />
+                        <CmsUploadButton
+                          slotKey={`room-${idx}`}
+                          label={`Ảnh Trải nghiệm #0${idx + 1}`}
+                          onUploaded={(url) => {
+                            setFurniroCms((prev) => {
+                              const next = [...prev.rooms];
+                              next[idx] = { ...next[idx], image: url };
+                              return { ...prev, rooms: next };
+                            });
+                          }}
+                        />
+                      </div>
                       <input
                         type="text"
                         placeholder="Link (/documents)"
@@ -1178,22 +1273,34 @@ export default function AdminSettingsPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-on-surface-variant mb-2">
-                    9 Ô Ảnh Thư viện #TQAcademy (Dán link ảnh cho từng ô từ 1 đến 9)
+                    3 Ảnh Không gian Lớp học cuối trang (Tải ảnh từ máy hoặc dán link ảnh)
                   </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {furniroCms.galleryImages.map((imgUrl, idx) => (
-                      <input
-                        key={idx}
-                        type="text"
-                        placeholder={`Ảnh ô #${idx + 1}`}
-                        className="input-glass px-2.5 py-1.5 rounded text-xs"
-                        value={imgUrl}
-                        onChange={e => {
-                          const next = [...furniroCms.galleryImages];
-                          next[idx] = e.target.value;
-                          setFurniroCms({ ...furniroCms, galleryImages: next });
-                        }}
-                      />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {furniroCms.galleryImages.slice(0, 3).map((imgUrl, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          placeholder={`Ảnh không gian #${idx + 1}`}
+                          className="input-glass w-full px-2.5 py-1.5 rounded text-xs"
+                          value={imgUrl}
+                          onChange={e => {
+                            const next = [...furniroCms.galleryImages];
+                            next[idx] = e.target.value;
+                            setFurniroCms({ ...furniroCms, galleryImages: next });
+                          }}
+                        />
+                        <CmsUploadButton
+                          slotKey={`gallery-${idx}`}
+                          label={`Ảnh Không gian lớp học #0${idx + 1}`}
+                          onUploaded={(url) => {
+                            setFurniroCms((prev) => {
+                              const next = [...prev.galleryImages];
+                              next[idx] = url;
+                              return { ...prev, galleryImages: next };
+                            });
+                          }}
+                        />
+                      </div>
                     ))}
                   </div>
                 </div>
