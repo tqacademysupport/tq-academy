@@ -17,6 +17,7 @@ import {
   generatePreviewSessions,
   getTodayVnIso,
   invalidateAllScheduleCaches,
+  isScheduleNeedingClassAssignment,
   parseTimeRange,
 } from './types'
 
@@ -138,6 +139,22 @@ export default function ScheduleFormDrawer({
         .filter(Boolean),
     [days]
   )
+
+  const startTimeOptions = useMemo(() => {
+    if (startTime && !TIME_SLOTS_15M.includes(startTime)) {
+      return [...TIME_SLOTS_15M, startTime].sort()
+    }
+    return TIME_SLOTS_15M
+  }, [startTime])
+
+  const endTimeOptions = useMemo(() => {
+    if (endTime && !TIME_SLOTS_15M.includes(endTime)) {
+      return [...TIME_SLOTS_15M, endTime].sort()
+    }
+    return TIME_SLOTS_15M
+  }, [endTime])
+
+  const isLegacyClass = mode === 'edit' && isScheduleNeedingClassAssignment(initialSchedule)
 
   const previewResult = useMemo(
     () => generatePreviewSessions(days, composedTime, startDate, endDate, 120),
@@ -296,6 +313,20 @@ export default function ScheduleFormDrawer({
 
         {/* Body */}
         <form id="schedule-drawer-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+          {isLegacyClass && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200">
+              <span className="material-symbols-outlined text-[18px] shrink-0 text-amber-600 dark:text-amber-400">
+                warning
+              </span>
+              <div>
+                <p className="font-bold">Ca học cũ cần gán mã lớp &amp; lịch chuẩn</p>
+                <p className="mt-0.5 leading-relaxed">
+                  Ngày giờ, phòng học và Link Meet hiện có đã được giữ nguyên. Hãy bổ sung mã lớp hoặc thứ học rồi lưu lại để đồng bộ lên Thời khóa biểu.
+                </p>
+              </div>
+            </div>
+          )}
+
           {conflictError && (
             <div className="flex items-start gap-3 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/40 p-3.5 text-sm text-rose-800 dark:text-rose-200">
               <span className="material-symbols-outlined text-[20px] shrink-0 text-rose-600 dark:text-rose-400">
@@ -462,7 +493,7 @@ export default function ScheduleFormDrawer({
                   onChange={(e) => setStartTime(e.target.value)}
                   className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 >
-                  {TIME_SLOTS_15M.map((slot) => (
+                  {startTimeOptions.map((slot) => (
                     <option key={slot} value={slot}>
                       {slot}
                     </option>
@@ -478,7 +509,7 @@ export default function ScheduleFormDrawer({
                   onChange={(e) => setEndTime(e.target.value)}
                   className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 >
-                  {TIME_SLOTS_15M.map((slot) => (
+                  {endTimeOptions.map((slot) => (
                     <option key={slot} value={slot}>
                       {slot}
                     </option>

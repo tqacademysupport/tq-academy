@@ -7,6 +7,7 @@ import { ROUTES, getAcademicRoleMeta } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 import { fetchAdminStats, fetchNotifications } from '@/lib/clientCache'
+import StudentDashboardSchedule from '@/components/schedule/StudentDashboardSchedule'
 
 export default function DashboardPage() {
   const { user, role } = useRole()
@@ -331,6 +332,9 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* STUDENT SCHEDULE OVERVIEW — Mốc thời gian & Lịch học theo tháng */}
+      {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule />}
 
       {/* AURORA 4-COLUMN BORDERED KPI GRID — Calibrated Dense Metrics */}
       <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] divide-y sm:divide-y-0 sm:divide-x divide-[#DBE6EB] dark:divide-white/10">

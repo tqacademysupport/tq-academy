@@ -2716,9 +2716,10 @@ const normalizeScheduleMeetUrl = (raw: unknown): { ok: boolean; value: string } 
 
 const SCHEDULE_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const SCHEDULE_DAY_MS = 86_400_000;
+const PRESERVED_SESSION = 'PRESERVED';
 const scheduleClock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: SCHEDULE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 
 const isScheduleDate = (value: string): boolean => {
@@ -2872,7 +2873,7 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
         where: baseWhere,
         include: {
           course: { select: { id: true, title: true, instructor: true, instructorId: true, tag: true, status: true } },
-          overrides: { orderBy: { sessionDate: 'asc' } },
+          overrides: { where: { type: { not: PRESERVED_SESSION } }, orderBy: { sessionDate: 'asc' } },
         },
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
@@ -2904,6 +2905,7 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
       cancelled: 0,
       published: 0,
       draft: 0,
+      needsClassAssignment: 0,
       unassignedStudentsCount,
       totalEnrolled: 0,
       byShift: { SANG: 0, CHIEU: 0, TOI: 0, CUOI_TUAN: 0 } as Record<string, number>,
@@ -2924,6 +2926,8 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
 
       if (s.isPublished) summary.published += 1;
       else summary.draft += 1;
+      const needsClassAssignment = !s.code.trim() || !s.days.trim() || !s.time.trim();
+      if (needsClassAssignment) summary.needsClassAssignment += 1;
 
       summary.totalEnrolled += enrolledCount;
       if (s.shiftType in summary.byShift) {
@@ -2932,6 +2936,7 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
 
       return {
         ...s,
+        needsClassAssignment,
         effectiveInstructor: s.instructorName || s.course?.instructor || '',
         enrolledCount,
         availableSlots,
@@ -3157,7 +3162,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
 
     const cleanName = name !== undefined ? String(name).trim() : existing.name;
     const cleanTime = time !== undefined ? String(time).trim() : existing.time;
-    if (!cleanName || !cleanTime) {
+    if (!cleanName || (!cleanTime && existing.time.trim())) {
       return res.status(400).json({ error: 'Tên ca học và khung giờ không được để trống.' });
     }
 
@@ -3585,15 +3590,25 @@ const formatDisplayDateVn = (isoDate: string): string => {
 
 const scheduleIsoDate = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);
 
+const getTimetableDays = (start: number, length: number) =>
+  Array.from({ length }, (_, i) => {
+    const day = new Date(start + i * SCHEDULE_DAY_MS);
+    const date = day.toISOString().slice(0, 10);
+    return { date, weekday: WEEKDAY_VN_NAMES[day.getUTCDay()], shortDate: date.slice(5).split('-').reverse().join('/') };
+  });
+
+const getTimetableWindow = (startDate: string, endDate: string) => {
+  const start = Date.parse(startDate);
+  const length = (Date.parse(endDate) - start) / SCHEDULE_DAY_MS + 1;
+  return { startDate, endDate, days: getTimetableDays(start, length) };
+};
+
 const getWeekWindow = (weekStartRaw?: string) => {
   const anchor = new Date(weekStartRaw && isScheduleDate(weekStartRaw) ? weekStartRaw : scheduleClock.format(new Date()).slice(0, 10));
   const monday = anchor.getTime() - ((anchor.getUTCDay() + 6) % 7) * SCHEDULE_DAY_MS;
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const dateObj = new Date(monday + i * SCHEDULE_DAY_MS);
-    const date = dateObj.toISOString().slice(0, 10);
-    return { date, weekday: WEEKDAY_VN_NAMES[dateObj.getUTCDay()], shortDate: date.slice(5).split('-').reverse().join('/') };
-  });
-  return { weekStart: days[0].date, weekEnd: days[6].date, days };
+  const weekStart = scheduleIsoDate(monday);
+  const weekEnd = scheduleIsoDate(monday + 6 * SCHEDULE_DAY_MS);
+  return { weekStart, weekEnd, startDate: weekStart, endDate: weekEnd, days: getTimetableDays(monday, 7) };
 };
 
 const getOverrideChangeLabel = (override: { type: string; originalDate?: string; sessionDate: string }): string => {
@@ -3618,8 +3633,11 @@ const overrideDisplayDate = (override: TimetableOverride) =>
   override.type === 'CANCELLED' ? overrideSourceDate(override) : override.sessionDate;
 
 const buildTimetableSession = (schedule: TimetableSchedule, date: string, enrolledCount: number, override?: TimetableOverride) => {
-  const id = override ? `${schedule.id}_${date}_${override.id}` : `${schedule.id}_${date}`;
-  const cancelled = override?.type === 'CANCELLED';
+  const preserved = override?.type === PRESERVED_SESSION ? override : undefined;
+  const change = preserved ? undefined : override;
+  const id = change ? `${schedule.id}_${date}_${change.id}` : `${schedule.id}_${date}`;
+  const status = change?.type || schedule.status;
+  const cancelled = status === 'CANCELLED';
   const time = override?.time || schedule.time;
   const range = parseTimeRangeMinutes(time);
   const instructor = schedule.instructorName || schedule.course.instructor;
@@ -3630,13 +3648,13 @@ const buildTimetableSession = (schedule: TimetableSchedule, date: string, enroll
     startTime: range ? formatScheduleTime(range[0]) : '',
     endTime: range ? formatScheduleTime(range[1]) : '',
     room: override?.room || schedule.room || 'Online · Google Meet',
-    meetLink: cancelled ? '' : override?.meetLink || schedule.meetLink,
+    meetLink: cancelled ? '' : preserved ? preserved.meetLink : change?.meetLink || schedule.meetLink,
     instructor, effectiveInstructor: instructor, enrolledCount, maxStudents: schedule.maxStudents,
-    isPublished: schedule.isPublished, status: override?.type || schedule.status,
-    isCancelled: cancelled, overrideId: override?.id ?? null, overrideType: override?.type ?? null,
-    changeType: override?.type ?? null, changeLabel: override ? getOverrideChangeLabel(override) : null,
-    note: override?.note || schedule.note, changeNote: override?.note || '',
-    originalDate: override ? overrideSourceDate(override) || null : null,
+    isPublished: schedule.isPublished, status,
+    isCancelled: cancelled, overrideId: change?.id ?? null, overrideType: change?.type ?? null,
+    changeType: change?.type ?? null, changeLabel: change ? getOverrideChangeLabel(change) : null,
+    note: preserved ? preserved.note : change?.note || schedule.note, changeNote: change?.note || '',
+    originalDate: change ? overrideSourceDate(change) || null : null,
   };
 };
 
@@ -3644,29 +3662,30 @@ type TimetableSession = ReturnType<typeof buildTimetableSession>;
 const compareTimetableSessions = (a: TimetableSession, b: TimetableSession) =>
   a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id);
 
-const buildWeeklyTimetableSessions = (
+const buildTimetableSessions = (
   schedules: TimetableSchedule[],
-  weekWindow: ReturnType<typeof getWeekWindow>,
+  window: ReturnType<typeof getTimetableWindow>,
   enrolledCountMap: Map<string, number>
 ) => schedules.flatMap((schedule) => {
   if (schedule.status === 'CANCELLED') return [];
   const enrolledCount = enrolledCountMap.get(schedule.id) || 0;
   const replacedDates = new Set(schedule.overrides.map(overrideSourceDate));
-  const regular = weekWindow.days
+  const regular = window.days
     .filter(({ date }) => !replacedDates.has(date) && matchesScheduleDate(schedule, date))
     .map(({ date }) => buildTimetableSession(schedule, date, enrolledCount));
   const overrides = schedule.overrides
     .map((override) => ({ override, date: overrideDisplayDate(override) }))
-    .filter(({ date }) => date >= weekWindow.weekStart && date <= weekWindow.weekEnd)
+    .filter(({ date }) => date >= window.startDate && date <= window.endDate)
     .map(({ date, override }) => buildTimetableSession(schedule, date, enrolledCount, override));
   return [...regular, ...overrides];
 }).sort(compareTimetableSessions);
 
-const getNextTimetableSession = (schedules: TimetableSchedule[]) => {
-  const [today, now] = scheduleClock.format(new Date()).split(' ');
+const getNextTimetableSession = (schedules: TimetableSchedule[], today: string, now: string) => {
+  const endDate = scheduleIsoDate(Date.parse(today) + 90 * SCHEDULE_DAY_MS);
   const candidates: TimetableSession[] = [];
   const upcoming = (session: TimetableSession) =>
-    Boolean(session.startTime) && (session.date > today || (session.date === today && session.startTime >= now));
+    Boolean(session.startTime) && session.date <= endDate &&
+    (session.date > today || (session.date === today && session.startTime + ':00' >= now));
 
   for (const schedule of schedules) {
     if (['CANCELLED', 'COMPLETED'].includes(schedule.status)) continue;
@@ -3682,16 +3701,16 @@ const getNextTimetableSession = (schedules: TimetableSchedule[]) => {
       if (upcoming(session)) candidates.push(session);
     }
     const range = parseTimeRangeMinutes(schedule.time);
-    if (!range) continue;
+    if (!range || schedule.startDate > endDate) continue;
     const start = Date.parse(schedule.startDate > today ? schedule.startDate : today);
     for (const weekday of scheduleWeekdays(schedule.days)) {
       let timestamp = start + ((weekday - new Date(start).getUTCDay() + 7) % 7) * SCHEDULE_DAY_MS;
       let date = scheduleIsoDate(timestamp);
-      while (replacedDates.has(date) || (date === today && formatScheduleTime(range[0]) < now)) {
+      while (date <= endDate && (replacedDates.has(date) || (date === today && formatScheduleTime(range[0]) + ':00' < now))) {
         timestamp += 7 * SCHEDULE_DAY_MS;
         date = scheduleIsoDate(timestamp);
       }
-      if (isWithinScheduleDates(schedule, date)) candidates.push(buildTimetableSession(schedule, date, 0));
+      if (date <= endDate && isWithinScheduleDates(schedule, date)) candidates.push(buildTimetableSession(schedule, date, 0));
     }
   }
   return candidates.sort(compareTimetableSessions)[0] || null;
@@ -3752,6 +3771,8 @@ const schedulePublishedSubject = (schedule: TimetableSchedule) =>
   `[Công bố thời khóa biểu · ${schedule.semester}] ${schedule.course.title} — ${schedule.code || schedule.name}`;
 const scheduleOverrideSubject = (schedule: TimetableSchedule, override: TimetableOverride) =>
   `[${getOverrideChangeLabel(override)} · ${formatDisplayDateVn(override.sessionDate)}] ${schedule.course.title} — ${schedule.code ? `[${schedule.code}] ` : ''}${schedule.name}`;
+const quickSessionSubject = (schedule: TimetableSchedule, override: TimetableOverride) =>
+  `[Thêm buổi học · ${formatDisplayDateVn(override.sessionDate)} · ${override.time}] ${schedule.course.title} — ${schedule.code || schedule.name}`;
 
 async function sendScheduleEmails(
   recipients: ScheduleRecipient[], subject: string, html: string, type: string, courseId: string
@@ -3809,7 +3830,7 @@ const countScheduleSessions = (schedule: TimetableSchedule): number => {
   const start = Date.parse(schedule.startDate);
   const end = Date.parse(schedule.endDate);
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    return buildWeeklyTimetableSessions([schedule], getWeekWindow(), new Map()).filter((session) => !session.isCancelled).length;
+    return buildTimetableSessions([schedule], getWeekWindow(), new Map()).filter((session) => !session.isCancelled).length;
   }
   const weekdays = scheduleWeekdays(schedule.days);
   const firstWeekday = new Date(start).getUTCDay();
@@ -3994,7 +4015,7 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
       }
     }
 
-    const sessions = buildWeeklyTimetableSessions(schedules, weekWindow, enrolledCountMap);
+    const sessions = buildTimetableSessions(schedules, weekWindow, enrolledCountMap);
 
     res.json({
       weekStart: weekWindow.weekStart,
@@ -4091,6 +4112,204 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
   } catch (err) {
     console.error('GET /api/admin/schedules/unassigned-students error:', err);
     res.status(500).json({ error: 'Không thể tải danh sách học viên chưa xếp lớp.' });
+  }
+});
+
+function regularScheduleDates(pattern: SchedulePattern, startDate: string, endDate: string): string[] {
+  if (startDate > endDate) return [];
+  const start = Date.parse(startDate);
+  const end = Date.parse(endDate);
+  const dates = new Set(scheduleExplicitDates(pattern.days).filter((date) => date >= startDate && date <= endDate));
+  for (const weekday of scheduleWeekdays(pattern.days)) {
+    const first = start + ((weekday - new Date(start).getUTCDay() + 7) % 7) * SCHEDULE_DAY_MS;
+    for (let timestamp = first; timestamp <= end; timestamp += 7 * SCHEDULE_DAY_MS) {
+      dates.add(scheduleIsoDate(timestamp));
+    }
+  }
+  return [...dates].sort();
+}
+
+async function preserveScheduleSessions(tx: Prisma.TransactionClient, current: TimetableSchedule) {
+  const time = parseTimeRangeMinutes(current.time);
+  if (!time) return [];
+  const [today, now] = scheduleClock.format(new Date()).split(' ');
+  const createdDate = scheduleClock.format(current.createdAt).split(' ')[0];
+  const pastEnd = current.endDate && current.endDate < today ? current.endDate : today;
+  const started = formatScheduleTime(time[0]) <= now;
+  const pastDates = regularScheduleDates(current, current.startDate || createdDate, pastEnd)
+    .filter((date) => date < today || started);
+  for (const date of scheduleExplicitDates(current.days)) {
+    if (date < createdDate && date < today && isWithinScheduleDates(current, date)) pastDates.push(date);
+  }
+  const where = { scheduleId: current.id };
+  const select = { sessionDate: true } as const;
+  const records = await Promise.all([
+    tx.sessionAttendance.findMany({ where, select, distinct: ['sessionDate'] }),
+    tx.sessionRecording.findMany({ where, select, distinct: ['sessionDate'] }),
+    tx.absenceRequest.findMany({ where, select, distinct: ['sessionDate'] }),
+  ]);
+  for (const record of records.flat()) {
+    if (isScheduleDate(record.sessionDate) && matchesScheduleDate(current, record.sessionDate)) pastDates.push(record.sessionDate);
+  }
+  const replaced = new Set(current.overrides.map(overrideSourceDate));
+  return [...new Set(pastDates)].filter((date) => !replaced.has(date));
+}
+
+async function detectQuickSessionConflict(
+  tx: Prisma.TransactionClient, schedule: TimetableSchedule, dates: Set<string>,
+  range: [number, number], includeOwnRegular: boolean,
+) {
+  if (!dates.size) return null;
+  const candidateDates = [...dates];
+  const instructor = (schedule.instructorName || schedule.course.instructor).trim().toLowerCase();
+  const peers = await tx.schedule.findMany({
+    where: { status: { notIn: ['CANCELLED', 'COMPLETED'] } },
+    include: timetableInclude,
+  });
+  const overlapsTime = (time: string) => {
+    const other = parseTimeRangeMinutes(time);
+    return other && range[0] < other[1] && other[0] < range[1];
+  };
+  for (const peer of peers) {
+    const sameInstructor = peer.courseId === schedule.courseId ||
+      (schedule.course.instructorId && peer.course.instructorId === schedule.course.instructorId) ||
+      (instructor && instructor === (peer.instructorName || peer.course.instructor).trim().toLowerCase());
+    if (!sameInstructor) continue;
+    for (const override of peer.overrides) {
+      const date = overrideDisplayDate(override);
+      const time = override.time || peer.time;
+      if (override.type !== 'CANCELLED' && dates.has(date) && overlapsTime(time)) {
+        return { scheduleId: peer.id, code: peer.code, name: peer.name, date, time };
+      }
+    }
+    if ((!includeOwnRegular && peer.id === schedule.id) || !overlapsTime(peer.time)) continue;
+    const replaced = new Set(peer.overrides.map(overrideSourceDate));
+    const date = candidateDates.find((date) => !replaced.has(date) && matchesScheduleDate(peer, date));
+    if (date) return { scheduleId: peer.id, code: peer.code, name: peer.name, date, time: peer.time };
+  }
+  return null;
+}
+
+app.post('/api/admin/schedules/:id/quick-sessions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const { mode, sessionDate, days, startDate, endDate, startTime, endTime, time, meetLink, title, note, notifyEmail } = req.body || {};
+    if (mode !== 'single' && mode !== 'recurring') {
+      return res.status(400).json({ error: 'Vui lòng chọn thêm một buổi hoặc lặp hằng tuần.' });
+    }
+    const timeText = `${startTime} - ${endTime}`;
+    const timeRange = parseTimeRangeMinutes(timeText);
+    const suppliedRange = typeof time === 'string' ? parseTimeRangeMinutes(time) : null;
+    if (![startTime, endTime].every((value) => typeof value === 'string' && /^\d{2}:\d{2}$/.test(value)) ||
+        !timeRange || (time !== undefined && (suppliedRange?.[0] !== timeRange[0] || suppliedRange?.[1] !== timeRange[1]))) {
+      return res.status(400).json({ error: 'Vui lòng nhập giờ bắt đầu và kết thúc hợp lệ (HH:mm).' });
+    }
+    const urlCheck = normalizeScheduleMeetUrl(meetLink);
+    if (!urlCheck.ok) {
+      return res.status(400).json({ error: 'Link phòng học phải bắt đầu bằng http:// hoặc https://.' });
+    }
+
+    const dayTokens = typeof days === 'string' ? days.split(/[,;]+/) : Array.isArray(days) ? days : [];
+    const cleanDays = dayTokens.map((day) => typeof day === 'string' ? day.trim() : '');
+    if (mode === 'single' && (typeof sessionDate !== 'string' || !isScheduleDate(sessionDate))) {
+      return res.status(400).json({ error: 'Ngày buổi học không hợp lệ (YYYY-MM-DD).' });
+    }
+    if (mode === 'recurring' && (
+      typeof startDate !== 'string' || typeof endDate !== 'string' ||
+      !isScheduleDate(startDate) || !isScheduleDate(endDate) || startDate > endDate ||
+      !cleanDays.length || cleanDays.some((day) => !scheduleWeekdays(day).length || scheduleExplicitDates(day).length)
+    )) {
+      return res.status(400).json({ error: 'Vui lòng chọn thứ trong tuần và khoảng ngày hợp lệ (YYYY-MM-DD).' });
+    }
+    const cleanNote = [mode === 'single' && typeof title === 'string' ? title.trim() : '', typeof note === 'string' ? note.trim() : '']
+      .filter(Boolean).join('\n');
+    const pattern: SchedulePattern = { days: cleanDays.join(', '), time: timeText, startDate, endDate };
+    const requestedDates: string[] = mode === 'single' ? [sessionDate] : regularScheduleDates(pattern, startDate, endDate);
+    if (!requestedDates.length) return res.status(400).json({ error: 'Khoảng ngày đã chọn không có buổi học.' });
+
+    const result = await scheduleTransaction(async (tx) => {
+      const current = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
+      if (!current) return { status: 404 as const, error: 'Không tìm thấy lớp học phần.' };
+      if (res.locals.userRole === 'INSTRUCTOR' && current.course.instructorId !== res.locals.userId) {
+        return { status: 403 as const, error: 'Không có quyền thêm buổi học cho lớp này.' };
+      }
+      if (['CANCELLED', 'COMPLETED'].includes(current.status)) {
+        return { status: 400 as const, error: 'Lớp đã kết thúc hoặc đã hủy.' };
+      }
+
+      const single = mode === 'single';
+      const effectiveMeet = urlCheck.value || current.meetLink;
+      if (single) {
+        const existing = current.overrides.find((override) =>
+          override.type === 'MAKEUP' && override.sessionDate === sessionDate && override.time === timeText &&
+          override.meetLink === effectiveMeet && override.note === cleanNote,
+        );
+        if (existing) return { status: 201 as const, schedule: current, override: existing, students: [] };
+      }
+
+      const preservedDates = single ? [] : await preserveScheduleSessions(tx, current);
+      const replaced = new Set([...preservedDates, ...current.overrides.map(overrideSourceDate)]);
+      const dates = single ? requestedDates : requestedDates.filter((date) => !replaced.has(date));
+      const conflict = await detectQuickSessionConflict(tx, current, new Set(dates), timeRange, single);
+      if (conflict) return { status: 409 as const, error: 'Trùng lịch giảng viên.', conflict };
+
+      if (single) {
+        const override = await tx.scheduleSessionOverride.create({
+          data: { scheduleId: id, type: 'MAKEUP', sessionDate, time: timeText, meetLink: effectiveMeet, note: cleanNote },
+        });
+        const students = current.isPublished ? (await scheduleRecipientsById(tx, [current])).get(id) || [] : [];
+        await createScheduleNotification(tx, students, 'SCHEDULE_CHANGED', 'Thêm buổi học',
+          `Lớp ${current.code || current.name} · ${current.course.title}: ${formatDisplayDateVn(sessionDate)} · ${timeText}.`);
+        return { status: 201 as const, schedule: { ...current, overrides: [...current.overrides, override] }, override, students };
+      }
+
+      if (preservedDates.length) {
+        // Preserve the regular session at the original date used by attendance and recordings.
+        await tx.scheduleSessionOverride.createMany({
+          data: preservedDates.map((date) => ({
+            scheduleId: id, type: PRESERVED_SESSION, originalDate: date, sessionDate: date,
+            time: current.time, room: current.room, meetLink: current.meetLink, note: current.note,
+          })),
+        });
+      }
+      const schedule = await tx.schedule.update({
+        where: { id },
+        data: { ...pattern, ...(meetLink !== undefined ? { meetLink: urlCheck.value } : {}), ...(note !== undefined ? { note: cleanNote } : {}) },
+        include: timetableInclude,
+      });
+      const sessionsPreview = dates.map((date) => buildTimetableSession(schedule, date, 0));
+      return { status: 200 as const, schedule, sessionsPreview };
+    });
+
+    if ('error' in result) return res.status(result.status).json({ error: result.error, conflict: result.conflict });
+    academicStudentsCache.clear();
+    publicCoursesCache.clear();
+    const schedule = {
+      ...result.schedule,
+      overrides: result.schedule.overrides.filter((override) => override.type !== PRESERVED_SESSION),
+    };
+    if (result.status === 200) {
+      return res.json({ success: true, mode, createdCount: result.sessionsPreview.length, sessionsPreview: result.sessionsPreview, schedule });
+    }
+
+    notificationsCache.clear();
+    const { override, students } = result;
+    let emailSummary = emptyScheduleEmailSummary();
+    if (notifyEmail !== false && students.length) {
+      const subject = quickSessionSubject(schedule, override);
+      const meetUrl = normalizeScheduleMeetUrl(override.meetLink).value;
+      const html = buildAcademicEmailHtml('Thông báo thêm buổi học', [
+        `Lớp <strong>${escapeHtml(schedule.code || schedule.name)}</strong> · ${escapeHtml(schedule.course.title)}`,
+        `${formatDisplayDateVn(sessionDate)} · ${timeText}`,
+        escapeHtml(cleanNote),
+        meetUrl ? `Link phòng học: <a href="${escapeHtml(meetUrl)}">${escapeHtml(meetUrl)}</a>` : '',
+      ].filter(Boolean), 'Xem Thời khóa biểu của tôi', `${getPublicSiteOrigin()}/dashboard/schedule`);
+      emailSummary = await sendScheduleEmails(students, subject, html, 'SCHEDULE_CHANGED', schedule.courseId);
+    }
+    return res.status(201).json({ success: true, mode, createdCount: 1, override, schedule, emailSummary });
+  } catch (err) {
+    console.error('POST /api/admin/schedules/:id/quick-sessions error:', err);
+    return res.status(500).json({ error: 'Không thể thêm buổi học.' });
   }
 });
 
@@ -4237,7 +4456,7 @@ app.delete('/api/admin/schedules/:id/overrides/:overrideId', authenticateToken, 
 const attendanceStatuses = new Set(['PRESENT', 'ABSENT', 'EXCUSED', 'LATE']);
 
 const findTimetableSession = (schedule: TimetableSchedule, date: string, enrolledCount = 0) => {
-  const sameDay = buildWeeklyTimetableSessions([schedule], getWeekWindow(date), new Map([[schedule.id, enrolledCount]]))
+  const sameDay = buildTimetableSessions([schedule], getWeekWindow(date), new Map([[schedule.id, enrolledCount]]))
     .filter((session) => session.date === date);
   return sameDay.find((session) => session.overrideId && !session.isCancelled) ||
     sameDay.find((session) => !session.isCancelled) || sameDay[0];
@@ -4259,8 +4478,10 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
     if (!session) return res.status(404).json({ error: 'Không tìm thấy buổi học trong ngày đã chọn.' });
     const dates = session.originalDate && session.originalDate !== sessionDate ? [session.originalDate, sessionDate] : [sessionDate];
     const subjects = [schedulePublishedSubject(schedule), ...schedule.overrides
-      .filter((override) => dates.includes(overrideDisplayDate(override)))
-      .map((override) => scheduleOverrideSubject(schedule, override))];
+      .filter((override) => override.type !== PRESERVED_SESSION && dates.includes(overrideDisplayDate(override)))
+      .flatMap((override) => override.type === 'MAKEUP'
+        ? [scheduleOverrideSubject(schedule, override), quickSessionSubject(schedule, override)]
+        : [scheduleOverrideSubject(schedule, override)])];
     const [attendance, recordings, absenceRequests, emailLogs] = await Promise.all([
       prisma.sessionAttendance.findMany({ where: { scheduleId, sessionDate: { in: dates } } }),
       prisma.sessionRecording.findMany({ where: { scheduleId, sessionDate: { in: dates } }, orderBy: { createdAt: 'desc' } }),
@@ -4286,7 +4507,8 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
     });
     res.json({
       schedule: {
-        ...schedule, effectiveInstructor: session.instructor, enrolledCount: members.length,
+        ...schedule, overrides: schedule.overrides.filter((override) => override.type !== PRESERVED_SESSION),
+        effectiveInstructor: session.instructor, enrolledCount: members.length,
         availableSlots: Math.max(0, schedule.maxStudents - members.length),
       },
       sessionDate, session, students, recordings, absenceRequests,
@@ -4352,13 +4574,34 @@ app.put('/api/admin/schedules/:id/attendance', authenticateToken, requireAdminOr
 
 app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
   try {
-    const weekWindow = getWeekWindow(getQueryString(req.query.weekStart));
+    const [today, now] = scheduleClock.format(new Date()).split(' ');
+    const { startDate, endDate } = req.query;
+    let rangeWindow: ReturnType<typeof getTimetableWindow> | undefined;
+    if (startDate !== undefined || endDate !== undefined) {
+      if (typeof startDate !== 'string' || typeof endDate !== 'string' ||
+          !isScheduleDate(startDate) || !isScheduleDate(endDate) || startDate > endDate) {
+        return res.status(400).json({ error: 'Vui lòng nhập khoảng ngày hợp lệ theo định dạng YYYY-MM-DD.' });
+      }
+      if (Date.parse(endDate) - Date.parse(startDate) >= 120 * SCHEDULE_DAY_MS) {
+        return res.status(400).json({ error: 'Chỉ có thể xem tối đa 120 ngày mỗi lần.' });
+      }
+      rangeWindow = getTimetableWindow(startDate, endDate);
+    }
+    const weekWindow = getWeekWindow(rangeWindow?.startDate ?? (getQueryString(req.query.weekStart) || today));
+    const window = rangeWindow ?? weekWindow;
+    const courseId = getQueryString(req.query.courseId);
     const enrollments = await prisma.enrollment.findMany({
       where: { userId: res.locals.userId },
       include: { course: { select: { title: true, instructor: true } } },
       orderBy: { createdAt: 'desc' },
     });
-    const assignedIds = [...new Set(enrollments.flatMap(parseScheduleIds))];
+    const courses = enrollments.map((enrollment) => ({
+      courseId: enrollment.courseId, courseTitle: enrollment.course.title, instructor: enrollment.course.instructor,
+    }));
+    const selectedEnrollments = courseId && courseId !== 'ALL'
+      ? enrollments.filter((enrollment) => enrollment.courseId === courseId)
+      : enrollments;
+    const assignedIds = [...new Set(selectedEnrollments.flatMap(parseScheduleIds))];
     const [published, unpublished] = await Promise.all([
       prisma.schedule.findMany({ where: { id: { in: assignedIds }, isPublished: true }, include: timetableInclude }),
       prisma.schedule.findMany({
@@ -4373,7 +4616,7 @@ app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
     const unassignedCourses: (CourseNotice & { status: 'WAITING_CLASS' })[] = [];
     const unpublishedCourses: (CourseNotice & { scheduleCode: string; scheduleName: string; status: 'UNPUBLISHED_SCHEDULE' })[] = [];
 
-    for (const enrollment of enrollments) {
+    for (const enrollment of selectedEnrollments) {
       const notice = {
         enrollmentId: enrollment.id, courseId: enrollment.courseId,
         courseTitle: enrollment.course.title, instructor: enrollment.course.instructor,
@@ -4397,13 +4640,13 @@ app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
 
     res.set('Cache-Control', 'private, no-store');
     res.json({
-      weekStart: weekWindow.weekStart, weekEnd: weekWindow.weekEnd, timezone: SCHEDULE_TIMEZONE, days: weekWindow.days,
-      sessions: buildWeeklyTimetableSessions(assignedSchedules, weekWindow, new Map()),
-      nextSession: getNextTimetableSession(assignedSchedules), unassignedCourses, unpublishedCourses,
+      weekStart: weekWindow.weekStart, weekEnd: weekWindow.weekEnd, ...window, timezone: SCHEDULE_TIMEZONE, today,
+      sessions: buildTimetableSessions(assignedSchedules, window, new Map()),
+      courses, nextSession: getNextTimetableSession(assignedSchedules, today, now), unassignedCourses, unpublishedCourses,
     });
   } catch (err) {
     console.error('GET /api/academic/my-timetable error:', err);
-    res.status(500).json({ error: 'Không thể tải thời khóa biểu tuần của bạn.' });
+    res.status(500).json({ error: 'Không thể tải thời khóa biểu của bạn.' });
   }
 });
 
@@ -7272,7 +7515,7 @@ async function runDailyScheduleReminders(daysAhead = 1) {
 
   for (const course of courses) {
     const schedulesById = new Map(course.schedules.map((schedule) => [schedule.id, schedule]));
-    const resolvedTomorrowSessions = buildWeeklyTimetableSessions(course.schedules, targetWeek, new Map())
+    const resolvedTomorrowSessions = buildTimetableSessions(course.schedules, targetWeek, new Map())
       .filter((session) => session.date === targetIso && !session.isCancelled)
       .map((session) => ({ ...session, sched: schedulesById.get(session.scheduleId)! }));
 

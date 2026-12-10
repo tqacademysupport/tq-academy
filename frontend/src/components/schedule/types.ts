@@ -45,6 +45,7 @@ export interface AdminScheduleItem {
   status: ScheduleStatus
   isPublished: boolean
   publishedAt?: string | null
+  needsClassAssignment?: boolean
   note?: string | null
   course?: CourseBrief | null
 }
@@ -58,6 +59,7 @@ export interface ScheduleSummary {
   cancelled?: number
   draft?: number
   published?: number
+  needsClassAssignment?: number
   totalEnrolled?: number
   byShift?: Partial<Record<ShiftType, number>>
 }
@@ -120,6 +122,7 @@ export interface TimetableDay {
 
 export interface TimetableSession {
   id?: string
+  key?: string
   sessionId?: string
   scheduleId: string
   courseId?: string
@@ -129,6 +132,7 @@ export interface TimetableSession {
   scheduleName?: string
   name?: string
   semester?: string
+  shiftType?: ShiftType
   date?: string
   sessionDate?: string
   weekday?: string
@@ -143,10 +147,15 @@ export interface TimetableSession {
   status?: string | null
   overrideType?: SessionOverrideType | null
   overrideId?: string | null
+  changeType?: SessionOverrideType | null
+  changeLabel?: string | null
+  changeNote?: string | null
   originalDate?: string | null
   isPublished?: boolean
   isDraft?: boolean
   isCancelled?: boolean
+  needsClassAssignment?: boolean
+  title?: string | null
   note?: string | null
   enrolledCount?: number
   maxStudents?: number
@@ -227,6 +236,62 @@ export interface OverridePayload {
   meetLink?: string
   note?: string
   notifyEmail?: boolean
+}
+
+export interface QuickSessionConflict {
+  scheduleId?: string
+  code?: string
+  name?: string
+  date?: string
+  time?: string
+}
+
+export interface QuickSessionSinglePayload {
+  mode: 'single'
+  sessionDate: string
+  startTime: string
+  endTime: string
+  time?: string
+  meetLink?: string
+  title?: string
+  note?: string
+  notifyEmail?: boolean
+}
+
+export interface QuickSessionRecurringPayload {
+  mode: 'recurring'
+  days: string | string[]
+  startDate: string
+  endDate: string
+  startTime: string
+  endTime: string
+  time?: string
+  meetLink?: string
+  note?: string
+}
+
+export type QuickSessionPayload = QuickSessionSinglePayload | QuickSessionRecurringPayload
+
+export interface QuickSessionResponse {
+  success: boolean
+  mode: 'single' | 'recurring'
+  createdCount: number
+  override?: OverrideResponse['override']
+  sessionsPreview?: TimetableSession[]
+  schedule?: AdminScheduleItem
+  emailSummary?: EmailSummary
+}
+
+export function isScheduleNeedingClassAssignment(
+  schedule?: Pick<AdminScheduleItem, 'needsClassAssignment' | 'code' | 'days' | 'time'> | null
+): boolean {
+  if (!schedule) return false
+  return Boolean(
+    schedule.needsClassAssignment ||
+      !schedule.code?.trim() ||
+      !schedule.days?.trim() ||
+      !schedule.time?.trim()
+  )
 }
 
 export interface OverrideResponse {
@@ -347,12 +412,22 @@ export interface UnpublishedCourseNotice {
   status: 'UNPUBLISHED_SCHEDULE' | string
 }
 
+export interface StudentTimetableCourse {
+  courseId: string
+  courseTitle: string
+  instructor?: string | null
+}
+
 export interface StudentTimetableResponse {
   weekStart: string
   weekEnd: string
+  startDate?: string
+  endDate?: string
+  today?: string
   timezone?: string
   days: TimetableDay[]
   sessions: TimetableSession[]
+  courses?: StudentTimetableCourse[]
   nextSession?: TimetableSession | null
   unassignedCourses: UnassignedCourseNotice[]
   unpublishedCourses: UnpublishedCourseNotice[]

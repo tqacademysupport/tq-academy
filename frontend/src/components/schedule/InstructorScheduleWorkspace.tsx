@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import {
   AdminScheduleItem,
   AdminTimetableResponse,
@@ -24,11 +25,13 @@ import {
   getSessionDateIso,
   getTodayVnIso,
   invalidateAllScheduleCaches,
+  isScheduleNeedingClassAssignment,
 } from './types'
 import ScheduleFormDrawer from './ScheduleFormDrawer'
 import ClassDetailDrawer from './ClassDetailDrawer'
 import SessionDetailModal from './SessionDetailModal'
 import PublishPreviewModal from './PublishPreviewModal'
+import QuickAddSessionModal from './QuickAddSessionModal'
 
 type WorkspaceTab = 'classes' | 'timetable' | 'waiting'
 type WaitingStatusFilter = 'ALL' | 'NO_CLASS' | 'NO_SHIFT' | 'ASSIGNED'
@@ -42,14 +45,40 @@ const PUBLISH_FILTER_OPTIONS: { value: PublishFilterValue; label: string }[] = [
   { value: 'CANCELLED', label: 'Đã hủy' },
 ]
 
-export default function InstructorScheduleWorkspace() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('classes')
+function resolveTabFromQuery(tabParam: string | null): WorkspaceTab {
+  if (tabParam === 'timetable' || tabParam === 'waiting' || tabParam === 'classes') {
+    return tabParam
+  }
+  return 'classes'
+}
+
+function InstructorScheduleWorkspaceInner() {
+  const searchParams = useSearchParams()
+  const urlCourseId = searchParams.get('courseId') || ''
+  const urlTab = searchParams.get('tab')
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => resolveTabFromQuery(urlTab))
 
   // Top toolbar filters
   const [semesterFilter, setSemesterFilter] = useState<string>('ALL')
-  const [courseFilter, setCourseFilter] = useState<string>('ALL')
+  const [courseFilter, setCourseFilter] = useState<string>(() => urlCourseId || 'ALL')
   const [scheduleFilter, setScheduleFilter] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<PublishFilterValue>('ALL')
+  const [onlyNeedsClassAssignment, setOnlyNeedsClassAssignment] = useState(false)
+
+  // Sync URL query params when navigating directly from Admin Courses ("Xếp lịch" / "Quản lý lịch học")
+  useEffect(() => {
+    if (urlTab === 'timetable' || urlTab === 'waiting' || urlTab === 'classes') {
+      setActiveTab(urlTab)
+    }
+  }, [urlTab])
+
+  useEffect(() => {
+    if (urlCourseId) {
+      setCourseFilter(urlCourseId)
+      setScheduleFilter('ALL')
+    }
+  }, [urlCourseId])
 
   // Reference options from server
   const [semesters, setSemesters] = useState<string[]>([])
@@ -104,6 +133,12 @@ export default function InstructorScheduleWorkspace() {
   const [publishModalOpen, setPublishModalOpen] = useState(false)
   const [publishTargetIds, setPublishTargetIds] = useState<string[] | undefined>(undefined)
   const [publishScopeLabel, setPublishScopeLabel] = useState<string | undefined>(undefined)
+
+  // Quick Add Session Modal state
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [quickAddDate, setQuickAddDate] = useState<string>('')
+  const [quickAddStartTime, setQuickAddStartTime] = useState<string>('')
+  const [quickAddEndTime, setQuickAddEndTime] = useState<string>('')
 
   // Debounce search input for Tab 3
   useEffect(() => {
@@ -246,17 +281,51 @@ export default function InstructorScheduleWorkspace() {
     })
   }, [allSchedulesRef, schedules, semesterFilter, courseFilter])
 
+  const allKnownSchedules = useMemo(() => {
+    const map = new Map<string, AdminScheduleItem>()
+    for (const item of allSchedulesRef) map.set(item.id, item)
+    for (const item of schedules) map.set(item.id, item)
+    return Array.from(map.values())
+  }, [allSchedulesRef, schedules])
+
+  const scheduleByIdMap = useMemo(() => {
+    const map = new Map<string, AdminScheduleItem>()
+    for (const item of allKnownSchedules) map.set(item.id, item)
+    return map
+  }, [allKnownSchedules])
+
+  const needsAssignmentCount = useMemo(
+    () => schedules.filter((item) => isScheduleNeedingClassAssignment(item)).length,
+    [schedules]
+  )
+
+  useEffect(() => {
+    if (needsAssignmentCount === 0 && onlyNeedsClassAssignment) {
+      setOnlyNeedsClassAssignment(false)
+    }
+  }, [needsAssignmentCount, onlyNeedsClassAssignment])
+
+  const displayedSchedules = useMemo(
+    () =>
+      onlyNeedsClassAssignment
+        ? schedules.filter((item) => isScheduleNeedingClassAssignment(item))
+        : schedules,
+    [schedules, onlyNeedsClassAssignment]
+  )
+
   const hasFilters =
     semesterFilter !== 'ALL' ||
     courseFilter !== 'ALL' ||
     scheduleFilter !== 'ALL' ||
-    statusFilter !== 'ALL'
+    statusFilter !== 'ALL' ||
+    onlyNeedsClassAssignment
 
   const resetFilters = () => {
     setSemesterFilter('ALL')
     setCourseFilter('ALL')
     setScheduleFilter('ALL')
     setStatusFilter('ALL')
+    setOnlyNeedsClassAssignment(false)
   }
 
   // Timetable days & grouped sessions
@@ -353,6 +422,46 @@ export default function InstructorScheduleWorkspace() {
     setFormDrawerMode('edit')
     setEditingSchedule(item)
     setFormDrawerOpen(true)
+  }
+
+  const openQuickAddSession = (options?: {
+    date?: string
+    startTime?: string
+    endTime?: string
+  }) => {
+    setQuickAddDate(options?.date || todayVn)
+    setQuickAddStartTime(options?.startTime || '')
+    setQuickAddEndTime(options?.endTime || '')
+    setQuickAddOpen(true)
+  }
+
+  const openEditClassFromSession = (sess: TimetableSession) => {
+    const matched = scheduleByIdMap.get(sess.scheduleId)
+    if (matched) {
+      openEditClass(matched)
+      return
+    }
+    // Safe fallback preserving date/time/Meet link if full schedule list hasn't hydrated yet
+    openEditClass({
+      id: sess.scheduleId,
+      courseId: sess.courseId || (courseFilter !== 'ALL' ? courseFilter : ''),
+      code: sess.scheduleCode || sess.code || '',
+      name: sess.scheduleName || sess.name || sess.courseTitle || 'Ca học cũ',
+      semester: sess.semester || semesters[0] || 'HK1-2026',
+      shiftType: sess.shiftType || 'TOI',
+      days: '',
+      time: sess.time || '',
+      room: sess.room || '',
+      meetLink: sess.meetLink || '',
+      instructorName: sess.instructorName || sess.effectiveInstructor || '',
+      maxStudents: sess.maxStudents || 30,
+      enrolledCount: sess.enrolledCount || 0,
+      availableSlots: Math.max(0, (sess.maxStudents || 30) - (sess.enrolledCount || 0)),
+      status: 'OPEN',
+      isPublished: Boolean(sess.isPublished),
+      needsClassAssignment: true,
+      note: sess.note || '',
+    })
   }
 
   const openPublishModalForScope = (targetIds?: string[], label?: string) => {
@@ -471,19 +580,27 @@ export default function InstructorScheduleWorkspace() {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => openPublishModalForScope(undefined, undefined)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#146B34]/30 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/40 px-4 py-2 text-xs sm:text-sm font-semibold text-[#146B34] dark:text-emerald-300 hover:bg-[#d5efe6] dark:hover:bg-emerald-950/60 transition-colors"
+            onClick={() => openQuickAddSession()}
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold shadow-sm"
           >
-            <span className="material-symbols-outlined text-[18px]">publish</span>
-            Công bố lịch
+            <span className="material-symbols-outlined text-[18px]">event_available</span>
+            + Thêm buổi học
           </button>
           <button
             type="button"
             onClick={openCreateClass}
-            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold shadow-sm"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface px-3.5 py-2 text-xs sm:text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
             Tạo lớp học phần
+          </button>
+          <button
+            type="button"
+            onClick={() => openPublishModalForScope(undefined, undefined)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#146B34]/30 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/40 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#146B34] dark:text-emerald-300 hover:bg-[#d5efe6] dark:hover:bg-emerald-950/60 transition-colors"
+          >
+            <span className="material-symbols-outlined text-[18px]">publish</span>
+            Công bố lịch
           </button>
         </div>
       </div>
@@ -721,43 +838,82 @@ export default function InstructorScheduleWorkspace() {
               </div>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-outline-variant bg-surface-container/60 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                  <tr>
-                    <th className="px-4 py-3">Mã lớp</th>
-                    <th className="px-4 py-3">Khóa học</th>
-                    <th className="px-4 py-3">Giảng viên</th>
-                    <th className="px-4 py-3">Lịch học</th>
-                    <th className="px-4 py-3">Sĩ số</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant">
-                  {schedules.map((item) => {
-                    const opMeta = SCHEDULE_STATUS_META[item.status] || SCHEDULE_STATUS_META.OPEN
-                    const ratio =
-                      item.maxStudents > 0
-                        ? Math.min(100, Math.round((item.enrolledCount / item.maxStudents) * 100))
-                        : 0
-                    return (
-                      <tr
-                        key={item.id}
-                        onClick={() => setSelectedClassDetail(item)}
-                        className="cursor-pointer hover:bg-surface-container/40 transition-colors"
-                      >
-                        <td className="px-4 py-3.5 align-top">
-                          <div className="inline-flex items-center rounded-md border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 font-mono text-xs font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
-                            {item.code || '—'}
-                          </div>
-                          <div className="mt-1 text-xs font-semibold text-on-surface">
-                            {item.name}
-                          </div>
-                          {item.semester && (
-                            <div className="text-[11px] text-on-surface-variant">{item.semester}</div>
-                          )}
-                        </td>
+            <>
+              {needsAssignmentCount > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/25 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+                  <div className="flex items-start gap-2">
+                    <span className="material-symbols-outlined text-[18px] shrink-0 text-amber-600 dark:text-amber-400">
+                      warning
+                    </span>
+                    <p className="leading-relaxed">
+                      Có <strong>{needsAssignmentCount}</strong> ca học cũ chưa có đủ mã lớp hoặc lịch chuẩn (<strong>Cần gán lớp</strong>). Bấm <strong>Gán lớp</strong> để cập nhật mà không làm mất ngày giờ/Link Meet cũ.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyNeedsClassAssignment((v) => !v)}
+                    className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      onlyNeedsClassAssignment
+                        ? 'border-amber-600 bg-amber-600 text-white'
+                        : 'border-amber-300 dark:border-amber-500/40 bg-surface text-amber-900 dark:text-amber-200 hover:bg-amber-100/70'
+                    }`}
+                  >
+                    {onlyNeedsClassAssignment
+                      ? 'Hiện tất cả lớp'
+                      : `Chỉ xem ca cần gán lớp (${needsAssignmentCount})`}
+                  </button>
+                </div>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-outline-variant bg-surface-container/60 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                    <tr>
+                      <th className="px-4 py-3">Mã lớp</th>
+                      <th className="px-4 py-3">Khóa học</th>
+                      <th className="px-4 py-3">Giảng viên</th>
+                      <th className="px-4 py-3">Lịch học</th>
+                      <th className="px-4 py-3">Sĩ số</th>
+                      <th className="px-4 py-3">Trạng thái</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant">
+                    {displayedSchedules.map((item) => {
+                      const opMeta = SCHEDULE_STATUS_META[item.status] || SCHEDULE_STATUS_META.OPEN
+                      const needsAssignment = isScheduleNeedingClassAssignment(item)
+                      const ratio =
+                        item.maxStudents > 0
+                          ? Math.min(100, Math.round((item.enrolledCount / item.maxStudents) * 100))
+                          : 0
+                      return (
+                        <tr
+                          key={item.id}
+                          onClick={() => setSelectedClassDetail(item)}
+                          className={`cursor-pointer transition-colors ${
+                            needsAssignment
+                              ? 'bg-amber-50/35 dark:bg-amber-950/15 hover:bg-amber-50/70 dark:hover:bg-amber-950/25'
+                              : 'hover:bg-surface-container/40'
+                          }`}
+                        >
+                          <td className="px-4 py-3.5 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="inline-flex items-center rounded-md border border-[#BFDCFB] dark:border-[#244E86] bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 font-mono text-xs font-bold text-[#2B71CC] dark:text-[#7DB1F5]">
+                                {item.code || '—'}
+                              </div>
+                              {needsAssignment && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-100/90 dark:bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:text-amber-200">
+                                  <span className="material-symbols-outlined text-[12px]">warning</span>
+                                  Cần gán lớp
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 text-xs font-semibold text-on-surface">
+                              {item.name}
+                            </div>
+                            {item.semester && (
+                              <div className="text-[11px] text-on-surface-variant">{item.semester}</div>
+                            )}
+                          </td>
                         <td className="px-4 py-3.5 align-top">
                           <div className="font-semibold text-on-surface max-w-[240px]">
                             {item.course?.title || '—'}
@@ -832,6 +988,16 @@ export default function InstructorScheduleWorkspace() {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center justify-end gap-1.5">
+                            {needsAssignment && (
+                              <button
+                                type="button"
+                                onClick={() => openEditClass(item)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/60"
+                              >
+                                <span className="material-symbols-outlined text-[14px]">edit_note</span>
+                                Gán lớp
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setSelectedClassDetail(item)}
@@ -872,6 +1038,7 @@ export default function InstructorScheduleWorkspace() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}
@@ -954,67 +1121,138 @@ export default function InstructorScheduleWorkspace() {
                       }`}
                     >
                       <div
-                        className={`flex items-center justify-between px-3 py-2.5 border-b ${
+                        className={`flex items-center justify-between gap-1 px-3 py-2.5 border-b ${
                           isToday
                             ? 'bg-primary-container/70 border-primary/25 text-on-primary-container'
                             : 'bg-surface-container/60 border-outline-variant text-on-surface'
                         }`}
                       >
-                        <span className="text-xs font-bold">{day.weekday}</span>
-                        <span className="text-xs font-semibold tabular-nums">{day.shortDate}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-bold truncate">{day.weekday}</span>
+                          <span className="text-xs font-semibold tabular-nums opacity-85">
+                            {day.shortDate}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openQuickAddSession({ date: day.date })}
+                          title={`Thêm buổi học ngày ${day.shortDate}`}
+                          aria-label={`Thêm buổi học ngày ${day.shortDate}`}
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                            isToday
+                              ? 'hover:bg-primary/20 text-on-primary-container'
+                              : 'hover:bg-surface text-on-surface-variant hover:text-primary'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[16px]">add</span>
+                        </button>
                       </div>
-                      <div className="flex-1 p-2 space-y-2">
+                      <div className="flex flex-1 flex-col p-2 gap-2">
                         {daySessions.length === 0 ? (
-                          <div className="flex h-full min-h-[120px] items-center justify-center text-[11px] text-on-surface-variant/60">
-                            Không có buổi
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openQuickAddSession({ date: day.date })}
+                            className="group flex flex-1 min-h-[140px] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-outline-variant/80 bg-surface-container/20 px-2 py-4 text-center text-[11px] text-on-surface-variant/75 hover:border-primary/60 hover:bg-primary-container/25 hover:text-primary transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[18px] opacity-70 group-hover:opacity-100">
+                              add_circle
+                            </span>
+                            <span className="font-semibold">+ Thêm buổi</span>
+                            <span className="text-[10px] opacity-75">Bấm để xếp nhanh</span>
+                          </button>
                         ) : (
-                          daySessions.map((sess, idx) => {
-                            const badge = getSessionBadgeInfo(sess)
-                            const key =
-                              sess.id ||
-                              sess.sessionId ||
-                              `${sess.scheduleId}-${day.date}-${sess.time}-${idx}`
-                            return (
-                              <button
-                                key={key}
-                                type="button"
-                                onClick={() => setSelectedSession(sess)}
-                                className={`w-full rounded-xl border p-2.5 text-left transition-all hover:shadow-md hover:border-primary/60 ${badge.cardAccentClass}`}
-                              >
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="font-mono text-[11px] font-bold text-[#2B71CC] dark:text-[#7DB1F5] truncate">
-                                    {getSessionCode(sess)}
-                                  </span>
-                                  {badge.label && (
-                                    <span
-                                      className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${badge.badgeClass}`}
+                          <>
+                            <div className="space-y-2 flex-1">
+                              {daySessions.map((sess, idx) => {
+                                const badge = getSessionBadgeInfo(sess)
+                                const linkedSchedule = scheduleByIdMap.get(sess.scheduleId)
+                                const needsAssignment = Boolean(
+                                  sess.needsClassAssignment ||
+                                    (!sess.scheduleCode?.trim() && !sess.code?.trim()) ||
+                                    (linkedSchedule &&
+                                      isScheduleNeedingClassAssignment(linkedSchedule))
+                                )
+                                const key =
+                                  sess.id ||
+                                  sess.sessionId ||
+                                  `${sess.scheduleId}-${day.date}-${sess.time}-${idx}`
+                                return (
+                                  <div
+                                    key={key}
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => setSelectedSession(sess)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault()
+                                        setSelectedSession(sess)
+                                      }
+                                    }}
+                                    className={`w-full cursor-pointer rounded-xl border p-2.5 text-left transition-all hover:shadow-md hover:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/50 ${badge.cardAccentClass}`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="font-mono text-[11px] font-bold text-[#2B71CC] dark:text-[#7DB1F5] truncate">
+                                        {getSessionCode(sess)}
+                                      </span>
+                                      {badge.label && (
+                                        <span
+                                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${badge.badgeClass}`}
+                                        >
+                                          {badge.label}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {needsAssignment && (
+                                      <div className="mt-1 flex items-center justify-between gap-1">
+                                        <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-100/90 dark:bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:text-amber-200">
+                                          <span className="material-symbols-outlined text-[11px]">
+                                            warning
+                                          </span>
+                                          Cần gán lớp
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            openEditClassFromSession(sess)
+                                          }}
+                                          className="rounded-md bg-amber-600/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-600/25"
+                                        >
+                                          Gán lớp
+                                        </button>
+                                      </div>
+                                    )}
+                                    <div
+                                      className={`mt-1 text-xs font-semibold text-on-surface line-clamp-2 ${
+                                        badge.kind === 'CANCELLED' ? 'line-through opacity-75' : ''
+                                      }`}
                                     >
-                                      {badge.label}
-                                    </span>
-                                  )}
-                                </div>
-                                <div
-                                  className={`mt-1 text-xs font-semibold text-on-surface line-clamp-2 ${
-                                    badge.kind === 'CANCELLED' ? 'line-through opacity-75' : ''
-                                  }`}
-                                >
-                                  {sess.courseTitle}
-                                </div>
-                                <div className="mt-1.5 flex items-center gap-1 text-[11px] font-medium tabular-nums text-on-surface-variant">
-                                  <span className="material-symbols-outlined text-[13px]">
-                                    schedule
-                                  </span>
-                                  <span>{sess.time}</span>
-                                </div>
-                                {sess.room && (
-                                  <div className="mt-0.5 truncate text-[10px] text-on-surface-variant">
-                                    {sess.room}
+                                      {sess.courseTitle}
+                                    </div>
+                                    <div className="mt-1.5 flex items-center gap-1 text-[11px] font-medium tabular-nums text-on-surface-variant">
+                                      <span className="material-symbols-outlined text-[13px]">
+                                        schedule
+                                      </span>
+                                      <span>{sess.time}</span>
+                                    </div>
+                                    {sess.room && (
+                                      <div className="mt-0.5 truncate text-[10px] text-on-surface-variant">
+                                        {sess.room}
+                                      </div>
+                                    )}
                                   </div>
-                                )}
-                              </button>
-                            )
-                          })
+                                )
+                              })}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openQuickAddSession({ date: day.date })}
+                              className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-outline-variant bg-surface-container/25 px-2 py-1.5 text-[11px] font-semibold text-on-surface-variant hover:border-primary/60 hover:bg-primary-container/30 hover:text-primary transition-colors"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">add</span>
+                              <span>Thêm buổi</span>
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1026,7 +1264,8 @@ export default function InstructorScheduleWorkspace() {
                 <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-5 text-center text-xs text-on-surface-variant">
                   Không có buổi học nào trong tuần {formatDateVi(weekDays[0]?.date)} –{' '}
                   {formatDateVi(weekDays[6]?.date)} theo bộ lọc hiện tại. Bấm{' '}
-                  <strong>Tuần trước</strong> hoặc <strong>Tuần sau</strong> để xem các tuần khác.
+                  <strong>+ Thêm buổi</strong> ngay trên cột ngày, hoặc chọn{' '}
+                  <strong>Tuần trước</strong> / <strong>Tuần sau</strong> để xem các tuần khác.
                 </div>
               )}
             </>
@@ -1511,6 +1750,40 @@ export default function InstructorScheduleWorkspace() {
         onMutated={refreshActiveViews}
       />
 
+      {/* Quick Add Session Modal */}
+      <QuickAddSessionModal
+        open={quickAddOpen}
+        schedules={allKnownSchedules}
+        courses={courses}
+        defaultCourseId={courseFilter !== 'ALL' ? courseFilter : ''}
+        defaultSemester={semesterFilter !== 'ALL' ? semesterFilter : semesters[0] || 'HK1-2026'}
+        initialScheduleId={scheduleFilter !== 'ALL' ? scheduleFilter : ''}
+        initialDate={quickAddDate || todayVn}
+        initialStartTime={quickAddStartTime}
+        initialEndTime={quickAddEndTime}
+        onClose={() => setQuickAddOpen(false)}
+        onSaved={(_res, msg, targetDateIso) => {
+          setToast({ tone: 'success', text: msg })
+          const targetWeekMonday = targetDateIso ? getMondayOfWeekIso(targetDateIso) : weekStart
+          void loadSchedules()
+          if (targetWeekMonday !== weekStart) {
+            setWeekStart(targetWeekMonday)
+          } else {
+            void loadTimetable()
+          }
+          if (activeTab === 'waiting' || waitingLoaded) {
+            void loadWaitingStudents()
+          }
+        }}
+        onClassCreated={(created, msg) => {
+          if (created) {
+            setAllSchedulesRef((prev) => [created, ...prev.filter((item) => item.id !== created.id)])
+          }
+          setToast({ tone: 'success', text: msg })
+          void loadSchedules()
+        }}
+      />
+
       {/* Publish Preview & Confirm Modal */}
       <PublishPreviewModal
         open={publishModalOpen}
@@ -1530,5 +1803,21 @@ export default function InstructorScheduleWorkspace() {
         }}
       />
     </div>
+  )
+}
+
+export default function InstructorScheduleWorkspace() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-4">
+          <div className="h-12 w-72 rounded-xl bg-surface-container/60 animate-pulse" />
+          <div className="h-20 rounded-2xl bg-surface-container/50 animate-pulse" />
+          <div className="h-72 rounded-2xl bg-surface-container/50 animate-pulse" />
+        </div>
+      }
+    >
+      <InstructorScheduleWorkspaceInner />
+    </Suspense>
   )
 }

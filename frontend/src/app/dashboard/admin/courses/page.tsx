@@ -404,12 +404,15 @@ export default function AdminCoursesPage() {
                   <td className="p-4">
                     <div className="flex items-center justify-center gap-2">
                       <Link
-                        href={`${ROUTES.admin_schedules}?courseId=${encodeURIComponent(course.id)}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface px-2 py-1 text-xs font-medium text-on-surface-variant hover:text-primary hover:border-primary/40 transition-colors"
-                        title="Quản lý ca học của khóa này"
+                        href={`/dashboard/instructor/schedule?courseId=${encodeURIComponent(course.id)}&tab=timetable`}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-primary/30 bg-primary-container/50 px-2.5 py-1 text-xs font-semibold text-on-primary-container hover:bg-primary-container transition-colors"
+                        title="Mở Thời khóa biểu & xếp lịch cho khóa này"
                       >
-                        <span className="material-symbols-outlined text-[16px]">calendar_view_week</span>
-                        <span className="tabular-nums">{course.schedules?.length || 0}</span>
+                        <span className="material-symbols-outlined text-[15px]">calendar_add_on</span>
+                        <span>Xếp lịch</span>
+                        <span className="rounded-full bg-surface/80 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-primary">
+                          {course.schedules?.length || 0}
+                        </span>
                       </Link>
                       {role === 'ADMIN' && (
                         <>
@@ -650,72 +653,48 @@ export default function AdminCoursesPage() {
                 </div>
 
                 <div className="pt-4 border-t border-on-surface-variant/20">
-                  <div className="rounded-xl border border-outline-variant bg-surface-container-low p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-2.5">
-                        <div className="w-9 h-9 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-[20px]">calendar_view_week</span>
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-semibold text-on-surface">
-                              Ca học &amp; Thời khóa biểu
-                            </h3>
-                            {modalMode === 'edit' && (
-                              <span className="rounded-full bg-primary-container px-2 py-0.5 text-xs font-semibold text-on-primary-container tabular-nums">
-                                {currentCourse.schedules?.length || 0} ca học
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-on-surface-variant mt-0.5">
-                            {modalMode === 'edit'
-                              ? 'Ca học được tổ chức riêng theo học kỳ, khung ca (Sáng/Chiều/Tối/Cuối tuần) và sĩ số. Lưu thông tin khóa học sẽ giữ nguyên toàn bộ ca hiện có.'
-                              : 'Sau khi tạo khóa học, bạn có thể mở và quản lý các ca học theo học kỳ & khung ca tại mục riêng Quản lý Ca học.'}
-                          </p>
-                        </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-9 h-9 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-[20px]">calendar_view_week</span>
                       </div>
-
-                      {modalMode === 'edit' && currentCourse.id ? (
-                        <Link
-                          href={`${ROUTES.admin_schedules}?courseId=${encodeURIComponent(currentCourse.id)}`}
-                          onClick={closeModal}
-                          className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary hover:opacity-90 transition-opacity shrink-0"
-                        >
-                          Quản lý ca học của khóa này →
-                        </Link>
-                      ) : (
-                        <Link
-                          href={ROUTES.admin_schedules}
-                          onClick={closeModal}
-                          className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors shrink-0"
-                        >
-                          Mở mục Quản lý Ca học →
-                        </Link>
-                      )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-on-surface">
+                            Lịch học &amp; Thời khóa biểu
+                          </h3>
+                          {modalMode === 'edit' && (
+                            <span className="rounded-full bg-primary-container px-2 py-0.5 text-xs font-semibold text-on-primary-container tabular-nums">
+                              {currentCourse.schedules?.length || 0} ca hiện có
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-on-surface-variant mt-0.5">
+                          {modalMode === 'edit'
+                            ? 'Thêm buổi học nhanh, lặp lịch hằng tuần và điều phối lớp học phần tại màn hình Xếp lịch. Lưu khóa học sẽ giữ nguyên toàn bộ ca hiện có.'
+                            : 'Sau khi tạo khóa học, mở màn hình Xếp lịch & Thời khóa biểu để tạo lớp và thêm buổi học nhanh.'}
+                        </p>
+                      </div>
                     </div>
 
-                    {modalMode === 'edit' && currentCourse.schedules && currentCourse.schedules.length > 0 && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {currentCourse.schedules.slice(0, 4).map((schedule) => (
-                          <div
-                            key={schedule.id}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs text-on-surface"
-                          >
-                            {schedule.code && (
-                              <span className="font-mono font-bold text-primary">{schedule.code}</span>
-                            )}
-                            <span className="font-medium">{schedule.name}</span>
-                            {schedule.time && (
-                              <span className="text-on-surface-variant">· {schedule.time}</span>
-                            )}
-                          </div>
-                        ))}
-                        {currentCourse.schedules.length > 4 && (
-                          <span className="inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium text-on-surface-variant">
-                            +{currentCourse.schedules.length - 4} ca khác
-                          </span>
-                        )}
-                      </div>
+                    {modalMode === 'edit' && currentCourse.id ? (
+                      <Link
+                        href={`/dashboard/instructor/schedule?courseId=${encodeURIComponent(currentCourse.id)}&tab=timetable`}
+                        onClick={closeModal}
+                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary hover:opacity-90 transition-opacity shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">calendar_add_on</span>
+                        Quản lý lịch học →
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/dashboard/instructor/schedule?tab=timetable"
+                        onClick={closeModal}
+                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">calendar_add_on</span>
+                        Quản lý lịch học →
+                      </Link>
                     )}
                   </div>
                 </div>

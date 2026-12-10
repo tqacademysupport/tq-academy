@@ -63,6 +63,15 @@ try {
   const prefix = 'schedule-http-fixture-';
   const semester = 'SCHEDULE-HTTP-TEST';
   const base = '/api/admin/schedules';
+  const studentTimetable = '/api/academic/my-timetable';
+  const dayMs = 86_400_000;
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
+  const todayMs = Date.parse(today);
+  const daysUntilMonday = (8 - new Date(todayMs).getUTCDay()) % 7;
+  const firstMonday = todayMs + (14 + daysUntilMonday) * dayMs;
+  const dateFrom = (time: number, days: number) => new Date(time + days * dayMs).toISOString().slice(0, 10);
+  const classDate = (days: number) => dateFrom(firstMonday, days);
+  const timetableRange = (startDate: string, endDate: string) => `${studentTimetable}?startDate=${startDate}&endDate=${endDate}`;
   const actor = async (name: string, role = 'USER') => prisma!.user.create({
     data: { name, role, email: `${prefix}${name}@example.test`, password: 'fixture', isEmailVerified: true },
   });
@@ -101,7 +110,7 @@ try {
     code: string, courseId: string, user: typeof admin, fields: Record<string, unknown> = {}, expect = 201,
   ) => call(base, user, {
     method: 'POST', expect, body: {
-      code, name: code, courseId, semester, days: 'Thứ 2', time: '19:00 - 20:30', startDate: '2035-01-01', endDate: '2035-01-31',
+      code, name: code, courseId, semester, days: 'Thứ 2', time: '19:00 - 20:30', startDate: classDate(0), endDate: classDate(30),
       meetLink: `https://meet.example.test/${code.toLowerCase()}`, ...fields,
     },
   });
@@ -112,23 +121,29 @@ try {
   assert.equal(conflict.conflict.scheduleId, rl01.id);
   await create('RL-FORBIDDEN', courseB.id, teacherA, {}, 403);
   await create('RL-BAD-DATE', courseA.id, admin, { startDate: '2035-02-30' }, 400);
-  const { schedule: later } = await create('RL-LATER', courseSameTeacher.id, teacherA, { startDate: '2035-02-01', endDate: '2035-02-28' });
+  const { schedule: later } = await create('RL-LATER', courseSameTeacher.id, teacherA, { startDate: classDate(31), endDate: classDate(58) });
   const updateConflict = await call(`${base}/${later.id}`, teacherA, {
-    method: 'PUT', expect: 409, body: { startDate: '2035-01-29', endDate: '2035-02-28' },
+    method: 'PUT', expect: 409, body: { startDate: classDate(28), endDate: classDate(58) },
   });
   assert.equal(updateConflict.conflict.scheduleId, rl01.id);
   const classes = await call(`${base}?semester=${semester}&publishStatus=DRAFT&scheduleId=${rl01.id}`, teacherA);
   assert.equal(classes.total, 1);
   assert.equal(classes.items[0].id, rl01.id);
-  assert.equal(classes.items[0].startDate, '2035-01-01');
-  assert.equal(classes.items[0].endDate, '2035-01-31');
+  assert.equal(classes.items[0].startDate, classDate(0));
+  assert.equal(classes.items[0].endDate, classDate(30));
   assert(classes.semesters.includes(semester));
   assert(classes.courses.every((row: { id: string }) => row.id !== courseB.id));
   console.log('PASS RL01/RL02 creation, date validation, instructor overlap on POST/PUT and scoped listing');
 
   const oldSchedule = await prisma.schedule.create({
-    data: { courseId: courseA.id, name: 'Legacy class without shift', code: 'RL-OLD', semester, days: '', time: '', meetLink: '' },
+    data: {
+      courseId: courseA.id, name: 'Legacy class without shift', semester, days: '', time: '',
+      meetLink: 'https://meet.example.test/legacy', startDate: classDate(0), endDate: classDate(30),
+    },
   });
+  const oldListing = await call(`${base}?scheduleId=${oldSchedule.id}`, teacherA);
+  assert.equal(oldListing.items[0].needsClassAssignment, true);
+  assert.equal(oldListing.summary.needsClassAssignment, 1);
   await Promise.all([
     addEnrollment(courseA.id, alice.id), addEnrollment(courseA.id, bob.id), addEnrollment(courseA.id, daniel.id),
     addEnrollment(courseA.id, legacy.id, oldSchedule.id), addEnrollment(courseB.id, daniel.id),
@@ -160,8 +175,28 @@ try {
   assert(selectable.availableStudents.some((student: { id: string }) => student.id === bob.id));
   assert(selectable.availableStudents.every((student: { id: string }) => student.id !== dana.id));
 
-  const week = '2035-01-08';
-  const myWeek = async (user: typeof alice) => call(`/api/academic/my-timetable?weekStart=${week}`, user);
+  const week = classDate(7);
+  const myWeek = async (user: typeof alice) => call(`${studentTimetable}?weekStart=${week}`, user);
+  const quick = (id: string, body: Record<string, unknown>, user = teacherA, expect = 201) =>
+    call(`${base}/${id}/quick-sessions`, user, { method: 'POST', body, expect });
+  const extraDate = classDate(16);
+  const single = { mode: 'single', sessionDate: extraDate, startTime: '18:00', endTime: '19:00', title: 'Ôn tập' };
+  await quick(rl01.id, single, teacherB, 403);
+  await quick(rl01.id, single, alice, 403);
+  const quickConflict = await quick(rl01.id, { ...single, sessionDate: week, startTime: '19:30', endTime: '20:00' }, teacherA, 409);
+  assert.equal(quickConflict.conflict.scheduleId, rl01.id);
+  const draftExtra = await quick(rl01.id, single);
+  assert.equal(draftExtra.createdCount, 1);
+  assert.equal(draftExtra.override.type, 'MAKEUP');
+  assert.equal(draftExtra.override.meetLink, rl01.meetLink);
+  assert.equal(draftExtra.override.note, 'Ôn tập');
+  assert.equal(draftExtra.emailSummary.total, 0);
+  assert.equal((await call(timetableRange(extraDate, extraDate), alice)).sessions.length, 0);
+  const rangePath = timetableRange(classDate(0), classDate(34));
+  const draftRange = await call(rangePath, alice);
+  assert.deepEqual(draftRange.sessions, []);
+  assert.equal(draftRange.nextSession, null);
+  assert.equal(draftRange.unpublishedCourses[0].status, 'UNPUBLISHED_SCHEDULE');
   const draft = await myWeek(alice);
   assert.equal(draft.sessions.length, 0);
   assert.equal(draft.nextSession, null);
@@ -174,12 +209,12 @@ try {
   const draftCatalog = await call('/api/courses?q=RL01+fixture+course', alice);
   assert.deepEqual(draftCatalog[0].schedules, []);
   assert.equal((await myWeek(bob)).unassignedCourses[0].status, 'WAITING_CLASS');
-  const beforeStart = await call(`${base}/timetable?weekStart=2034-12-25&scheduleId=${rl01.id}`);
+  const beforeStart = await call(`${base}/timetable?weekStart=${classDate(-7)}&scheduleId=${rl01.id}`);
   assert.equal(beforeStart.sessions.length, 0);
-  const afterEnd = await call(`${base}/timetable?weekStart=2035-02-05&scheduleId=${rl01.id}`);
+  const afterEnd = await call(`${base}/timetable?weekStart=${classDate(35)}&scheduleId=${rl01.id}`);
   assert.equal(afterEnd.sessions.length, 0);
   const preview = await call(`${base}/publish-preview?scheduleIds=${rl01.id},${rl02.id}`);
-  assert.deepEqual([preview.classCount, preview.draftCount, preview.publishedCount, preview.sessionCount, preview.studentCount], [2, 2, 0, 10, 2]);
+  assert.deepEqual([preview.classCount, preview.draftCount, preview.publishedCount, preview.sessionCount, preview.studentCount], [2, 2, 0, 11, 2]);
   const scopedPreview = await call(`${base}/publish-preview?scheduleIds=${rl01.id},${rl02.id}`, teacherA);
   assert.equal(scopedPreview.classCount, 1);
   assert.equal(scopedPreview.issues[0].severity, 'error');
@@ -221,6 +256,68 @@ try {
   assert((await myWeek(daniel)).sessions.every((session: { scheduleId: string }) => session.scheduleId === rl02.id));
   console.log('PASS publish preview, draft privacy, publication notices, timetable and email retry summary');
 
+  assert.equal(publishedWeek.weekStart, week);
+  assert.equal(publishedWeek.weekEnd, classDate(13));
+  assert.equal(publishedWeek.startDate, publishedWeek.weekStart);
+  assert.equal(publishedWeek.endDate, publishedWeek.weekEnd);
+  assert.equal(publishedWeek.days.length, 7);
+  const defaultWeek = await call(studentTimetable, alice);
+  assert(defaultWeek.weekStart <= today && today <= defaultWeek.weekEnd);
+  assert.equal(defaultWeek.days.length, 7);
+
+  const [rangeA, rangeB] = await Promise.all([call(rangePath, alice), call(rangePath, daniel)]);
+  const expectedCourse = (course: typeof courseA) => ({
+    courseId: course.id, courseTitle: course.title, instructor: course.instructor,
+  });
+  assert.deepEqual(rangeA.courses, [expectedCourse(courseA)]);
+  assert.deepEqual([...rangeB.courses].sort((a, b) => a.courseId.localeCompare(b.courseId)),
+    [expectedCourse(courseA), expectedCourse(courseB)].sort((a, b) => a.courseId.localeCompare(b.courseId)));
+  const expectedDates = [0, 7, 14, 21, 28].map(classDate);
+  for (const [range, schedule] of [[rangeA, rl01], [rangeB, rl02]]) {
+    assert.equal(range.today, today);
+    assert.equal(range.startDate, classDate(0));
+    assert.equal(range.endDate, classDate(34));
+    assert.equal(range.days.length, 35);
+    assert.equal(range.days[0].date, range.startDate);
+    assert.equal(range.days.at(-1)?.date, range.endDate);
+    assert.deepEqual(range.sessions.map((session: { date: string }) => session.date),
+      schedule.id === rl01.id ? [...expectedDates, extraDate].sort() : expectedDates);
+    assert(range.sessions.every((session: { scheduleId: string }) => session.scheduleId === schedule.id));
+    assert.deepEqual(range.nextSession, range.sessions[0]);
+  }
+  const extraMonthStart = `${extraDate.slice(0, 7)}-01`;
+  const [extraYear, extraMonth] = extraDate.split('-').map(Number);
+  const extraMonthEnd = new Date(Date.UTC(extraYear, extraMonth, 0)).toISOString().slice(0, 10);
+  const [monthView, timelineView] = await Promise.all([
+    call(timetableRange(extraMonthStart, extraMonthEnd), alice),
+    call(`${timetableRange(today, classDate(34))}&courseId=${courseA.id}`, alice),
+  ]);
+  const extraSessions = monthView.sessions.filter((session: { date: string }) => session.date === extraDate);
+  assert.equal(extraSessions.length, 1);
+  const [extraSession] = extraSessions;
+  assert.deepEqual([extraSession.date, extraSession.startTime, extraSession.endTime, extraSession.overrideId],
+    [extraDate, '18:00', '19:00', draftExtra.override.id]);
+  assert.deepEqual(timelineView.sessions.find((session: { id: string }) => session.id === extraSession.id), extraSession);
+  assert.equal((await call(timetableRange(extraDate, extraDate), daniel)).sessions.length, 0);
+  const filtered = await call(`${rangePath}&courseId=${courseA.id}`, daniel);
+  assert.deepEqual(filtered.courses, rangeB.courses);
+  assert.deepEqual(filtered.sessions, []);
+  assert.equal(filtered.nextSession, null);
+  assert.equal(filtered.unassignedCourses[0].courseId, courseA.id);
+  assert.deepEqual((await call(`${rangePath}&courseId=ALL`, daniel)).sessions, rangeB.sessions);
+  const upcoming = await call(timetableRange(today, today), alice);
+  assert.deepEqual(upcoming.sessions, []);
+  assert.deepEqual(upcoming.nextSession, rangeA.nextSession);
+  assert.equal((await call(timetableRange(today, dateFrom(todayMs, 119)), alice)).days.length, 120);
+  for (const path of [
+    timetableRange(today, dateFrom(todayMs, 120)), timetableRange(classDate(1), classDate(0)),
+    timetableRange('2035-02-30', today), `${studentTimetable}?startDate=${today}`,
+    `${studentTimetable}?startDate=&endDate=${today}`, `${rangePath}&startDate=${today}`,
+  ]) {
+    await call(path, alice, { expect: 400 });
+  }
+  console.log('PASS 35-day RL01/RL02 visibility, course filtering, next session outside range and 120-day validation');
+
   const details = (scheduleId: string, date: string, user = admin, expect = 200) =>
     call(`${base}/${scheduleId}/session-detail?date=${date}`, user, { expect });
   const attendance = (scheduleId: string, date: string, user = admin, expect = 200, student = alice) =>
@@ -243,7 +340,7 @@ try {
       studentEmail: alice.email, sessionDate: week, reason: 'Fixture absence',
     },
   });
-  const moved = '2035-01-09';
+  const moved = classDate(8);
   const change = () => call(`${base}/${rl01.id}/overrides`, teacherA, {
     method: 'POST', expect: 201,
     body: { type: 'RESCHEDULED', originalDate: week, sessionDate: moved, time: '18:00 - 19:00', meetLink: 'https://meet.example.test/moved' },
@@ -263,7 +360,13 @@ try {
     assert.deepEqual(deliveries.at(-1)?.to, [alice.email]);
   }
   assert.deepEqual(await notices('SCHEDULE_CHANGED'), [alice.id]);
-  await call(`${base}/${rl01.id}`, teacherA, { method: 'PUT', body: { days: 'Thứ 3', startDate: '2035-01-15' } });
+  const movedRange = await call(rangePath, alice);
+  assert(!movedRange.sessions.some((session: { date: string }) => session.date === week));
+  const replacement = movedRange.sessions.find((session: { date: string }) => session.date === moved);
+  assert.equal(replacement.status, 'RESCHEDULED');
+  assert.equal(replacement.originalDate, week);
+  assert.deepEqual((await call(rangePath, daniel)).sessions, rangeB.sessions);
+  await call(`${base}/${rl01.id}`, teacherA, { method: 'PUT', body: { days: 'Thứ 3', startDate: classDate(14) } });
   const timetable = await call(`${base}/timetable?weekStart=${week}&semester=${semester}&publishStatus=PUBLISHED`);
   assert.deepEqual(timetable.sessions.map((row: { scheduleId: string; date: string }) => [row.scheduleId, row.date]), [[rl02.id, week], [rl01.id, moved]]);
   assert.equal(timetable.sessions[1].overrideType, 'RESCHEDULED');
@@ -281,13 +384,93 @@ try {
   const override = (body: Record<string, unknown>) => call(`${base}/${rl01.id}/overrides`, teacherA, {
     method: 'POST', expect: 201, body: { ...body, notifyEmail: false },
   });
-  await override({ type: 'MAKEUP', sessionDate: '2035-02-06', time: '09:00 - 10:00' });
-  await override({ type: 'CANCELLED', originalDate: '2035-02-07', sessionDate: '2035-02-07' });
-  const outside = await call(`${base}/timetable?weekStart=2035-02-05&scheduleId=${rl01.id}`);
+  await override({ type: 'MAKEUP', sessionDate: classDate(36), time: '09:00 - 10:00' });
+  await override({ type: 'CANCELLED', originalDate: classDate(37), sessionDate: classDate(37) });
+  const outside = await call(`${base}/timetable?weekStart=${classDate(35)}&scheduleId=${rl01.id}`);
   assert.deepEqual(outside.sessions.map((row: { overrideType: string }) => row.overrideType), ['MAKEUP', 'CANCELLED']);
   assert.equal(outside.sessions[1].meetLink, '');
+  const overrideRange = await call(timetableRange(classDate(4), classDate(38)), alice);
+  assert.equal(overrideRange.sessions.find((row: { date: string }) => row.date === classDate(36)).status, 'MAKEUP');
+  const cancelled = overrideRange.sessions.find((row: { date: string }) => row.date === classDate(37));
+  assert.equal(cancelled.status, 'CANCELLED');
+  assert.equal(cancelled.meetLink, '');
   assert.deepEqual(await notices('SCHEDULE_CHANGED'), [alice.id, alice.id, alice.id]);
   console.log(`PASS makeup/cancelled overrides outside date range and web notification with email disabled (${mockMail ? 'mock mail' : 'SMTP absent'})`);
+
+  const beforeQuickEmails = deliveries.length;
+  const liveSingle = { ...single, sessionDate: classDate(38) };
+  const liveExtra = await quick(rl01.id, liveSingle);
+  assert.equal(liveExtra.emailSummary.total, 1);
+  assert.equal(liveExtra.emailSummary.sent, mockMail ? 1 : 0);
+  const duplicate = await quick(rl01.id, liveSingle);
+  assert.equal(duplicate.override.id, liveExtra.override.id);
+  assert.equal(deliveries.length - beforeQuickEmails, mockMail ? 1 : 0);
+  assert.deepEqual(await notices('SCHEDULE_CHANGED'), [alice.id, alice.id, alice.id, alice.id]);
+  await quick(rl01.id, { ...liveSingle, startTime: '18:30', endTime: '19:30' }, teacherA, 409);
+  const secondExtra = await quick(rl01.id, { ...liveSingle, startTime: '19:00', endTime: '20:00' });
+  assert.equal(secondExtra.emailSummary.sent, mockMail ? 1 : 0);
+  assert.deepEqual((await call(timetableRange(liveSingle.sessionDate, liveSingle.sessionDate), alice)).sessions
+    .map((session: { overrideId: string }) => session.overrideId), [liveExtra.override.id, secondExtra.override.id]);
+
+  const recordedDate = classDate(15);
+  assert.equal((await attendance(rl01.id, recordedDate, teacherA)).savedCount, 1);
+  const recurring = {
+    mode: 'recurring', days: ['T2', 'Thứ 5'], startDate: classDate(63), endDate: classDate(77), startTime: '18:00', endTime: '19:00',
+  };
+  await quick(rl01.id, {
+    ...recurring, days: 'T2', startDate: classDate(35), endDate: classDate(56), startTime: '19:00', endTime: '20:00',
+  }, teacherA, 409);
+  const repeated = await quick(rl01.id, recurring, teacherA, 200);
+  assert(repeated.createdCount > 1);
+  assert.equal(repeated.createdCount, repeated.sessionsPreview.length);
+  for (const session of repeated.sessionsPreview) {
+    assert.equal(session.startTime, '18:00');
+    assert.equal(session.endTime, '19:00');
+  }
+  assert.deepEqual((await call(timetableRange(recurring.startDate, recurring.endDate), alice)).sessions.map((session: { date: string }) => session.date),
+    repeated.sessionsPreview.map((session: { date: string }) => session.date));
+  const retained = await details(rl01.id, recordedDate, teacherA);
+  assert.equal(retained.session.time, '19:00 - 20:30');
+  assert.equal(retained.session.overrideType, null);
+  assert.equal(retained.students[0].attendanceStatus, 'LATE');
+  const retainedMoved = await details(rl01.id, moved, teacherA);
+  assert.equal(retainedMoved.recordings[0].id, recording.id);
+  assert.equal(retainedMoved.absenceRequests[0].id, absence.id);
+
+  const legacyCode = await call(`${base}/${oldSchedule.id}`, admin, { method: 'PUT', body: { code: 'RL-OLD' } });
+  assert.equal(legacyCode.schedule.meetLink, oldSchedule.meetLink);
+  const reassigned = await call(`${base}/${oldSchedule.id}`, admin, { method: 'PUT', body: { days: 'T6', time: '09:00 - 10:00' } });
+  assert.equal(reassigned.schedule.startDate, oldSchedule.startDate);
+  assert.equal(reassigned.schedule.endDate, oldSchedule.endDate);
+  assert.equal(reassigned.schedule.meetLink, oldSchedule.meetLink);
+  assert.equal((await prisma.enrollment.findFirstOrThrow({ where: { userId: legacy.id } })).registeredScheduleId, oldSchedule.id);
+  assert.equal((await call(`${base}?scheduleId=${oldSchedule.id}`)).items[0].needsClassAssignment, false);
+
+  const dateAlreadyTaught = dateFrom(todayMs, -7);
+  const { schedule: historic } = await create('RL-HISTORY', courseSameTeacher.id, teacherA, {
+    days: dateAlreadyTaught, startDate: dateAlreadyTaught, endDate: dateAlreadyTaught, time: '08:00 - 09:00',
+  });
+  await quick(historic.id, {
+    ...recurring, days: 'T6', startTime: '10:00', endTime: '11:00', meetLink: 'https://meet.example.test/updated',
+  }, teacherA, 200);
+  const historicalSession = (await details(historic.id, dateAlreadyTaught, teacherA)).session;
+  assert.equal(historicalSession.time, historic.time);
+  assert.equal(historicalSession.meetLink, historic.meetLink);
+  assert.equal(historicalSession.changeType, null);
+  console.log('PASS quick sessions, draft and published range views, email deduplication, recurrence and legacy reassignment');
+
+  const horizon = dateFrom(todayMs, 90);
+  const beyondHorizon = dateFrom(todayMs, 91);
+  await addEnrollment(courseSameTeacher.id, bob.id, later.id);
+  const startLater = (date: string) => prisma!.schedule.update({
+    where: { id: later.id },
+    data: { isPublished: true, days: date, startDate: date, endDate: date },
+  });
+  await startLater(beyondHorizon);
+  assert.equal((await call(timetableRange(today, today), bob)).nextSession, null);
+  await startLater(horizon);
+  assert.equal((await call(timetableRange(today, today), bob)).nextSession.date, horizon);
+  console.log('PASS next session includes day +90 and excludes day +91');
 } finally {
   globalThis.fetch = originalFetch;
   if (server) await new Promise<void>((done) => server!.close(() => done()));
