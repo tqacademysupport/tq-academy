@@ -4,6 +4,7 @@ import { mentionsLegacyPayments } from '@/lib/legacyPayments'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchAllItems, parsePageResult, PageResult } from '@/lib/pagination';
 import { getClientCache, invalidateClientCache, setClientCache } from '@/lib/clientCache';
+import type { VerifiedProgress } from '@/components/schedule/types';
 
 export interface Schedule {
   id: string;
@@ -25,12 +26,12 @@ export interface Schedule {
   note?: string;
 }
 
-export interface Enrollment {
+export interface Enrollment extends VerifiedProgress {
   courseId: string;
   userId: string;
   userName?: string;
   userEmail?: string;
-  completedCurriculumIndexes: number[]; // Store indexes of completed curriculum items
+  completedCurriculumIndexes: number[]; // Legacy curriculum checklist
   registeredSchedule?: Schedule;
   registeredScheduleId?: string;
   registeredSchedules?: Schedule[];

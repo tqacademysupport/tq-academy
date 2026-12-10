@@ -209,9 +209,8 @@ export default function AcademyPage() {
 
     for (const c of enrolledCourses) {
       const enr = enrollments.find((e) => e.courseId === c.id);
-      const count = c.curriculum?.length || c.lessons || 0;
-      totalLessons += count;
-      completedLessons += enr?.completedCurriculumIndexes?.length || 0;
+      totalLessons += enr?.totalProgressSessions ?? 0;
+      completedLessons += enr?.verifiedSessionsCount ?? 0;
     }
 
     const progressPercent =
@@ -416,9 +415,8 @@ export default function AcademyPage() {
                   {filteredCourses.map((course) => {
                     const enrolled = purchasedCourseIds.has(course.id);
                     const enr = enrollments.find((e) => e.courseId === course.id);
-                    const total = course.curriculum?.length || course.lessons || 0;
-                    const done = enr?.completedCurriculumIndexes?.length || 0;
-                    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+                    const total = enr?.totalProgressSessions ?? (course.curriculum?.length || course.lessons || 0);
+                    const pct = enr?.progressPercent ?? 0;
                     const scheduleCount = course.schedules?.length || 0;
 
                     return (

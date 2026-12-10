@@ -57,8 +57,8 @@ export default function DashboardPage() {
     let completedLessons = 0
     for (const c of myEnrolledCourses) {
       const enr = enrollments.find((e) => e.courseId === c.id)
-      totalLessons += c.curriculum?.length || c.lessons || 0
-      completedLessons += enr?.completedCurriculumIndexes?.length || 0
+      totalLessons += enr?.totalProgressSessions ?? 0
+      completedLessons += enr?.verifiedSessionsCount ?? 0
     }
     const percent =
       totalLessons > 0 ? Math.min(100, Math.round((completedLessons / totalLessons) * 100)) : 0
@@ -204,7 +204,7 @@ export default function DashboardPage() {
             hintHref: ROUTES.my_courses,
           },
           {
-            label: 'Bài học hoàn thành',
+            label: 'Buổi học đã xác nhận',
             value: `${fmt(studentProgress.completedLessons)}/${fmt(studentProgress.totalLessons)}`,
             icon: 'task_alt',
             toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
@@ -448,9 +448,7 @@ export default function DashboardPage() {
                 <div className="space-y-3">
                   {myEnrolledCourses.map((course) => {
                     const enr = enrollments.find((e) => e.courseId === course.id)
-                    const total = course.curriculum?.length || course.lessons || 0
-                    const done = enr?.completedCurriculumIndexes?.length || 0
-                    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
+                    const pct = enr?.progressPercent ?? 0
                     return (
                       <div
                         key={course.id}

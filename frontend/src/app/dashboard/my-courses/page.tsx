@@ -8,6 +8,7 @@ import { useRole } from '@/context/RoleContext';
 import {
   StudentMyClassItem,
   StudentTimetableResponse,
+  VerifiedProgress,
   apiFetch,
   formatDateVi,
 } from '@/components/schedule/types';
@@ -15,8 +16,32 @@ import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 const MySwal = withReactContent(Swal);
 
+function CourseProgress({ progress }: { progress?: VerifiedProgress }) {
+  const { verifiedSessionsCount, totalProgressSessions, progressPercent } = progress ?? {};
+  const hasProgress = verifiedSessionsCount != null && totalProgressSessions != null && progressPercent != null;
+  const label = hasProgress
+    ? `${verifiedSessionsCount}/${totalProgressSessions} buổi đã hoàn thành · ${progressPercent}%`
+    : 'Đang cập nhật tiến độ';
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">{label}</p>
+      <div
+        role="progressbar"
+        aria-label="Tiến độ học tập"
+        aria-valuenow={hasProgress ? progressPercent : undefined}
+        aria-valuetext={label}
+        className="h-1.5 overflow-hidden rounded-full bg-surface-variant/50"
+      >
+        <div className="h-full rounded-full bg-[#146B34]" style={{ width: `${progressPercent ?? 0}%` }} />
+      </div>
+      <p className="text-xs text-on-surface-variant">Tiến độ do giảng viên cập nhật</p>
+    </div>
+  );
+}
+
 export default function MyCoursesPage() {
-  const { courses, purchasedCourseIds, enrollments, isLoaded, updateEnrollmentProgress } = useCourses();
+  const { courses, purchasedCourseIds, enrollments, isLoaded } = useCourses();
   const { user, settings } = useRole();
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
   const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
@@ -40,9 +65,12 @@ export default function MyCoursesPage() {
   }, []);
 
   const myClassByCourseId = useMemo(() => {
-    const map = new Map<string, StudentMyClassItem>();
+    const map = new Map<string, StudentMyClassItem[]>();
     for (const item of myClasses) {
-      if (item.courseId) map.set(item.courseId, item);
+      if (!item.courseId) continue;
+      const classes = map.get(item.courseId) ?? [];
+      classes.push(item);
+      map.set(item.courseId, classes);
     }
     return map;
   }, [myClasses]);
@@ -97,14 +125,6 @@ export default function MyCoursesPage() {
     window.open(link, '_blank', 'noopener,noreferrer');
   };
 
-  const handleToggleLesson = async (courseId: string, idx: number) => {
-    const enrollment = enrollments.find(e => e.courseId === courseId);
-    if (!enrollment) return;
-    const current = enrollment.completedCurriculumIndexes || [];
-    const newIndexes = current.includes(idx) ? current.filter(i => i !== idx) : [...current, idx];
-    await updateEnrollmentProgress(courseId, enrollment.userId, newIndexes);
-  };
-
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -145,18 +165,31 @@ export default function MyCoursesPage() {
           {myPurchasedCourses.map(course => {
             const isExpanded = expandedCourseId === course.id;
             const enrollment = enrollments.find(e => e.courseId === course.id);
-            const completedCurriculumIndexes = enrollment?.completedCurriculumIndexes || [];
-            const totalLessons = course.curriculum?.length || 0;
-            const completedLessons = completedCurriculumIndexes.length;
-            const progressPercentage = totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
-
             const assignedIds = new Set<string>([
               ...(enrollment?.registeredSchedules || []).map((s: any) => (typeof s === 'string' ? s : s?.id)).filter(Boolean),
               ...(enrollment?.registeredScheduleId ? [enrollment.registeredScheduleId] : []),
             ]);
             const assignedSchedules = (course.schedules || []).filter((s) => assignedIds.has(s.id));
-            const primarySchedule = assignedSchedules[0];
-            const classInfo = myClassByCourseId.get(course.id);
+            const primarySchedule = assignedSchedules.find((item) => item.id === enrollment?.registeredScheduleId)
+              ?? assignedSchedules[0];
+            const classes = myClassByCourseId.get(course.id) ?? [];
+            const classInfo = classes.find((item) => item.scheduleId && item.scheduleId === enrollment?.registeredScheduleId)
+              ?? classes.find((item) => item.scheduleId && assignedIds.has(item.scheduleId))
+              ?? (assignedIds.size === 0 ? classes[0] : undefined);
+            const progress = classInfo?.progressPercent != null ? classInfo : enrollment;
+            const curriculum = course.curriculum ?? [];
+            const roadmap = Array.from(
+              { length: progress?.totalProgressSessions || curriculum.length },
+              (_, index) => curriculum[index] || `Buổi ${index + 1}`,
+            );
+            const verifiedIndexes = new Set(progress?.verifiedCurriculumIndexes);
+            for (const completion of progress?.verifiedCompletions ?? []) {
+              if (completion.curriculumIndex != null) {
+                verifiedIndexes.add(completion.curriculumIndex);
+              } else if (completion.sessionNumber != null && completion.sessionNumber > 0) {
+                verifiedIndexes.add(completion.sessionNumber - 1);
+              }
+            }
 
             const classCode = classInfo?.scheduleCode || primarySchedule?.code || null;
             const classStartDate = classInfo?.startDate || (primarySchedule as any)?.startDate || null;
@@ -211,14 +244,7 @@ export default function MyCoursesPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 pt-1">
-                        <div className="flex-1 bg-surface-variant/50 rounded-full h-1.5 overflow-hidden">
-                          <div className="bg-[#146B34] h-1.5 rounded-full" style={{ width: `${progressPercentage}%` }} />
-                        </div>
-                        <span className="text-xs font-bold text-[#146B34] dark:text-emerald-300 tabular-nums shrink-0">
-                          {progressPercentage}%
-                        </span>
-                      </div>
+                      <CourseProgress progress={progress} />
                     </div>
 
                     <div className="flex sm:flex-col gap-2 w-full sm:w-auto shrink-0">
@@ -309,32 +335,24 @@ export default function MyCoursesPage() {
                       Giảng viên: <span className="font-semibold text-[#146B34] dark:text-emerald-300">{course.instructor}</span>
                     </p>
 
-                    <div>
-                      <div className="flex justify-between items-end mb-1">
-                        <span className="text-xs font-bold text-on-surface">Tiến độ lộ trình</span>
-                        <span className="text-[#146B34] dark:text-emerald-300 font-bold text-sm">{progressPercentage}%</span>
-                      </div>
-                      <div className="w-full bg-surface-variant/50 rounded-full h-2 overflow-hidden">
-                        <div className="bg-[#146B34] h-2 rounded-full" style={{ width: `${progressPercentage}%` }} />
-                      </div>
-                    </div>
+                    <CourseProgress progress={progress} />
 
-                    {totalLessons > 0 && (
+                    {roadmap.length > 0 && (
                       <div className="bg-surface-variant/20 rounded-xl p-3 border border-outline-variant/30 space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
                         <h4 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">Lộ trình của bạn</h4>
-                        {course.curriculum.map((lesson, idx) => {
-                          const isCompleted = completedCurriculumIndexes.includes(idx);
+                        {roadmap.map((lesson, idx) => {
+                          const isVerified = verifiedIndexes.has(idx);
                           return (
                             <div
                               key={idx}
-                              className="flex items-start gap-2 cursor-pointer hover:bg-surface-variant/30 p-1.5 rounded-lg transition-colors"
-                              onClick={() => handleToggleLesson(course.id, idx)}
+                              className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-outline-variant/30 p-1.5 last:border-b-0"
                             >
-                              <span className={`material-symbols-outlined text-[16px] mt-0.5 ${isCompleted ? 'text-emerald-600' : 'text-outline-variant'}`}>
-                                {isCompleted ? 'check_circle' : 'radio_button_unchecked'}
-                              </span>
-                              <span className={`text-xs sm:text-sm select-none ${isCompleted ? 'text-on-surface-variant line-through opacity-70' : 'text-on-surface font-medium'}`}>
-                                {lesson}
+                              <span className="text-xs font-medium text-on-surface sm:text-sm">{lesson}</span>
+                              <span className={`inline-flex items-center gap-1 text-xs ${isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-on-surface-variant'}`}>
+                                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+                                  {isVerified ? 'check_circle' : 'pending'}
+                                </span>
+                                {isVerified ? 'Đã xác nhận' : 'Chưa xác nhận'}
                               </span>
                             </div>
                           );

@@ -61,6 +61,7 @@ model User {
   announcementsCreated    Announcement[]              @relation("AnnouncementAuthor")
   sessionAttendances      SessionAttendance[]
   assignmentSubmissions   AssignmentSubmission[]
+  sessionCompletions      SessionCompletion[]
 
   @@index([role])
   @@index([createdAt])
@@ -206,6 +207,7 @@ model Schedule {
   attendances    SessionAttendance[]
   sessions       ClassSession[]
   assignments    ClassAssignment[]
+  sessionCompletions SessionCompletion[]
 
   @@index([courseId])
   @@index([courseId, status])
@@ -329,6 +331,32 @@ model ScheduleSessionOverride {
   @@index([sessionDate])
 }
 
+model SessionCompletion {
+  id              String     @id @default(uuid())
+  enrollmentId    String
+  enrollment      Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  courseId        String
+  scheduleId      String
+  schedule        Schedule   @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId       String?
+  sessionNumber   Int?
+  sessionDate     String     // YYYY-MM-DD (Asia/Ho_Chi_Minh)
+  curriculumIndex Int?
+  status          String     @default("VERIFIED") // VERIFIED | REVOKED
+  verifiedById    String
+  verifiedByName  String     @default("")
+  verifiedAt      DateTime   @default(now())
+  note            String     @default("")
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @default(now()) @updatedAt
+
+  @@unique([enrollmentId, scheduleId, sessionDate])
+  @@index([scheduleId, sessionDate])
+  @@index([userId, courseId, status])
+}
+
 model Enrollment {
   id                         String           @id @default(uuid())
   courseId                   String
@@ -345,6 +373,7 @@ model Enrollment {
   updatedAt                  DateTime         @updatedAt
   classEnrollment            ClassEnrollment?
   lessonProgress             LessonProgress[]
+  sessionCompletions         SessionCompletion[]
 
   @@unique([courseId, userId])
   @@index([userId, createdAt])

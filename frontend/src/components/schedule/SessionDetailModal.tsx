@@ -5,6 +5,7 @@ import {
   ATTENDANCE_STATUS_OPTIONS,
   AttendanceStatus,
   OverrideResponse,
+  SessionCompletionResponse,
   SessionDetailResponse,
   SessionOverrideType,
   TIME_SLOTS_15M,
@@ -27,18 +28,31 @@ interface SessionDetailModalProps {
   onMutated: () => void
 }
 
-type DetailTab = 'attendance' | 'recordings' | 'absences' | 'override'
+type DetailTab = 'attendance' | 'completion' | 'recordings' | 'absences' | 'override'
 
 interface AttendanceDraftRow {
   status: AttendanceStatus
   note: string
 }
 
-export default function SessionDetailModal({
+export default function SessionDetailModal({ session, onClose, onMutated }: SessionDetailModalProps) {
+  if (!session) return null
+
+  return (
+    <SessionDetailPanel
+      key={`${session.scheduleId}/${getSessionDateIso(session)}`}
+      session={session}
+      onClose={onClose}
+      onMutated={onMutated}
+    />
+  )
+}
+
+function SessionDetailPanel({
   session,
   onClose,
   onMutated,
-}: SessionDetailModalProps) {
+}: Omit<SessionDetailModalProps, 'session'> & { session: TimetableSession }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('attendance')
   const [detail, setDetail] = useState<SessionDetailResponse | null>(null)
   const [loading, setLoading] = useState(false)
@@ -48,6 +62,8 @@ export default function SessionDetailModal({
   // Attendance state
   const [attendanceMap, setAttendanceMap] = useState<Record<string, AttendanceDraftRow>>({})
   const [savingAttendance, setSavingAttendance] = useState(false)
+  const [selectedCompletionIds, setSelectedCompletionIds] = useState<Set<string>>(() => new Set())
+  const [savingCompletion, setSavingCompletion] = useState(false)
 
   // Recording form state
   const [recTitle, setRecTitle] = useState('')
@@ -73,10 +89,10 @@ export default function SessionDetailModal({
   const [savingOverride, setSavingOverride] = useState(false)
   const [deletingOverride, setDeletingOverride] = useState(false)
 
-  const sessionDateIso = session ? getSessionDateIso(session) : ''
+  const sessionDateIso = getSessionDateIso(session)
   const scheduleId = session?.scheduleId || ''
 
-  const loadDetail = useCallback(async (schedId: string, dateIso: string) => {
+  const loadDetail = useCallback(async (schedId: string, dateIso: string, keepDrafts = false) => {
     setLoading(true)
     setError(null)
     try {
@@ -84,6 +100,7 @@ export default function SessionDetailModal({
         `/api/admin/schedules/${encodeURIComponent(schedId)}/session-detail?date=${encodeURIComponent(dateIso)}`
       )
       setDetail(data)
+      if (keepDrafts) return
 
       // Initialize attendance map
       const attDraft: Record<string, AttendanceDraftRow> = {}
@@ -123,15 +140,8 @@ export default function SessionDetailModal({
   }, [])
 
   useEffect(() => {
-    if (!session || !scheduleId || !sessionDateIso) return
-    setActiveTab('attendance')
-    setBanner(null)
-    setRecUrl('')
-    setRecDuration('')
-    setRecSummary('')
-    setOverrideType('RESCHEDULED')
-    void loadDetail(scheduleId, sessionDateIso)
-  }, [session, scheduleId, sessionDateIso, loadDetail])
+    if (scheduleId && sessionDateIso) void loadDetail(scheduleId, sessionDateIso)
+  }, [scheduleId, sessionDateIso, loadDetail])
 
   const attendanceCounts = useMemo(() => {
     const counts = { PRESENT: 0, LATE: 0, EXCUSED: 0, ABSENT: 0 }
@@ -141,15 +151,22 @@ export default function SessionDetailModal({
     return counts
   }, [attendanceMap])
 
-  if (!session) return null
-
   const activeSession = detail?.session || session
   const activeSchedule = detail?.schedule
   const badge = getSessionBadgeInfo(activeSession)
   const displayDate = detail?.sessionDate || sessionDateIso
+
+  useEffect(() => {
+    setSelectedCompletionIds(new Set())
+  }, [displayDate])
+
   const pendingAbsencesCount = (detail?.absenceRequests || []).filter(
     (r) => r.status === 'PENDING'
   ).length
+  const students = detail?.students ?? []
+  const selectedStudents = students.filter(
+    (student) => student.completionStatus !== 'VERIFIED' && selectedCompletionIds.has(student.userId)
+  )
 
   const handleMarkAllPresent = () => {
     setAttendanceMap((prev) => {
@@ -187,6 +204,47 @@ export default function SessionDetailModal({
       })
     } finally {
       setSavingAttendance(false)
+    }
+  }
+
+  const handleSaveCompletion = async (userIds: string[], completed: boolean) => {
+    if (!detail || !scheduleId || !displayDate || savingCompletion || userIds.length === 0) return
+    setSavingCompletion(true)
+    setBanner(null)
+    try {
+      const result = await apiFetch<SessionCompletionResponse>(
+        `/api/admin/schedules/${encodeURIComponent(scheduleId)}/session-completion`,
+        {
+          method: 'PUT',
+          body: {
+            sessionDate: displayDate,
+            sessionId: activeSession.sessionId ?? undefined,
+            sessionNumber: activeSession.sessionNumber ?? undefined,
+            curriculumIndex: activeSession.curriculumIndex ?? undefined,
+            records: userIds.map((userId) => ({ userId, completed })),
+          },
+        }
+      )
+      if (!result?.success) throw new Error('Không nhận được kết quả xác nhận từ máy chủ.')
+      setSelectedCompletionIds((previous) => {
+        const next = new Set(previous)
+        for (const userId of userIds) next.delete(userId)
+        return next
+      })
+      setBanner({
+        tone: 'success',
+        text: completed
+          ? `Đã xác nhận hoàn thành cho ${result.verifiedCount} học viên.`
+          : `Đã hủy xác nhận cho ${result.revokedCount} học viên.`,
+      })
+      await loadDetail(scheduleId, displayDate, true)
+    } catch (err) {
+      setBanner({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Không thể cập nhật xác nhận hoàn thành.',
+      })
+    } finally {
+      setSavingCompletion(false)
     }
   }
 
@@ -404,7 +462,7 @@ export default function SessionDetailModal({
           </button>
         </div>
 
-        {/* 4 Action Tabs */}
+        {/* Action Tabs */}
         <div className="flex items-center gap-1 overflow-x-auto border-b border-outline-variant px-5 pt-2">
           {(
             [
@@ -413,6 +471,11 @@ export default function SessionDetailModal({
                 label: 'Điểm danh',
                 icon: 'how_to_reg',
                 count: detail?.students?.length ?? 0,
+              },
+              {
+                id: 'completion',
+                label: 'Xác nhận hoàn thành',
+                icon: 'verified',
               },
               {
                 id: 'recordings',
@@ -443,6 +506,9 @@ export default function SessionDetailModal({
             <button
               key={tab.id}
               type="button"
+              aria-pressed={activeTab === tab.id}
+              disabled={(savingCompletion && tab.id !== 'completion') ||
+                (tab.id === 'completion' && (savingAttendance || savingRec || Boolean(reviewingId) || savingOverride || deletingOverride))}
               onClick={() => setActiveTab(tab.id)}
               className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-bold transition-colors ${
                 activeTab === tab.id
@@ -471,6 +537,7 @@ export default function SessionDetailModal({
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {banner && (
             <div
+              role={banner.tone === 'error' ? 'alert' : 'status'}
               className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-xs font-medium ${
                 banner.tone === 'success'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
@@ -502,7 +569,7 @@ export default function SessionDetailModal({
               <p className="text-sm font-semibold text-rose-800 dark:text-rose-200">{error}</p>
               <button
                 type="button"
-                onClick={() => loadDetail(scheduleId, displayDate)}
+                onClick={() => loadDetail(scheduleId, displayDate, Boolean(detail) && activeTab === 'completion')}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container"
               >
                 <span className="material-symbols-outlined text-[15px]">refresh</span>
@@ -614,6 +681,94 @@ export default function SessionDetailModal({
                 </div>
               )}
             </div>
+          ) : activeTab === 'completion' ? (
+            <section className="space-y-3" aria-labelledby="session-completion-heading">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container/40 px-4 py-3">
+                <div>
+                  <h3 id="session-completion-heading" className="text-sm font-bold text-on-surface">
+                    Mã lớp {activeSchedule?.code || getSessionCode(activeSession)}
+                  </h3>
+                  <p className="text-xs text-on-surface-variant">
+                    {students.filter((student) => student.completionStatus === 'VERIFIED').length}/{students.length} học viên đã được xác nhận
+                  </p>
+                </div>
+                {students.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={savingCompletion || selectedStudents.length === 0}
+                    onClick={() => handleSaveCompletion(selectedStudents.map((student) => student.userId), true)}
+                    className="btn-primary rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50"
+                  >
+                    {savingCompletion ? 'Đang lưu...' : 'Xác nhận hoàn thành đã chọn'}
+                    {selectedStudents.length > 0 && ` (${selectedStudents.length})`}
+                  </button>
+                )}
+              </div>
+              {students.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-outline-variant p-8 text-center text-sm text-on-surface-variant">
+                  Chưa có học viên nào trong lớp này.
+                </p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {students.map((student) => {
+                    const isVerified = student.completionStatus === 'VERIFIED'
+                    return (
+                      <li key={student.userId} className="flex items-start gap-3 rounded-xl border border-outline-variant bg-surface p-3.5">
+                        {!isVerified && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn học viên ${student.name} (${student.studentCode || student.email})`}
+                            checked={selectedCompletionIds.has(student.userId)}
+                            disabled={savingCompletion}
+                            onChange={(event) => {
+                              const checked = event.target.checked
+                              setSelectedCompletionIds((previous) => {
+                                const next = new Set(previous)
+                                if (checked) next.add(student.userId)
+                                else next.delete(student.userId)
+                                return next
+                              })
+                            }}
+                            className="mt-1 h-4 w-4 shrink-0 rounded border-outline-variant text-primary focus:ring-primary"
+                          />
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-semibold text-on-surface">{student.name}</p>
+                            <p className="text-xs text-on-surface-variant">Mã học viên: {student.studentCode || 'Chưa có mã'}</p>
+                            <p className="break-all text-xs text-on-surface-variant">{student.email}</p>
+                            <p className={`mt-2 inline-flex items-center gap-1 text-xs font-semibold ${isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-on-surface-variant'}`}>
+                              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+                                {isVerified ? 'check_circle' : 'pending'}
+                              </span>
+                              {isVerified ? 'Đã xác nhận' : 'Chưa xác nhận'}
+                            </p>
+                            {isVerified && (
+                              <div className="space-y-1 text-xs text-on-surface-variant">
+                                {student.verifiedByName && <p>Người xác nhận: {student.verifiedByName}</p>}
+                                {student.verifiedAt && (
+                                  <p>Thời điểm: <time dateTime={student.verifiedAt}>{formatDateTimeVi(student.verifiedAt)}</time></p>
+                                )}
+                                {student.completionNote && <p className="break-words">Ghi chú: {student.completionNote}</p>}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`${isVerified ? 'Hủy xác nhận' : 'Xác nhận hoàn thành'} cho ${student.name}`}
+                            disabled={savingCompletion}
+                            onClick={() => handleSaveCompletion([student.userId], !isVerified)}
+                            className="rounded-lg border border-outline-variant px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50"
+                          >
+                            {isVerified ? 'Hủy xác nhận' : 'Xác nhận hoàn thành'}
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
           ) : activeTab === 'recordings' ? (
             <div className="space-y-5">
               {/* Existing recordings */}

@@ -3897,11 +3897,11 @@ const parsePublicationScheduleIds = (value: unknown): string[] =>
   [...new Set((Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [])
     .filter((id): id is string => typeof id === 'string').map((id) => id.trim()).filter(Boolean))];
 
-type ScheduleRecipient = { id: string; name: string; email: string };
+type ScheduleRecipient = { id: string; name: string; email: string; studentCode?: string | null };
 async function scheduleRecipientsById(tx: Prisma.TransactionClient, schedules: { id: string; courseId: string }[]) {
   const enrollments = await tx.enrollment.findMany({
     where: { courseId: { in: [...new Set(schedules.map((schedule) => schedule.courseId))] } },
-    include: { user: { select: { id: true, name: true, email: true } } },
+    include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
   });
   const courseBySchedule = new Map(schedules.map((schedule) => [schedule.id, schedule.courseId]));
   const recipients = new Map<string, ScheduleRecipient[]>();
@@ -4954,12 +4954,74 @@ app.delete('/api/admin/schedules/:id/overrides/:overrideId', authenticateToken, 
 
 const attendanceStatuses = new Set(['PRESENT', 'ABSENT', 'EXCUSED', 'LATE']);
 
+const verifiedSessionCompletions = {
+  where: { status: 'VERIFIED' },
+  select: { sessionDate: true, sessionNumber: true, curriculumIndex: true, verifiedByName: true, verifiedAt: true },
+  orderBy: [{ sessionDate: 'asc' }, { scheduleId: 'asc' }],
+} satisfies Prisma.Enrollment$sessionCompletionsArgs;
+
+type VerifiedCompletion = Prisma.SessionCompletionGetPayload<{ select: typeof verifiedSessionCompletions.select }>;
+
+function readEnrollmentArray(value: string): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function verifiedProgress(
+  completions: VerifiedCompletion[],
+  course: { curriculum: string; lessons: number },
+  schedule?: { totalSessions: number },
+) {
+  const completedIndexes = new Set<number>();
+  const verifiedCompletions = completions.filter(({ curriculumIndex }) => {
+    if (curriculumIndex === null) return true;
+    if (completedIndexes.has(curriculumIndex)) return false;
+    completedIndexes.add(curriculumIndex);
+    return true;
+  });
+  const verifiedSessionsCount = verifiedCompletions.length;
+  const totalProgressSessions = schedule?.totalSessions || readEnrollmentArray(course.curriculum).length || course.lessons || 0;
+  const verifiedCurriculumIndexes = [...completedIndexes].sort((a, b) => a - b);
+  return {
+    verifiedSessionsCount, totalProgressSessions, verifiedCurriculumIndexes, verifiedCompletions,
+    progressPercent: totalProgressSessions > 0 ? Math.min(100, Math.round(verifiedSessionsCount / totalProgressSessions * 100)) : 0,
+  };
+}
+
+function enrollmentProgressSchedule(
+  enrollment: { registeredScheduleId: string | null; registeredScheduleIds: string },
+  schedules: { id: string; status: string; totalSessions: number }[],
+) {
+  const assigned = parseScheduleIds(enrollment);
+  return assigned.map((id) => schedules.find((schedule) => schedule.id === id && schedule.status !== 'CANCELLED'))
+    .find((schedule) => schedule !== undefined);
+}
+
 const findTimetableSession = (schedule: TimetableSchedule, date: string, enrolledCount = 0) => {
   const sameDay = buildTimetableSessions([schedule], getWeekWindow(date), new Map([[schedule.id, enrolledCount]]))
     .filter((session) => session.date === date);
   return sameDay.find((session) => session.overrideId && !session.isCancelled) ||
     sameDay.find((session) => !session.isCancelled) || sameDay[0];
 };
+
+function completionSessionWhere(session: TimetableSession): Prisma.SessionCompletionWhereInput {
+  const matches: Prisma.SessionCompletionWhereInput[] = [{ sessionDate: session.date }];
+  if (session.sessionId) matches.push({ sessionId: session.sessionId });
+  if (session.originalDate) matches.push({ sessionDate: session.originalDate, sessionId: null });
+  return { OR: matches };
+}
+
+function completionsByUser<T extends { userId: string; sessionDate: string }>(records: T[], sessionDate: string) {
+  const matches = new Map<string, T>();
+  for (const record of records) {
+    if (record.sessionDate === sessionDate || !matches.has(record.userId)) matches.set(record.userId, record);
+  }
+  return matches;
+}
 
 app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
@@ -4983,8 +5045,12 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
       .flatMap((override) => override.type === 'MAKEUP'
         ? [scheduleOverrideSubject(schedule, override), quickSessionSubject(schedule, override)]
         : [scheduleOverrideSubject(schedule, override)])];
-    const [attendance, recordings, absenceRequests, emailLogs] = await Promise.all([
+    const [attendance, completions, recordings, absenceRequests, emailLogs] = await Promise.all([
       prisma.sessionAttendance.findMany({ where: { scheduleId, sessionDate: { in: dates } } }),
+      prisma.sessionCompletion.findMany({
+        where: { scheduleId, courseId: schedule.courseId, ...completionSessionWhere(session) },
+        orderBy: { verifiedAt: 'desc' },
+      }),
       prisma.sessionRecording.findMany({ where: { scheduleId, sessionDate: { in: dates } }, orderBy: { createdAt: 'desc' } }),
       prisma.absenceRequest.findMany({ where: { scheduleId, sessionDate: { in: dates } }, orderBy: { createdAt: 'desc' } }),
       prisma.emailLog.findMany({
@@ -5002,9 +5068,16 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
         attendanceByUser.set(record.userId, record);
       }
     }
-    const students = members.map(({ id, name, email }) => {
+    const completionByUser = completionsByUser(completions, sessionDate);
+    const students = members.map(({ id, name, email, studentCode }) => {
       const record = attendanceByUser.get(id);
-      return { userId: id, name, email, attendanceStatus: record?.status ?? null, attendanceNote: record?.note ?? '' };
+      const completion = completionByUser.get(id);
+      return {
+        userId: id, name, email, studentCode, attendanceStatus: record?.status ?? null, attendanceNote: record?.note ?? '',
+        completionStatus: completion?.status === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED',
+        verifiedByName: completion?.verifiedByName ?? null, verifiedAt: completion?.verifiedAt ?? null,
+        completionNote: completion?.note ?? '',
+      };
     });
     res.json({
       schedule: {
@@ -5070,6 +5143,84 @@ app.put('/api/admin/schedules/:id/attendance', authenticateToken, requireAdminOr
   } catch (error) {
     console.error('PUT /api/admin/schedules/:id/attendance error:', error);
     res.status(500).json({ error: 'Không thể lưu điểm danh buổi học.' });
+  }
+});
+
+app.put('/api/admin/schedules/:id/session-completion', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const scheduleId = String(req.params.id);
+    const { sessionDate, sessionId, sessionNumber, curriculumIndex, records } = req.body || {};
+    if (typeof sessionDate !== 'string' || !isScheduleDate(sessionDate) || !Array.isArray(records) || !records.length ||
+        (sessionId != null && (typeof sessionId !== 'string' || !sessionId.trim())) ||
+        (sessionNumber != null && (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 2147483647)) ||
+        (curriculumIndex != null && (!Number.isInteger(curriculumIndex) || curriculumIndex < 0 || curriculumIndex > 2147483647))) {
+      return res.status(400).json({ error: 'Thông tin buổi học hoặc danh sách xác nhận không hợp lệ.' });
+    }
+    const recordsByUser = new Map<string, { completed: boolean; note?: string }>();
+    for (const record of records) {
+      if (typeof record?.userId !== 'string' || !record.userId.trim() || typeof record.completed !== 'boolean' ||
+          (record.note !== undefined && typeof record.note !== 'string')) {
+        return res.status(400).json({ error: 'Thông tin học viên hoặc trạng thái hoàn thành không hợp lệ.' });
+      }
+      recordsByUser.set(record.userId.trim(), { completed: record.completed, note: record.note?.trim() });
+    }
+
+    const verifiedById = res.locals.userId as string;
+    const result = await scheduleTransaction(async (tx) => {
+      const schedule = await tx.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
+      if (!schedule) return { status: 404, error: 'Không tìm thấy lớp học phần.' };
+      if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== verifiedById) {
+        return { status: 403, error: 'Không có quyền xác nhận hoàn thành cho lớp học phần này.' };
+      }
+      const session = findTimetableSession(schedule, sessionDate);
+      if (!session || session.isCancelled) {
+        return { status: 400, error: 'Chỉ có thể xác nhận hoàn thành cho buổi học có trong lịch và chưa bị hủy.' };
+      }
+      if (session.sessionId && sessionId != null && sessionId.trim() !== session.sessionId) {
+        return { status: 400, error: 'Mã buổi học không khớp với lịch đã chọn.' };
+      }
+
+      const enrollments = await tx.enrollment.findMany({
+        where: { courseId: schedule.courseId, userId: { in: [...recordsByUser.keys()] } },
+        select: { id: true, userId: true, registeredScheduleId: true, registeredScheduleIds: true },
+      });
+      if (enrollments.length !== recordsByUser.size || enrollments.some((enrollment) => !parseScheduleIds(enrollment).includes(scheduleId))) {
+        return { status: 400, error: 'Có học viên chưa được xếp vào lớp học phần này.' };
+      }
+      const verifier = await tx.user.findUniqueOrThrow({ where: { id: verifiedById }, select: { name: true } });
+      const existing = await tx.sessionCompletion.findMany({
+        where: { scheduleId, enrollmentId: { in: enrollments.map(({ id }) => id) }, ...completionSessionWhere(session) },
+        orderBy: { verifiedAt: 'desc' },
+      });
+      const existingByUser = completionsByUser(existing, sessionDate);
+      const verifiedAt = new Date();
+      const resolvedSessionNumber = session.sessionNumber ?? sessionNumber ?? undefined;
+      const resolvedCurriculumIndex = session.sessionNumber != null ? session.sessionNumber - 1 : curriculumIndex ??
+        (resolvedSessionNumber == null ? undefined : resolvedSessionNumber - 1);
+      const saved = [];
+      for (const { id: enrollmentId, userId } of enrollments) {
+        const record = recordsByUser.get(userId)!;
+        const data = {
+          status: record.completed ? 'VERIFIED' : 'REVOKED', note: record.note,
+          verifiedById, verifiedByName: verifier.name, verifiedAt,
+          sessionId: session.sessionId ?? sessionId?.trim(),
+          sessionNumber: resolvedSessionNumber, curriculumIndex: resolvedCurriculumIndex,
+        };
+        const previousDate = existingByUser.get(userId)?.sessionDate ?? sessionDate;
+        saved.push(await tx.sessionCompletion.upsert({
+          where: { enrollmentId_scheduleId_sessionDate: { enrollmentId, scheduleId, sessionDate: previousDate } },
+          create: { ...data, enrollmentId, courseId: schedule.courseId, scheduleId, sessionDate, userId },
+          update: { ...data, sessionDate },
+        }));
+      }
+      return { records: saved };
+    }, true);
+    if ('error' in result) return res.status(result.status ?? 500).json({ error: result.error });
+    const verifiedCount = result.records.filter((record) => record.status === 'VERIFIED').length;
+    res.json({ success: true, verifiedCount, revokedCount: result.records.length - verifiedCount, records: result.records });
+  } catch (error) {
+    console.error('PUT /api/admin/schedules/:id/session-completion error:', error);
+    res.status(500).json({ error: 'Không thể lưu xác nhận hoàn thành buổi học.' });
   }
 });
 
@@ -5482,7 +5633,10 @@ app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
     const data = await scheduleTransaction(async (tx) => {
       const enrollments = await tx.enrollment.findMany({
         where: { userId },
-        include: { course: { select: { title: true, instructor: true } } },
+        include: {
+          course: { select: { title: true, instructor: true, curriculum: true, lessons: true } },
+          sessionCompletions: verifiedSessionCompletions,
+        },
         orderBy: { createdAt: 'desc' },
       });
       const selectedEnrollments = courseId && courseId !== 'ALL'
@@ -5522,6 +5676,7 @@ app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
         room: schedule.room, meetLink: schedule.isPublished ? schedule.meetLink : '',
         isPublished: schedule.isPublished, sessionCount: schedule.sessions.length,
         scheduleState: schedule.isPublished ? 'PUBLISHED' : hasScheduleShift(schedule) ? 'DRAFT' : 'UNSCHEDULED',
+        ...verifiedProgress(enrollment.sessionCompletions, enrollment.course, schedule),
       }];
     }));
     const assignedSchedules: TimetableSchedule[] = [];
@@ -6509,18 +6664,22 @@ app.post('/api/resources/:id/buy', authenticateToken, async (req, res) => {
 
 app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const { courseId, completedIndexes } = req.body;
-    let userId = res.locals.userId;
-    
-    // If the caller provides a userId and they are an ADMIN/INSTRUCTOR, allow them to update other users
-    if (req.body.userId && req.body.userId !== userId) {
-      const caller = await (prisma as any).user.findUnique({ where: { id: userId } });
-      if (caller && (caller.role === 'ADMIN' || caller.role === 'INSTRUCTOR')) {
-        userId = req.body.userId;
-      }
+    const callerId = res.locals.userId as string;
+    const { courseId, completedIndexes, userId = callerId } = req.body || {};
+    const denied = { error: 'Tiến độ học tập do giảng viên phụ trách xác nhận. Học viên không thể tự cập nhật tiến độ.' };
+    const caller = await prisma.user.findUnique({ where: { id: callerId }, select: { role: true } });
+    if (caller?.role !== 'ADMIN' && caller?.role !== 'INSTRUCTOR') return res.status(403).json(denied);
+    if (caller.role === 'INSTRUCTOR') {
+      const course = typeof courseId === 'string'
+        ? await prisma.course.findUnique({ where: { id: courseId }, select: { instructorId: true } })
+        : null;
+      if (course?.instructorId !== callerId) return res.status(403).json(denied);
     }
-    
-    const updated = await (prisma as any).enrollment.update({
+    if (typeof courseId !== 'string' || typeof userId !== 'string' || !Array.isArray(completedIndexes)) {
+      return res.status(400).json({ error: 'Thông tin ghi danh hoặc danh sách nội dung không hợp lệ.' });
+    }
+
+    const updated = await prisma.enrollment.update({
       where: { courseId_userId: { courseId, userId } },
       data: {
         completedCurriculumIndexes: JSON.stringify(completedIndexes)
@@ -7536,7 +7695,7 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       const courseId = getQueryString(req.query.courseId);
       const filteredUserId = getQueryString(req.query.userId);
       const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'updatedAt', 'totalAmount', 'totalImportAmount'] as const, 'createdAt');
-      const where: any = role === 'INSTRUCTOR' ? { course: { instructorId: userId } } : {};
+      const where: Prisma.EnrollmentWhereInput = role === 'INSTRUCTOR' ? { course: { instructorId: userId } } : {};
       if (q) {
         const search = searchContains(q);
         where.OR = [
@@ -7548,64 +7707,66 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       if (courseId && courseId !== 'ALL') where.courseId = courseId;
       if (filteredUserId && filteredUserId !== 'ALL') where.userId = filteredUserId;
 
-      const findArgs: any = {
+      const findArgs = {
         where,
-        include: { course: { include: { schedules: true } }, user: { select: { id: true, name: true, email: true, studentCode: true } } },
+        include: {
+          course: { include: { schedules: true } },
+          user: { select: { id: true, name: true, email: true, studentCode: true } },
+          sessionCompletions: verifiedSessionCompletions,
+        },
         orderBy: { [sort.field]: sort.direction },
         ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
-      };
+      } satisfies Prisma.EnrollmentFindManyArgs;
       const [all, total] = pagination.enabled
         ? await Promise.all([
-            (prisma as any).enrollment.findMany(findArgs),
-            (prisma as any).enrollment.count({ where }),
+            prisma.enrollment.findMany(findArgs),
+            prisma.enrollment.count({ where }),
           ])
-        : [await (prisma as any).enrollment.findMany(findArgs), 0];
-      const mapped = all.map((e: any) => {
-        let completed = [];
-        let schedules = [];
-        let hist = [];
-        try { if (e.completedCurriculumIndexes) completed = JSON.parse(e.completedCurriculumIndexes); } catch(err){}
-        try { if (e.registeredScheduleIds) schedules = JSON.parse(e.registeredScheduleIds); } catch(err){}
-        try { if (e.history) hist = JSON.parse(e.history); } catch(err){}
+        : [await prisma.enrollment.findMany(findArgs), 0] as const;
+      const mapped = all.map(({ sessionCompletions, ...e }) => {
+        const completed = readEnrollmentArray(e.completedCurriculumIndexes);
         return {
           ...e,
           completedCurriculumIndexes: completed,
-          registeredSchedules: schedules,
-          history: hist,
+          legacySelfCheckedIndexes: completed,
+          registeredSchedules: readEnrollmentArray(e.registeredScheduleIds),
+          history: readEnrollmentArray(e.history),
           userName: e.user?.name,
           userEmail: e.user?.email,
           studentCode: e.user?.studentCode ?? null,
           courseTitle: e.course?.title,
-          courseCurriculum: e.course?.curriculum ? JSON.parse(e.course.curriculum) : []
+          courseCurriculum: readEnrollmentArray(e.course.curriculum),
+          ...verifiedProgress(sessionCompletions, e.course, enrollmentProgressSchedule(e, e.course.schedules)),
         };
       });
       res.json(pagination.enabled ? pageResponse(mapped, pagination, total) : mapped);
     } else {
       const userEnrolls = await prisma.enrollment.findMany({
         where: { userId },
-        include: { course: { include: { schedules: { where: { isPublished: true } } } }, user: { select: { studentCode: true } } },
+        include: {
+          course: { include: { schedules: true } },
+          user: { select: { studentCode: true } },
+          sessionCompletions: verifiedSessionCompletions,
+        },
         orderBy: { createdAt: 'desc' }
       });
-      const mappedUserEnrolls = userEnrolls.map(({ user, ...e }) => {
+      const mappedUserEnrolls = userEnrolls.map(({ user, sessionCompletions, ...e }) => {
         const assigned = new Set(parseScheduleIds(e));
-        let completed = [];
-        let schedules = [];
-        let hist = [];
-        try { if (e.completedCurriculumIndexes) completed = JSON.parse(e.completedCurriculumIndexes); } catch(err){}
-        try { if (e.registeredScheduleIds) schedules = JSON.parse(e.registeredScheduleIds); } catch(err){}
-        try { if (e.history) hist = JSON.parse(e.history); } catch(err){}
+        const completed = readEnrollmentArray(e.completedCurriculumIndexes);
         return {
           ...e,
           studentCode: user.studentCode,
           course: {
             ...e.course,
-            schedules: e.course.schedules.map((schedule) => ({
+            schedules: e.course.schedules.filter((schedule) => schedule.isPublished).map((schedule) => ({
               ...schedule, meetLink: assigned.has(schedule.id) ? schedule.meetLink : '',
             })),
           },
           completedCurriculumIndexes: completed,
-          registeredSchedules: schedules,
-          history: hist
+          legacySelfCheckedIndexes: completed,
+          registeredSchedules: readEnrollmentArray(e.registeredScheduleIds),
+          history: readEnrollmentArray(e.history),
+          ...verifiedProgress(sessionCompletions, e.course, enrollmentProgressSchedule(e, e.course.schedules)),
         };
       });
       res.json(mappedUserEnrolls);

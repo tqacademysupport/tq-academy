@@ -13,6 +13,7 @@ const backend = fileURLToPath(new URL('../', import.meta.url));
 const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'dev.db');
 const migration = join(backend, 'prisma', 'migrations', '20261210094500_schedule_dates_and_attendance', 'migration.sql');
 const academicMigration = join(backend, 'prisma', 'migrations', '20261210103500_academic_portal_v2', 'migration.sql');
+const completionMigration = join(backend, 'prisma', 'migrations', '20261210110000_session_completion', 'migration.sql');
 const directory = await mkdtemp(join(tmpdir(), 'tq-schedule-http-'));
 const database = join(directory, 'schedule.db');
 const mockMail = process.argv.includes('--mock-mail');
@@ -35,7 +36,9 @@ try {
     '        target.executescript(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8-sig"))',
     '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("ClassSession",)).fetchone():',
     '        target.executescript(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8-sig"))',
-  ].join('\n'), resolve(source), database, migration, academicMigration], { stdio: 'inherit' });
+    '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("SessionCompletion",)).fetchone():',
+    '        target.executescript(pathlib.Path(sys.argv[5]).read_text(encoding="utf-8-sig"))',
+  ].join('\n'), resolve(source), database, migration, academicMigration, completionMigration], { stdio: 'inherit' });
 
   process.env.VERCEL = '1';
   process.env.NODE_ENV = 'test';
@@ -544,7 +547,7 @@ try {
   assert.equal(plannedClass.scheduleState, 'DRAFT');
   assert.equal(plannedClass.isOverduePublish, false);
   await savePlan(classB.id, v2Config, 409);
-  await savePlan(classB.id, {
+  const plannedB = await savePlan(classB.id, {
     ...v2Config, weekdays: [{ day: 2, startTime: '10:00', endTime: '11:00' }],
   });
   const historicClass = concurrentBatches[0].created[0];
@@ -630,6 +633,8 @@ try {
   })).submission;
   assert.equal(submitted.status, 'SUBMITTED');
   assert.equal(submitted.scheduleId, classA.id);
+  assert.equal((await call('/api/enrollments', v2Alice))[0].verifiedSessionsCount, 0);
+  assert.equal((await call(v2Week, v2Alice)).myClasses[0].verifiedSessionsCount, 0);
   const teacherResults = await call(assignmentAdmin + assignmentA.id + '/submissions', teacherB);
   assert.deepEqual(teacherResults.summary, { totalStudents: 1, submitted: 1, late: 0, notSubmitted: 0, overdue: 0 });
   assert.equal(teacherResults.submissions[0].contentText, submitted.contentText);
@@ -709,6 +714,107 @@ try {
   assert.equal(lateReport.summary.late, 1);
   assert.equal(lateReport.summary.overdue, 1);
   console.log('PASS academic v2 class assignment RBAC, local deadlines, late submissions, atomic transfer, capacity, preserved history and email deduplication');
+
+  assert.equal((await assign(classA.id, [v2Third.id], teacherB)).assignedCount, 1);
+  const enrollmentProgress = async (student: typeof v2Alice) => {
+    const enrollments = await call('/api/enrollments', student);
+    return enrollments.find((row: { courseId: string }) => row.courseId === courseV2.id);
+  };
+  const firstB = plannedB.sessions[0];
+  const saveCompletion = (
+    user: typeof admin, records: { userId: string; completed: boolean; note?: string }[], expect = 200, sessionDate = firstB.sessionDate,
+  ) => call(`${base}/${classB.id}/session-completion`, user, {
+    method: 'PUT', expect,
+    body: { sessionDate, sessionId: firstB.id, records },
+  });
+  const updateLegacyProgress = (user: typeof admin, expect: number) => call('/api/enrollments/progress', user, {
+    method: 'PUT', expect, body: { courseId: courseV2.id, userId: v2Alice.id, completedIndexes: [0, 1] },
+  });
+  const denied = { error: 'Tiến độ học tập do giảng viên phụ trách xác nhận. Học viên không thể tự cập nhật tiến độ.' };
+  const recipients = [{ userId: v2Alice.id, completed: true, note: 'Hoàn thành bài thực hành' }, { userId: v2Bob.id, completed: true }];
+  await updateLegacyProgress(teacherB, 200);
+  assert.deepEqual(await updateLegacyProgress(v2Alice, 403), denied);
+  assert.deepEqual(await updateLegacyProgress(teacherA, 403), denied);
+  await saveCompletion(v2Alice, recipients, 403);
+  await saveCompletion(teacherA, recipients, 403);
+  await saveCompletion(teacherB, [...recipients, { userId: v2Third.id, completed: true }], 400);
+  await call(`${base}/${classB.id}/attendance`, teacherB, {
+    method: 'PUT', body: { sessionDate: firstB.sessionDate, records: [{ userId: v2Alice.id, status: 'PRESENT' }] },
+  });
+  const videos = await call(`/api/recordings?courseId=${courseV2.id}`, v2Alice);
+  assert(videos.some((recording: { id: string }) => recording.id === v2Recording.id));
+  assert.equal((await enrollmentProgress(v2Alice)).verifiedSessionsCount, 0);
+  const beforeVerification = await details(classB.id, firstB.sessionDate, teacherB);
+  const aliceBeforeVerification = beforeVerification.students.find((row: { userId: string }) => row.userId === v2Alice.id);
+  assert.equal(aliceBeforeVerification.studentCode, v2Alice.studentCode);
+  assert.equal(aliceBeforeVerification.attendanceStatus, 'PRESENT');
+  assert.equal(aliceBeforeVerification.completionStatus, 'UNVERIFIED');
+
+  const verified = await saveCompletion(teacherB, recipients);
+  assert.equal(verified.verifiedCount, 2);
+  assert.equal(verified.revokedCount, 0);
+  const [aliceProgress, bobProgress, thirdProgress] = await Promise.all([v2Alice, v2Bob, v2Third].map(enrollmentProgress));
+  assert.deepEqual([aliceProgress.verifiedSessionsCount, bobProgress.verifiedSessionsCount, thirdProgress.verifiedSessionsCount], [1, 1, 0]);
+  assert.equal(aliceProgress.totalProgressSessions, 15);
+  assert.equal(aliceProgress.progressPercent, 7);
+  assert.deepEqual(aliceProgress.verifiedCurriculumIndexes, [0]);
+  assert.deepEqual(aliceProgress.verifiedCompletions, [{
+    sessionDate: firstB.sessionDate, sessionNumber: 1, curriculumIndex: 0,
+    verifiedByName: teacherB.name, verifiedAt: verified.records[0].verifiedAt,
+  }]);
+  assert.deepEqual(aliceProgress.legacySelfCheckedIndexes, [0, 1]);
+  const staffEnrollments = await call(`/api/enrollments?all=true&userId=${v2Alice.id}&courseId=${courseV2.id}`, teacherB);
+  assert.equal(staffEnrollments[0].verifiedSessionsCount, 1);
+  const classProgress = (await call(v2Week, v2Alice)).myClasses[0];
+  assert.equal(classProgress.progressPercent, aliceProgress.progressPercent);
+  assert.deepEqual(classProgress.verifiedCompletions, aliceProgress.verifiedCompletions);
+
+  const verifiedAgain = await saveCompletion(teacherB, [{ userId: v2Alice.id, completed: true }]);
+  const aliceCompletion = verified.records.find((record: { userId: string }) => record.userId === v2Alice.id);
+  assert.equal(verifiedAgain.records[0].id, aliceCompletion.id);
+  assert.equal((await enrollmentProgress(v2Alice)).verifiedSessionsCount, 1);
+  const completionDetails = await details(classB.id, firstB.sessionDate, teacherB);
+  const aliceDetails = completionDetails.students.find((row: { userId: string }) => row.userId === v2Alice.id);
+  assert.equal(aliceDetails.attendanceStatus, 'PRESENT');
+  assert.equal(aliceDetails.completionStatus, 'VERIFIED');
+  assert.equal(aliceDetails.verifiedByName, teacherB.name);
+  assert.equal(aliceDetails.verifiedAt, verifiedAgain.records[0].verifiedAt);
+  assert.equal(aliceDetails.completionNote, recipients[0].note);
+  const movedFirstB = classDate(5);
+  await call(`${base}/${classB.id}/overrides`, teacherB, {
+    method: 'POST', expect: 201, body: {
+      type: 'RESCHEDULED', originalDate: firstB.sessionDate, sessionDate: movedFirstB, time: '10:00 - 11:00', notifyEmail: false,
+    },
+  });
+  const movedCompletion = await details(classB.id, movedFirstB, teacherB);
+  assert.equal(movedCompletion.students.find((row: { userId: string }) => row.userId === v2Alice.id).completionStatus, 'VERIFIED');
+  const verifiedAfterMove = await saveCompletion(teacherB, [{ userId: v2Alice.id, completed: true }], 200, movedFirstB);
+  assert.equal(verifiedAfterMove.records[0].id, aliceCompletion.id);
+  assert.equal(verifiedAfterMove.records[0].sessionDate, movedFirstB);
+  assert.equal((await enrollmentProgress(v2Alice)).verifiedSessionsCount, 1);
+
+  const revoked = await saveCompletion(admin, [{ userId: v2Alice.id, completed: false }], 200, movedFirstB);
+  assert.equal(revoked.verifiedCount, 0);
+  assert.equal(revoked.revokedCount, 1);
+  assert.equal(revoked.records[0].id, aliceCompletion.id);
+  assert.equal((await enrollmentProgress(v2Alice)).verifiedSessionsCount, 0);
+  assert.equal((await enrollmentProgress(v2Bob)).verifiedSessionsCount, 1);
+  await call(base + '/transfer-student', teacherB, {
+    method: 'POST',
+    body: { userId: v2Bob.id, courseId: courseV2.id, fromScheduleId: classB.id, toScheduleId: classA.id },
+  });
+  const firstA = planned.sessions[0];
+  await call(base + '/' + classA.id + '/session-completion', teacherB, {
+    method: 'PUT',
+    body: {
+      sessionDate: firstA.sessionDate, sessionId: firstA.id,
+      records: [{ userId: v2Bob.id, completed: true }],
+    },
+  });
+  assert.equal((await enrollmentProgress(v2Bob)).verifiedSessionsCount, 1);
+  const legacyProgress = await prisma.enrollment.findUniqueOrThrow({ where: { id: v2Enrollment.id } });
+  assert.equal(legacyProgress.completedCurriculumIndexes, '[0,1]');
+  console.log('PASS instructor-verified progress, class roster isolation, student RBAC, idempotency, independent attendance/submission and revocation');
 
   if (mockMail) {
     const registration = { name: 'Self registered V2', email: prefix + 'v2-register@example.test', password: 'fixture-password' };

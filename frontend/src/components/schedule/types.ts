@@ -139,7 +139,9 @@ export interface TimetableDay {
 export interface TimetableSession {
   id?: string
   key?: string
-  sessionId?: string
+  sessionId?: string | null
+  sessionNumber?: number | null
+  curriculumIndex?: number | null
   scheduleId: string
   courseId?: string
   courseTitle: string
@@ -189,8 +191,19 @@ export interface SessionStudentAttendance {
   userId: string
   name: string
   email: string
+  studentCode?: string | null
   attendanceStatus?: AttendanceStatus | null
   attendanceNote?: string | null
+  completionStatus: 'VERIFIED' | 'UNVERIFIED'
+  verifiedByName?: string | null
+  verifiedAt?: string | null
+  completionNote?: string | null
+}
+
+export interface SessionCompletionResponse {
+  success: true
+  verifiedCount: number
+  revokedCount: number
 }
 
 export interface SessionRecording {
@@ -450,7 +463,21 @@ export interface AssignmentDeadlineItem {
   submissionStatus: AssignmentSubmissionDisplayStatus | string
 }
 
-export interface StudentMyClassItem {
+export interface VerifiedProgress {
+  verifiedSessionsCount?: number
+  totalProgressSessions?: number
+  progressPercent?: number
+  verifiedCurriculumIndexes?: number[]
+  verifiedCompletions?: {
+    sessionDate: string
+    sessionNumber?: number | null
+    curriculumIndex?: number | null
+    verifiedByName?: string | null
+    verifiedAt?: string | null
+  }[]
+}
+
+export interface StudentMyClassItem extends VerifiedProgress {
   enrollmentId?: string
   courseId: string
   courseTitle: string
