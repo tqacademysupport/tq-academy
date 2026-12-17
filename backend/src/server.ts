@@ -609,6 +609,24 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
   } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
 }
 
+function isEnrollmentStudentRole(role?: string | null): boolean {
+  // USER is the legacy student role and the role used by existing student accounts.
+  return role === 'HOC_VIEN' || role === 'USER';
+}
+
+const requireStudentEnrollment = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
+    if (!isEnrollmentStudentRole(user?.role)) {
+      return res.status(403).json({ error: 'Chỉ tài khoản học viên mới được tự đăng ký khóa học hoặc lớp học.' });
+    }
+    next();
+  } catch (err) {
+    console.error('Student enrollment role check failed:', err);
+    res.status(500).json({ error: 'Không thể kiểm tra quyền đăng ký học.' });
+  }
+};
+
 
 const verifyTurnstile = async (req: Request, res: Response, next: NextFunction) => {
   if (!TURNSTILE_SECRET_KEY) {
@@ -5715,91 +5733,10 @@ app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
   }
 });
 
-app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
-  try {
-    if (res.locals.userRole !== 'ADMIN' && res.locals.userRole !== 'INSTRUCTOR') {
-      return res.status(403).json({
-        error: 'Lịch học do trung tâm sắp xếp. Nếu ca học hiện tại chưa phù hợp, vui lòng liên hệ trung tâm để được hỗ trợ xếp lịch mới.',
-      });
-    }
-    const { courseId, scheduleId, scheduleIds } = req.body;
-    const userId = res.locals.userId;
-    const cleanCourseId = String(courseId || '').trim();
-    if (!cleanCourseId) {
-      return res.status(400).json({ error: 'Thiếu mã khóa học.' });
-    }
-    
-    const enrollment = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId: cleanCourseId, userId } }});
-    let history = [];
-    try { history = JSON.parse(enrollment?.history || "[]"); } catch {}
-    
-    const rawIds = Array.isArray(scheduleIds) ? scheduleIds : (scheduleId ? [scheduleId] : []);
-    const idsToSave = Array.from(new Set(rawIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)));
-    const previousIds = new Set(parseScheduleIds(enrollment));
-
-    if (idsToSave.length > 0) {
-      const [targetSchedules, courseEnrollments] = await Promise.all([
-        prisma.schedule.findMany({
-          where: { id: { in: idsToSave }, courseId: cleanCourseId },
-        }),
-        prisma.enrollment.findMany({
-          where: { courseId: cleanCourseId },
-          select: { userId: true, registeredScheduleId: true, registeredScheduleIds: true },
-        }),
-      ]);
-
-      if (targetSchedules.length !== idsToSave.length) {
-        return res.status(400).json({ error: 'Một hoặc nhiều ca học không tồn tại trong khóa học này.' });
-      }
-
-      for (const s of targetSchedules) {
-        if (previousIds.has(s.id)) continue;
-        if (s.status === 'CANCELLED' || s.status === 'COMPLETED') {
-          return res.status(400).json({ error: `Ca học "${s.name}" hiện không mở đăng ký.` });
-        }
-        const currentCount = courseEnrollments.filter(
-          (enr) => enr.userId !== userId && parseScheduleIds(enr).includes(s.id)
-        ).length;
-        if (s.status === 'FULL' || currentCount >= (s.maxStudents || 30)) {
-          return res.status(409).json({ error: `Ca học "${s.name}" đã đủ sĩ số (${s.maxStudents || 30} học viên).` });
-        }
-      }
-    }
-    
-    history.push({
-      time: new Date().toISOString(),
-      action: `Đăng ký ${idsToSave.length} ca học`
-    });
-
-    const updated = await prisma.enrollment.upsert({
-      where: {
-        courseId_userId: { courseId: cleanCourseId, userId }
-      },
-      update: {
-        registeredScheduleId: idsToSave[0] || null,
-        registeredScheduleIds: JSON.stringify(idsToSave),
-        history: JSON.stringify(history)
-      },
-      create: {
-        courseId: cleanCourseId,
-        userId,
-        completedCurriculumIndexes: "[]",
-        registeredScheduleId: idsToSave[0] || null,
-        registeredScheduleIds: JSON.stringify(idsToSave),
-        history: JSON.stringify(history)
-      }
-    });
-    
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    const userForNotif = await prisma.user.findUnique({ where: { id: userId } });
-    const courseForNotif = await prisma.course.findUnique({ where: { id: cleanCourseId } });
-    sendTelegramNotification(`<b>[ĐĂNG KÝ LỊCH HỌC]</b>\n👤 Học viên: ${userForNotif?.name} (${userForNotif?.email})\n📚 Khóa học: ${courseForNotif?.title}\n🕒 Thời gian đăng ký: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-    res.json({ success: true, enrollment: updated });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi cập nhật lịch học' });
-  }
+app.put('/api/enrollments/schedule', authenticateToken, (_req, res) => {
+  res.status(403).json({
+    error: 'Lịch học do trung tâm sắp xếp. Vui lòng liên hệ trung tâm nếu cần đổi ca học.',
+  });
 });
 
 // --- PAGES API ---
@@ -6693,7 +6630,7 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
 });
 
 
-app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res: Response) => {
+app.post('/api/courses/:id/enroll', authenticateToken, requireStudentEnrollment, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
     const { discount = 0 } = req.body; // Frontend sends voucher discount in 'discount'
@@ -6714,9 +6651,7 @@ app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res:
       let actualPrice = course.salePrice !== null ? course.salePrice : course.price;
 
       // 1. Apply Agency Discount FIRST (matching frontend)
-      if (user.role === 'ADMIN') {
-        actualPrice = 0;
-      } else if (user.agencyLevel > 0) {
+      if (user.agencyLevel > 0) {
         const agencyDiscount = await tx.agencyDiscount.findFirst({
           where: { agencyLevel: user.agencyLevel, itemType: 'COURSE', itemId: { in: [course.id, 'ALL'] } },
           orderBy: { discountPercent: 'desc' }
@@ -7574,7 +7509,7 @@ if (!process.env.VERCEL) {
 }
 
 // --- ENROLLMENTS APIs ---
-app.post('/api/enrollments/request', authenticateToken, async (req, res) => {
+app.post('/api/enrollments/request', authenticateToken, requireStudentEnrollment, async (req, res) => {
   const { courseId, scheduleId, note } = req.body ?? {};
   if (typeof courseId !== 'string' || !courseId.trim()) {
     return res.status(400).json({ error: 'Vui l?ng ch?n kh?a h?c.' });
@@ -7781,6 +7716,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       const { email, courseId } = req.body;
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) return res.status(404).json({ error: 'Không tìm thấy user với email này' });
+      if (!isEnrollmentStudentRole(user.role)) {
+        return res.status(403).json({ error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' });
+      }
 
       const course = await (prisma as any).course.findUnique({ where: { id: courseId } });
       if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học' });
@@ -9146,7 +9084,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
     }
 
     const [student, course, actor] = await Promise.all([
-      prisma.user.findUnique({ where: { id: String(userId) }, select: { id: true, name: true, email: true } }),
+      prisma.user.findUnique({ where: { id: String(userId) }, select: { id: true, name: true, email: true, role: true } }),
       prisma.course.findUnique({ where: { id: String(courseId) }, include: { schedules: true } }),
       prisma.user.findUnique({ where: { id: res.locals.userId }, select: { name: true } }),
     ]);
@@ -9165,6 +9103,9 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
     const existing = await prisma.enrollment.findUnique({
       where: { courseId_userId: { courseId: course.id, userId: student.id } },
     });
+    if (!existing && !isEnrollmentStudentRole(student.role)) {
+      return res.status(403).json({ error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' });
+    }
 
     const assignedSchedules = course.schedules.filter((s) => cleanScheduleIds.includes(s.id));
     const scheduleDesc =

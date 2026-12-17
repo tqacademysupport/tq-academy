@@ -2,7 +2,9 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useRole } from '@/context/RoleContext';
 import { useCourses, type Course, type Schedule } from '@/hooks/useCourses';
+import { canSelfEnroll } from '@/lib/constants';
 
 function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null) => void }) {
   const searchParams = useSearchParams();
@@ -26,6 +28,8 @@ export default function CoursesStorePage() {
     purchasedCourseIds,
   } = useCourses({ status: 'active' });
   const router = useRouter();
+  const { user } = useRole();
+  const canEnroll = canSelfEnroll(user?.role);
 
   const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
   const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
@@ -118,6 +122,7 @@ export default function CoursesStorePage() {
       router.push('/dashboard/my-courses');
       return;
     }
+    if (!canEnroll) return;
 
     setEnrollError('');
     setEnrollNote('');
@@ -127,7 +132,7 @@ export default function CoursesStorePage() {
   };
 
   const executeEnroll = async () => {
-    if (isSubmitting || !confirmEnrollCourse) return;
+    if (!canEnroll || isSubmitting || !confirmEnrollCourse) return;
     const course = confirmEnrollCourse;
     setIsSubmitting(true);
     setEnrollError('');
@@ -169,9 +174,9 @@ export default function CoursesStorePage() {
       {/* Header */}
       <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">Đăng ký khóa học</h1>
+          <h1 className="academy-page-title text-on-surface">{canEnroll ? 'Đăng ký khóa học' : 'Danh mục khóa học'}</h1>
           <p className="text-on-surface-variant font-body-md mt-2">
-            Chọn lớp học phù hợp với lộ trình học thuật và đăng ký ca học trực tiếp cùng giảng viên.
+            {canEnroll ? 'Chọn khóa học và ca học phù hợp với bạn.' : 'Chỉ tài khoản học viên mới được tự đăng ký khóa học hoặc lớp học.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -319,7 +324,7 @@ export default function CoursesStorePage() {
                     <span className="material-symbols-outlined text-[18px] md:text-[22px]">check_circle</span>
                     Đã nhập học · Vào lớp
                   </button>
-                ) : (
+                ) : canEnroll && (
                   <button
                     type="button"
                     onClick={(e) => handleOpenEnroll(e, activeCourses[0])}
@@ -467,7 +472,7 @@ export default function CoursesStorePage() {
                           <span className="material-symbols-outlined text-[16px] sm:text-[20px]">check_circle</span>
                           Đã nhập học
                         </button>
-                      ) : (
+                      ) : canEnroll && (
                         <button
                           type="button"
                           onClick={(e) => handleOpenEnroll(e, combo)}
@@ -570,7 +575,7 @@ export default function CoursesStorePage() {
                         <span className="material-symbols-outlined text-[18px]">check_circle</span>
                         Đã nhập học
                       </button>
-                    ) : (
+                    ) : canEnroll && (
                       <button
                         type="button"
                         onClick={(e) => handleOpenEnroll(e, course)}
@@ -689,16 +694,16 @@ export default function CoursesStorePage() {
                           </div>
                           <h3 className="text-xl font-bold text-white mb-2">Đã hết thời gian Demo</h3>
                           <p className="text-on-surface-variant text-sm mb-6 max-w-sm">
-                            Bạn đã xem hết 15 giây Demo. Hãy ghi danh vào lớp để truy cập toàn bộ bài giảng và lịch học trực tuyến.
+                            {canEnroll ? 'Bạn đã xem hết 15 giây Demo. Ghi danh để xem toàn bộ bài giảng và lịch học.' : 'Bạn đã xem hết 15 giây Demo.'}
                           </p>
-                          <button
+                          {(canEnroll || purchasedCourseIds.has(selectedCourse.id)) && <button
                             type="button"
                             onClick={(e) => handleOpenEnroll(e, selectedCourse)}
                             className="btn-primary px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
                           >
                             <span className="material-symbols-outlined">how_to_reg</span>
                             {purchasedCourseIds.has(selectedCourse.id) ? 'Vào lớp ngay' : 'Ghi danh lớp học'}
-                          </button>
+                          </button>}
                         </div>
                       )}
 
@@ -722,7 +727,7 @@ export default function CoursesStorePage() {
                   )}
 
                   {/* Academic Enrollment Box */}
-                  <div className="bg-primary-container/60 p-4 md:p-6 rounded-2xl border border-primary/20 space-y-4">
+                  {(canEnroll || purchasedCourseIds.has(selectedCourse.id)) && <div className="bg-primary-container/60 p-4 md:p-6 rounded-2xl border border-primary/20 space-y-4">
                     <div className="flex items-start gap-3">
                       <span className="material-symbols-outlined text-primary text-2xl mt-0.5">school</span>
                       <div>
@@ -770,7 +775,7 @@ export default function CoursesStorePage() {
                         Đăng ký ghi danh lớp học
                       </button>
                     )}
-                  </div>
+                  </div>}
                 </div>
 
                 {/* Right side: Schedules & Curriculum */}
@@ -842,7 +847,7 @@ export default function CoursesStorePage() {
       )}
 
       {/* Academic Enrollment Confirmation Modal */}
-      {confirmEnrollCourse && (
+      {canEnroll && confirmEnrollCourse && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-background/80 backdrop-blur-md"

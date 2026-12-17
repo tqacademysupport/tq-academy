@@ -70,6 +70,10 @@ export interface RoleMeta {
   icon: string
 }
 
+export function canSelfEnroll(role?: string | null): boolean {
+  return role === 'HOC_VIEN' || role === 'USER'
+}
+
 export function getAcademicRoleMeta(role?: string | null): RoleMeta {
   if (role === 'ADMIN') {
     return {
