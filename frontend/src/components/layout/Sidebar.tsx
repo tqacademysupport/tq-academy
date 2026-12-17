@@ -10,6 +10,7 @@ import {
   MENU_ADMIN_ACADEMIC,
   MENU_ADMIN_OPERATIONS,
   SIDEBAR_FOOTER_ITEMS,
+  ROUTES,
   NavItem,
   getAcademicRoleMeta,
 } from '@/lib/constants'
@@ -34,6 +35,7 @@ export default function Sidebar({
   const pathname = usePathname()
   const { role, user, logout } = useRole()
   const roleMeta = getAcademicRoleMeta(role)
+  const isStudentSchedule = roleMeta.key === 'STUDENT' && pathname === ROUTES.schedule
 
   const isActive = (href?: string) => {
     if (!href || href === '#') return false
@@ -141,7 +143,9 @@ export default function Sidebar({
                       aria-current={active ? 'page' : undefined}
                       onClick={closeMobile}
                       className={`grid min-h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-3 rounded-lg px-3.5 py-2 text-left text-[13.5px] transition-colors md:min-h-9 ${isCollapsed ? 'md:grid-cols-1 md:justify-items-center' : ''} ${active
-                        ? 'bg-[#EAF3FD] dark:bg-[#143560] font-bold text-[#3385F0] dark:text-[#7DB1F5]'
+                        ? isStudentSchedule
+                          ? 'bg-[#E8F4EC] font-bold text-[#146B34] dark:bg-emerald-950 dark:text-emerald-300'
+                          : 'bg-[#EAF3FD] dark:bg-[#143560] font-bold text-[#3385F0] dark:text-[#7DB1F5]'
                         : 'font-medium text-[#4D595E] dark:text-slate-400 hover:bg-[#EBF2F5] dark:hover:bg-[#172130] hover:text-[#1B2124] dark:hover:text-white'}`}
                     >
                       <div className="w-6 h-6 flex items-center justify-center justify-self-center shrink-0">
@@ -164,7 +168,7 @@ export default function Sidebar({
         </div>
 
         {/* Aurora Bottom Mascot Academy Support Card */}
-        {!isCollapsed && (
+        {!isCollapsed && !isStudentSchedule && (
           <div className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
             <p className="text-xs font-bold text-[#1B2124] dark:text-white">Lịch học &amp; Học liệu</p>
             <img

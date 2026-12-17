@@ -100,10 +100,13 @@ export default function RecordingsPage() {
     }
   }, [])
 
-  const filteredRecordings = useMemo(() => {
-    if (selectedCourseFilter === 'ALL') return recordings
-    return recordings.filter((r) => r.courseId === selectedCourseFilter)
-  }, [recordings, selectedCourseFilter])
+  const sessionDateFilter = isStaff ? '' : dateParam
+  const filteredRecordings = useMemo(() => recordings.filter((recording) => {
+    if (selectedCourseFilter !== 'ALL' && recording.courseId !== selectedCourseFilter) return false
+    if (!sessionDateFilter) return true
+    return recording.sessionDate.slice(0, 10) === sessionDateFilter &&
+      (!scheduleIdParam || recording.scheduleId === scheduleIdParam)
+  }), [recordings, selectedCourseFilter, sessionDateFilter, scheduleIdParam])
 
   const openCreate = () => {
     setEditing(null)
@@ -222,7 +225,13 @@ export default function RecordingsPage() {
           {courses.length > 0 && (
             <select
               value={selectedCourseFilter}
-              onChange={(e) => setSelectedCourseFilter(e.target.value)}
+              onChange={(event) => {
+                setSelectedCourseFilter(event.target.value)
+                if (sessionDateFilter) {
+                  setDateParam('')
+                  setActiveVideo(null)
+                }
+              }}
               className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
             >
               <option value="ALL">Tất cả lớp học</option>
@@ -321,6 +330,16 @@ export default function RecordingsPage() {
         </div>
       )}
 
+      {sessionDateFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2 text-sm">
+          <p className="font-semibold">Video ngày {sessionDateFilter.split('-').reverse().join('/')}</p>
+          <button type="button" onClick={() => setDateParam('')}
+            className="min-h-10 rounded-md px-2 font-semibold text-on-surface underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+            Xem các buổi khác
+          </button>
+        </div>
+      )}
+
       {/* Recordings Grid */}
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -332,7 +351,7 @@ export default function RecordingsPage() {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2">
           <span className="material-symbols-outlined text-5xl text-slate-400">video_library</span>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
-            Chưa có video buổi học nào
+            {sessionDateFilter ? 'Chưa có video cho buổi học này' : 'Chưa có video buổi học nào'}
           </h3>
           <p className="text-sm text-slate-500">
             {isStaff

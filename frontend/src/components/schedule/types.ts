@@ -141,6 +141,7 @@ export interface TimetableSession {
   key?: string
   sessionId?: string | null
   sessionNumber?: number | null
+  sessionTitle?: string | null
   curriculumIndex?: number | null
   scheduleId: string
   courseId?: string
