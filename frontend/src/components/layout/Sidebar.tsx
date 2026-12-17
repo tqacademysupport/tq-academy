@@ -10,6 +10,7 @@ import {
   MENU_ADMIN_ACADEMIC,
   MENU_ADMIN_OPERATIONS,
   SIDEBAR_FOOTER_ITEMS,
+  ROUTES,
   NavItem,
   getAcademicRoleMeta,
 } from '@/lib/constants'
@@ -34,6 +35,7 @@ export default function Sidebar({
   const pathname = usePathname()
   const { role, user, logout } = useRole()
   const roleMeta = getAcademicRoleMeta(role)
+  const isStudentSchedule = roleMeta.key === 'STUDENT' && pathname === ROUTES.schedule
 
   const isActive = (href?: string) => {
     if (!href || href === '#') return false
@@ -164,7 +166,7 @@ export default function Sidebar({
         </div>
 
         {/* Aurora Bottom Mascot Academy Support Card */}
-        {!isCollapsed && (
+        {!isCollapsed && !isStudentSchedule && (
           <div className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
             <p className="text-xs font-bold text-[#1B2124] dark:text-white">Lịch học &amp; Học liệu</p>
             <img

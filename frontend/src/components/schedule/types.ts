@@ -119,6 +119,11 @@ export interface TimetableDay {
 }
 
 export interface TimetableSession {
+  key?: string
+  sessionNumber?: number
+  sessionTitle?: string | null
+  title?: string | null
+  changeNote?: string | null
   id?: string
   sessionId?: string
   scheduleId: string
@@ -348,6 +353,11 @@ export interface UnpublishedCourseNotice {
 }
 
 export interface StudentTimetableResponse {
+  startDate?: string
+  endDate?: string
+  assignmentDeadlines?: AssignmentDeadlineItem[]
+  courses?: StudentTimetableCourse[]
+  myClasses?: StudentTimetableCourse[]
   weekStart: string
   weekEnd: string
   timezone?: string
@@ -356,6 +366,23 @@ export interface StudentTimetableResponse {
   nextSession?: TimetableSession | null
   unassignedCourses: UnassignedCourseNotice[]
   unpublishedCourses: UnpublishedCourseNotice[]
+}
+
+export interface StudentTimetableCourse {
+  courseId: string
+  courseTitle: string
+}
+
+export interface AssignmentDeadlineItem {
+  id: string
+  assignmentId?: string
+  courseId?: string
+  scheduleCode?: string | null
+  courseTitle?: string | null
+  title: string
+  dueAt: string
+  dueDate?: string
+  dueTime?: string
 }
 
 export const WEEKDAY_CHIPS = [

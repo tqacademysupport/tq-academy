@@ -100,10 +100,13 @@ export default function RecordingsPage() {
     }
   }, [])
 
-  const filteredRecordings = useMemo(() => {
-    if (selectedCourseFilter === 'ALL') return recordings
-    return recordings.filter((r) => r.courseId === selectedCourseFilter)
-  }, [recordings, selectedCourseFilter])
+  const sessionDateFilter = isStaff ? '' : dateParam
+  const filteredRecordings = useMemo(() => recordings.filter((recording) => {
+    if (selectedCourseFilter !== 'ALL' && recording.courseId !== selectedCourseFilter) return false
+    if (!sessionDateFilter) return true
+    return recording.sessionDate.slice(0, 10) === sessionDateFilter &&
+      (!scheduleIdParam || recording.scheduleId === scheduleIdParam)
+  }), [recordings, selectedCourseFilter, sessionDateFilter, scheduleIdParam])
 
   const openCreate = () => {
     setEditing(null)
@@ -222,7 +225,13 @@ export default function RecordingsPage() {
           {courses.length > 0 && (
             <select
               value={selectedCourseFilter}
-              onChange={(e) => setSelectedCourseFilter(e.target.value)}
+              onChange={(e) => {
+                setSelectedCourseFilter(e.target.value)
+                if (sessionDateFilter) {
+                  setDateParam('')
+                  setActiveVideo(null)
+                }
+              }}
               className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
             >
               <option value="ALL">Tất cả lớp học</option>
@@ -318,6 +327,16 @@ export default function RecordingsPage() {
               {activeVideo.summary}
             </div>
           )}
+        </div>
+      )}
+
+      {sessionDateFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant px-4 py-2 text-sm">
+          <p className="font-semibold">Video ngày {sessionDateFilter.split('-').reverse().join('/')}</p>
+          <button type="button" onClick={() => setDateParam('')}
+            className="min-h-10 rounded-md px-2 font-semibold text-on-surface underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+            Xem các buổi khác
+          </button>
         </div>
       )}
 
