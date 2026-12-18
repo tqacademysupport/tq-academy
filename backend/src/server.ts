@@ -1368,6 +1368,84 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
   }
 });
 
+// Link lớp chỉ dành cho học viên được xếp đúng lớp đó; scheduleConfig cũng chứa meetLink nên phải lọc.
+function studentScheduleView<T extends { id: string; meetLink: string; scheduleConfig: string }>(schedule: T, assigned?: Set<string>): T {
+  if (assigned?.has(schedule.id)) return schedule;
+  let scheduleConfig = '';
+  try {
+    if (schedule.scheduleConfig) {
+      scheduleConfig = JSON.stringify(JSON.parse(schedule.scheduleConfig, (key, value) => (key.toLowerCase() === 'meetlink' ? undefined : value)));
+    }
+  } catch {}
+  return { ...schedule, meetLink: '', scheduleConfig };
+}
+
+// Giá vốn và tiền tố mã lớp là dữ liệu nội bộ.
+const withoutInternalCourseFields = <T extends { importPrice: number; codePrefix: string }>(course: T) => {
+  const { importPrice: _importPrice, codePrefix: _codePrefix, ...visible } = course;
+  return visible;
+};
+
+const courseListInclude = { schedules: true, _count: { select: { enrollments: true } } } satisfies Prisma.CourseInclude;
+type ListedCourse = Prisma.CourseGetPayload<{ include: typeof courseListInclude }>;
+
+async function courseViewer(userId: string | undefined) {
+  const [user, enrollments] = userId ? await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    prisma.enrollment.findMany({
+      where: { userId },
+      select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+    }),
+  ]) : [null, []];
+  return {
+    id: userId,
+    role: user?.role,
+    assigned: new Map(enrollments.map((enrollment) => [enrollment.courseId, new Set(parseScheduleIds(enrollment))])),
+  };
+}
+type CourseViewer = Awaited<ReturnType<typeof courseViewer>>;
+
+// Khóa đã đóng chỉ còn hiện với admin, giảng viên của khóa và người đã ghi danh.
+function visibleCourseWhere(viewer: CourseViewer): Prisma.CourseWhereInput {
+  if (viewer.role === 'ADMIN') return {};
+  const allowed: Prisma.CourseWhereInput[] = [{ status: 'active' }];
+  if (viewer.id) allowed.push({ enrollments: { some: { userId: viewer.id } } });
+  if (viewer.role === 'INSTRUCTOR') allowed.push({ instructorId: viewer.id });
+  return { OR: allowed };
+}
+
+async function formatCourses(courses: ListedCourse[], viewer: CourseViewer) {
+  const members = courses.length ? await prisma.enrollment.findMany({
+    where: { courseId: { in: courses.map((course) => course.id) } },
+    select: { registeredScheduleId: true, registeredScheduleIds: true },
+  }) : [];
+  const seats = new Map<string, number>();
+  for (const member of members) {
+    for (const id of parseScheduleIds(member)) seats.set(id, (seats.get(id) || 0) + 1);
+  }
+  return courses.map((course) => {
+    const isStaff = viewer.role === 'ADMIN' || (viewer.role === 'INSTRUCTOR' && course.instructorId === viewer.id);
+    const schedules = (isStaff
+      ? course.schedules
+      : course.schedules.filter((schedule) => schedule.isPublished)
+          .map((schedule) => studentScheduleView(schedule, viewer.assigned.get(course.id)))
+    ).map((schedule) => {
+      const enrolledCount = seats.get(schedule.id) || 0;
+      return {
+        ...schedule,
+        enrolledCount,
+        availableSlots: schedule.status === 'FULL' ? 0 : Math.max(0, schedule.maxStudents - enrolledCount),
+      };
+    });
+    return {
+      ...(isStaff ? course : withoutInternalCourseFields(course)),
+      schedules,
+      curriculum: readEnrollmentArray(course.curriculum),
+      realStudentCount: course._count.enrollments,
+    };
+  });
+}
+
 app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
   try {
     const isPublicRequest = !req.headers.authorization;
@@ -1400,16 +1478,8 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
       }
     }
 
-    const userId: string | undefined = res.locals.userId;
-    const [viewer, enrollments] = userId ? await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
-      prisma.enrollment.findMany({
-        where: { userId },
-        select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
-      }),
-    ]) : [null, []];
-    const assignedIdsByCourse = new Map(enrollments.map((enrollment) => [enrollment.courseId, new Set(parseScheduleIds(enrollment))]));
-    const where: Prisma.CourseWhereInput = {};
+    const viewer = await courseViewer(res.locals.userId);
+    const where: Prisma.CourseWhereInput = { AND: [visibleCourseWhere(viewer)] };
     if (q) {
       const search = searchContains(q);
       where.OR = [
@@ -1424,28 +1494,12 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
 
     const findCourses = prisma.course.findMany({
       where,
-      include: { 
-        schedules: true,
-        _count: {
-          select: { enrollments: true }
-        }
-      },
-      ...((pagination.enabled || sort.requested) ? { orderBy: { [sort.field]: sort.direction } } : {}),
+      include: courseListInclude,
+      orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     });
-    const formatCourses = (courses: Awaited<typeof findCourses>) => courses.map((course) => ({
-      ...course,
-      schedules: viewer?.role === 'ADMIN' || (viewer?.role === 'INSTRUCTOR' && course.instructorId === userId)
-        ? course.schedules
-        : course.schedules.filter((schedule) => schedule.isPublished).map((schedule) => ({
-            ...schedule,
-            meetLink: assignedIdsByCourse.get(course.id)?.has(schedule.id) ? schedule.meetLink : '',
-          })),
-      curriculum: JSON.parse(course.curriculum),
-      realStudentCount: course._count.enrollments,
-    }));
     if (!pagination.enabled) {
-      const payload = formatCourses(await findCourses);
+      const payload = await formatCourses(await findCourses, viewer);
       if (isPublicRequest) {
         publicCoursesCache.set(cacheKey, payload);
         res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
@@ -1462,7 +1516,7 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
       prisma.enrollment.count({ where: { course: where } }),
     ], { isolationLevel: 'Serializable' });
     const payload = {
-      ...pageResponse(formatCourses(courses), pagination, totals._count),
+      ...pageResponse(await formatCourses(courses, viewer), pagination, totals._count),
       summary: { activeCourses, totalLessons: totals._sum.lessons ?? 0, totalEnrollments },
     };
     if (isPublicRequest) {
@@ -1471,6 +1525,30 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
     } else {
       res.setHeader('Cache-Control', 'private, no-store');
     }
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.get('/api/courses/:id', optionalAuthenticateToken, async (req, res) => {
+  try {
+    const isPublicRequest = !req.headers.authorization;
+    const id = String(req.params.id);
+    const cacheKey = 'detail:' + id;
+    const cached = isPublicRequest ? publicCoursesCache.get(cacheKey) : undefined;
+    let payload: unknown = cached?.hit ? cached.value : undefined;
+    if (!payload) {
+      const viewer = await courseViewer(res.locals.userId);
+      const found = await prisma.course.findFirst({
+        where: { AND: [{ id }, visibleCourseWhere(viewer)] },
+        include: courseListInclude,
+      });
+      if (!found) return res.status(404).json({ error: 'Không tìm thấy khóa học' });
+      [payload] = await formatCourses([found], viewer);
+      if (isPublicRequest) publicCoursesCache.set(cacheKey, payload);
+    }
+    res.setHeader('Cache-Control', isPublicRequest ? PUBLIC_CDN_CACHE_CONTROL : 'private, no-store');
     res.json(payload);
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
@@ -5984,10 +6062,9 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
           ...e,
           studentCode: user.studentCode,
           course: {
-            ...e.course,
-            schedules: e.course.schedules.filter((schedule) => schedule.isPublished).map((schedule) => ({
-              ...schedule, meetLink: assigned.has(schedule.id) ? schedule.meetLink : '',
-            })),
+            ...withoutInternalCourseFields(e.course),
+            schedules: e.course.schedules.filter((schedule) => schedule.isPublished)
+              .map((schedule) => studentScheduleView(schedule, assigned)),
           },
           completedCurriculumIndexes: completed,
           legacySelfCheckedIndexes: completed,

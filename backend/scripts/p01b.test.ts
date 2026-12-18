@@ -116,6 +116,40 @@ try {
   // Chưa có khóa payOS: báo tắt, khóa có phí vẫn 402 (kiểm tra ở L1, L2).
   assert.deepEqual(await call('/api/payments/config', null, undefined, 200, { method: 'GET' }), { provider: 'payos', enabled: false });
 
+  // ---------- Hợp đồng trang bán khóa ----------
+  const shop = await course(200_000);
+  await db.course.update({ where: { id: shop.id }, data: { importPrice: 90_000, curriculum: '["Bài 1"]' } });
+  const secretLink = 'https://meet.example.test/bi-mat';
+  const shopClass = await db.schedule.create({ data: {
+    courseId: shop.id, name: 'p01b shop', time: '19:00 - 20:30', meetLink: secretLink, maxStudents: 3,
+    scheduleConfig: JSON.stringify({ meetLink: secretLink, weekdays: [] }), isPublished: true,
+  } });
+  const closed = await course(100_000);
+  await db.course.update({ where: { id: closed.id }, data: { status: 'inactive' } });
+  const view = (path: string, user: User | null, expect = 200) => call(path, user, undefined, expect, { method: 'GET' });
+  const detail = await view(`/api/courses/${shop.id}`, null);
+  assert.deepEqual([detail.curriculum, detail.salePrice, detail.realStudentCount], [['Bài 1'], 200_000, 0]);
+  assert(!('importPrice' in detail) && !('codePrefix' in detail));
+  assert.deepEqual([detail.schedules[0].enrolledCount, detail.schedules[0].availableSlots], [0, 3]);
+  assert(!JSON.stringify(detail).includes(secretLink));
+  const catalog = await view('/api/courses', null);
+  assert(catalog.some((c: any) => c.id === shop.id) && !catalog.some((c: any) => c.id === closed.id));
+  assert(!JSON.stringify(catalog).includes(secretLink) && catalog.every((c: any) => !('importPrice' in c)));
+  assert.equal((await view('/api/courses?status=inactive', null)).length, 0);
+  await view(`/api/courses/${closed.id}`, null, 404);
+  await view(`/api/courses/${closed.id}`, rich, 404);
+  assert.equal((await view(`/api/courses/${closed.id}`, admin)).importPrice, 0);
+  const member1 = await actor();
+  const assignment = await db.enrollment.create({ data: { courseId: shop.id, userId: member1.id, completedCurriculumIndexes: '[]' } });
+  const mine = async () => (await view('/api/enrollments', member1)).find((e: any) => e.courseId === shop.id).course;
+  const before = await mine();
+  assert(!('importPrice' in before) && !JSON.stringify(before).includes(secretLink));
+  await db.enrollment.update({ where: { id: assignment.id }, data: { registeredScheduleId: shopClass.id } });
+  assert.equal((await mine()).schedules[0].meetLink, secretLink);
+  const assignedDetail = await view(`/api/courses/${shop.id}`, member1);
+  assert.deepEqual([assignedDetail.schedules[0].meetLink, assignedDetail.schedules[0].availableSlots], [secretLink, 2]);
+  pass('Danh sách/chi tiết khóa công khai: ẩn link lớp, giá vốn, khóa đóng');
+
   // ---------- L2 ----------
   const buyer = await actor('HOC_VIEN', { balance: 1_000_000 });
   assert.deepEqual(await call(`/api/courses/${paid.id}/enroll`, buyer, { discount: 500_000 }, 402), PAYMENT);

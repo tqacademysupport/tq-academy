@@ -40,6 +40,7 @@ export default function CourseCard({ course, enrolled }: { course: Course; enrol
         <span className="tqs-pill">{enrolled ? 'Đã ghi danh' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
         <h3>{publicCourseTitle(course.title)}</h3>
         {course.instructor && <span className="tqs-muted">{course.instructor}</span>}
+        {(course.realStudentCount ?? 0) > 0 && <span className="tqs-muted">{course.realStudentCount} học viên</span>}
         <div className="tqs-card-price">
           <CoursePrice course={course} />
           <span>Chi tiết ↗</span>

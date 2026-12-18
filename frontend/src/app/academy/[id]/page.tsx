@@ -2,101 +2,107 @@
 
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
-import { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
-import { useCourses } from '@/hooks/useCourses'
+import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
+import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
+type Detail = { key: string; course?: Course; error?: 'missing' | 'failed' }
+
 export default function CourseDetailPage() {
   const { id: rawId } = useParams<{ id: string }>()
   const id = decodeURIComponent(rawId)
-  const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
-    useCourses({ status: 'active' })
+  const [attempt, setAttempt] = useState(0)
+  const [detail, setDetail] = useState<Detail | null>(null)
+  const key = `${id}:${attempt}`
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const load = async () => {
+      const token = localStorage.getItem('tq_token')
+      try {
+        const res = await fetch(`/api/courses/${encodeURIComponent(id)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          cache: token ? 'no-store' : 'default',
+          signal: controller.signal,
+        })
+        if (res.status === 404) return setDetail({ key, error: 'missing' })
+        if (!res.ok) throw new Error(`GET /api/courses/:id ${res.status}`)
+        const course = (await res.json()) as Course
+        setDetail({ key, course })
+      } catch {
+        if (!controller.signal.aborted) setDetail({ key, error: 'failed' })
+      }
+    }
+    load()
+    return () => controller.abort()
+  }, [id, key])
+
+  // Danh sách ngắn cho "Khóa học khác", kèm trạng thái ghi danh của người đang đăng nhập.
+  const { courses, purchasedCourseIds, isLoaded } = useCourses({ status: 'active', page: 1, pageSize: 5 })
   const { user } = useRole()
   const cart = useCart()
-  const course = courses.find((c) => c.id === id && c.status === 'active')
+  const current = detail?.key === key ? detail : null
+  const course = current?.course
+  const related = courses.filter((c) => c.id !== id && publicCourseTitle(c.title)).slice(0, 4)
   const enrollTarget = `/dashboard/courses?courseId=${encodeURIComponent(id)}`
+  const enrolled = purchasedCourseIds.has(id)
+  const students = course?.realStudentCount ?? 0
 
   return (
     <div className="furniro-public min-h-screen flex flex-col">
       <TopNavbar />
       <main className="tqs tqs-container flex-1">
-        <p className="tqs-muted" style={{ marginBottom: 20 }}>
+        <p className="tqs-crumbs">
           <Link href="/academy">Khóa học</Link> / {course ? publicCourseTitle(course.title) : 'Chi tiết'}
         </p>
         {!course ? (
           <div className="tqs-empty" role="status">
-            {coursesLoading || !isLoaded
+            {!current
               ? 'Đang tải khóa học…'
-              : coursesError
-                ? 'Không tải được khóa học.'
-                : 'Khóa học không tồn tại hoặc đã đóng.'}
+              : current.error === 'missing'
+                ? 'Khóa học không tồn tại hoặc đã đóng.'
+                : 'Không tải được khóa học.'}
             <div className="tqs-actions">
-              {coursesError && (
-                <button type="button" className="tqs-btn secondary" onClick={() => refreshCourses(true)}>Thử lại</button>
+              {current?.error === 'failed' && (
+                <button type="button" className="tqs-btn secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
               )}
               <Link href="/academy" className="tqs-btn secondary">Về danh sách khóa</Link>
             </div>
           </div>
         ) : (
           <div className="tqs-detail">
-            <div>
-              <span className="tqs-eyebrow">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+            <div className="tqs-intro">
+              <span className="tqs-pill">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
               <h1>{publicCourseTitle(course.title)}</h1>
-              {course.instructor && <p className="tqs-muted" style={{ marginTop: 10 }}>Giảng viên: {course.instructor}</p>}
-              <p style={{ marginTop: 18, whiteSpace: 'pre-line' }}>
-                {course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}
-              </p>
+              {(course.instructor || students > 0) && (
+                <p className="tqs-muted" style={{ marginTop: 10 }}>
+                  {[course.instructor && `Giảng viên: ${course.instructor}`, students > 0 && `${students} học viên đã ghi danh`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+              <p className="tqs-desc">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
               {course.videoDemo && /^https?:\/\//.test(course.videoDemo) && (
-                <p style={{ marginTop: 14 }}>
+                <div className="tqs-actions">
                   <a className="tqs-btn secondary" href={course.videoDemo} target="_blank" rel="noopener noreferrer">
                     ▷ Xem video giới thiệu
                   </a>
-                </p>
+                </div>
               )}
-
-              <section className="tqs-section">
-                <h2>Chương trình học</h2>
-                {course.curriculum?.length ? (
-                  <ol className="tqs-list">
-                    {course.curriculum.map((lesson, index) => (
-                      <li key={index}><span>Buổi {index + 1}: {lesson}</span></li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="tqs-muted">Chương trình đang được cập nhật.</p>
-                )}
-              </section>
-
-              <section className="tqs-section">
-                <h2>Lịch học</h2>
-                {course.schedules?.length ? (
-                  <ul className="tqs-list">
-                    {course.schedules.map((s) => (
-                      <li key={s.id}>
-                        <span><strong>{s.name}</strong><br /><span className="tqs-muted">{[s.days, s.time].filter(Boolean).join(' · ')}</span></span>
-                        <span className="tqs-muted">
-                          {s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
-                            ? 'Lớp đã đủ sĩ số'
-                            : s.availableSlots !== undefined ? `Còn ${s.availableSlots} chỗ` : ''}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="tqs-muted">Chưa có lịch khai giảng.</p>
-                )}
-              </section>
             </div>
 
             <aside className="tqs-buy">
               <CourseThumb course={course} />
               <CoursePrice course={course} />
-              {purchasedCourseIds.has(course.id) ? (
+              {!isLoaded ? (
+                <p className="tqs-muted" role="status">Đang kiểm tra ghi danh…</p>
+              ) : enrolled ? (
                 <Link href="/dashboard/my-courses" className="tqs-btn green">Vào lớp học</Link>
               ) : (
                 <>
@@ -119,7 +125,59 @@ export default function CourseDetailPage() {
                 </>
               )}
             </aside>
+
+            <div className="tqs-body">
+              <section className="tqs-section">
+                <h2>Chương trình học</h2>
+                {course.curriculum?.length ? (
+                  <ol className="tqs-lessons">
+                    {course.curriculum.map((lesson, index) => (
+                      <li key={index}><span>Buổi {index + 1}: {lesson}</span></li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="tqs-muted">Chương trình đang được cập nhật.</p>
+                )}
+              </section>
+
+              <section className="tqs-section">
+                <h2>Lịch học</h2>
+                {course.schedules?.length ? (
+                  <ul className="tqs-lessons">
+                    {course.schedules.map((s) => (
+                      <li key={s.id}>
+                        <span><strong>{s.name}</strong><br /><span className="tqs-muted">{[s.days, s.time].filter(Boolean).join(' · ')}</span></span>
+                        <span className="tqs-muted">
+                          {[
+                            s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
+                            s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
+                              ? 'Lớp đã đủ sĩ số'
+                              : s.availableSlots !== undefined ? `Còn ${s.availableSlots} chỗ` : '',
+                          ].filter(Boolean).join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="tqs-muted">Chưa có lịch khai giảng.</p>
+                )}
+              </section>
+            </div>
           </div>
+        )}
+
+        {course && related.length > 0 && (
+          <section className="tqs-section">
+            <div className="tqs-section-head">
+              <h2>Khóa học khác</h2>
+              <Link href="/academy">Xem tất cả ↗</Link>
+            </div>
+            <div className="tqs-grid">
+              {related.map((item) => (
+                <CourseCard key={item.id} course={item} enrolled={purchasedCourseIds.has(item.id)} />
+              ))}
+            </div>
+          </section>
         )}
       </main>
       <Footer />

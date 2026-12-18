@@ -27,7 +27,13 @@ export default function CartPage() {
     <div className="furniro-public min-h-screen flex flex-col">
       <TopNavbar />
       <main className="tqs tqs-container flex-1">
-        <h1 style={{ marginBottom: 24 }}>Giỏ hàng</h1>
+        <div className="tqs-section-head">
+          <div>
+            <h1>Giỏ hàng</h1>
+            <p>Các khóa bạn đã chọn, lưu trên trình duyệt này.</p>
+          </div>
+          <Link href="/academy">Chọn thêm khóa ↗</Link>
+        </div>
         {loading ? (
           <div className="tqs-empty" role="status">Đang tải giỏ hàng…</div>
         ) : coursesError && !courses.length ? (
@@ -43,30 +49,30 @@ export default function CartPage() {
             <div className="tqs-actions"><Link href="/academy" className="tqs-btn green">Khám phá khóa học</Link></div>
           </div>
         ) : (
-          <div className="tqs-detail">
-            <ul className="tqs-list">
+          <div className="tqs-cart">
+            <ul className="tqs-rows">
               {items.map(({ id, course }) => {
                 const target = `/dashboard/courses?courseId=${encodeURIComponent(id)}`
                 return (
-                  <li key={id}>
+                  <li key={id} className="tqs-row">
                     <div>
                       {course ? (
                         <>
                           <h3><Link href={`/academy/${encodeURIComponent(id)}`}>{publicCourseTitle(course.title)}</Link></h3>
-                          <p className="tqs-price">{formatVnd(Number(course.salePrice) || 0)}</p>
+                          <p><span className="tqs-price">{formatVnd(Number(course.salePrice) || 0)}</span></p>
                           {purchasedCourseIds.has(id) ? (
-                            <Link href="/dashboard/my-courses">Đã ghi danh · Vào lớp ↗</Link>
+                            <Link href="/dashboard/my-courses" className="tqs-link">Đã ghi danh · Vào lớp ↗</Link>
                           ) : isPaidCourse(course) ? (
-                            <Link href={ROUTES.contact}>{CONTACT_TO_ENROLL_LABEL} ↗</Link>
+                            <Link href={ROUTES.contact} className="tqs-link">{CONTACT_TO_ENROLL_LABEL} ↗</Link>
                           ) : !user || canSelfEnroll(user.role) ? (
-                            <Link href={user ? target : `/login?redirect=${encodeURIComponent(target)}`}>Đăng ký học ↗</Link>
+                            <Link href={user ? target : `/login?redirect=${encodeURIComponent(target)}`} className="tqs-link">Đăng ký học ↗</Link>
                           ) : null}
                         </>
                       ) : (
                         <h3>Khóa học không còn mở</h3>
                       )}
                     </div>
-                    <button type="button" className="tqs-muted" onClick={() => cart.remove(id)}>Xóa</button>
+                    <button type="button" className="tqs-btn secondary small" aria-label={`Xóa ${course ? publicCourseTitle(course.title) : 'khóa không còn mở'} khỏi giỏ`} onClick={() => cart.remove(id)}>Xóa</button>
                   </li>
                 )
               })}

@@ -1,17 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useRole } from '@/context/RoleContext'
 import '@/components/store/store.css'
 
+// Màn hẹp: các nhóm liên kết thu gọn được; màn rộng luôn mở.
+const COMPACT_QUERY = '(max-width: 800px)'
+const subscribeCompact = (onChange: () => void) => {
+  const media = window.matchMedia(COMPACT_QUERY)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
 export default function Footer() {
   const { settings } = useRole()
+  const compact = useSyncExternalStore(subscribeCompact, () => window.matchMedia(COMPACT_QUERY).matches, () => false)
   const [subEmail, setSubEmail] = useState('')
   const [subStatus, setSubStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const logoSrc = settings?.ui_logo || '/tq-academy-header.svg'
   const address = settings.contact_address
   const hotline = settings.contact_hotline
   const email = settings.contact_email
@@ -73,7 +81,10 @@ export default function Footer() {
     <footer className="tqs tqs-footer">
       <div className="tqs-footer-grid">
         <div>
-          <h2>TQ Academy</h2>
+          <Link href="/" className="tqs-brand">
+            <span className="tqs-brand-mark" aria-hidden="true">TQ</span>
+            <span>TQ <b>Academy</b></span>
+          </Link>
           <p>Học có lộ trình. Tiến bộ mỗi ngày.</p>
           {(address || hotline || email) && (
             <ul>
@@ -85,17 +96,24 @@ export default function Footer() {
         </div>
         {columns.map((column) => (
           <nav key={column.title} aria-label={column.title}>
-            <h2>{column.title}</h2>
-            <ul>
-              {column.links.map(([label, href]) => (
-                <li key={href}><Link href={href}>{label}</Link></li>
-              ))}
-            </ul>
+            <details open={!compact}>
+              <summary
+                tabIndex={compact ? 0 : -1}
+                onClick={(event) => { if (!compact) event.preventDefault() }}
+              >
+                {column.title}
+              </summary>
+              <ul>
+                {column.links.map(([label, href]) => (
+                  <li key={href}><Link href={href}>{label}</Link></li>
+                ))}
+              </ul>
+            </details>
           </nav>
         ))}
         <div>
           <h2>Nhận lịch khai giảng</h2>
-          <form onSubmit={handleSubscribe} noValidate className="flex gap-2">
+          <form onSubmit={handleSubscribe} noValidate>
             <label htmlFor="newsletter-email" className="sr-only">Địa chỉ Gmail của bạn</label>
             <input
               id="newsletter-email"
@@ -114,7 +132,7 @@ export default function Footer() {
           )}
         </div>
       </div>
-      <div className="tqs-footer-legal">{copyright}</div>
+      <div className="tqs-footer-legal"><span>{copyright}</span><span>Kết nối kiến thức · Đồng hành tiến bộ</span></div>
     </footer>
   )
 }

@@ -64,6 +64,7 @@ export interface Course {
   description?: string;
   rating: number;
   students: string;
+  realStudentCount?: number; // counted from enrollments by the API
   lessons: number; // or coursesCount for combos
   coursesCount?: number;
   curriculum: string[];
