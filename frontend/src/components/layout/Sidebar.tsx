@@ -2,6 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { fetchPublicSettings } from '@/lib/clientCache'
 import {
   MENU_STUDENT_STUDY,
   MENU_STUDENT_ACADEMIC,
@@ -36,6 +38,15 @@ export default function Sidebar({
   const { role, user, logout } = useRole()
   const roleMeta = getAcademicRoleMeta(role)
   const isStudentSchedule = roleMeta.key === 'STUDENT' && pathname === ROUTES.schedule
+  const [affiliateEnabled, setAffiliateEnabled] = useState(false)
+
+  // Trang giới thiệu tự chuyển về tổng quan khi tính năng tắt, nên chỉ hiện liên kết khi đang bật.
+  useEffect(() => {
+    if (roleMeta.key !== 'STUDENT') return
+    fetchPublicSettings()
+      .then(settings => setAffiliateEnabled(settings?.affiliate_enabled === 'true'))
+      .catch(() => {})
+  }, [roleMeta.key])
 
   const isActive = (href?: string) => {
     if (!href || href === '#') return false
@@ -56,7 +67,7 @@ export default function Sidebar({
         ]
       : [
           { title: 'Học tập', items: MENU_STUDENT_STUDY },
-          { title: 'Học vụ', items: MENU_STUDENT_ACADEMIC },
+          { title: 'Học vụ', items: MENU_STUDENT_ACADEMIC.filter(item => affiliateEnabled || item.href !== ROUTES.affiliate) },
         ]
 
   const sidebarWidth = isCollapsed ? 'w-64 md:w-[80px]' : 'w-64'

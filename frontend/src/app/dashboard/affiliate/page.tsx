@@ -57,7 +57,7 @@ function AffiliatePage() {
           <span className="material-symbols-outlined text-cyan-400 text-2xl">handshake</span>
         </div>
         <div>
-          <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">Hoa hồng giới thiệu</h1>
+          <h1 className="text-2xl font-bold text-on-surface">Hoa hồng giới thiệu</h1>
           <p className="text-gray-400 text-sm">Chia sẻ liên kết và nhận {fmt(data?.milestoneReward || 50000)}đ cho mỗi {data?.milestoneCount || 3} thành viên mới đăng ký.</p>
         </div>
       </div>

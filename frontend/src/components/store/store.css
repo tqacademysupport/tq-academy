@@ -2,7 +2,7 @@
 .tqs { --ink:#192c3d; --muted:#6c7c88; --line:#e4eae8; --accent:#c9532a; --green:#225e4d; --card:#fff; --soft:#edf4ef; color:var(--ink); }
 .dark .tqs { --ink:#eef3f1; --muted:#9fb0b8; --line:#263446; --accent:#f08a5d; --green:#7cc4a6; --card:#131c2b; --soft:#16291f; }
 .tqs h1,.tqs h2,.tqs h3,.tqs p { margin:0; }
-.tqs h1 { font-size:clamp(28px,4vw,42px); line-height:1.2; letter-spacing:-1px; }
+.tqs h1 { font-size:clamp(28px,4vw,42px); line-height:1.2; letter-spacing:-1px; text-wrap:balance; }
 .tqs h2 { font-size:clamp(20px,2.4vw,26px); line-height:1.35; letter-spacing:-.5px; }
 .tqs h3 { font-size:15px; line-height:1.5; }
 .tqs a { text-decoration:none; }

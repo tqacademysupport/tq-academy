@@ -4830,7 +4830,8 @@ app.get('/api/posts/:id', async (req, res) => {
   try {
     const id = String(req.params.id);
     const post = await (prisma as any).post.findUnique({ where: { id } });
-    if (!post) return res.status(404).json({ error: 'Not found' });
+    // Bản nháp không công khai; admin xem qua /api/admin/posts.
+    if (!post || post.status !== 'Công khai') return res.status(404).json({ error: 'Not found' });
     
     // Increment views
     const updated = await (prisma as any).post.update({
@@ -5442,8 +5443,11 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
     let user: any = null;
     if (token) {
       try {
-        const decoded: any = jwt.verify(token, JWT_SECRET);
-        user = await prisma.user.findUnique({ where: { id: decoded.userId || decoded.id } });
+        // Token chờ xác thực email / 2FA không phải phiên đăng nhập.
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (isSessionTokenClaims(decoded)) {
+          user = await prisma.user.findUnique({ where: { id: decoded.id } });
+        }
       } catch (err) {}
     }
 

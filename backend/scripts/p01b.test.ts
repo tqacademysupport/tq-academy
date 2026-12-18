@@ -328,6 +328,22 @@ try {
   assert.equal((await cron(200, 'Bearer p01b-cron-secret')).ok, true);
   pass('Cron: thiếu CRON_SECRET 503, sai token 401, đúng token 200');
 
+  // ---------- Chat + bài viết nháp ----------
+  const chatter = await actor();
+  for (const claims of [{ id: chatter.id, pendingEmail: true }, { id: chatter.id, pending2FA: true }]) {
+    const { reply } = await call('/api/chat', null, { message: 'hi' }, 200, { auth: 'Bearer ' + sign(claims) });
+    assert.match(reply, /đăng nhập/);
+  }
+  assert.equal(await db.chatSession.count({ where: { userId: chatter.id } }), 0);
+  await call('/api/chat', chatter, { message: 'hi' });
+  assert.equal(await db.chatSession.count({ where: { userId: chatter.id } }), 1);
+  const post = (status: string) => db.post.create({ data: { title: 'p01b', category: 'p01b', content: 'p01b', thumbnail: '', status } });
+  const [draft, published] = [await post('Bản nháp'), await post('Công khai')];
+  await call(`/api/posts/${draft.id}`, null, undefined, 404, { method: 'GET' });
+  await call(`/api/posts/${published.id}`, null, undefined, 200, { method: 'GET' });
+  assert.equal((await db.post.findUniqueOrThrow({ where: { id: draft.id } })).views, 0);
+  pass('Chat chỉ nhận phiên đăng nhập đầy đủ; bài nháp 404 ở API công khai');
+
   // ---------- L9 + hạ tầng ----------
   const code = await readFile(join(backend, 'src', 'server.ts'), 'utf8');
   assert.equal(code.match(/\p{L}\?\p{L}|\?\?\p{Ll}|['`] *\?\p{Ll}/gu), null);

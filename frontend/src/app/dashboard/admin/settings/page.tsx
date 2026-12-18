@@ -159,9 +159,9 @@ export default function AdminSettingsPage() {
     title: 'Dịch vụ cung cấp',
     desc: 'Mở rộng phễu khách hàng trên các nền tảng mạng xã hội tỷ người dùng.',
     list: [
-      { icon: 'play_circle', color: 'text-[#00f2fe]', title: 'TikTok Ads', desc: 'Bắt trend thần tốc. Phân phối video viral đến hàng triệu Gen Z và Millennials.', glow: 'rgba(0,242,254,0.1)', link: '/dashboard/tiktok' },
-      { icon: 'thumb_up', color: 'text-[#1877F2]', title: 'Facebook Ads', desc: 'Tối ưu chi phí chuyển đổi (CPA). Re-targeting chính xác từng tệp khách truy cập.', glow: 'rgba(24,119,242,0.1)', link: '/dashboard/facebook' },
-      { icon: 'search', color: 'text-[#EA4335]', title: 'Google SEO & Ads', desc: 'Chiếm lĩnh Top 1 Google. Đón đầu nhu cầu tìm kiếm của khách hàng có ý định mua cao.', glow: 'rgba(234,67,53,0.1)', link: '/dashboard/google' }
+      { icon: 'play_circle', color: 'text-[#00f2fe]', title: 'TikTok Ads', desc: 'Bắt trend thần tốc. Phân phối video viral đến hàng triệu Gen Z và Millennials.', glow: 'rgba(0,242,254,0.1)', link: '/academy' },
+      { icon: 'thumb_up', color: 'text-[#1877F2]', title: 'Facebook Ads', desc: 'Tối ưu chi phí chuyển đổi (CPA). Re-targeting chính xác từng tệp khách truy cập.', glow: 'rgba(24,119,242,0.1)', link: '/academy' },
+      { icon: 'search', color: 'text-[#EA4335]', title: 'Google SEO & Ads', desc: 'Chiếm lĩnh Top 1 Google. Đón đầu nhu cầu tìm kiếm của khách hàng có ý định mua cao.', glow: 'rgba(234,67,53,0.1)', link: '/academy' }
     ] as any[]
   });
 
@@ -547,7 +547,7 @@ export default function AdminSettingsPage() {
                   value={homeSettings.copyright}
                   onChange={(e) => setHomeSettings({...homeSettings, copyright: e.target.value})}
                   className="input-glass w-full text-on-surface placeholder-white/30"
-                  placeholder="VD: © 2024 TQ MEDIA. Tất cả quyền được bảo lưu."
+                  placeholder="VD: © 2026 TQ Academy. Tất cả quyền được bảo lưu."
                 />
               </div>
             </div>

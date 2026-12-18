@@ -10,6 +10,9 @@ import { useRole } from '@/context/RoleContext'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import './store.css'
 
+// Giữ tên nền tảng đi liền với "Ads" để tiêu đề không rớt chữ lẻ xuống dòng.
+const keepAdsTogether = (text: string) => text.replace(/(Facebook|TikTok|Google) Ads/g, '$1\u00a0Ads')
+
 export default function StoreHome() {
   const { role } = useRole()
   const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
@@ -25,7 +28,7 @@ export default function StoreHome() {
         <section className="tqs-hero">
           <div>
             <span className="tqs-eyebrow">{cms.hero.eyebrow}</span>
-            <h1>{cms.hero.titleLine1}<br />{cms.hero.titleLine2}</h1>
+            <h1>{keepAdsTogether(cms.hero.titleLine1)}<br />{keepAdsTogether(cms.hero.titleLine2)}</h1>
             <p>{cms.hero.description}</p>
             <div className="tqs-actions">
               <Link href={cms.hero.primaryCtaHref} className="tqs-btn green">{cms.hero.primaryCtaLabel}</Link>

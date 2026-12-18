@@ -18,6 +18,7 @@ export const ROUTES = {
   terms: '/terms',
   privacy: '/privacy',
   notifications: '/dashboard/notifications',
+  affiliate: '/dashboard/affiliate',
   instructor_schedule: '/dashboard/instructor/schedule',
   // Admin academic routes
   users: '/dashboard/admin/users',
@@ -26,6 +27,7 @@ export const ROUTES = {
   admin_enrollments: '/dashboard/admin/enrollments',
   admin_blog: '/dashboard/admin/blog',
   admin_vouchers: '/dashboard/admin/vouchers',
+  admin_referrals: '/dashboard/admin/referrals',
   admin_settings: '/dashboard/admin/settings',
   admin_supports: '/dashboard/admin/supports',
   admin_live_chat: '/dashboard/admin/live-chat',
@@ -102,6 +104,7 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
 export const MENU_STUDENT_ACADEMIC: NavItem[] = [
   { label: 'Bài viết học thuật', href: ROUTES.blog, icon: 'article' },
   { label: 'Thông báo & Hỗ trợ', href: ROUTES.notifications, icon: 'campaign' },
+  { label: 'Giới thiệu bạn bè', href: ROUTES.affiliate, icon: 'handshake' },
 ]
 
 export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
@@ -137,6 +140,7 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
 
 export const MENU_ADMIN_OPERATIONS: NavItem[] = [
   { label: 'Mã ưu đãi học phí', href: ROUTES.admin_vouchers, icon: 'local_activity' },
+  { label: 'Hoa hồng giới thiệu', href: ROUTES.admin_referrals, icon: 'handshake' },
   { label: 'Bài viết học thuật', href: ROUTES.admin_blog, icon: 'edit_document' },
   { label: 'Hỗ trợ học vụ', href: ROUTES.admin_supports, icon: 'contact_support' },
   { label: 'Live Chat tư vấn', href: ROUTES.admin_live_chat, icon: 'forum' },
