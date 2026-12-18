@@ -191,7 +191,12 @@ function invalidateAdminStatsCache(): void {
   adminStatsCache.clear();
 }
 
-function parseLimit(value: unknown, defaultLimit: number, maxLimit: number): number {
+// Affiliate is off unless the admin has explicitly stored affiliate_enabled = 'true'.
+function isAffiliateEnabled(value: string | null | undefined): boolean {
+  return value === 'true';
+}
+
+function parseLimit(value: unknown,defaultLimit: number, maxLimit: number): number {
   const raw = getQueryString(value);
   if (!/^\d+$/.test(raw)) return defaultLimit;
 
@@ -774,7 +779,7 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
       });
       const sMap = settings.reduce((acc: any, s: any) => ({ ...acc, [s.key]: s.value }), {});
       
-      if (sMap['affiliate_enabled'] !== 'false') {
+      if (isAffiliateEnabled(sMap['affiliate_enabled'])) {
         const milestoneCount = parseInt(sMap['affiliate_milestone_count'] || '3');
         const milestoneReward = parseInt(sMap['affiliate_milestone_reward'] || '50000');
         
@@ -1213,7 +1218,7 @@ app.get('/api/referrals', authenticateToken, async (req: Request, res: Response)
     const user = await prisma.user.findUnique({ where: { id: userId } });
     
     const enabledSetting = await prisma.setting.findUnique({ where: { key: 'affiliate_enabled' } });
-    const affiliateEnabled = enabledSetting?.value === 'true';
+    const affiliateEnabled = isAffiliateEnabled(enabledSetting?.value);
 
     const milestoneSetting = await prisma.setting.findUnique({ where: { key: 'affiliate_milestone_count' } });
     const milestoneCount = parseInt(milestoneSetting?.value || '3', 10);

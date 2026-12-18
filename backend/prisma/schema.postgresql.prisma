@@ -404,7 +404,7 @@ model Post {
   content   String
   thumbnail String
   views     Int      @default(0)
-  status    String   @default("Báº£n nhÃ¡p")
+  status    String   @default("Bản nháp")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -443,7 +443,7 @@ model Voucher {
 model Resource {
   id           String   @id @default(uuid())
   name         String
-  category     String   @default("KhÃ¡c")
+  category     String   @default("Khác")
   iconPlatform String?
   description  String?
   thumbnail    String?
@@ -464,7 +464,7 @@ model Resource {
 model ResourceVariant {
   id          String          @id @default(uuid())
   resourceId  String
-  name        String          @default("Máº·c Ä‘á»‹nh")
+  name        String          @default("Mặc định")
   importPrice Float           @default(0)
   price       Float
   stockData   String          @default("")

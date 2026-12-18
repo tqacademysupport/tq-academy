@@ -83,6 +83,7 @@ export default function AdminSettingsPage() {
     videoLink: '',
     copyright: '',
     maintenance_mode: 'false',
+    affiliate_enabled: 'false',
   });
 
   const [contactSettings, setContactSettings] = useState({
@@ -206,6 +207,7 @@ export default function AdminSettingsPage() {
           slogan: data.footer_desc || '',
           copyright: data.footer_copyright || '',
           maintenance_mode: data.maintenance_mode || 'false',
+          affiliate_enabled: data.affiliate_enabled === 'true' ? 'true' : 'false',
         });
         setUiSettings({
           logo: data.ui_logo || '',
@@ -310,6 +312,7 @@ export default function AdminSettingsPage() {
         footer_desc: homeSettings.slogan,
         footer_copyright: homeSettings.copyright,
         maintenance_mode: homeSettings.maintenance_mode,
+        affiliate_enabled: homeSettings.affiliate_enabled,
         ui_logo: uiSettings.logo,
         ui_favicon: uiSettings.favicon,
         telegram_bot_token: telegramSettings.telegram_bot_token,
@@ -340,7 +343,7 @@ export default function AdminSettingsPage() {
         home_stats_users: homeStats.users,
         home_stats_growth: homeStats.growth
       };
-      await Promise.all([
+      const responses = await Promise.all([
         fetch('/api/admin/settings', {
           method: 'PUT',
           headers: {
@@ -363,6 +366,7 @@ export default function AdminSettingsPage() {
       ]);
       invalidateClientCache('/api/settings');
       invalidateClientCache('/api/pages/home-furniro');
+      if (responses.some(res => !res.ok)) throw new Error('save failed');
       MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu toàn bộ cấu hình & giao diện!' })
     } catch (err) {
       MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể lưu cài đặt' });
@@ -521,6 +525,27 @@ export default function AdminSettingsPage() {
                   </label>
                 </div>
                 <p className="text-sm text-orange-400/80 mt-2">Khi bật, tất cả người dùng (trừ Admin) sẽ bị chuyển hướng đến trang Bảo trì hệ thống.</p>
+              </div>
+              <div className="space-y-2 p-4 rounded-xl bg-surface-variant/30 border border-outline-variant/30 mb-6">
+                <div className="flex items-center justify-between gap-4">
+                  <label htmlFor="affiliate-enabled" className="text-base font-bold text-on-surface flex items-center gap-2 cursor-pointer">
+                    <span className="material-symbols-outlined" aria-hidden="true">handshake</span>
+                    Chương trình tiếp thị liên kết
+                  </label>
+                  <label className="relative inline-flex shrink-0 items-center cursor-pointer">
+                    <input
+                      id="affiliate-enabled"
+                      type="checkbox"
+                      role="switch"
+                      aria-describedby="affiliate-enabled-hint"
+                      className="sr-only peer"
+                      checked={homeSettings.affiliate_enabled === 'true'}
+                      onChange={(e) => setHomeSettings({...homeSettings, affiliate_enabled: e.target.checked ? 'true' : 'false'})}
+                    />
+                    <div className="w-11 h-6 bg-surface-variant peer-focus-visible:ring-2 peer-focus-visible:ring-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                  </label>
+                </div>
+                <p id="affiliate-enabled-hint" className="text-sm text-on-surface-variant mt-2">Mặc định đang tắt. Khi bật, học viên thấy mục giới thiệu trong menu và dùng được chương trình. Nhấn &quot;Lưu thay đổi&quot; để áp dụng.</p>
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-label-sm text-on-surface">Slogan</label>
