@@ -15,7 +15,6 @@ export default function AdminVouchersPage() {
 
   // For specific targeting
   const [courses, setCourses] = useState<any[]>([]);
-  const [services, setServices] = useState<any[]>([]);
   const [applicableType, setApplicableType] = useState('ALL');
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
 
@@ -24,19 +23,16 @@ export default function AdminVouchersPage() {
       setLoading(true);
       const token = localStorage.getItem('tq_token');
       
-      const [resV, resC, resS] = await Promise.all([
+      const [resV, resC] = await Promise.all([
         fetch('/api/admin/vouchers', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/courses', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } }),
-        fetch('/api/admin/services', { headers: { 'Authorization': `Bearer ${token}` } })
+        fetch('/api/courses', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
       ]);
       
       const dataV = await resV.json();
       const dataC = await resC.json();
-      const dataS = await resS.json();
       
       setVouchers(Array.isArray(dataV) ? dataV : []);
       setCourses(Array.isArray(dataC) ? dataC : []);
-      setServices(Array.isArray(dataS) ? dataS : []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -82,7 +78,7 @@ export default function AdminVouchersPage() {
     let finalApplicableTo = applicableType;
     if (applicableType === 'SPECIFIC') {
       if (selectedItems.size === 0) {
-        MySwal.fire({ icon: 'warning', title: 'Cảnh báo', text: 'Vui lòng chọn ít nhất 1 sản phẩm/dịch vụ' });
+        MySwal.fire({ icon: 'warning', title: 'Cảnh báo', text: 'Vui lòng chọn ít nhất 1 khóa học' });
         setIsSubmitting(false);
         return;
       }
@@ -200,8 +196,8 @@ export default function AdminVouchersPage() {
                     <td className="px-6 py-4 text-xs font-medium whitespace-nowrap">
                       {v.applicableTo === 'ALL' && <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded">Tất cả</span>}
                       {v.applicableTo === 'COURSES' && <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded">Khóa học</span>}
-                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded">Dịch vụ MXH</span>}
-                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-1 bg-orange-500/20 text-orange-400 rounded">Sản phẩm cụ thể</span>}
+                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded">Dịch vụ MXH (đã ngừng)</span>}
+                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-1 bg-orange-500/20 text-orange-400 rounded">Khóa học cụ thể</span>}
                     </td>
                     <td className="px-6 py-4 text-xs text-on-surface-variant whitespace-nowrap">
                       <div className="text-green-400">Từ: {fmtDate(v.validFrom)}</div>
@@ -290,10 +286,11 @@ export default function AdminVouchersPage() {
                     onChange={(e) => setApplicableType(e.target.value)} 
                     className="input-glass w-full"
                   >
-                    <option value="ALL">Toàn bộ Sản phẩm/Dịch vụ</option>
+                    <option value="ALL">Toàn bộ</option>
                     <option value="COURSES">Chỉ Khóa Học</option>
-                    <option value="SERVICES">Chỉ Dịch vụ MXH</option>
-                    <option value="SPECIFIC">Chỉ các SP/DV được chọn</option>
+                    {/* Chỉ hiện với mã cũ, để lưu lại không âm thầm mở rộng phạm vi */}
+                    {applicableType === 'SERVICES' && <option value="SERVICES">Dịch vụ MXH (đã ngừng)</option>}
+                    <option value="SPECIFIC">Chỉ các khóa học được chọn</option>
                   </select>
                 </div>
               </div>
@@ -313,22 +310,6 @@ export default function AdminVouchersPage() {
                             className="w-4 h-4 rounded text-cyan-500" 
                           />
                           <span className="truncate">{c.title}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-cyan-400 mb-2 sticky top-0 bg-surface/90 py-1 backdrop-blur z-10">Máy Chủ Dịch Vụ</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {services.map(s => (
-                        <label key={s.id} className="flex items-center gap-2 text-sm text-on-surface cursor-pointer p-2 hover:bg-white/5 rounded">
-                          <input 
-                            type="checkbox" 
-                            checked={selectedItems.has(s.id)} 
-                            onChange={() => handleToggleItem(s.id)} 
-                            className="w-4 h-4 rounded text-cyan-500" 
-                          />
-                          <span className="truncate">{s.platform} - {s.name}</span>
                         </label>
                       ))}
                     </div>

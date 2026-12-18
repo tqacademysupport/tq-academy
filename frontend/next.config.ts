@@ -54,14 +54,12 @@ const nextConfig: NextConfig = {
         '/dashboard/admin/analytics',
       ].map((source) => ({ source, destination: '/dashboard', permanent: false })),
       { source: '/invite/:code', destination: '/academy', permanent: false },
-      { source: '/dashboard/affiliate', destination: '/dashboard', permanent: false },
       { source: '/dashboard/ktv/:path*', destination: '/dashboard', permanent: false },
       { source: '/dashboard/admin/services', destination: '/dashboard/admin/courses', permanent: false },
       { source: '/dashboard/admin/orders', destination: '/dashboard/admin/enrollments', permanent: false },
       { source: '/dashboard/admin/agencies', destination: '/dashboard/admin/users', permanent: false },
       { source: '/dashboard/admin/resources', destination: '/dashboard/admin/courses', permanent: false },
       { source: '/dashboard/admin/resource-orders', destination: '/dashboard/admin/enrollments', permanent: false },
-      { source: '/dashboard/admin/referrals', destination: '/dashboard/admin/users', permanent: false },
     ]
   },
   async rewrites() {

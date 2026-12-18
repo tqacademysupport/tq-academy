@@ -9,6 +9,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["api/**/*", "src/**/*"],
-  "exclude": ["src/seed.ts"]
+  "include": ["api/**/*", "src/**/*"]
 }

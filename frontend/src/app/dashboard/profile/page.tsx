@@ -9,7 +9,6 @@ type Tab = 'info' | 'security' | 'password'
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<Tab>('info')
-  const [showApiKey, setShowApiKey] = useState(false)
 
   // Modal State
   const [showModal, setShowModal] = useState(false)
@@ -307,27 +306,6 @@ export default function ProfilePage() {
           
           {activeTab === 'info' && (
             <>
-              {/* API Key */}
-              <div className="glass-panel rounded-lg shadow-lg shadow-black/5 border border-outline-variant/30 p-6">
-                <h3 className="text-[15px] font-semibold text-on-surface mb-4">API Key</h3>
-                <div className="flex gap-2">
-                  <input 
-                    type={showApiKey ? 'text' : 'password'}
-                    readOnly
-                    value="tqmedia_live_ak39s8f0a8sf09s8f9asf"
-                    className="flex-1 input-glass border border-outline-variant/50 rounded px-4 py-2 text-sm text-on-surface-variant focus:outline-none text-center"
-                    placeholder="*************"
-                  />
-                  <button 
-                    onClick={() => setShowApiKey(!showApiKey)}
-                    className="btn-primary  text-white px-4 py-2 rounded flex items-center gap-1 transition-colors"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">visibility</span>
-                    <span className="text-sm font-medium">watch</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Thông tin tài khoản */}
               <div className="glass-panel rounded-lg shadow-lg shadow-black/5 border border-outline-variant/30 p-6">
                 <h3 className="text-[15px] font-semibold text-on-surface mb-5">Thông tin tài khoản</h3>

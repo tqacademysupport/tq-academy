@@ -174,14 +174,14 @@ export default function Chatbot() {
       setStatus(data.status);
       if (data.status === 'LIVE_CHAT') {
         if (data.technicianName) {
-          setMessages(prev => [...prev, { role: 'model', text: `Kỹ thuật viên ${data.technicianName} đã tham gia cuộc trò chuyện.` }]);
+          setMessages(prev => [...prev, { role: 'model', text: `Tư vấn viên ${data.technicianName} đã tham gia cuộc trò chuyện.` }]);
           playNotificationSound();
           setIsOpen(true);
         }
       } else if (data.status === 'PENDING_LIVE_CHAT') {
-        // Just waiting for KTV
+        // Đang chờ tư vấn viên
       } else {
-        setMessages(prev => [...prev, { role: 'model', text: 'Kỹ thuật viên đã kết thúc phiên hỗ trợ trực tiếp. Trợ lý AI Oanh đã quay trở lại!' }]);
+        setMessages(prev => [...prev, { role: 'model', text: 'Tư vấn viên đã kết thúc phiên hỗ trợ trực tiếp. Trợ lý AI Oanh đã quay trở lại!' }]);
       }
       scrollToBottom();
     });
@@ -235,7 +235,7 @@ export default function Chatbot() {
       const data = await res.json();
       if (data.success) {
         setStatus('PENDING_LIVE_CHAT');
-        setMessages(prev => [...prev, { role: 'model', text: 'Đã gửi yêu cầu kết nối Kỹ thuật viên. Vui lòng chờ trong giây lát...' }]);
+        setMessages(prev => [...prev, { role: 'model', text: 'Đã gửi yêu cầu kết nối tư vấn viên. Vui lòng chờ trong giây lát...' }]);
         scrollToBottom();
         
         if (platform) {
@@ -310,7 +310,6 @@ export default function Chatbot() {
   if (
     pathname === '/' ||
     pathname?.startsWith('/dashboard/admin') ||
-    pathname?.startsWith('/dashboard/ktv') ||
     pathname?.startsWith('/dashboard/technician')
   ) {
     return null;
@@ -437,7 +436,7 @@ export default function Chatbot() {
                           : 'bg-gray-100 text-gray-900 dark:bg-surface-variant/40 dark:text-on-surface-variant rounded-bl-sm border border-gray-200 dark:border-outline-variant/20'
                     }`}
                   >
-                    {msg.role === 'technician' && <div className="text-[10px] font-bold text-blue-200 mb-1">KTV {msg.technicianName}</div>}
+                    {msg.role === 'technician' && <div className="text-[10px] font-bold text-blue-200 mb-1">Tư vấn viên {msg.technicianName}</div>}
                     {parts.length > 0 ? parts : parsedText}
                       {redirectPath && (
                         <Link 
@@ -503,7 +502,7 @@ export default function Chatbot() {
                   onClick={() => requestLiveChat()}
                   className="text-[11px] text-on-surface-variant hover:text-primary transition-colors font-medium flex items-center gap-1"
                 >
-                  <span className="material-symbols-outlined text-[14px]">support_agent</span> Gặp KTV trực tiếp
+                  <span className="material-symbols-outlined text-[14px]">support_agent</span> Gặp tư vấn viên
                 </button>
               </div>
             )}
@@ -512,7 +511,7 @@ export default function Chatbot() {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder={status === 'LIVE_CHAT' ? "Nhắn tin với kỹ thuật viên..." : "Nhập câu hỏi của bạn..."}
+                placeholder={status === 'LIVE_CHAT' ? "Nhắn tin với tư vấn viên..." : "Nhập câu hỏi của bạn..."}
                 className="flex-1 min-w-0 bg-surface-variant/50 border border-outline-variant/30 rounded-xl px-4 py-2 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary/50 focus:bg-surface-variant transition-colors"
               />
               <button 

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
 import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSections';
-import OptimizedImage from '@/components/OptimizedImage';
+import CourseCard from '@/components/store/CourseCard';
 import { useCourses, Course } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
 import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
@@ -33,17 +33,20 @@ interface BlogPostItem {
   createdAt: string;
 }
 
-function AcademyCourseQuerySync({
-  onCourseQuery,
-}: {
-  onCourseQuery: (courseId: string | null) => void;
-}) {
+// Liên kết cũ /academy?course=ID chuyển sang trang chi tiết; ?q= đến từ ô tìm ở header.
+function AcademyQuerySync({ onSearch }: { onSearch: (q: string) => void }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const courseParam = searchParams.get('course');
+  const courseId = searchParams.get('course');
+  const q = searchParams.get('q');
 
   useEffect(() => {
-    onCourseQuery(courseParam);
-  }, [courseParam, onCourseQuery]);
+    if (courseId) router.replace(`/academy/${encodeURIComponent(courseId)}`);
+  }, [courseId, router]);
+
+  useEffect(() => {
+    onSearch(q ?? '');
+  }, [q, onSearch]);
 
   return null;
 }
@@ -65,37 +68,21 @@ export default function AcademyPage() {
   const [activeTab, setActiveTab] = useState<SchoolTab>('classes');
   const [courseFilter, setCourseFilter] = useState<'all' | 'combo' | 'single'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-  const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
-  const handledQueryCourseRef = useRef<string | null>(null);
+  const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'title'>('default');
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [posts, setPosts] = useState<BlogPostItem[]>([]);
 
   const isCatalogLoading = coursesLoading || !isLoaded;
 
-  const handleOpenCourse = useCallback((course: Course) => {
-    setSelectedCourse(course);
+  const handleSearchQuery = useCallback((q: string) => {
+    setSearchQuery(q);
+    if (q) setActiveTab('classes');
   }, []);
-
-  const handleCloseCourse = useCallback(() => {
-    setSelectedCourse(null);
-    handledQueryCourseRef.current = null;
-    if (queryCourseId) {
-      setQueryCourseId(null);
-      router.replace('/academy', { scroll: false });
-    }
-  }, [queryCourseId, router]);
-
-  useEffect(() => {
-    if (!selectedCourse) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleCloseCourse();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedCourse, handleCloseCourse]);
+  const handleOpenCourse = useCallback(
+    (course: Course) => router.push(`/academy/${encodeURIComponent(course.id)}`),
+    [router]
+  );
 
   useEffect(() => {
     const loadCampusFeeds = async () => {
@@ -123,24 +110,6 @@ export default function AcademyPage() {
     [courses]
   );
 
-  useEffect(() => {
-    if (!queryCourseId) {
-      handledQueryCourseRef.current = null;
-      return;
-    }
-    if (isCatalogLoading || (activeCourses.length === 0 && courses.length === 0)) return;
-    if (handledQueryCourseRef.current === queryCourseId) return;
-
-    const matched =
-      activeCourses.find((c) => c.id === queryCourseId) ||
-      courses.find((c) => c.id === queryCourseId);
-    if (!matched) return;
-
-    handledQueryCourseRef.current = queryCourseId;
-    setActiveTab('classes');
-    setSelectedCourse(matched);
-  }, [queryCourseId, isCatalogLoading, activeCourses, courses]);
-
   const getEnrollHref = (courseId: string, enrolled: boolean, paid: boolean) => {
     if (enrolled) return '/dashboard/my-courses';
     if (paid) return ROUTES.contact;
@@ -150,8 +119,9 @@ export default function AcademyPage() {
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return activeCourses.filter((course) => {
+    const matched = activeCourses.filter((course) => {
       if (courseFilter !== 'all' && course.type !== courseFilter) return false;
+      if (priceFilter !== 'all' && isPaidCourse(course) !== (priceFilter === 'paid')) return false;
       if (!q) return true;
       return (
         publicCourseTitle(course.title).toLowerCase().includes(q) ||
@@ -159,7 +129,13 @@ export default function AcademyPage() {
         (course.tag || '').toLowerCase().includes(q)
       );
     });
-  }, [activeCourses, courseFilter, searchQuery]);
+    if (sortBy === 'default') return matched;
+    return [...matched].sort((a, b) =>
+      sortBy === 'title'
+        ? publicCourseTitle(a.title).localeCompare(publicCourseTitle(b.title), 'vi')
+        : (sortBy === 'price-asc' ? 1 : -1) * (a.salePrice - b.salePrice)
+    );
+  }, [activeCourses, courseFilter, priceFilter, sortBy, searchQuery]);
 
   const allSchedules = useMemo(() => {
     return activeCourses.flatMap((course) =>
@@ -239,7 +215,7 @@ export default function AcademyPage() {
   return (
     <div className="furniro-public min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B111B]">
       <Suspense fallback={null}>
-        <AcademyCourseQuerySync onCourseQuery={setQueryCourseId} />
+        <AcademyQuerySync onSearch={handleSearchQuery} />
       </Suspense>
       <TopNavbar />
 
@@ -315,6 +291,28 @@ export default function AcademyPage() {
                     );
                   })}
                 </div>
+
+                <select
+                  value={priceFilter}
+                  onChange={(e) => setPriceFilter(e.target.value as typeof priceFilter)}
+                  aria-label="Lọc theo học phí"
+                  className="h-9 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#0D1522] pl-2 pr-8 text-xs"
+                >
+                  <option value="all">Mọi học phí</option>
+                  <option value="free">Miễn phí</option>
+                  <option value="paid">Có phí</option>
+                </select>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                  aria-label="Sắp xếp"
+                  className="h-9 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#0D1522] pl-2 pr-8 text-xs"
+                >
+                  <option value="default">Mặc định</option>
+                  <option value="price-asc">Giá tăng dần</option>
+                  <option value="price-desc">Giá giảm dần</option>
+                  <option value="title">Tên A–Z</option>
+                </select>
 
                 <div className="relative flex-1 sm:flex-none sm:w-52">
                   <span className="material-symbols-outlined text-[16px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
@@ -401,12 +399,13 @@ export default function AcademyPage() {
                   <h3 className="text-sm font-semibold text-[#1B2124] dark:text-white">
                     Chưa có khóa học phù hợp
                   </h3>
-                  {(searchQuery.trim() || courseFilter !== 'all') && (
+                  {(searchQuery.trim() || courseFilter !== 'all' || priceFilter !== 'all') && (
                     <button
                       type="button"
                       onClick={() => {
                         setSearchQuery('');
                         setCourseFilter('all');
+                        setPriceFilter('all');
                       }}
                       className="mt-1 inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 text-xs font-semibold text-[#102A4C] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10"
                     >
@@ -415,119 +414,10 @@ export default function AcademyPage() {
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {filteredCourses.map((course) => {
-                    const enrolled = purchasedCourseIds.has(course.id);
-                    const enr = enrollments.find((e) => e.courseId === course.id);
-                    const total = enr?.totalProgressSessions ?? (course.curriculum?.length || course.lessons || 0);
-                    const pct = enr?.progressPercent ?? 0;
-                    const scheduleCount = course.schedules?.length || 0;
-
-                    return (
-                      <article
-                        key={course.id}
-                        onClick={() => handleOpenCourse(course)}
-                        className="group cursor-pointer rounded-2xl bg-white dark:bg-[#131C2B] border border-slate-200/90 dark:border-white/10 overflow-hidden flex flex-col justify-between hover:border-[#102A4C]/35 hover:shadow-[0_14px_30px_-10px_rgba(15,41,66,0.12)] transition-all duration-200"
-                      >
-                        <div>
-                          <div className="relative aspect-[16/10] bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            {course.thumbnail ? (
-                              <OptimizedImage
-                                src={course.thumbnail}
-                                alt={publicCourseTitle(course.title)}
-                                fill
-                                sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                                className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center bg-slate-100 text-[#102A4C]">
-                                <span className="material-symbols-outlined text-4xl">school</span>
-                              </div>
-                            )}
-                            {enrolled && (
-                              <span
-                                className="absolute top-3 right-3 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#19864C] text-white"
-                                style={{ color: '#FFFFFF' }}
-                              >
-                                Đã nhập học
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="p-5 space-y-2 min-w-0">
-                            <p className="text-[11.5px] font-semibold text-[#19864C] flex items-center gap-1.5">
-                              <span>{course.type === 'combo' ? 'Lộ trình Combo' : 'Lớp Live thực chiến'}</span>
-                              <span className="text-slate-300">·</span>
-                              <span className="text-slate-500 dark:text-slate-400 font-medium">{total || 12} buổi</span>
-                              {scheduleCount > 0 && (
-                                <>
-                                  <span className="text-slate-300">·</span>
-                                  <span className="text-slate-500 dark:text-slate-400 font-medium">{scheduleCount} ca Live</span>
-                                </>
-                              )}
-                            </p>
-
-                            <h3 className="text-[1.05rem] font-bold text-[#0F2942] dark:text-white group-hover:text-[#19864C] transition-colors line-clamp-2 leading-snug">
-                              {publicCourseTitle(course.title)}
-                            </h3>
-
-                            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="truncate">GV. {course.instructor}</span>
-                              <span className="inline-flex items-center gap-0.5 shrink-0 text-slate-600 dark:text-slate-300 font-semibold">
-                                <span className="material-symbols-outlined text-[14px] text-amber-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                                {Number(course.rating || 5).toFixed(1)}
-                              </span>
-                            </div>
-
-                            {enrolled && (
-                              <div className="space-y-1 pt-2">
-                                <div className="flex justify-between text-[11px] text-slate-500">
-                                  <span>Tiến độ</span>
-                                  <span className="font-semibold text-[#19864C]">{pct}%</span>
-                                </div>
-                                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                                  <div className="h-full bg-[#19864C] rounded-full" style={{ width: `${pct}%` }} />
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="px-5 py-3.5 border-t border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="text-[15.5px] font-extrabold text-[#0F2942] dark:text-white tabular-nums">
-                              {formatPrice(course.salePrice)}
-                            </div>
-                            {course.originalPrice > course.salePrice && (
-                              <div className="text-[11px] text-slate-400 line-through tabular-nums">
-                                {formatPrice(course.originalPrice)}
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenCourse(course);
-                              }}
-                              className="h-8.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-white/15 bg-white dark:bg-white/[0.05] text-[#102A4C] dark:text-slate-200 hover:border-[#102A4C] hover:bg-slate-100 transition-colors"
-                            >
-                              Chi tiết
-                            </button>
-                            {(enrolled || showEnrollmentLink) && <Link
-                              href={getEnrollHref(course.id, enrolled, isPaidCourse(course))}
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center h-8.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#102A4C] hover:bg-[#163863] text-white transition-colors no-underline"
-                              style={{ color: '#FFFFFF' }}
-                            >
-                              {enrolled ? 'Vào lớp' : isPaidCourse(course) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh'}
-                            </Link>}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
+                <div className="tqs tqs-grid">
+                  {filteredCourses.map((course) => (
+                    <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} />
+                  ))}
                 </div>
               )}
             </>
@@ -761,210 +651,6 @@ export default function AcademyPage() {
           )}
         </section>
       </main>
-
-      {/* Course Detail Modal: Giáo trình, Lịch học, Học phí, Nút đăng ký */}
-      {selectedCourse && (() => {
-        const isEnrolled = purchasedCourseIds.has(selectedCourse.id);
-        const schedules = selectedCourse.schedules || [];
-        const hasDiscount =
-          selectedCourse.originalPrice > 0 &&
-          selectedCourse.originalPrice > selectedCourse.salePrice;
-        const discountPct = hasDiscount
-          ? Math.round(
-              ((selectedCourse.originalPrice - selectedCourse.salePrice) /
-                selectedCourse.originalPrice) *
-                100
-            )
-          : 0;
-
-        return (
-          <div
-            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="academy-course-modal-title"
-            onClick={handleCloseCourse}
-          >
-            <div
-              className="w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#131C2B] border border-slate-200 dark:border-white/10 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Modal Header */}
-              <div className="p-5 sm:p-6 border-b border-slate-200/80 dark:border-white/10 flex items-start justify-between gap-4 shrink-0">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-bold text-[#19864C] uppercase tracking-wider">
-                      {selectedCourse.type === 'combo' ? 'Lộ trình Combo' : 'Lớp Live thực chiến'}
-                    </span>
-                    {isEnrolled && (
-                      <span
-                        className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-[#19864C] text-white"
-                        style={{ color: '#FFFFFF' }}
-                      >
-                        Đã nhập học
-                      </span>
-                    )}
-                  </div>
-                  <h3
-                    id="academy-course-modal-title"
-                    className="text-lg sm:text-xl font-extrabold text-[#0F2942] dark:text-white mt-1 leading-snug"
-                  >
-                    {publicCourseTitle(selectedCourse.title)}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span>GV. {selectedCourse.instructor || 'TQ Academy'}</span>
-                    <span>·</span>
-                    <span>{selectedCourse.curriculum?.length || selectedCourse.lessons || 0} bài học</span>
-                    <span>·</span>
-                    <span>{schedules.length > 0 ? `${schedules.length} ca học trực tuyến` : 'Xếp ca linh hoạt'}</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCloseCourse}
-                  aria-label="Đóng chi tiết khóa học"
-                  className="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0"
-                >
-                  <span className="material-symbols-outlined text-[20px]">close</span>
-                </button>
-              </div>
-
-              {/* Modal Scrollable Body */}
-              <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
-                {selectedCourse.description && (
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                    {selectedCourse.description}
-                  </p>
-                )}
-
-                {/* 1. Lịch học */}
-                <div className="space-y-2.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#102A4C] dark:text-emerald-300 flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px] text-[#19864C]">calendar_month</span>
-                    <span>Lịch học trực tuyến</span>
-                  </h4>
-                  {schedules.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {schedules.map((sched) => (
-                        <div
-                          key={sched.id}
-                          className="rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.03] px-3.5 py-2.5 space-y-0.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#0F2942] dark:text-white">
-                              {sched.name}
-                            </span>
-                            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#19864C]/12 text-[#19864C] dark:text-emerald-300 shrink-0">
-                              Live
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 mb-0">
-                            {[sched.days, sched.time].filter(Boolean).join(' · ')}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50/70 dark:bg-white/[0.02] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-0">
-                        Khóa học chưa mở ca cố định mới — vui lòng liên hệ học vụ để được xếp ca học gần nhất.
-                      </p>
-                      <Link
-                        href="/contact"
-                        className="text-xs font-semibold text-[#19864C] hover:underline no-underline shrink-0"
-                      >
-                        Liên hệ học vụ →
-                      </Link>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. Giáo trình (đầy đủ toàn bộ curriculum) */}
-                <div className="space-y-2.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#102A4C] dark:text-emerald-300 flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px] text-[#19864C]">menu_book</span>
-                    <span>Giáo trình chi tiết ({selectedCourse.curriculum?.length || 0} buổi)</span>
-                  </h4>
-                  {selectedCourse.curriculum && selectedCourse.curriculum.length > 0 ? (
-                    <ol className="divide-y divide-slate-200/70 dark:divide-white/10 border-y border-slate-200/70 dark:border-white/10 ps-0 list-none mb-0">
-                      {selectedCourse.curriculum.map((lesson, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-3 py-2.5 text-sm text-[#0F2942] dark:text-slate-100"
-                        >
-                          <span
-                            className="w-5 h-5 rounded-md bg-[#102A4C] text-white font-semibold text-[11px] flex items-center justify-center shrink-0 mt-0.5"
-                            style={{ color: '#FFFFFF' }}
-                          >
-                            {idx + 1}
-                          </span>
-                          <span className="leading-relaxed">{lesson}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      Giáo trình chi tiết đang được cập nhật.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* 3. Học phí & 4. Nút đăng ký */}
-              <div className="p-5 sm:px-6 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/90 dark:bg-[#0D1522] flex flex-wrap items-center justify-between gap-4 shrink-0">
-                <div>
-                  <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                    Học phí trọn khóa
-                  </span>
-                  <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
-                    <span className="text-lg sm:text-xl font-extrabold text-[#0F2942] dark:text-white tabular-nums">
-                      {formatPrice(selectedCourse.salePrice)}
-                    </span>
-                    {hasDiscount && (
-                      <>
-                        <del className="text-xs sm:text-sm text-slate-400 tabular-nums">
-                          {formatPrice(selectedCourse.originalPrice)}
-                        </del>
-                        {discountPct > 0 && (
-                          <span
-                            className="px-2 py-0.5 rounded-md bg-[#19864C] text-[11px] font-bold text-white"
-                            style={{ color: '#FFFFFF' }}
-                          >
-                            -{discountPct}%
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {(isEnrolled || showEnrollmentLink) && <Link
-                  href={getEnrollHref(selectedCourse.id, isEnrolled, isPaidCourse(selectedCourse))}
-                  className={`inline-flex items-center gap-1.5 h-10 px-5 rounded-xl font-semibold text-xs sm:text-sm transition-colors no-underline shadow-xs ${
-                    isEnrolled
-                      ? 'bg-[#19864C] hover:bg-[#146E3E] text-white'
-                      : 'bg-[#102A4C] hover:bg-[#163863] text-white'
-                  }`}
-                  style={{ color: '#FFFFFF' }}
-                >
-                  <span className="material-symbols-outlined text-[18px]">
-                    {isEnrolled ? 'check_circle' : 'how_to_reg'}
-                  </span>
-                  <span>
-                    {isEnrolled
-                      ? 'Đã nhập học · Vào lớp ngay'
-                      : isPaidCourse(selectedCourse)
-                        ? CONTACT_TO_ENROLL_LABEL
-                        : user
-                        ? 'Đăng ký khóa học'
-                        : 'Đăng ký ngay'}
-                  </span>
-                </Link>}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       <FurniroFeaturesStrip />
       <Footer />

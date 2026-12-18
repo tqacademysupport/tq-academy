@@ -121,11 +121,7 @@ export default function AdminSettingsPage() {
     });
 
   const [discountSettings, setDiscountSettings] = useState({
-    discount_HOC_VIEN: '10',
-    discount_DAI_LY_1: '15',
-    discount_DAI_LY_2: '20',
-    discount_DAI_LY_3: '25',
-    discount_DAI_LY_4: '30'
+    discount_HOC_VIEN: '10'
   });
 
   // Landing page dynamic sections
@@ -134,9 +130,9 @@ export default function AdminSettingsPage() {
     title2: '',
     subtitle: '',
     features: [
-      { icon: 'dashboard', color: 'text-secondary', title: 'Quản trị tập trung', desc: 'Hệ thống hóa mọi tương tác từ các nền tảng vào một màn hình duy nhất.' },
-      { icon: 'analytics', color: 'text-primary', title: 'Phân tích chuyên sâu', desc: 'Theo dõi chỉ số hiệu quả chiến dịch với biểu đồ và báo cáo chi tiết.' },
-      { icon: 'groups', color: 'text-primary', title: 'Phân quyền linh hoạt', desc: 'Quản lý không gian làm việc độc lập cho chi nhánh và đại lý.' }
+      { icon: 'dashboard', color: 'text-secondary', title: 'Học tập tập trung', desc: 'Lịch học, tài liệu và video buổi học ở cùng một nơi.' },
+      { icon: 'analytics', color: 'text-primary', title: 'Theo dõi tiến độ', desc: 'Xem tiến độ từng buổi học và bài tập.' },
+      { icon: 'groups', color: 'text-primary', title: 'Phân quyền theo vai trò', desc: 'Không gian riêng cho học viên, giảng viên và ban đào tạo.' }
     ] as any[]
   });
 
@@ -216,11 +212,7 @@ export default function AdminSettingsPage() {
           favicon: data.ui_favicon || ''
         });
         setDiscountSettings({
-          discount_HOC_VIEN: data.discount_HOC_VIEN || '10',
-          discount_DAI_LY_1: data.discount_DAI_LY_1 || '15',
-          discount_DAI_LY_2: data.discount_DAI_LY_2 || '20',
-          discount_DAI_LY_3: data.discount_DAI_LY_3 || '25',
-          discount_DAI_LY_4: data.discount_DAI_LY_4 || '30'
+          discount_HOC_VIEN: data.discount_HOC_VIEN || '10'
         });
         setLoginSettings(prev => ({
           title1: data.login_title1 !== undefined ? data.login_title1 : prev.title1,
@@ -333,10 +325,6 @@ export default function AdminSettingsPage() {
         contact_address: contactSettings.address,
         contact_working_hours: contactSettings.working_hours,
         discount_HOC_VIEN: discountSettings.discount_HOC_VIEN,
-        discount_DAI_LY_4: discountSettings.discount_DAI_LY_4,
-        discount_DAI_LY_3: discountSettings.discount_DAI_LY_3,
-        discount_DAI_LY_2: discountSettings.discount_DAI_LY_2,
-        discount_DAI_LY_1: discountSettings.discount_DAI_LY_1,
         login_title1: loginSettings.title1,
         login_title2: loginSettings.title2,
         login_subtitle: loginSettings.subtitle,

@@ -26,6 +26,7 @@ import {
   getPublicSiteOrigin,
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
+import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 
 const otp = new OTP()
@@ -214,78 +215,11 @@ export async function initTelegramBot() {
       }
       bot = new TelegramBot(token, { polling: true });
       currentBotToken = token;
-      
-      // Setup callback query listener
-      bot.on('callback_query', handleTelegramCallback);
+
       console.log('✅ Telegram Bot Polling Started');
     }
   } catch (err) {
     console.error('Failed to init Telegram bot:', err);
-  }
-}
-
-async function handleTelegramCallback(callbackQuery: TelegramBot.CallbackQuery) {
-  if (!bot) return;
-  const data = callbackQuery.data;
-  const message = callbackQuery.message;
-  
-  if (!data || !message) return;
-  
-  try {
-    if (data.startsWith('approve_refund_')) {
-      const orderId = data.replace('approve_refund_', '');
-      const order = await prisma.order.findUnique({ where: { id: orderId } });
-      if (!order) return bot.answerCallbackQuery(callbackQuery.id, { text: 'Không tìm thấy đơn hàng' });
-      if (order.status === 'cancelled') return bot.answerCallbackQuery(callbackQuery.id, { text: 'Đơn hàng đã hủy trước đó' });
-
-      await prisma.$transaction(async (tx) => {
-        await tx.order.update({ where: { id: orderId }, data: { status: 'cancelled' } });
-        const user = await tx.user.findUnique({ where: { id: order.userId } });
-        if (user) {
-          await tx.user.update({
-            where: { id: user.id },
-            data: { balance: user.balance + order.totalNum }
-          });
-          const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-          await tx.transaction.create({
-            data: {
-              id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-              userId: user.id,
-              type: 'HOÀN TIỀN',
-              amount: `+${fmt(order.totalNum)} ₫`,
-              balance: `${fmt(user.balance + order.totalNum)} ₫`,
-              desc: `Hoàn tiền do KTV duyệt hủy đơn ${order.id}`,
-              typeClass: 'text-blue-400 bg-blue-400/10 border-blue-400/30'
-            }
-          });
-        }
-      });
-      invalidateAdminStatsCache();
-      
-      await bot.editMessageText(`✅ Đã DUYỆT hủy đơn ${orderId} thành công. Khách hàng đã được hoàn lại tiền.`, {
-        chat_id: message.chat.id,
-        message_id: message.message_id
-      });
-      await bot.answerCallbackQuery(callbackQuery.id, { text: 'Đã duyệt hủy đơn và hoàn tiền!' });
-
-    } else if (data.startsWith('reject_refund_')) {
-      const orderId = data.replace('reject_refund_', '');
-      const order = await prisma.order.findUnique({ where: { id: orderId } });
-      if (!order) return bot.answerCallbackQuery(callbackQuery.id, { text: 'Không tìm thấy đơn hàng' });
-      
-      if (order.status === 'refund_requested') {
-         await prisma.order.update({ where: { id: orderId }, data: { status: 'running' } });
-      }
-
-      await bot.editMessageText(`❌ Đã TỪ CHỐI yêu cầu hủy đơn ${orderId}.`, {
-        chat_id: message.chat.id,
-        message_id: message.message_id
-      });
-      await bot.answerCallbackQuery(callbackQuery.id, { text: 'Đã từ chối hủy đơn' });
-    }
-  } catch(err) {
-    console.error('Error handling telegram callback:', err);
-    if (bot) bot.answerCallbackQuery(callbackQuery.id, { text: 'Đã xảy ra lỗi' });
   }
 }
 
@@ -416,7 +350,7 @@ io.on("connection", (socket) => {
     try {
       // Vai trò đọc từ DB, không tin vai trò ghi trong token.
       const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-      if (user?.role !== 'ADMIN' && user?.role !== 'TECHNICIAN') return;
+      if (user?.role !== 'ADMIN') return;
       await socket.join(room);
       console.log(`Socket ${socket.id} joined room ${room}`);
     } catch (error) {
@@ -441,7 +375,6 @@ if (!resolvedJwtSecret) {
   console.warn('⚠️ JWT_SECRET not set in .env — using an ephemeral dev secret (tokens reset on restart).');
 }
 
-const SEPAY_API_TOKEN = process.env.SEPAY_API_TOKEN || ''
 const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || ''
 
 // Healthcheck endpoint for Render / Railway / uptime monitors
@@ -515,7 +448,7 @@ app.use('/api/auth', authLimiter)
 // Seed Admin User (chỉ tạo khi có ADMIN_INITIAL_PASSWORD trong biến môi trường)
 async function seedAdmin() {
   try {
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tqmedia.com').trim();
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tqacademy.click').trim();
     const initialPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim();
     const existing = await prisma.user.findUnique({ where: { email: adminEmail } })
     if (!existing) {
@@ -526,11 +459,10 @@ async function seedAdmin() {
       const hashedPassword = await bcrypt.hash(initialPassword, 12)
       await prisma.user.create({
         data: {
-          name: 'Admin TQMEDIA',
+          name: 'Admin TQ Academy',
           email: adminEmail,
           password: hashedPassword,
           role: 'ADMIN',
-          balance: 0,
           isEmailVerified: true
         }
       })
@@ -543,27 +475,6 @@ async function seedAdmin() {
 }
 seedAdmin()
 
-// --- HELPER: Revert expired flash sales ---
-async function revertExpiredFlashSales() {
-  try {
-    const expiredServices = await prisma.serverService.findMany({
-      where: { flashSaleEndTime: { lt: new Date() } }
-    });
-    for (const svc of expiredServices) {
-      await prisma.serverService.update({
-        where: { id: svc.id },
-        data: {
-          price: svc.originalPrice || svc.price,
-          originalPrice: null,
-          flashSaleEndTime: null
-        }
-      });
-    }
-  } catch (err) {
-    console.error('Error reverting flash sales:', err);
-  }
-}
-
 // --- AUTH MIDDLEWARE ---
 const optionalAuthenticateToken = (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
@@ -573,7 +484,7 @@ const optionalAuthenticateToken = (req: Request, res: Response, next: NextFuncti
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
     if (!err && isSessionTokenClaims(user)) {
       res.locals.userId = user.id;
-      res.locals.userRole = user.role;
+      res.locals.userRole = effectiveRole(user.role);
     }
     next();
   });
@@ -587,7 +498,7 @@ const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
     if (err || !isSessionTokenClaims(user)) return res.status(403).json({ error: 'Token hết hạn hoặc không hợp lệ' })
     res.locals.userId = user.id
-    res.locals.userRole = user.role
+    res.locals.userRole = effectiveRole(user.role)
     next()
   })
 }
@@ -615,15 +526,6 @@ const requireAdminOrInstructor = async (req: Request, res: Response, next: NextF
   } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
 }
 
-const requireAdminOrTechnician = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const user = await (prisma as any).user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
-    if (user?.role !== 'ADMIN' && user?.role !== 'TECHNICIAN') return res.status(403).json({ error: 'Chỉ Admin hoặc Kỹ thuật viên mới có quyền.' });
-    res.locals.userRole = user.role;
-    next();
-  } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
-}
-
 const requireAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await (prisma as any).user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
@@ -640,7 +542,8 @@ const paymentRequired = { code: 'PAYMENT_REQUIRED', error: 'Khóa học có họ
 
 function isEnrollmentStudentRole(role?: string | null): boolean {
   // USER is the legacy student role and the role used by existing student accounts.
-  return role === 'HOC_VIEN' || role === 'USER';
+  const current = effectiveRole(role);
+  return current === 'HOC_VIEN' || current === 'USER';
 }
 
 const requireStudentEnrollment = async (_req: Request, res: Response, next: NextFunction) => {
@@ -882,7 +785,7 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
           // Send Telegram Notification for Affiliate Milestone
           const referrer = await prisma.user.findUnique({ where: { id: newUser.referredById } });
           if (referrer) {
-            sendTelegramNotification(`<b>[YÊU CẦU DUYỆT HOA HỒNG]</b>\n👤 Đại lý: ${referrer.name} (${referrer.email})\n🎁 Yêu cầu duyệt thưởng mốc ${totalValidReferrals} giới thiệu\n💰 Số tiền thưởng: ${milestoneReward.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👉 Vui lòng vào trang Quản trị -> Hoa hồng để duyệt.`);
+            sendTelegramNotification(`<b>[YÊU CẦU DUYỆT HOA HỒNG]</b>\n👤 Người giới thiệu: ${referrer.name} (${referrer.email})\n🎁 Yêu cầu duyệt thưởng mốc ${totalValidReferrals} giới thiệu\n💰 Số tiền thưởng: ${milestoneReward.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👉 Vui lòng vào trang Quản trị -> Hoa hồng để duyệt.`);
           }
 
           await prisma.referralReward.create({
@@ -956,8 +859,8 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
       return res.json({ success: true, require2FA: true, tempToken })
     }
 
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
+    const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
   } catch (err) {
     if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
@@ -991,7 +894,7 @@ app.get('/api/auth/2fa/generate', authenticateToken, async (req, res) => {
       data: { twoFactorSecret: secret }
     })
 
-    const otpauthUrl = `otpauth://totp/TQMEDIA:${encodeURIComponent(user.email)}?secret=${secret}&issuer=TQMEDIA`;
+    const otpauthUrl = `otpauth://totp/TQ%20Academy:${encodeURIComponent(user.email)}?secret=${secret}&issuer=TQ%20Academy`;
     const qrImageUrl = await qrcode.toDataURL(otpauthUrl)
 
     res.json({ success: true, qrImageUrl, secret })
@@ -1054,8 +957,8 @@ app.post('/api/auth/2fa/verify-login', async (req, res) => {
     const isValid = await otp.verify({ token: code, secret: user.twoFactorSecret })
     if (!isValid.valid) return res.status(401).json({ error: 'Mã xác thực không đúng' })
 
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
+    const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
   } catch (err) {
     res.status(401).json({ error: 'Phiên bản hoặc mã xác nhận không hợp lệ' })
   }
@@ -1099,8 +1002,8 @@ app.post('/api/auth/verify-login-email', async (req, res) => {
     }
 
     // Nếu không có 2FA, cấp token đăng nhập luôn
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
+    const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
   } catch (err) {
     res.status(401).json({ error: 'Phiên bản hoặc mã xác nhận không hợp lệ' })
   }
@@ -1146,199 +1049,13 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
     const user = await prisma.user.findUnique({ where: { id: res.locals.userId } })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
     
-    let agencyDiscounts = [];
-    if (user.agencyLevel > 0) {
-      agencyDiscounts = await (prisma as any).agencyDiscount.findMany({
-        where: { agencyLevel: user.agencyLevel }
-      });
-    }
-    
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentCode, role: user.role, balance: user.balance, createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, agencyLevel: user.agencyLevel, agencyDiscounts })
+    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentCode, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
 })
 
 // --- USER ROUTES ---
-// Lấy danh sách dịch vụ theo nền tảng (Public)
-app.get('/api/services/:platform', async (req, res) => {
-  try {
-    await revertExpiredFlashSales();
-    const platform = req.params.platform
-    const servers = await prisma.serverService.findMany({
-      where: { platform }
-    })
-    
-    const grouped: any = {}
-    for (const s of servers) {
-      if (!grouped[s.serviceType]) grouped[s.serviceType] = []
-      grouped[s.serviceType].push(s)
-    }
-    
-    if (Object.keys(grouped).length > 0) {
-      res.json(grouped)
-    } else {
-      res.status(404).json({ error: 'Platform not found or no services' })
-    }
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// Lịch sử đơn hàng của cá nhân
-app.get('/api/orders', authenticateToken, async (_req, res) => {
-  try {
-    const userId = res.locals.userId;
-    
-    // User page chỉ thấy đơn của mình, dù là admin
-    const where = { userId };
-
-    const orders = await prisma.order.findMany({
-      where,
-      orderBy: { createdAt: 'desc' }
-    })
-    const formatted = orders.map(o => ({
-      ...o,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(o.createdAt)
-    }))
-    res.json(formatted)
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// Lịch sử toàn bộ đơn hàng cho Admin
-app.get('/api/admin/orders', authenticateToken, requireAdmin, async (_req, res) => {
-  try {
-    const orders = await prisma.order.findMany({
-      orderBy: { createdAt: 'desc' }
-    })
-    const formatted = orders.map(o => ({
-      ...o,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(o.createdAt)
-    }))
-    res.json(formatted)
-} catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// KTV: Lấy danh sách đơn hàng (không hiển thị tiền)
-app.get('/api/technician/orders', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const orders = await prisma.order.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: { user: { select: { email: true, name: true } } }
-    })
-    const formatted = orders.map(o => ({
-      id: o.id,
-      platform: o.platform,
-      service: o.service,
-      target: o.target,
-      status: o.status,
-      quantity: o.quantity,
-      startCount: o.startCount,
-      remains: o.remains,
-      customData: o.customData,
-      user: o.user,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(o.createdAt)
-    }))
-    res.json(formatted)
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// KTV: Duyệt hủy đơn
-app.put('/api/technician/orders/:id/approve-refund', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const orderId = String(req.params.id);
-    const order = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    if (order.status === 'cancelled') return res.status(400).json({ error: 'Đơn hàng đã hủy trước đó' });
-
-    await prisma.$transaction(async (tx) => {
-      await tx.order.update({ where: { id: orderId }, data: { status: 'cancelled' } });
-      const user = await tx.user.findUnique({ where: { id: order.userId } });
-      if (user) {
-        await tx.user.update({
-          where: { id: user.id },
-          data: { balance: user.balance + order.totalNum }
-        });
-        const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-        await tx.transaction.create({
-          data: {
-            id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-            userId: user.id,
-            type: 'HOÀN TIỀN',
-            amount: `+${fmt(order.totalNum)} ₫`,
-            balance: `${fmt(user.balance + order.totalNum)} ₫`,
-            desc: `Hoàn tiền do KTV duyệt hủy đơn ${order.id}`,
-            typeClass: 'text-blue-400 bg-blue-400/10 border-blue-400/30'
-          }
-        });
-      }
-    });
-    invalidateAdminStatsCache();
-    res.json({ success: true, message: 'Đã duyệt hủy đơn và hoàn tiền.' });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-})
-
-// KTV: Từ chối hủy đơn
-app.put('/api/technician/orders/:id/reject-refund', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const orderId = String(req.params.id);
-    const order = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    if (order.status === 'refund_requested') {
-       await prisma.order.update({ where: { id: orderId }, data: { status: 'running' } });
-    }
-    res.json({ success: true, message: 'Đã từ chối hủy đơn.' });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-})
-
-// Toàn bộ giao dịch cho Admin (Tài chính & Dòng tiền)
-app.get('/api/admin/transactions', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const limit = parseInt(req.query.limit as string) || 100;
-    const transactions = await (prisma as any).transaction.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: limit,
-      include: {
-        user: { select: { name: true, email: true } }
-      }
-    });
-    
-    const formatted = transactions.map((t: any) => ({
-      ...t,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(t.createdAt)
-    }));
-    
-    res.json(formatted);
-  } catch (err) {
-    console.error('Error fetching admin transactions:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-
-// Cập nhật thông tin profile (chỉ cập nhật tên)
 app.put('/api/auth/profile', authenticateToken, async (req, res) => {
   try {
     const userId = res.locals.userId;
@@ -1350,7 +1067,7 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
       data: { name, phone: phone || null }
     });
     academicStudentsCache.clear();
-    res.json({ success: true, user: { id: updatedUser.id, name: updatedUser.name, email: updatedUser.email, phone: updatedUser.phone, role: updatedUser.role, balance: updatedUser.balance } });
+    res.json({ success: true, user: { id: updatedUser.id, name: updatedUser.name, email: updatedUser.email, phone: updatedUser.phone, role: effectiveRole(updatedUser.role) } });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi hệ thống' });
   }
@@ -1375,554 +1092,18 @@ app.put('/api/auth/password', authenticateToken, async (req, res) => {
       data: { password: hashedPassword }
     });
 
-    
-    // Send Telegram Notification
-    const userUpdate = await prisma.user.findUnique({ where: { id: userId } });
-    if (userUpdate) {
-      sendTelegramNotification(`<b>[NÂNG CẤP ĐẠI LÝ]</b>\n👤 Tên: ${userUpdate.name} (${userUpdate.email})\n⭐ Lên cấp: Thành công\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-    }
-
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi hệ thống' });
   }
 });
 
-// Tạo đơn hàng mới
-app.post('/api/orders', authenticateToken, async (req, res) => {
+app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const userId = res.locals.userId;
-    let { platform, serviceType, serverId, serverName, target, quantity, total, voucherCode, discount = 0 } = req.body
-    
-    // Strict numeric validation
-    quantity = Number(quantity);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      return res.status(400).json({ error: 'Số lượng không hợp lệ.' })
-    }
-
-    if (!platform || !serviceType || !serverId || !target || total === undefined) {
-      return res.status(400).json({ error: 'Thiếu thông tin đơn hàng.' })
-    }
-
-    const txResult = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: userId } })
-      if (!user) throw new Error('User not found')
-
-      const server = await tx.serverService.findUnique({ where: { id: serverId } })
-      if (!server) throw new Error('Máy chủ không tồn tại.')
-      if (server.status === 'bao_tri') {
-        throw new Error('Máy chủ này đang được bảo trì. Vui lòng chọn máy chủ khác!')
-      }
-
-      if (quantity < server.min) {
-        throw new Error(`Số lượng tối thiểu là ${server.min}.`)
-      }
-      if (quantity > server.max) {
-        throw new Error(`Số lượng tối đa là ${server.max}.`)
-      }
-
-      let calculatedTotal = server.price * quantity;
-
-      // Check voucher if present
-      if (voucherCode) {
-        const voucher = await tx.voucher.findUnique({ where: { code: voucherCode } });
-        if (!voucher || !voucher.isActive) throw new Error('Mã giảm giá không hợp lệ hoặc đã hết hạn.');
-        if (voucher.validTo < new Date() || voucher.validFrom > new Date()) throw new Error('Mã giảm giá ngoài thời gian hiệu lực.');
-        if (voucher.usageLimit && voucher.usedCount >= voucher.usageLimit) throw new Error('Mã giảm giá đã hết lượt sử dụng.');
-        
-        if (voucher.discountType === 'PERCENTAGE') {
-          calculatedTotal = Math.max(0, calculatedTotal * (1 - voucher.discountValue / 100));
-        } else {
-          calculatedTotal = Math.max(0, calculatedTotal - voucher.discountValue);
-        }
-        
-        await tx.voucher.update({
-          where: { code: voucherCode },
-          data: { usedCount: voucher.usedCount + 1 }
-        });
-      }
-
-      let maxPercent = -1;
-      if (user.role === 'ADMIN') {
-        maxPercent = 100;
-      } else {
-        if (user.agencyLevel > 0) {
-          const agencyDiscount = await tx.agencyDiscount.findFirst({
-            where: { agencyLevel: user.agencyLevel, itemType: 'SERVICE', itemId: { in: [server.id, 'ALL'] } },
-            orderBy: { discountPercent: 'desc' }
-          });
-          if (agencyDiscount) {
-            maxPercent = agencyDiscount.discountPercent;
-          }
-        }
-
-        if (maxPercent === -1) {
-          const globalDiscountSetting = await tx.setting.findUnique({ where: { key: `discount_${user.role}` } });
-          if (globalDiscountSetting) {
-            maxPercent = parseFloat(globalDiscountSetting.value) || 0;
-          } else {
-            maxPercent = 0;
-          }
-        }
-      }
-
-      if (maxPercent > 0) {
-        calculatedTotal = Math.max(0, calculatedTotal * (1 - maxPercent / 100));
-      }
-
-      total = calculatedTotal;
-
-      if (total > 0 && user.balance < total) {
-        throw new Error('Số dư không đủ. Vui lòng nạp thêm tiền.');
-      }
-
-      const newBalance = user.balance - total
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: newBalance }
-      })
-
-      const orderId = `#ORD-${Math.floor(1000 + Math.random() * 9000)}`
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val)
-
-      await tx.order.create({
-        data: {
-          id: orderId,
-          userId: user.id,
-          platform: platform,
-          service: `${platform.toUpperCase()} ${serviceType.toUpperCase()} - ${serverName}`,
-          target: target,
-          status: 'processing',
-          total: `${fmt(total)} đ`,
-          totalNum: Number(total),
-          voucherCode: voucherCode || null,
-          discount: Number(discount) || 0,
-          apiProvider: server.apiProvider || null,
-          quantity: Number(quantity),
-          costPrice: (server.costPrice || 0) * Number(quantity),
-          profit: Number(total) - ((server.costPrice || 0) * Number(quantity))
-        }
-      })
-
-      await tx.transaction.create({
-        data: {
-          id: `#TRX-${Date.now()}`,
-          userId: user.id,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(total)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: `Tạo đơn ${orderId} (${platform.toUpperCase()} ${serviceType.toUpperCase()} - ${serverName})`,
-          typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-        }
-      })
-      
-      return { orderId, server }
-    })
-    
-    const user = await prisma.user.findUnique({ where: { id: userId } })
-
-    
-    // Send Telegram Notification
-    sendTelegramNotification(`<b>[ĐƠN TƯƠNG TÁC MỚI]</b>\n👤 Người đặt: ${user?.email}\n🚀 Dịch vụ: ${platform.toUpperCase()} ${serviceType.toUpperCase()} - ${serverName}\n🔗 Link: ${target}\n🔢 Số lượng: ${quantity}\n💰 Tổng tiền: ${total.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-    res.json({ 
-      success: true, 
-      message: 'Tạo đơn thành công!',
-      newBalance: user?.balance
-    })
-    invalidateAdminStatsCache();
-
-    // Gửi đơn cho bên thứ 3 ngầm ở phía sau (không làm chậm response)
-    if (txResult.server.apiProvider && txResult.server.apiServiceId) {
-      placeProviderOrder(
-        txResult.orderId,
-        txResult.server.apiProvider,
-        txResult.server.apiServiceId,
-        target,
-        quantity
-      ).catch(console.error);
-    }
-  } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Lỗi hệ thống' })
-  }
-})
-
-
-// --- API PROVIDER INTEGRATION ---
-async function placeProviderOrder(orderId: string, provider: string, serviceId: string, target: string, quantity: number) {
-  if (!provider || !serviceId) return;
-  try {
-    let apiUrl = '';
-    let apiToken = '';
-    
-    const settings = await prisma.setting.findMany({
-      where: { key: { in: ['subgiare_api_key', 'subgiare_api_url', '1dg_api_key', '1dg_api_url', 'baostar_api_key', 'baostar_api_url'] } }
-    });
-    const sMap = settings.reduce((acc: any, s: any) => ({...acc, [s.key]: s.value}), {});
-
-    if (provider === 'subgiare') {
-      apiUrl = sMap['subgiare_api_url'] || 'https://subgiare.vn/api/order';
-      apiToken = sMap['subgiare_api_key'] || '';
-    } else if (provider === '1dg') {
-      apiUrl = sMap['1dg_api_url'] || 'https://1dg.me/api/v2';
-      apiToken = sMap['1dg_api_key'] || '';
-    } else if (provider === 'baostar') {
-      apiUrl = sMap['baostar_api_url'] || 'https://smm.baostar.net/api/v2';
-      apiToken = sMap['baostar_api_key'] || process.env.BAOSTAR_API_KEY || '';
-    }
-
-    if (!apiToken || !apiUrl) {
-      console.log(`[API] Missing token or url for ${provider}`);
-      return;
-    }
-
-    const formData = new URLSearchParams();
-    formData.append('key', apiToken);
-    formData.append('action', 'add');
-    formData.append('service', serviceId);
-    formData.append('link', target);
-    formData.append('quantity', quantity.toString());
-
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      body: formData
-    });
-    const data = await res.json();
-    
-    if (data.error || data.status === 'error' || data.error === 'true') {
-      console.log(`[API] ${provider} error for ${orderId}:`, data);
-      const order = await prisma.order.findUnique({ where: { id: orderId } });
-      if (order && order.status === 'processing') {
-        await prisma.$transaction(async (tx) => {
-          await tx.order.update({
-            where: { id: orderId },
-            data: { status: 'cancelled', apiResponse: JSON.stringify(data) }
-          });
-          const user = await tx.user.findUnique({ where: { id: order.userId } });
-          if (user) {
-            await tx.user.update({
-              where: { id: user.id },
-              data: { balance: { increment: order.totalNum } }
-            });
-            await tx.transaction.create({
-              data: {
-                id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-                userId: user.id,
-                type: 'HOÀN TIỀN',
-                amount: `+${new Intl.NumberFormat('vi-VN').format(order.totalNum)} đ`,
-                balance: `${new Intl.NumberFormat('vi-VN').format(user.balance + order.totalNum)} đ`,
-                desc: `Hoàn tiền đơn ${order.id} (Nhà cung cấp từ chối)`,
-                typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-              }
-            });
-          }
-        });
-        invalidateAdminStatsCache();
-      } else {
-        await prisma.order.update({
-          where: { id: orderId },
-          data: { apiResponse: JSON.stringify(data) }
-        });
-      }
-    } else {
-      console.log(`[API] ${provider} success for ${orderId}:`, data);
-      const externalId = data.order ? String(data.order) : (data.data?.id ? String(data.data.id) : null);
-      await prisma.order.update({
-        where: { id: orderId },
-        data: { 
-          apiOrderId: externalId,
-          apiResponse: JSON.stringify(data) 
-        }
-      });
-    }
-  } catch (err: any) {
-    console.error(`[API] Network error calling ${provider}:`, err.message);
-  }
-}
-
-// Khách hàng yêu cầu hủy đơn
-
-app.put('/api/orders/:id/refund', authenticateToken, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const userId = res.locals.userId;
-    const order = await prisma.order.findUnique({ where: { id }, include: { user: true } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    
-    // Check permission
-    if (res.locals.userRole !== 'ADMIN' && res.locals.userRole !== 'TECHNICIAN' && order.userId !== userId) {
-      return res.status(403).json({ error: 'Không có quyền thao tác trên đơn hàng này' });
-    }
-    
-    if (order.status === 'processing' || order.status === 'running') {
-      await prisma.order.update({
-        where: { id },
-        data: { status: 'refund_requested' }
-      });
-      
-      const inlineKeyboard = [
-        [
-          { text: '✅ Duyệt Hủy Đơn', callback_data: `approve_refund_${order.id}` },
-          { text: '❌ Từ Chối', callback_data: `reject_refund_${order.id}` }
-        ]
-      ];
-      
-      await sendTelegramNotification(`⚠️ <b>YÊU CẦU HỦY ĐƠN TỪ KHÁCH HÀNG</b>\n\n👤 Khách: ${order.user.email}\n📦 Đơn: ${order.id} (${order.platform} ${order.service})\n🔗 Target: ${order.target}\n💰 Tổng tiền cần hoàn: ${order.total}\n\nVui lòng duyệt hoặc từ chối yêu cầu này.`, inlineKeyboard);
-
-      return res.json({ success: true, message: 'Đã gửi yêu cầu hủy đơn cho Admin/KTV duyệt.' });
-    } else {
-      return res.status(400).json({ error: 'Không thể hủy đơn hàng ở trạng thái này.' });
-    }
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi máy chủ' });
-  }
-});
-
-// Lịch sử giao dịch
-app.get('/api/transactions', authenticateToken, async (_req, res) => {
-  try {
-    const userId = res.locals.userId;
-    
-    // User page chỉ thấy giao dịch của mình, dù là admin
-    const where = { userId };
-
-    const transactions = await (prisma as any).transaction.findMany({
-      where,
-      orderBy: { createdAt: 'desc' }
-    })
-    const formatted = transactions.map(t => ({
-      ...t,
-      time: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(t.createdAt)
-    }))
-    res.json(formatted)
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi hệ thống' })
-  }
-})
-
-// Nạp tiền thủ công (Đã bị vô hiệu hóa vì chuyển sang SePay Webhook)
-app.post('/api/deposits', authenticateToken, async (req, res) => {
-  return res.status(400).json({ error: 'Tính năng nạp tiền thủ công đã bị khóa. Vui lòng quét mã QR và chuyển khoản đúng cú pháp để hệ thống tự động cộng tiền.' })
-})
-
-// --- SEPAY WEBHOOK ---
-// SePay gửi "Authorization: Apikey <token>"; so khớp chính xác, thời gian không đổi.
-function isValidSepayAuth(header: string, token: string): boolean {
-  const digest = (value: string) => crypto.createHash('sha256').update(value).digest()
-  return crypto.timingSafeEqual(digest(header.replace(/^(Apikey|Bearer)\s+/i, '').trim()), digest(token))
-}
-
-// Mã ổn định theo giao dịch SePay, dùng làm khóa chính để gửi lại không ghi hai lần.
-function sepayTransactionKey(payload: Record<string, unknown>): string {
-  const id = String(payload.id ?? '').trim()
-  if (/^\d+$/.test(id)) return `#SEPAY-${id}`
-  const source = id || (payload.referenceCode
-    ? JSON.stringify([payload.gateway, payload.accountNumber, payload.referenceCode, payload.transferAmount])
-    : JSON.stringify(payload))
-  return `#SEPAY-${crypto.createHash('sha256').update(source).digest('hex').slice(0, 24)}`
-}
-
-app.post('/api/sepay/webhook', async (req, res) => {
-  const sepayToken = SEPAY_API_TOKEN.trim()
-  const authHeader = req.headers.authorization || ''
-  if (!sepayToken || !isValidSepayAuth(authHeader, sepayToken)) {
-    return res.status(401).json({ success: false, message: 'Unauthorized' })
-  }
-  let transactionKey = ''
-  try {
-    const {
-      gateway,
-      transferType,
-      transferAmount,
-      transactionContent,
-      content: sepayContent,
-      body,
-      description
-    } = req.body
-
-    const content = transactionContent || sepayContent || body || description || ''
-
-    if (!content) {
-      return res.json({ success: true, message: 'No content found' })
-    }
-    if (transferType !== 'in' || !transferAmount || transferAmount <= 0) {
-      return res.json({ success: true, message: 'Ignored non-incoming transaction' })
-    }
-
-    transactionKey = sepayTransactionKey(req.body)
-    const duplicate = { success: true, duplicate: true, message: 'Transaction already processed' }
-    if (await prisma.transaction.findUnique({ where: { id: transactionKey } })) {
-      return res.json(duplicate)
-    }
-
-    const chatMatch = content.match(/KTVTQ\s*([a-zA-Z0-9\-]{6})/i)
-    if (chatMatch) {
-      const shortId = chatMatch[1]
-      const session = await (prisma as any).chatSession.findFirst({
-        where: { id: { startsWith: shortId } },
-        include: { user: true, technician: true }
-      })
-      if (!session) {
-        return res.json({ success: true, message: 'Chat session not found for ID: ' + shortId })
-      }
-
-      // Fetch latest invoice to get service context
-      const latestInvoice = await (prisma as any).chatMessage.findFirst({
-        where: { sessionId: session.id, content: { startsWith: '[INVOICE:' } },
-        orderBy: { createdAt: 'desc' }
-      });
-      const invoiceDesc = latestInvoice ? (latestInvoice.content.match(/\|(.*?)(?:\||\])/)?.[1] || 'Tư vấn KTV') : 'Tư vấn KTV';
-      const technicianName = session.technician?.name || 'Hệ thống';
-
-      const msg = await prisma.$transaction(async (tx) => {
-        // Ghi trước tiên: trùng khóa chính thì cả giao dịch bị hủy.
-        await tx.transaction.create({
-          data: {
-            id: transactionKey,
-            userId: session.userId,
-            type: 'HÓA ĐƠN CHAT',
-            amount: `+${transferAmount.toLocaleString('vi-VN')} ₫`,
-            balance: `${session.user.balance} ₫`,
-            desc: `Thanh toán hóa đơn trực tiếp cho KTV: ${invoiceDesc}`,
-            typeClass: 'text-purple-400 bg-purple-400/10 border-purple-400/30'
-          }
-        });
-
-        // Record Order for Revenue Analytics
-        await tx.order.create({
-          data: {
-            id: transactionKey,
-            userId: session.userId,
-            platform: 'Live Chat',
-            service: invoiceDesc,
-            target: session.id,
-            status: 'completed',
-            total: `${transferAmount.toLocaleString('vi-VN')} ₫`,
-            totalNum: transferAmount,
-            quantity: 1,
-            unitPrice: transferAmount,
-            profit: transferAmount,
-            costPrice: 0,
-            apiProvider: 'manual'
-          }
-        });
-
-        // Add System Message to Chat
-        return tx.chatMessage.create({
-          data: {
-            sessionId: session.id,
-            senderRole: 'SYSTEM',
-            content: `[PAYMENT_SUCCESS: ${transferAmount} | ${invoiceDesc}]`
-          },
-          include: { session: { include: { user: { select: { id: true, name: true, email: true } } } } }
-        })
-      });
-
-      invalidateAdminStatsCache();
-
-      // Notify Telegram
-      sendTelegramNotification(`<b>[THANH TOÁN HÓA ĐƠN CHAT]</b>\n👤 Khách hàng: ${session.user?.name}\n📧 Email: ${session.user?.email}\n💰 Số tiền: ${transferAmount.toLocaleString('vi-VN')} ₫\n🆔 Session ID: ${shortId}\n🛠 Dịch vụ: ${invoiceDesc}\n👨‍💻 KTV Hỗ trợ: ${technicianName}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-      // Emit Socket
-      const io = (global as any).io;
-      if (io) {
-        io.to('admin_room').emit('new_admin_message', { ...msg, userName: session.user?.name });
-        io.to(userRoom(session.userId)).emit('receive_message_' + session.userId, msg);
-      }
-
-      return res.json({ success: true, message: 'Chat invoice payment processed successfully' })
-    }
-
-    const match = content.match(/(?:NAPTQ|NAP\s+TQMEDIA|DH)\s*([a-f0-9]{6})/i)
-    if (!match) {
-      return res.json({ success: true, message: 'No valid transfer code found' })
-    }
-
-    const transferCode = match[1].toLowerCase()
-    
-    const users = await prisma.user.findMany({
-      where: { id: { startsWith: transferCode } }
-    })
-
-    if (users.length === 0) {
-      return res.json({ success: true, message: 'User not found for code ' + transferCode })
-    }
-
-    const user = users[0]
-
-    // Cộng tiền
-    await prisma.$transaction(async (tx) => {
-      const depositTxs = await tx.transaction.findMany({
-        where: { userId: user.id, type: 'CỘNG TIỀN' }
-      });
-      let totalDeposited = depositTxs.reduce((sum, t) => {
-        const numStr = t.amount.replace(/[^\d]/g, '');
-        return sum + (parseInt(numStr) || 0);
-      }, 0);
-      
-      totalDeposited += transferAmount;
-
-      const rankOrder = ['GUEST', 'HOC_VIEN', 'DAI_LY_1', 'DAI_LY_2', 'DAI_LY_3', 'DAI_LY_4', 'ADMIN'];
-      const currentRankIndex = rankOrder.indexOf(user.role);
-      
-      let newRole = user.role;
-      if (user.role !== 'ADMIN' && user.role !== 'HOC_VIEN') {
-        if (totalDeposited >= 100000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_4')) newRole = 'DAI_LY_4';
-        else if (totalDeposited >= 30000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_3')) newRole = 'DAI_LY_3';
-        else if (totalDeposited >= 10000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_2')) newRole = 'DAI_LY_2';
-        else if (totalDeposited >= 2000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_1')) newRole = 'DAI_LY_1';
-      }
-
-      // Cộng nguyên tử; chỉ đổi role khi đủ mốc đại lý để không ghi đè role mới hơn.
-      const { balance: newBalance } = await tx.user.update({ 
-        where: { id: user.id }, 
-        data: { balance: { increment: transferAmount }, ...(newRole !== user.role ? { role: newRole } : {}) }
-      })
-
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val)
-      await tx.transaction.create({
-        data: {
-          id: transactionKey,
-          userId: user.id,
-          type: 'CỘNG TIỀN',
-          amount: `+${fmt(transferAmount)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: `Nạp tiền tự động (SePay)`,
-          typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-        }
-      })
-    })
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    
-    
-    // Send Telegram Notification
-    sendTelegramNotification(`<b>[NẠP TIỀN THÀNH CÔNG]</b>\n👤 Tên: ${user.name} (${user.email})\n💰 Số tiền nạp: ${transferAmount.toLocaleString('vi-VN')} ₫\n🏦 Cổng nạp: ${gateway || 'N/A'}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-    return res.json({ success: true, message: 'Processed successfully' })
-  } catch (err) {
-    // Hai lần gửi đồng thời: lần thua bị trùng khóa chính.
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && transactionKey &&
-        await prisma.transaction.findUnique({ where: { id: transactionKey } })) {
-      return res.json({ success: true, duplicate: true, message: 'Transaction already processed' })
-    }
-    console.error('SePay Webhook Error:', err)
-    return res.status(500).json({ error: 'Server error' })
-  }
-})
-
-// --- ADMIN ROUTES ---
-app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const role = res.locals.userRole;
     const pagination = parsePagination(req.query);
     const q = getQueryString(req.query.q);
     const roleFilter = getQueryString(req.query.role);
-    const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'name', 'email', 'role', 'balance'] as const, 'createdAt');
+    const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'name', 'email', 'role'] as const, 'createdAt');
     const where: any = {};
     if (q) {
       const search = searchContains(q);
@@ -1932,11 +1113,14 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
         { phone: search },
       ];
     }
-    if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
+    if (roleFilter === 'HOC_VIEN') {
+      // Gồm cả tài khoản đại lý cũ; dùng AND vì where.OR đã dành cho ô tìm kiếm.
+      where.AND = [{ OR: [{ role: 'HOC_VIEN' }, { role: { startsWith: 'DAI_LY_' } }] }];
+    } else if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
 
     const findArgs: any = {
       where,
-      select: { id: true, name: true, email: true, phone: true, role: true, balance: true, agencyLevel: true, createdAt: true },
+      select: { id: true, name: true, email: true, phone: true, role: true, createdAt: true },
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -1944,28 +1128,27 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
     const [foundUsers, total] = pagination.enabled
       ? await Promise.all([prisma.user.findMany(findArgs), prisma.user.count({ where })])
       : [await prisma.user.findMany(findArgs), 0];
-    let users = foundUsers;
-    
-    if (role === 'TECHNICIAN') {
-      users = users.map((u: any) => ({ ...u, balance: 0 }));
-    }
-    
+    const users = foundUsers.map((u: any) => ({ ...u, role: effectiveRole(u.role) }));
+
     res.json(pagination.enabled ? pageResponse(users, pagination, total) : users);
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
   }
 });
 
+const retiredRole = { error: 'Vai trò đại lý hoặc kỹ thuật viên đã ngừng sử dụng.' };
+const isUnassignableRole = (role: unknown) => isRetiredRole(role) || role === 'TECHNICIAN';
+
 app.post('/api/admin/users', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { name, email, password, phone, role, balance, agencyLevel } = req.body;
+    const { name, email, password, phone, role } = req.body;
+    if (isUnassignableRole(role)) return res.status(400).json(retiredRole);
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return res.status(400).json({ error: 'Email đã tồn tại' });
     const hashedPassword = await bcrypt.hash(password, 10);
     
-    const { password: _password, ...user } = await createUserWithStudentCode({
+    const { password: _password, balance: _balance, ...user } = await createUserWithStudentCode({
       name, email, password: hashedPassword, phone: phone || null, role: role || 'GUEST',
-      balance: Number(balance) || 0, agencyLevel: Number(agencyLevel) || 0,
     });
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
@@ -1978,9 +1161,13 @@ app.post('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =
 app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const { name, email, password, phone, role, balance, agencyLevel } = req.body;
-    let updateData: any = { name, email, phone: phone || null, role, balance: Number(balance) };
-    if (agencyLevel !== undefined) updateData.agencyLevel = Number(agencyLevel);
+    const { name, email, password, phone, role } = req.body;
+    if (isRetiredRole(role)) return res.status(400).json(retiredRole);
+    if (role === 'TECHNICIAN') {
+      const current = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+      if (current?.role !== 'TECHNICIAN') return res.status(400).json(retiredRole);
+    }
+    let updateData: any = { name, email, phone: phone || null, role };
     if (password) {
       updateData.password = await bcrypt.hash(password, 10);
     }
@@ -2006,90 +1193,11 @@ app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, 
   }
 });
 
-app.post('/api/admin/users/:id/refund', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { amount, reason } = req.body;
-    
-    if (!amount || amount <= 0) return res.status(400).json({ error: 'Số tiền không hợp lệ' });
-    
-    await (prisma as any).$transaction(async (tx: any) => {
-      const user = await tx.user.findUnique({ where: { id } });
-      if (!user) throw new Error('Không tìm thấy người dùng');
-      
-      const newBalance = user.balance + amount;
-      
-      await tx.user.update({
-        where: { id },
-        data: { balance: newBalance }
-      });
-      
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-      
-      await tx.transaction.create({
-        data: {
-          id: `#RFD-${Math.floor(1000 + Math.random() * 9000)}`,
-          userId: user.id,
-          type: 'CỘNG TIỀN',
-          amount: `+${fmt(amount)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: reason || 'Admin hoàn tiền',
-          typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-        }
-      });
-    });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Lỗi hệ thống' });
-  }
-});
-
-app.post('/api/admin/users/:id/revoke', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { amount, reason } = req.body;
-    
-    if (!amount || amount <= 0) return res.status(400).json({ error: 'Số tiền không hợp lệ' });
-    
-    await (prisma as any).$transaction(async (tx: any) => {
-      const user = await tx.user.findUnique({ where: { id } });
-      if (!user) throw new Error('Không tìm thấy người dùng');
-      
-      const newBalance = user.balance - amount;
-      
-      await tx.user.update({
-        where: { id },
-        data: { balance: newBalance }
-      });
-      
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-      
-      await tx.transaction.create({
-        data: {
-          id: `#RVK-${Math.floor(1000 + Math.random() * 9000)}`,
-          userId: user.id,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(amount)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: reason || 'Admin thu hồi tiền',
-          typeClass: 'text-orange-400 bg-orange-400/10 border-orange-400/30'
-        }
-      });
-    });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Lỗi hệ thống' });
-  }
-});
-
 app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
     const { role } = req.body;
+    if (isUnassignableRole(role)) return res.status(400).json(retiredRole);
     await prisma.user.update({ where: { id }, data: { role } });
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
@@ -2099,199 +1207,6 @@ app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req
   }
 });
 
-app.get('/api/admin/servers', authenticateToken, requireAdmin, async (_req, res) => {
-  try {
-    const servers = await prisma.serverService.findMany()
-    res.json(servers)
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-app.get('/api/admin/services', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const services = await prisma.serverService.findMany();
-    res.json(services);
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-app.post('/api/admin/services/bulk-discount', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { target, targetIds, discountType, discountValue, flashSaleEndTime } = req.body;
-    let filter = {};
-    if (target === 'SELECTED') {
-      filter = { id: { in: targetIds } };
-    }
-    const servicesToUpdate = await prisma.serverService.findMany({ where: filter });
-    let updatedCount = 0;
-    for (const svc of servicesToUpdate) {
-      const currentPrice = svc.price;
-      const originalPrice = svc.originalPrice || currentPrice;
-      let newPrice = currentPrice;
-      if (discountType === 'PERCENT') {
-        newPrice = originalPrice - (originalPrice * discountValue / 100);
-      } else if (discountType === 'FIXED') {
-        newPrice = originalPrice - discountValue;
-      }
-      if (newPrice < 0) newPrice = 0;
-      await prisma.serverService.update({
-        where: { id: svc.id },
-        data: {
-          originalPrice: originalPrice,
-          price: newPrice,
-          flashSaleEndTime: flashSaleEndTime ? new Date(flashSaleEndTime) : null
-        }
-      });
-      updatedCount++;
-    }
-    res.json({ success: true, updatedCount });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/services/remove-discount', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { target, targetIds } = req.body;
-    let filter = {};
-    if (target === 'SELECTED') filter = { id: { in: targetIds } };
-    const servicesToUpdate = await prisma.serverService.findMany({ where: filter });
-    let updatedCount = 0;
-    for (const svc of servicesToUpdate) {
-      if (svc.originalPrice || svc.flashSaleEndTime) {
-        await prisma.serverService.update({
-          where: { id: svc.id },
-          data: {
-            price: svc.originalPrice || svc.price,
-            originalPrice: null,
-            flashSaleEndTime: null
-          }
-        });
-        updatedCount++;
-      }
-    }
-    res.json({ success: true, updatedCount });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/services/remove-discount-single/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const svc = await prisma.serverService.findUnique({ where: { id: String(req.params.id) } });
-    if (!svc) return res.status(404).json({ error: 'Not found' });
-    if (svc.originalPrice || svc.flashSaleEndTime) {
-      await prisma.serverService.update({
-        where: { id: svc.id },
-        data: { price: svc.originalPrice || svc.price, originalPrice: null, flashSaleEndTime: null }
-      });
-    }
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/servers', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { platform, serviceType, name, price, costPrice, min, max, desc, hot, status, apiProvider, apiServiceId, tags } = req.body;
-    const newServer = await prisma.serverService.create({
-      data: {
-        platform, serviceType, name, price: Number(price), costPrice: Number(costPrice) || 0,
-        min: Number(min), max: Number(max), desc: desc || '', hot: Boolean(hot), status: status || 'hoat_dong',
-        apiProvider: apiProvider || '', apiServiceId: apiServiceId || '', tags: tags || ''
-      }
-    })
-    res.json({ success: true, message: 'Thêm server thành công', server: newServer });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
-
-app.put('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const updates = req.body;
-    await prisma.serverService.update({
-      where: { id },
-      data: {
-        platform: updates.platform, serviceType: updates.serviceType, name: updates.name,
-        price: updates.price ? Number(updates.price) : undefined,
-        costPrice: updates.costPrice ? Number(updates.costPrice) : undefined,
-        min: updates.min ? Number(updates.min) : undefined,
-        max: updates.max ? Number(updates.max) : undefined,
-        desc: updates.desc, hot: updates.hot !== undefined ? Boolean(updates.hot) : undefined,
-        status: updates.status,
-        apiProvider: updates.apiProvider,
-        apiServiceId: updates.apiServiceId,
-        tags: updates.tags
-      }
-    });
-    res.json({ success: true, message: 'Cập nhật server thành công' });
-  } catch (err) {
-    res.status(404).json({ error: 'Không tìm thấy server' });
-  }
-});
-
-app.delete('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    await prisma.serverService.delete({ where: { id: String(req.params.id) } })
-    res.json({ success: true, message: 'Xóa server thành công' });
-  } catch (err) {
-    res.status(404).json({ error: 'Không tìm thấy server' });
-  }
-});
-
-app.put('/api/admin/orders/:id/status', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { status } = req.body;
-    const order = await prisma.order.findUnique({ where: { id } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-
-    if (status === 'cancelled' && (order.status === 'processing' || order.status === 'refund_requested' || order.status === 'running')) {
-      await prisma.$transaction(async (tx) => {
-        await tx.order.update({ where: { id }, data: { status: 'cancelled' } });
-        const user = await tx.user.findUnique({ where: { id: order.userId } });
-        if (user) {
-          const percentage = order.status === 'refund_requested' ? 80 : 100;
-          const refundAmount = Math.round(order.totalNum * (percentage / 100));
-          if (refundAmount > 0) {
-            const newBalance = user.balance + refundAmount;
-            await tx.user.update({ where: { id: user.id }, data: { balance: newBalance } });
-            const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-            await tx.transaction.create({
-              data: {
-                id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-                userId: user.id, type: 'HOÀN TIỀN', amount: `+${fmt(refundAmount)} ₫`, balance: `${fmt(newBalance)} ₫`,
-                desc: percentage === 100 ? `Hoàn tiền do hủy đơn hàng ${order.id}` : `Hoàn tiền do hủy đơn hàng ${order.id} (Trừ 20% phí)`,
-                typeClass: 'text-blue-400 bg-blue-400/10 border-blue-400/30'
-              }
-            });
-          }
-        }
-      });
-      invalidateAdminStatsCache();
-      return res.json({ success: true, message: 'Đã hủy đơn' });
-    }
-
-    if (status === 'completed' && (order.status === 'processing' || order.status === 'running')) {
-      await prisma.order.update({ where: { id }, data: { status: 'completed' } });
-      return res.json({ success: true, message: 'Hoàn thành' });
-    }
-    if (status === 'running' && (order.status === 'processing' || order.status === 'refund_requested')) {
-      await prisma.order.update({ where: { id }, data: { status: 'running' } });
-      return res.json({ success: true, message: 'Đang chạy' });
-    }
-    res.json({ success: true, message: 'Cập nhật thành công' });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
-
-// --- USER REFERRAL ENDPOINT ---
 app.get('/api/referrals', authenticateToken, async (req: Request, res: Response) => {
   try {
     const userId = res.locals.userId;
@@ -2383,16 +1298,6 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
       const notAdminUserFilter = { user: { role: { not: 'ADMIN' } } };
 
     const totalUsers = await prisma.user.count({ where: { role: { not: 'ADMIN' } } });
-    const sumBalanceAggr = await prisma.user.aggregate({ _sum: { balance: true }, where: { role: { not: 'ADMIN' } } });
-    const totalBalance = sumBalanceAggr._sum.balance || 0;
-
-    const totalOrders = await prisma.order.count({ where: { createdAt: dateFilter, ...notAdminUserFilter } });
-    const recentOrders = await prisma.order.findMany({ 
-      where: { createdAt: dateFilter, status: { not: 'cancelled' }, ...notAdminUserFilter },
-      select: { totalNum: true, profit: true, createdAt: true }
-    });
-    const orderRevenue = recentOrders.reduce((sum: number, o: any) => sum + (o.totalNum || 0), 0);
-    const orderProfit = recentOrders.reduce((sum: number, o: any) => sum + (o.profit || 0), 0);
 
     const enrollments = await (prisma as any).enrollment.findMany({
       where: { createdAt: dateFilter, ...notAdminUserFilter },
@@ -2401,45 +1306,11 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
     const courseRevenue = enrollments.reduce((sum: number, e: any) => sum + (e.totalAmount || 0), 0);
     const courseProfit = enrollments.reduce((sum: number, e: any) => sum + ((e.totalAmount || 0) - (e.totalImportAmount || 0)), 0);
 
-    const recentResourceOrders = await (prisma as any).resourceOrder.findMany({
-      where: { createdAt: dateFilter, ...notAdminUserFilter },
-      select: { totalAmount: true, totalImportAmount: true, createdAt: true }
-    });
-    const resourceRevenue = recentResourceOrders.reduce((sum: number, o: any) => sum + (o.totalAmount || 0), 0);
-    const resourceProfit = recentResourceOrders.reduce((sum: number, o: any) => sum + ((o.totalAmount || 0) - (o.totalImportAmount || 0)), 0);
-
-    const recentRevokeTxs = await (prisma as any).transaction.findMany({
-      where: { 
-        type: 'TRỪ TIỀN',
-        desc: { startsWith: 'Admin thu hồi tiền' },
-        createdAt: dateFilter,
-        ...notAdminUserFilter
-      },
-      select: { amount: true }
-    });
-    const revokeRevenue = recentRevokeTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
-
-    const totalIncome = orderRevenue + courseRevenue + resourceRevenue + revokeRevenue;
-    const totalProfit = orderProfit + courseProfit + resourceProfit + revokeRevenue;
-
-    const depositTxs = await (prisma as any).transaction.findMany({
-      where: { 
-         type: 'CỘNG TIỀN',
-         desc: { startsWith: 'Nạp tiền' },
-         createdAt: dateFilter
-      },
-      select: { amount: true }
-    });
-    const totalDeposited = depositTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
+    const totalOrders = enrollments.length;
+    const totalIncome = courseRevenue;
+    const totalProfit = courseProfit;
 
     // Prev Income calculation
-    const prevOrders = await prisma.order.findMany({ 
-      where: { createdAt: prevDateFilter, status: { not: 'cancelled' }, ...notAdminUserFilter },
-      select: { totalNum: true, profit: true }
-    });
-    const prevOrderRevenue = prevOrders.reduce((sum: number, o: any) => sum + (o.totalNum || 0), 0);
-    const prevOrderProfit = prevOrders.reduce((sum: number, o: any) => sum + (o.profit || 0), 0);
-
     const prevEnrollments = await (prisma as any).enrollment.findMany({
       where: { createdAt: prevDateFilter, ...notAdminUserFilter },
       include: { course: { select: { salePrice: true } } }
@@ -2447,36 +1318,8 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
     const prevCourseRevenue = prevEnrollments.reduce((sum: number, e: any) => sum + (e.totalAmount || 0), 0);
     const prevCourseProfit = prevEnrollments.reduce((sum: number, e: any) => sum + ((e.totalAmount || 0) - (e.totalImportAmount || 0)), 0);
 
-    const prevResourceOrders = await (prisma as any).resourceOrder.findMany({
-      where: { createdAt: prevDateFilter, ...notAdminUserFilter },
-      select: { totalAmount: true, totalImportAmount: true }
-    });
-    const prevResourceRevenue = prevResourceOrders.reduce((sum: number, o: any) => sum + (o.totalAmount || 0), 0);
-    const prevResourceProfit = prevResourceOrders.reduce((sum: number, o: any) => sum + ((o.totalAmount || 0) - (o.totalImportAmount || 0)), 0);
-
-    const prevRevokeTxs = await (prisma as any).transaction.findMany({
-      where: { 
-        type: 'TRỪ TIỀN',
-        desc: { startsWith: 'Admin thu hồi tiền' },
-        createdAt: prevDateFilter,
-        ...notAdminUserFilter
-      },
-      select: { amount: true }
-    });
-    const prevRevokeRevenue = prevRevokeTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
-
-    const prevIncome = prevOrderRevenue + prevCourseRevenue + prevResourceRevenue + prevRevokeRevenue;
-    const prevProfit = prevOrderProfit + prevCourseProfit + prevResourceProfit + prevRevokeRevenue;
-
-    const prevDepositTxs = await (prisma as any).transaction.findMany({
-      where: { 
-        type: 'CỘNG TIỀN',
-        desc: { startsWith: 'Nạp tiền' },
-        createdAt: prevDateFilter
-      },
-      select: { amount: true }
-    });
-    const prevDeposited = prevDepositTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
+    const prevIncome = prevCourseRevenue;
+    const prevProfit = prevCourseProfit;
 
     const currentUsers = await (prisma as any).user.count({ where: { createdAt: dateFilter, role: { not: 'ADMIN' } } });
     const prevUsers = await (prisma as any).user.count({ where: { createdAt: prevDateFilter, role: { not: 'ADMIN' } } });
@@ -2487,13 +1330,6 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
       return (percent > 0 ? '+' : '') + percent.toFixed(1) + '%';
     };
 
-    const transactions = await (prisma as any).transaction.findMany({
-      where: { createdAt: dateFilter, ...notAdminUserFilter },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-      include: { user: { select: { name: true } } }
-    });
-
     const monthlyDataMap = new Map<string, number>();
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date();
@@ -2501,38 +1337,22 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
       monthlyDataMap.set(d.toLocaleDateString('vi-VN'), 0);
     }
     
-    recentOrders.forEach((o: any) => {
-      const d = new Date(o.createdAt).toLocaleDateString('vi-VN');
-      if (monthlyDataMap.has(d)) monthlyDataMap.set(d, monthlyDataMap.get(d)! + o.totalNum);
-    });
     enrollments.forEach((e: any) => {
       const d = new Date(e.createdAt).toLocaleDateString('vi-VN');
       if (monthlyDataMap.has(d)) monthlyDataMap.set(d, monthlyDataMap.get(d)! + (e.totalAmount || 0));
     });
-    recentResourceOrders.forEach((o: any) => {
-      const d = new Date(o.createdAt).toLocaleDateString('vi-VN');
-      if (monthlyDataMap.has(d)) monthlyDataMap.set(d, monthlyDataMap.get(d)! + o.totalAmount);
-    });
     
     const monthlyData = Array.from(monthlyDataMap.entries()).map(([name, income]) => ({ name, income }));
 
-    const paymentMethods = [
-      { name: 'Ngân hàng', value: 80 },
-      { name: 'Momo', value: 20 },
-    ];
-
     res.json({
       success: true,
-      stats: { totalUsers, totalBalance, totalOrders, totalIncome, totalDeposited, totalProfit },
-      trends: { 
-        incomeTrend: calcTrend(totalIncome, prevIncome), 
-        depositTrend: calcTrend(totalDeposited, prevDeposited), 
+      stats: { totalUsers, totalOrders, totalIncome, totalProfit },
+      trends: {
+        incomeTrend: calcTrend(totalIncome, prevIncome),
         usersTrend: calcTrend(currentUsers, prevUsers),
         profitTrend: calcTrend(totalProfit, prevProfit)
       },
-      transactions,
-      monthlyData,
-      paymentMethods
+      monthlyData
     });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -5892,8 +4712,6 @@ const PUBLIC_SETTING_KEYS = new Set([
   'momo_number',
   'momo_name',
   'momo_status',
-  'deposit_bonus_percent',
-  'deposit_bonus_min_amount',
   'contact_hotline',
   'contact_email',
   'contact_facebook',
@@ -5902,11 +4720,6 @@ const PUBLIC_SETTING_KEYS = new Set([
   'contact_map_iframe',
   'contact_address',
   'contact_working_hours',
-  'discount_HOC_VIEN',
-  'discount_DAI_LY_4',
-  'discount_DAI_LY_3',
-  'discount_DAI_LY_2',
-  'discount_DAI_LY_1',
   'login_title1',
   'login_title2',
   'login_subtitle',
@@ -5979,40 +4792,13 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (_req, res) =
       const notAdminFilter = { user: nonAdminRole };
       const todayFilter = { createdAt: { gte: today }, ...notAdminFilter };
 
-      const [totalUsers, balances, totalOrders, orders, enrollments, resourceOrders, revokeTxs, depositTxs] =
-        await Promise.all([
-          prisma.user.count(),
-          prisma.user.aggregate({ where: nonAdminRole, _sum: { balance: true } }),
-          prisma.order.count({ where: notAdminFilter }),
-          prisma.order.aggregate({
-            where: { ...todayFilter, status: { not: 'cancelled' } },
-            _sum: { totalNum: true },
-          }),
-          prisma.enrollment.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
-          prisma.resourceOrder.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
-          prisma.transaction.findMany({
-            where: { ...todayFilter, type: 'TRỪ TIỀN', desc: { startsWith: 'Admin thu hồi tiền' } },
-            select: { amount: true },
-          }),
-          prisma.transaction.findMany({
-            where: { type: 'CỘNG TIỀN', desc: { startsWith: 'Nạp tiền' } },
-            select: { amount: true },
-          }),
-        ]);
+      const [totalUsers, totalOrders, todayRevenue] = await Promise.all([
+        prisma.user.count(),
+        prisma.enrollment.count({ where: notAdminFilter }),
+        prisma.enrollment.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
+      ]);
 
-      const sumTransactionAmounts = (transactions: { amount: string }[]) =>
-        transactions.reduce((sum, { amount }) => sum + (parseInt(amount.replace(/[^\d]/g, ''), 10) || 0), 0);
-
-      return {
-        totalUsers,
-        totalBalances: balances._sum.balance ?? 0,
-        totalOrders,
-        todayIncome: (orders._sum.totalNum ?? 0)
-          + (enrollments._sum.totalAmount ?? 0)
-          + (resourceOrders._sum.totalAmount ?? 0)
-          + sumTransactionAmounts(revokeTxs),
-        totalDeposited: sumTransactionAmounts(depositTxs),
-      };
+      return { totalUsers, totalOrders, todayIncome: todayRevenue._sum.totalAmount ?? 0 };
     });
 
     res.vary('Authorization');
@@ -6218,7 +5004,7 @@ function evaluateVoucher(
 
 app.post('/api/vouchers/apply', authenticateToken, async (req, res) => {
   try {
-    const { code, orderTotal, applicableType, itemId } = req.body; // applicableType e.g., 'SERVICES' or 'COURSES'
+    const { code, orderTotal, applicableType, itemId } = req.body; // applicableType e.g., 'COURSES'
     const voucher = await prisma.voucher.findUnique({ where: { code } });
     const checked = evaluateVoucher(voucher, orderTotal, applicableType, itemId);
     if ('error' in checked) return res.status(400).json({ error: checked.error });
@@ -6276,415 +5062,6 @@ app.delete('/api/admin/vouchers/:id', authenticateToken, requireAdmin, async (re
   }
 });
 
-
-// --- RESOURCES API (ADMIN) ---
-// --- ADMIN RESOURCE ORDERS & REVOKE ---
-app.get('/api/admin/resource-orders', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const role = res.locals.userRole;
-    let orders = await prisma.resourceOrder.findMany({
-      include: {
-        user: { select: { email: true } },
-        resource: { select: { name: true, category: true, type: true } },
-        variant: { select: { name: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    
-    if (role === 'TECHNICIAN') {
-      orders = orders.map((o: any) => ({ ...o, totalAmount: 0, totalImportAmount: 0 }));
-    }
-    
-    res.json(orders);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/resource-orders/:id/revoke', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { refund } = req.body;
-    
-    const order = await prisma.resourceOrder.findUnique({
-      where: { id },
-      include: { user: true, variant: true, resource: true }
-    });
-    
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    
-    // 1. Add data back to stock
-    if (order.deliveredData) {
-      if (order.variantId && order.variant) {
-        const newStock = (order.variant.stockData ? order.variant.stockData + '\n' : '') + order.deliveredData;
-        await prisma.resourceVariant.update({
-          where: { id: order.variantId },
-          data: { 
-            stockData: newStock,
-            soldCount: { decrement: order.quantity }
-          }
-        });
-      } else if (order.resourceId && order.resource) {
-        const newStock = (order.resource.stockData ? order.resource.stockData + '\n' : '') + order.deliveredData;
-        await prisma.resource.update({
-          where: { id: order.resourceId },
-          data: { 
-            stockData: newStock,
-            soldCount: { decrement: order.quantity }
-          }
-        });
-      }
-    }
-    
-    // 2. Process refund if needed
-    if (refund && order.totalAmount > 0) {
-      const user = await prisma.user.findUnique({ where: { id: order.userId } });
-      const newBalance = (user?.balance || 0) + order.totalAmount;
-      
-      await prisma.user.update({
-        where: { id: order.userId },
-        data: { balance: newBalance }
-      });
-      
-      invalidateAdminStatsCache();
-      const trxId = `#TRX-${Math.floor(10000 + Math.random() * 90000)}`;
-      await prisma.transaction.create({
-        data: {
-          id: trxId,
-          userId: order.userId,
-          type: 'HOÀN TIỀN',
-          amount: `+${new Intl.NumberFormat('vi-VN').format(order.totalAmount)} đ`,
-          balance: `${new Intl.NumberFormat('vi-VN').format(newBalance)} đ`,
-          desc: `Hoàn tiền thu hồi đơn tài nguyên ${order.id}`,
-          typeClass: 'bg-green-500/20 text-green-400'
-        }
-      });
-    }
-    
-    // 3. Delete order
-    await prisma.resourceOrder.delete({ where: { id: order.id } });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi thu hồi sản phẩm' });
-  }
-});
-
-app.get('/api/admin/resources', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const resources = await prisma.resource.findMany({ include: { variants: true }, orderBy: { createdAt: 'desc' } });
-    res.json(resources);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tải danh sách tài nguyên' });
-  }
-});
-
-app.post('/api/admin/resources', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { name, category, iconPlatform, description, type, thumbnail, status, variants } = req.body;
-    let minPrice = 0;
-    if (variants && variants.length > 0) {
-      minPrice = Math.min(...variants.map((v: any) => Number(v.price) || 0));
-    }
-    const resource = await prisma.resource.create({
-      data: { 
-        name, category: category || 'Khác', iconPlatform, description, price: minPrice, type, thumbnail, status,
-        variants: variants ? {
-          create: variants.map((v: any) => ({
-            name: v.name || 'Mặc định',
-            importPrice: Number(v.importPrice) || 0,
-            price: Number(v.price) || 0,
-            stockData: v.stockData || ''
-          }))
-        } : undefined
-      },
-      include: { variants: true }
-    });
-    res.json(resource);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tạo tài nguyên' });
-  }
-});
-
-app.put('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { name, category, iconPlatform, description, type, thumbnail, status, variants } = req.body;
-    
-    let minPrice = 0;
-    if (variants && variants.length > 0) {
-      minPrice = Math.min(...variants.map((v: any) => Number(v.price) || 0));
-    }
-
-    // Better approach: Update existing, create new, delete missing to preserve ID and soldCount
-    const resource = await (prisma as any).$transaction(async (tx: any) => {
-      await tx.resource.update({
-        where: { id: String(req.params.id) },
-        data: { name, category: category || 'Khác', iconPlatform, description, price: minPrice, type, thumbnail, status }
-      });
-
-      if (variants) {
-        const existingVariants = await tx.resourceVariant.findMany({ where: { resourceId: req.params.id } });
-        const existingIds = existingVariants.map((v: any) => v.id);
-        const incomingIds = variants.map((v: any) => v.id).filter(Boolean);
-
-        const toDelete = existingIds.filter((id: string) => !incomingIds.includes(id));
-        if (toDelete.length > 0) {
-          await tx.resourceVariant.deleteMany({ where: { id: { in: toDelete } } });
-        }
-
-        for (const v of variants) {
-          if (v.id && existingIds.includes(v.id)) {
-            await tx.resourceVariant.update({
-              where: { id: v.id },
-              data: {
-                name: v.name || 'Mặc định',
-                importPrice: Number(v.importPrice) || 0,
-                price: Number(v.price) || 0,
-                stockData: v.stockData || ''
-              }
-            });
-          } else {
-            await tx.resourceVariant.create({
-              data: {
-                resourceId: req.params.id,
-                name: v.name || 'Mặc định',
-                importPrice: Number(v.importPrice) || 0,
-                price: Number(v.price) || 0,
-                stockData: v.stockData || '',
-                soldCount: 0
-              }
-            });
-          }
-        }
-      }
-
-      return await tx.resource.findUnique({
-        where: { id: String(req.params.id) },
-        include: { variants: true }
-      });
-    });
-    res.json(resource);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi cập nhật tài nguyên' });
-  }
-});
-
-app.delete('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const resourceId = String(req.params.id);
-    await prisma.resourceOrder.deleteMany({ where: { resourceId } });
-    invalidateAdminStatsCache();
-    const variants = await prisma.resourceVariant.findMany({ where: { resourceId } });
-    const variantIds = variants.map((v: any) => v.id);
-    await prisma.agencyDiscount.deleteMany({ where: { itemType: 'RESOURCE', itemId: { in: [resourceId, ...variantIds] } } });
-    await prisma.resourceVariant.deleteMany({ where: { resourceId } });
-    await prisma.resource.delete({ where: { id: resourceId } });
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi xóa tài nguyên' });
-  }
-});
-
-// --- RESOURCES API (CLIENT) ---
-app.get('/api/resources', async (req, res) => {
-  try {
-    const resources = await prisma.resource.findMany({
-      where: { status: 'active' },
-      include: { variants: true },
-      orderBy: { createdAt: 'desc' }
-    });
-    const safeResources = resources.map(r => {
-      const { stockData, variants, ...rest } = r;
-      const safeVariants = (variants || []).map((v: any) => {
-        const { stockData: vStockData, ...vRest } = v;
-        let vStockCount = 0;
-        if (r.type === 'ACCOUNT' && vStockData) {
-          vStockCount = vStockData.split(/\n|\r?\n/).filter((l: string) => l.trim().length > 0).length;
-        }
-        return { ...vRest, stockCount: vStockCount };
-      });
-      return { ...rest, variants: safeVariants };
-    });
-    res.json(safeResources);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tải tài nguyên' });
-  }
-});
-
-app.get('/api/resources/my-orders', authenticateToken, async (req, res) => {
-  try {
-    const orders = await prisma.resourceOrder.findMany({
-      where: { userId: res.locals.userId },
-      include: { resource: { select: { name: true, type: true, iconPlatform: true } } },
-      orderBy: { createdAt: 'desc' }
-    });
-    res.json(orders);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tải lịch sử mua' });
-  }
-});
-
-
-app.post('/api/resources/:id/buy', authenticateToken, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    let { quantity = 1, voucherCode, variantId } = req.body; // số tiền giảm do server tự tính
-    const userId = res.locals.userId;
-
-    // Strict numeric validation
-    quantity = Number(quantity);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-       return res.status(400).json({ error: 'Số lượng không hợp lệ' });
-    }
-
-    await prisma.$transaction(async (tx) => {
-      const resource = await tx.resource.findUnique({ where: { id } });
-      if (!resource || resource.status !== 'active') throw new Error('Tài nguyên không tồn tại hoặc đã ngừng bán');
-
-      const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error('Không tìm thấy user');
-
-      let deliveredData = '';
-      let actualPrice = 0;
-      let importPrice = 0;
-
-      if (resource.type === 'ACCOUNT') {
-        if (!variantId) throw new Error('Vui lòng chọn phân loại');
-        const variant = await tx.resourceVariant.findUnique({ where: { id: variantId } });
-        if (!variant || variant.resourceId !== id) throw new Error('Phân loại không hợp lệ');
-        importPrice = variant.importPrice;
-
-        const lines = variant.stockData.split(/\n|\r?\n/).filter((l: string) => l.trim().length > 0);
-        if (lines.length < quantity) throw new Error(`Kho chỉ còn ${lines.length} sản phẩm`);
-
-        const takenLines = lines.slice(0, quantity);
-        deliveredData = takenLines.join('\n');
-        const remainingStock = lines.slice(quantity).join('\n');
-
-        await tx.resourceVariant.update({
-          where: { id: variantId },
-          data: { stockData: remainingStock, soldCount: variant.soldCount + quantity }
-        });
-        
-        actualPrice = variant.price * quantity;
-      } else {
-        // LINK/FILE: no stock deduction, no variant required
-        deliveredData = resource.stockData || '';
-        if (variantId) {
-          const variant = await tx.resourceVariant.findUnique({ where: { id: variantId } });
-          if (variant) {
-            importPrice = variant.importPrice;
-            actualPrice = variant.price * quantity;
-            await tx.resourceVariant.update({
-              where: { id: variantId },
-              data: { soldCount: variant.soldCount + quantity }
-            });
-          } else {
-            actualPrice = resource.price * quantity;
-          }
-        } else {
-          actualPrice = resource.price * quantity;
-        }
-      }
-
-      // 1. Apply Agency Discount or Fallback Global Discount
-      let maxPercent = -1;
-      if (user.role === 'ADMIN') {
-        maxPercent = 100;
-      } else {
-        if (user.agencyLevel > 0) {
-          const agencyDiscount = await tx.agencyDiscount.findFirst({
-            where: { agencyLevel: user.agencyLevel, itemType: 'RESOURCE', itemId: { in: [resource.id, 'ALL', ...(variantId ? [variantId] : [])] } },
-            orderBy: { discountPercent: 'desc' }
-          });
-          if (agencyDiscount) {
-            maxPercent = agencyDiscount.discountPercent;
-          }
-        }
-
-        if (maxPercent === -1) {
-          const globalDiscountSetting = await tx.setting.findUnique({ where: { key: `discount_${user.role}` } });
-          if (globalDiscountSetting) {
-            maxPercent = parseFloat(globalDiscountSetting.value) || 0;
-          } else {
-            maxPercent = 0;
-          }
-        }
-      }
-
-      if (maxPercent > 0) {
-        actualPrice = Math.max(0, actualPrice * (1 - maxPercent / 100));
-      }
-
-      // 2. Apply Voucher: tính lại từ mã, bỏ qua mọi số tiền giảm client gửi
-      if (voucherCode) {
-         const voucher = await tx.voucher.findUnique({ where: { code: String(voucherCode) } });
-         const checked = evaluateVoucher(voucher, actualPrice, 'RESOURCES', id);
-         if ('error' in checked) throw new Error(checked.error);
-         actualPrice = Math.max(0, actualPrice - checked.discountAmount);
-         await tx.voucher.update({
-            where: { id: voucher!.id },
-            data: { usedCount: { increment: 1 } }
-         });
-      }
-
-      if (actualPrice > 0 && user.balance < actualPrice) {
-        throw new Error('Số dư không đủ. Vui lòng nạp thêm tiền.');
-      }
-
-      // Deduct balance
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: user.balance - actualPrice }
-      });
-
-      const orderId = `#RSC-${Math.floor(1000 + Math.random() * 9000)}`;
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-
-      await tx.transaction.create({
-        data: {
-          id: orderId,
-          userId,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(actualPrice)} đ`,
-          balance: `${fmt(user.balance - actualPrice)} đ`,
-          desc: `Mua tài nguyên: ${resource.name} x${quantity}`,
-          typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-        }
-      });
-
-      
-      
-      const v = variantId ? await tx.resourceVariant.findUnique({ where: { id: variantId } }) : null;
-      const resourceDisplayName = v ? `${resource.name} (${v.name})` : resource.name;
-      // Send Telegram Notification
-      sendTelegramNotification(`<b>[MUA TÀI NGUYÊN]</b>\n👤 Người mua: ${user.name} (${user.email})\n📦 Tài nguyên: ${resourceDisplayName}\n🔢 Số lượng: ${quantity}\n💰 Tổng tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-    
-
-      await tx.resourceOrder.create({
-        data: {
-          id: orderId,
-          resourceId: id,
-          variantId: variantId || null,
-          userId,
-          quantity,
-          totalAmount: actualPrice,
-          totalImportAmount: importPrice * quantity,
-          deliveredData
-        }
-      });
-    });
-
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
 app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res: Response) => {
   try {
     const callerId = res.locals.userId as string;
@@ -6739,24 +5116,8 @@ app.post('/api/courses/:id/enroll', authenticateToken, requireStudentEnrollment,
       if (effectiveCoursePrice(course) > 0) throw new PaymentRequiredError();
       const actualPrice = 0;
 
-      const orderId = `#CRS-${Math.floor(1000 + Math.random() * 9000)}`;
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-
-      await tx.transaction.create({
-        data: {
-          id: orderId,
-          userId,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(actualPrice)} đ`,
-          balance: `${fmt(user.balance - actualPrice)} đ`,
-          desc: `Mua khóa học: ${course.title}`,
-          typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-        }
-      });
-
-      
       // Send Telegram Notification
-      sendTelegramNotification(`<b>[MUA KHÓA HỌC]</b>\n👤 Người mua: ${user.name} (${user.email})\n📘 Khóa học: ${course.title}\n💰 Số tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
+      sendTelegramNotification(`<b>[GHI DANH KHÓA HỌC]</b>\n👤 Học viên: ${user.name} (${user.email})\n📘 Khóa học: ${course.title}\n💰 Số tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
 
       await tx.enrollment.create({
         data: {
@@ -7019,124 +5380,6 @@ app.delete('/api/admin/support-tickets/:id', authenticateToken, requireAdmin, as
 
 import cron from 'node-cron';
 
-// Cron job đồng bộ đơn hàng từ Subgiare/1dg (chạy mỗi 15 phút khi chạy server dài hạn)
-if (!process.env.VERCEL) {
-cron.schedule('*/15 * * * *', async () => {
-  try {
-    console.log('[CRON] Starting order sync with API providers...');
-    
-    // Tìm các đơn hàng đang xử lý và có apiOrderId
-    const orders = await prisma.order.findMany({
-      where: {
-        status: { in: ['processing', 'running'] },
-        apiProvider: { not: '' },
-        apiOrderId: { not: null }
-      }
-    });
-
-    if (orders.length === 0) return;
-
-    const settings = await prisma.setting.findMany({
-      where: { key: { in: ['subgiare_api_key', 'subgiare_api_url', '1dg_api_key', '1dg_api_url'] } }
-    });
-    const sMap = settings.reduce((acc: any, s: any) => ({...acc, [s.key]: s.value}), {});
-
-    for (const order of orders) {
-      try {
-        let apiUrl = '';
-        let apiToken = '';
-        
-        if (order.apiProvider === 'subgiare') {
-          apiUrl = sMap['subgiare_api_url'] || 'https://subgiare.vn/api/order';
-          apiToken = sMap['subgiare_api_key'] || '';
-        } else if (order.apiProvider === '1dg') {
-          apiUrl = sMap['1dg_api_url'] || 'https://1dg.me/api/v2';
-          apiToken = sMap['1dg_api_key'] || '';
-        }
-
-        if (!apiToken || !apiUrl) continue;
-
-        const formData = new URLSearchParams();
-        formData.append('key', apiToken);
-        formData.append('action', 'status');
-        formData.append('order', order.apiOrderId!);
-
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          body: formData
-        });
-        
-        const data = await res.json();
-        if (data.status === 'error' || data.error) {
-          console.log(`[CRON] Error syncing ${order.id} from ${order.apiProvider}:`, data);
-          continue;
-        }
-
-        // data format for single order usually: { "status": "Completed", "remains": 0, "start_count": 0, "currency": "VND" }
-        // or { "charge": "0.27819", "start_count": "3572", "status": "Partial", "remains": "157", "currency": "USD" }
-        
-        if (data && data.status) {
-          const providerStatus = data.status.toLowerCase();
-          let newStatus = order.status;
-          
-          if (providerStatus === 'completed' || providerStatus === 'success') newStatus = 'completed';
-          else if (providerStatus === 'processing' || providerStatus === 'in progress') newStatus = 'running';
-          else if (providerStatus === 'partial') newStatus = 'completed'; // Partially completed is still closed
-          else if (providerStatus === 'canceled' || providerStatus === 'cancelled') newStatus = 'cancelled';
-          else if (providerStatus === 'refunded') newStatus = 'cancelled'; // If refunded, we treat as cancelled
-          
-          let updateData: any = {};
-          if (newStatus !== order.status) updateData.status = newStatus;
-          if (data.remains !== undefined) updateData.remains = Number(data.remains);
-          if (data.start_count !== undefined) updateData.startCount = Number(data.start_count);
-          
-          if (Object.keys(updateData).length > 0) {
-            console.log(`[CRON] Updating order ${order.id} status to ${newStatus}`);
-            await prisma.order.update({
-              where: { id: order.id },
-              data: updateData
-            });
-            if ((newStatus === 'cancelled') !== (order.status === 'cancelled')) {
-              invalidateAdminStatsCache();
-            }
-
-            // Nếu đơn bị hủy từ hệ thống mẹ, tự động hoàn tiền cho user
-            if (newStatus === 'cancelled' && order.status !== 'cancelled') {
-              const user = await prisma.user.findUnique({ where: { id: order.userId } });
-              if (user) {
-                await prisma.user.update({
-                  where: { id: user.id },
-                  data: { balance: { increment: order.totalNum } }
-                });
-                invalidateAdminStatsCache();
-                
-                const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-                await prisma.transaction.create({
-                  data: {
-                    id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-                    userId: user.id,
-                    type: 'HOÀN TIỀN',
-                    amount: `+${fmt(order.totalNum)} ₫`,
-                    balance: `${fmt(user.balance + order.totalNum)} ₫`,
-                    desc: `Hoàn tiền đơn ${order.id} (Nhà cung cấp hủy)`,
-                    typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-                  }
-                });
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error(`[CRON] Failed to sync order ${order.id}:`, err);
-      }
-    }
-  } catch (err) {
-    console.error('[CRON] Sync error:', err);
-  }
-});
-}
-
-
 app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { email, to, subject, message, badge, ctaLabel, ctaUrl } = req.body;
@@ -7247,10 +5490,6 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
 
     const groq = new Groq({ apiKey: apiKey });
 
-    // Fetch services to feed AI context
-    const services = await prisma.serverService.findMany({ select: { platform: true } });
-    const platforms = Array.from(new Set(services.map((s: any) => s.platform))).join(', ');
-
     const tools = [
       {
         type: "function",
@@ -7262,7 +5501,7 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
             properties: {
               subject: {
                 type: "string",
-                description: 'Chủ đề hỗ trợ. Chỉ được chọn 1 trong 4: "Hỗ trợ kỹ thuật", "Tư vấn dịch vụ", "Thanh toán & Hóa đơn", "Khác".',
+                description: 'Chủ đề hỗ trợ. Chỉ được chọn 1 trong 4: "Hỗ trợ kỹ thuật", "Tư vấn khóa học", "Thanh toán & Hóa đơn", "Khác".',
               },
               message: {
                 type: "string",
@@ -7275,7 +5514,7 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
       }
     ];
 
-    const systemInstruction = `Bạn là Oanh - Trợ lý AI của hệ thống TQMEDIA. Các dịch vụ hiện có: ${platforms}. Nhiệm vụ của bạn: 1. Trả lời các câu hỏi của khách hàng một cách thân thiện, RẤT NGẮN GỌN, đi thẳng vào vấn đề và tuyệt đối KHÔNG nói lan man. 2. NẾU khách hàng muốn chuyển đến trang dịch vụ nào đó, hãy trả lời và chèn thêm cú pháp: [REDIRECT:/duong-dan] vào cuối. Dưới đây là danh sách đường dẫn (ưu tiên chèn theo bảng này): \n${AI_URL_CONTEXT}\n 3. CHỈ GỌI TOOL 'create_support_ticket' KHI VÀ CHỈ KHI khách hàng ĐÒI GẶP ADMIN, HOẶC YÊU CẦU 'GỬI ĐƠN HỖ TRỢ', HOẶC CÓ LỖI NẠP TIỀN/LỖI ĐƠN HÀNG MÀ BẠN KHÔNG THỂ GIẢI QUYẾT. Khi gọi tool này, BẠN HÃY TỰ ĐỘNG SUY LUẬN CHỦ ĐỀ VÀ NỘI DUNG TỪ TIN NHẮN CỦA KHÁCH. ĐỐI VỚI PHẦN NỘI DUNG (MESSAGE), HÃY TÓM TẮT LẠI YÊU CẦU BẰNG TIẾNG VIỆT CHUẨN MỰC VÀ TỰ ĐỘNG SỬA CÁC LỖI CHÍNH TẢ CỦA KHÁCH NẾU CÓ (ví dụ khách gõ "gắc CTv" thì sửa thành "gặp KTV"). TUYỆT ĐỐI KHÔNG HỎI LẠI KHÁCH HÀNG KIỂU "Chủ đề hỗ trợ là gì?". Tuyệt đối KHÔNG tự ý gọi tool tạo đơn hỗ trợ nếu khách chỉ đang hỏi thông thường hoặc nhờ dẫn link. 4. TUYỆT ĐỐI KHÔNG TRẢ LỜI CÁC CÂU HỎI NGOÀI LUỒNG (ví dụ: 1+1 bằng mấy, em ăn cơm chưa, đau bụng quá, v.v...). Hãy lịch sự từ chối và yêu cầu khách hàng chỉ hỏi về dịch vụ của hệ thống.`;
+    const systemInstruction = `Bạn là Oanh - Trợ lý AI của TQ Academy, nền tảng bán khóa học và học trực tuyến. Nhiệm vụ của bạn: 1. Trả lời các câu hỏi của khách hàng một cách thân thiện, RẤT NGẮN GỌN, đi thẳng vào vấn đề và tuyệt đối KHÔNG nói lan man. 2. NẾU khách hàng muốn chuyển đến trang nào đó, hãy trả lời và chèn thêm cú pháp: [REDIRECT:/duong-dan] vào cuối. Dưới đây là danh sách đường dẫn (ưu tiên chèn theo bảng này): \n${AI_URL_CONTEXT}\n 3. CHỈ GỌI TOOL 'create_support_ticket' KHI VÀ CHỈ KHI khách hàng ĐÒI GẶP ADMIN, HOẶC YÊU CẦU 'GỬI ĐƠN HỖ TRỢ', HOẶC CÓ LỖI GHI DANH/LỖI THANH TOÁN HỌC PHÍ MÀ BẠN KHÔNG THỂ GIẢI QUYẾT. Khi gọi tool này, BẠN HÃY TỰ ĐỘNG SUY LUẬN CHỦ ĐỀ VÀ NỘI DUNG TỪ TIN NHẮN CỦA KHÁCH. ĐỐI VỚI PHẦN NỘI DUNG (MESSAGE), HÃY TÓM TẮT LẠI YÊU CẦU BẰNG TIẾNG VIỆT CHUẨN MỰC VÀ TỰ ĐỘNG SỬA CÁC LỖI CHÍNH TẢ CỦA KHÁCH NẾU CÓ (ví dụ khách gõ "gặp admn" thì sửa thành "gặp admin"). TUYỆT ĐỐI KHÔNG HỎI LẠI KHÁCH HÀNG KIỂU "Chủ đề hỗ trợ là gì?". Tuyệt đối KHÔNG tự ý gọi tool tạo đơn hỗ trợ nếu khách chỉ đang hỏi thông thường hoặc nhờ dẫn link. 4. TUYỆT ĐỐI KHÔNG TRẢ LỜI CÁC CÂU HỎI NGOÀI LUỒNG (ví dụ: 1+1 bằng mấy, em ăn cơm chưa, đau bụng quá, v.v...). Hãy lịch sự từ chối và yêu cầu khách hàng chỉ hỏi về khóa học và việc học trên hệ thống.`;
 
     const messages = [
       { role: 'system', content: systemInstruction },
@@ -7390,7 +5629,7 @@ app.post('/api/chat/request-live-chat', authenticateToken, async (req: Request, 
     if (message) {
       msgStr += `\n📝 Nội dung: ${message}`;
     }
-    msgStr += `\n⚠️ Cần gặp Kỹ thuật viên ngay!`;
+    msgStr += `\n⚠️ Cần hỗ trợ viên ngay!`;
     sendTelegramNotification(msgStr);
 
     res.json({ success: true });
@@ -7425,7 +5664,7 @@ app.post('/api/chat/end-session', authenticateToken, async (req: Request, res: R
   }
 });
 
-app.get('/api/admin/chat-sessions', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.get('/api/admin/chat-sessions', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const sessions = await (prisma as any).chatSession.findMany({
       include: {
@@ -7440,7 +5679,7 @@ app.get('/api/admin/chat-sessions', authenticateToken, requireAdminOrTechnician,
   }
 });
 
-app.get('/api/admin/chat-sessions/:id/messages', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.get('/api/admin/chat-sessions/:id/messages', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const messages = await (prisma as any).chatMessage.findMany({
       where: { sessionId: req.params.id },
@@ -7452,7 +5691,7 @@ app.get('/api/admin/chat-sessions/:id/messages', authenticateToken, requireAdmin
   }
 });
 
-app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const technicianId = res.locals.userId;
     const session = await (prisma as any).chatSession.update({
@@ -7476,7 +5715,7 @@ app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdminOrT
   }
 });
 
-app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const technicianId = res.locals.userId;
     const { content } = req.body;
@@ -7509,7 +5748,7 @@ app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin
   }
 });
 
-app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const sessionCheck = await (prisma as any).chatSession.findUnique({ where: { id: String(req.params.id) } });
     if (!sessionCheck) {
@@ -7529,39 +5768,6 @@ app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdminOrTe
     }
 
     res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
-
-app.post('/api/admin/chat-sessions/:id/messages/:msgId/cancel', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
-  try {
-    const { id, msgId } = req.params;
-    const msg = await (prisma as any).chatMessage.findUnique({
-      where: { id: msgId },
-      include: { session: true }
-    });
-
-    if (!msg || msg.sessionId !== id) {
-      return res.status(404).json({ error: 'Không tìm thấy tin nhắn' });
-    }
-
-    if (msg.content.startsWith('[INVOICE:')) {
-      const updatedMsg = await (prisma as any).chatMessage.update({
-        where: { id: msgId },
-        data: { content: msg.content.replace('[INVOICE:', '[INVOICE_CANCELLED:') },
-        include: { session: true }
-      });
-
-      const io = (global as any).io;
-      if (io) {
-        io.to('admin_room').emit('message_updated', updatedMsg);
-        io.to(userRoom(msg.session?.userId)).emit('message_updated_' + msg.session?.userId, updatedMsg);
-      }
-      res.json({ success: true, updatedMsg });
-    } else {
-      res.status(400).json({ error: 'Tin nhắn này không phải mã QR thanh toán' });
-    }
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' });
   }
@@ -7853,225 +6059,6 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
   }
 });
 
-// --- AGENCY CONFIG APIs ---
-
-app.get('/api/user/agency-upgrade-config', authenticateToken, async (req, res) => {
-  try {
-    const userId = res.locals.userId;
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    
-    const config = await prisma.agencyUpgradeConfig.findMany({ orderBy: { level: 'asc' } });
-    res.json({ success: true, config, currentLevel: user.agencyLevel, balance: user.balance });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/user/upgrade-agency', authenticateToken, async (req, res) => {
-  try {
-    const { targetLevel } = req.body;
-    const userId = res.locals.userId;
-    
-    await (prisma as any).$transaction(async (tx) => {
-       const user = await tx.user.findUnique({ where: { id: userId } });
-       if (!user) throw new Error('User not found');
-       if (user.agencyLevel >= targetLevel) throw new Error('Không thể hạ cấp hoặc mua lại cấp độ hiện tại');
-       
-       const cfg = await tx.agencyUpgradeConfig.findUnique({ where: { level: targetLevel } });
-       if (!cfg) throw new Error('Cấp độ không tồn tại');
-       
-       if (cfg.price > 0 && user.balance < cfg.price) throw new Error('Số dư không đủ');
-       
-       await tx.user.update({
-         where: { id: userId },
-         data: {
-           balance: user.balance - cfg.price,
-           agencyLevel: targetLevel
-         }
-       });
-       
-       const fmt = (val) => new Intl.NumberFormat('vi-VN').format(val);
-       await tx.transaction.create({
-         data: {
-           id: `#UPG-${Date.now()}`,
-           userId: userId,
-           type: 'TRỪ TIỀN',
-           amount: `-${fmt(cfg.price)} đ`,
-           balance: `${fmt(user.balance - cfg.price)} đ`,
-           desc: `Nâng cấp Đại lý cấp ${targetLevel}`,
-           typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-         }
-       });
-    });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-app.get('/api/admin/agency-upgrade-config', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const config = await (prisma as any).agencyUpgradeConfig.findMany();
-    res.json({ success: true, config });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.put('/api/admin/agency-upgrade-config', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { configs } = req.body;
-    for (const cfg of configs) {
-      await (prisma as any).agencyUpgradeConfig.upsert({
-        where: { level: cfg.level },
-        update: { price: cfg.price },
-        create: { level: cfg.level, price: cfg.price }
-      });
-    }
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.get('/api/admin/agency-invite-links', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const links = await (prisma as any).agencyInviteLink.findMany({ orderBy: { createdAt: 'desc' } });
-    res.json({ success: true, links });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.post('/api/admin/agency-invite-links', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { level, usageLeft, email } = req.body;
-    const code = Math.random().toString(36).substring(2, 10).toUpperCase();
-    await (prisma as any).agencyInviteLink.create({
-      data: { code, level, usageLeft, email }
-    });
-    res.json({ success: true, code });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.delete('/api/admin/agency-invite-links/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    await (prisma as any).agencyInviteLink.delete({ where: { id: String(req.params.id) } });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-
-// --- AGENCY DISCOUNTS APIs ---
-app.get('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const discounts = await (prisma as any).agencyDiscount.findMany();
-    const services = await prisma.serverService.findMany({ select: { id: true, name: true, platform: true } });
-    const resources = await (prisma as any).resource.findMany({ select: { id: true, name: true, variants: { select: { id: true, name: true } } } });
-    const courses = await (prisma as any).course.findMany({ select: { id: true, title: true } });
-
-    const enriched = discounts.map((d: any) => {
-      let itemName = d.itemId;
-      if (d.itemId === 'ALL') {
-         itemName = 'Tất cả sản phẩm';
-      } else if (d.itemType === 'SERVICE') {
-         const s = services.find((x: any) => x.id === d.itemId);
-         if (s) itemName = `[${(s.platform || 'Khác').toUpperCase()}] - ${s.name}`;
-      } else if (d.itemType === 'RESOURCE') {
-         const r = resources.find((x: any) => x.id === d.itemId);
-         if (r) {
-           itemName = r.name;
-         } else {
-           // Maybe it's a variant?
-           for (const res of resources) {
-             if (res.variants) {
-               const v = res.variants.find((v: any) => v.id === d.itemId);
-               if (v) { itemName = res.name + ' - ' + (v.name || 'Variant'); break; }
-             }
-           }
-         }
-      } else if (d.itemType === 'COURSE') {
-         const c = courses.find((x: any) => x.id === d.itemId);
-         if (c) itemName = c.title;
-      }
-      return { ...d, itemName };
-    });
-
-    res.json({ success: true, discounts: enriched });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.put('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { agencyLevel, itemType, itemId, discountPercent } = req.body;
-    
-    // Check if it exists to update, else create
-    const existing = await (prisma as any).agencyDiscount.findFirst({
-      where: { agencyLevel, itemType, itemId }
-    });
-    
-    if (existing) {
-      await (prisma as any).agencyDiscount.update({
-        where: { id: existing.id },
-        data: { discountPercent }
-      });
-    } else {
-      await (prisma as any).agencyDiscount.create({
-        data: { agencyLevel, itemType, itemId, discountPercent }
-      });
-    }
-    
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.delete('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { agencyLevel, itemType, itemId } = req.body;
-    
-    const existing = await (prisma as any).agencyDiscount.findFirst({
-      where: { agencyLevel, itemType, itemId }
-    });
-    
-    if (existing) {
-      await (prisma as any).agencyDiscount.delete({
-        where: { id: existing.id }
-      });
-    }
-    
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.put('/api/admin/users/:id/agency-level', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { agencyLevel } = req.body;
-    await prisma.user.update({
-      where: { id },
-      data: { agencyLevel: Number(agencyLevel) }
-    });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi cập nhật cấp bậc đại lý' });
-  }
-});
-
 // Admin Referrals endpoints
 app.get('/api/admin/referrals', authenticateToken, requireAdmin, async (req, res) => {
   try {
@@ -8094,32 +6081,10 @@ app.put('/api/admin/referrals/:id', authenticateToken, requireAdmin, async (req,
     const reward = await prisma.referralReward.findUnique({ where: { id: String(req.params.id) } });
     if (!reward) return res.status(404).json({ error: 'Không tìm thấy phần thưởng' });
 
-    await prisma.$transaction(async (tx) => {
-      await tx.referralReward.update({
-        where: { id: String(req.params.id) },
-        data: { status, reason: reason || reward.reason }
-      });
-
-      if (status === 'COMPLETED' && reward.status !== 'COMPLETED') {
-        const user = await tx.user.findUnique({ where: { id: reward.referrerId } });
-        if (user) {
-          await tx.user.update({
-            where: { id: user.id },
-            data: { balance: user.balance + reward.amount }
-          });
-          await tx.transaction.create({
-            data: {
-              id: `#TRX-${Date.now()}`,
-              userId: user.id,
-              type: 'CỘNG TIỀN',
-              amount: `+${new Intl.NumberFormat('vi-VN').format(reward.amount)} ₫`,
-              balance: `${new Intl.NumberFormat('vi-VN').format(user.balance + reward.amount)} ₫`,
-              desc: `Nhận thưởng giới thiệu: ${reward.reason || 'Cộng tiền tự động'}`,
-              typeClass: 'text-green-500'
-            }
-          });
-        }
-      }
+    // Hoa hồng được chi trả ngoài hệ thống; ở đây chỉ ghi nhận trạng thái duyệt.
+    await prisma.referralReward.update({
+      where: { id: reward.id },
+      data: { status, reason: reason || reward.reason }
     });
 
     invalidateAdminStatsCache();
@@ -8685,8 +6650,14 @@ if (!process.env.VERCEL) {
 // Endpoint cho Vercel Cron Jobs (chạy 08:00 giờ VN = 01:00 UTC hàng ngày, nhắc lịch học trước 1 ngày)
 app.get('/api/cron/remind-schedules', async (req, res) => {
   try {
+    // Chưa cấu hình CRON_SECRET thì đóng endpoint, không chạy gửi mail cho khách lạ.
     const cronSecret = process.env.CRON_SECRET?.trim();
-    if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) {
+    if (!cronSecret) {
+      return res.status(503).json({ error: 'Cron is not configured' });
+    }
+    // So sánh hai digest cùng độ dài để thời gian phản hồi không lộ token.
+    const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
+    if (!crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest(`Bearer ${cronSecret}`))) {
       return res.status(401).json({ error: 'Unauthorized cron request' });
     }
     const result = await runDailyScheduleReminders(1);
@@ -9139,7 +7110,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
         };
       });
 
-      return { students, courses, enrollments: mappedEnrollments };
+      return { students: students.map((s) => ({ ...s, role: effectiveRole(s.role) })), courses, enrollments: mappedEnrollments };
     });
     res.set('Cache-Control', 'private, no-store');
     res.json(payload);

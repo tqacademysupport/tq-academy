@@ -4,8 +4,8 @@ import Footer from '@/components/layout/Footer';
 import { serverApiFetch } from '@/lib/api';
 
 export const metadata: Metadata = {
-  title: 'Điều khoản sử dụng | TQMEDIA',
-  description: 'Điều khoản sử dụng dịch vụ của TQMEDIA.',
+  title: 'Điều khoản sử dụng | TQ Academy',
+  description: 'Điều khoản sử dụng dịch vụ của TQ Academy.',
 };
 
 export default async function TermsPage() {

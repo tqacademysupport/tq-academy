@@ -4,8 +4,8 @@ import Footer from '@/components/layout/Footer';
 import { serverApiFetch } from '@/lib/api';
 
 export const metadata: Metadata = {
-  title: 'Chính sách bảo mật | TQMEDIA',
-  description: 'Chính sách bảo mật thông tin của TQMEDIA.',
+  title: 'Chính sách bảo mật | TQ Academy',
+  description: 'Chính sách bảo mật thông tin của TQ Academy.',
 };
 
 export default async function PrivacyPage() {

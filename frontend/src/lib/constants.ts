@@ -29,29 +29,6 @@ export const ROUTES = {
   admin_settings: '/dashboard/admin/settings',
   admin_supports: '/dashboard/admin/supports',
   admin_live_chat: '/dashboard/admin/live-chat',
-  // Legacy aliases kept mapped to academic routes so existing imports stay safe
-  services: '/academy',
-  orders: '/dashboard/my-courses',
-  resources: '/academy',
-  my_resources: '/dashboard/my-courses',
-  tiktok: '/academy',
-  facebook: '/academy',
-  google: '/academy',
-  instagram: '/academy',
-  youtube: '/academy',
-  ads_tiktok: '/academy',
-  ads_facebook: '/academy',
-  ads_google: '/academy',
-  admin_services: '/dashboard/admin/courses',
-  admin_orders: '/dashboard/admin/enrollments',
-  admin_agencies: '/dashboard/admin/users',
-  admin_resources: '/dashboard/admin/courses',
-  admin_resource_orders: '/dashboard/admin/enrollments',
-  admin_referrals: '/dashboard/admin/users',
-  api_docs: '/academy',
-  upgrade: '/dashboard/courses',
-  affiliate: '/dashboard',
-  ktv_orders: '/dashboard',
 } as const
 
 export interface NavItem {
@@ -165,13 +142,6 @@ export const MENU_ADMIN_OPERATIONS: NavItem[] = [
   { label: 'Live Chat tư vấn', href: ROUTES.admin_live_chat, icon: 'forum' },
   { label: 'Cài đặt Trường học', href: ROUTES.admin_settings, icon: 'settings_applications' },
 ]
-
-// Backwards-compatible exports
-export const MENU_FINANCE: NavItem[] = MENU_STUDENT_STUDY
-export const MENU_SERVICES: NavItem[] = MENU_STUDENT_ACADEMIC
-export const MENU_SOCIAL: NavItem[] = []
-export const MENU_UTILITIES: NavItem[] = MENU_ADMIN_ACADEMIC
-export const MENU_INSTRUCTOR: NavItem[] = MENU_INSTRUCTOR_TEACH
 
 export const SIDEBAR_FOOTER_ITEMS: NavItem[] = [
   { label: 'Hồ sơ cá nhân', href: ROUTES.profile, icon: 'manage_accounts' },

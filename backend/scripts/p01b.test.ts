@@ -18,7 +18,6 @@ const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103
 const directory = await mkdtemp(join(tmpdir(), 'tq-p01b-'));
 const database = join(directory, 'p01b.db');
 const jwtSecret = 'local-p01b-fixture-secret-without-external-access';
-const sepayToken = 'fixture-sepay-token';
 const originalFetch = globalThis.fetch;
 const sockets: Socket[] = [];
 let prisma: PrismaClient | undefined;
@@ -38,7 +37,7 @@ try {
   ].join('\n'), resolve(source), database, ...migrations], { stdio: 'inherit' });
 
   Object.assign(process.env, {
-    VERCEL: '1', NODE_ENV: 'test', JWT_SECRET: jwtSecret, SEPAY_API_TOKEN: sepayToken, TURNSTILE_SECRET_KEY: '',
+    VERCEL: '1', NODE_ENV: 'test', JWT_SECRET: jwtSecret, TURNSTILE_SECRET_KEY: '',
     RESEND_API_KEY: 'fixture-key', RESEND_FROM_EMAIL: 'fixture@example.test',
     SMTP_HOST: '', SMTP_EMAIL: '', SMTP_USER: '', SMTP_PASSWORD: '',
     TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '', GROQ_API_KEY: '',
@@ -121,26 +120,17 @@ try {
   await call(`/api/courses/${free.id}/enroll`, buyer, { discount: -999_999 });
   assert.equal(await balanceOf(buyer.id), 1_000_000);
 
-  const resource = await db.resource.create({ data: { name: 'p01b resource', type: 'ACCOUNT' } });
-  const variant = await db.resourceVariant.create({ data: { resourceId: resource.id, price: 100_000, stockData: 'a\nb\nc\nd' } });
-  await call(`/api/resources/${resource.id}/buy`, buyer, { variantId: variant.id, discount: 100_000 });
-  assert.equal(await balanceOf(buyer.id), 900_000);
+  assert.equal(await db.transaction.count({ where: { userId: buyer.id } }), 0); // không ghi sổ ví
   const voucher = await db.voucher.create({
     data: {
       code: 'P01BFIXED', discountType: 'FIXED', discountValue: 30_000,
       validFrom: new Date(Date.now() - 86_400_000), validTo: new Date(Date.now() + 86_400_000),
     },
   });
-  await call(`/api/resources/${resource.id}/buy`, buyer, { variantId: variant.id, voucherCode: voucher.code, discount: 100_000 });
-  assert.equal(await balanceOf(buyer.id), 830_000);
-  assert.equal((await db.voucher.findUniqueOrThrow({ where: { id: voucher.id } })).usedCount, 1);
-  await call(`/api/resources/${resource.id}/buy`, buyer, { variantId: variant.id, voucherCode: 'KHONG-CO', discount: 100_000 }, 400);
-  assert.equal(await balanceOf(buyer.id), 830_000);
-  const applied = await call('/api/vouchers/apply', buyer, { code: voucher.code, orderTotal: 100_000, applicableType: 'RESOURCES' });
+  const applied = await call('/api/vouchers/apply', buyer, { code: voucher.code, orderTotal: 100_000, applicableType: 'COURSES' });
   assert.equal(applied.discountAmount, 30_000);
-  const poor = await actor('HOC_VIEN', { balance: 0 });
-  await call(`/api/resources/${resource.id}/buy`, poor, { variantId: variant.id, discount: 100_000 }, 400);
-  pass('L2 bỏ qua discount của client, voucher tính ở server, khóa có phí không trừ ví');
+  await call('/api/vouchers/apply', buyer, { code: 'KHONG-CO', orderTotal: 100_000 }, 400);
+  pass('L2 bỏ qua discount của client, voucher tính ở server, khóa có phí không tự ghi danh');
 
   const placed = await actor('HOC_VIEN');
   await call('/api/academic/assign-student', admin, { userId: placed.id, courseId: paid.id, notifyEmail: false });
@@ -162,7 +152,7 @@ try {
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role, 'HOC_VIEN');
   await call('/api/enrollments/request', guest, { courseId: free.id }, 201); // token cũ, role đọc từ DB
 
-  for (const [role, expected] of [['GUEST', 'HOC_VIEN'], ['DAI_LY_1', 'DAI_LY_1'], ['USER', 'USER'], ['INSTRUCTOR', 'INSTRUCTOR']]) {
+  for (const [role, expected] of [['GUEST', 'HOC_VIEN'], ['DAI_LY_1', 'HOC_VIEN'], ['USER', 'USER'], ['INSTRUCTOR', 'INSTRUCTOR']]) {
     const user = await actor(role, { isEmailVerified: false, emailVerificationCode: '123456' });
     const tempToken = sign({ id: user.id, pendingEmail: true });
     await call('/api/auth/verify-login-email', null, { tempToken, code: '000000' }, 400);
@@ -203,57 +193,23 @@ try {
   const settle = () => new Promise((done) => setTimeout(done, 400));
   await settle();
 
-  await call(`/api/admin/chat-sessions/${session.id}/message`, technician, { content: 'xin chào' });
-  await call(`/api/admin/chat-sessions/${session.id}/join`, technician, {});
+  await call(`/api/admin/chat-sessions/${session.id}/message`, technician, { content: 'xin chào' }, 403);
+  await call(`/api/admin/chat-sessions/${session.id}/join`, technician, {}, 403);
+  await call(`/api/admin/chat-sessions/${session.id}/message`, admin, { content: 'xin chào' });
+  await call(`/api/admin/chat-sessions/${session.id}/join`, admin, {});
   await call(`/api/admin/chat-sessions/${session.id}/end`, admin, {});
-  const invoice = await db.chatMessage.create({ data: { sessionId: session.id, senderRole: 'TECHNICIAN', content: '[INVOICE:1000|x]' } });
-  await call(`/api/admin/chat-sessions/${session.id}/messages/${invoice.id}/cancel`, admin, {});
   await db.chatSession.update({ where: { id: session.id }, data: { status: 'LIVE_CHAT' } });
   await call('/api/chat/end-session', customer, {});
   await settle();
 
   const names = (label: string) => inbox.get(label)!.map(([event]) => event);
-  for (const label of ['admin', 'technician']) {
-    for (const event of ['new_admin_message', 'chat_session_updated', 'message_updated']) assert(names(label).includes(event), `${label} thiếu ${event}`);
-    assert(!names(label).some((event) => event.endsWith(customer.id)));
-  }
-  for (const event of ['receive_message_', 'chat_status_changed_', 'message_updated_']) assert(names('customer').includes(event + customer.id), event);
+  for (const event of ['new_admin_message', 'chat_session_updated']) assert(names('admin').includes(event), `admin thiếu ${event}`);
+  assert(!names('admin').some((event) => event.endsWith(customer.id)));
+  for (const event of ['receive_message_', 'chat_status_changed_']) assert(names('customer').includes(event + customer.id), event);
   assert(names('customer').every((event) => event.endsWith(customer.id)));
-  for (const label of ['other', 'instructor', 'anonymous', 'garbage', 'forged', 'pending', 'claimsAdmin']) assert.deepEqual(names(label), [], label);
+  for (const label of ['other', 'technician', 'instructor', 'anonymous', 'garbage', 'forged', 'pending', 'claimsAdmin']) assert.deepEqual(names(label), [], label);
   assert(!/password|twoFactorSecret|SECRET-2FA/.test(JSON.stringify([...inbox.values()])));
   pass('L4 socket: phòng admin và dữ liệu riêng được giới hạn, không lộ trường nhạy cảm');
-
-  // ---------- L5 ----------
-  const webhook = (body: unknown, expect = 200, auth = 'Apikey ' + sepayToken) => call('/api/sepay/webhook', null, body, expect, { auth });
-  const hex = (user: { id: string }) => user.id.slice(0, 6);
-  const depositor = await actor('HOC_VIEN', { id: 'abc123de-0000-4000-8000-000000000001', balance: 0 });
-  const deposit = { id: 900001, transferType: 'in', transferAmount: 200_000, content: `NAPTQ ${hex(depositor)}`, referenceCode: 'FT1' };
-  for (const auth of ['', 'Apikey x' + sepayToken, `Apikey ${sepayToken}x`, `foo ${sepayToken}`, 'Apikey ' + sepayToken.slice(1)]) {
-    await webhook(deposit, 401, auth);
-  }
-  assert.equal(await balanceOf(depositor.id), 0);
-  await webhook(deposit);
-  assert.equal((await webhook(deposit)).duplicate, true);
-  assert.equal(await balanceOf(depositor.id), 200_000);
-  const parallel = { ...deposit, id: 900002 };
-  const replies = await Promise.all(Array.from({ length: 4 }, () => webhook(parallel)));
-  assert.equal(replies.filter((reply) => !reply.duplicate).length, 1);
-  assert.equal(await balanceOf(depositor.id), 400_000);
-  const noId = { transferType: 'in', transferAmount: 50_000, content: deposit.content, referenceCode: 'FT-NOID', gateway: 'MB' };
-  await webhook(noId);
-  await webhook(noId);
-  assert.equal(await balanceOf(depositor.id), 450_000);
-  assert.equal(await db.transaction.count({ where: { userId: depositor.id } }), 3);
-
-  const payer = await actor('HOC_VIEN');
-  const bill = await db.chatSession.create({ data: { id: 'fed987aa-0000-4000-8000-000000000002', userId: payer.id } });
-  const chatPay = { id: 900003, transferType: 'in', transferAmount: 70_000, content: 'KTVTQ fed987' };
-  await Promise.all([webhook(chatPay), webhook(chatPay)]);
-  await webhook(chatPay);
-  assert.equal(await db.chatMessage.count({ where: { sessionId: bill.id } }), 1);
-  assert.equal(await db.order.count({ where: { userId: payer.id } }), 1);
-  assert.equal(await db.transaction.count({ where: { userId: payer.id } }), 1);
-  pass('L5 SePay: token khớp chính xác, gửi lại hoặc gửi song song chỉ ghi một lần');
 
   // ---------- L7 ----------
   const full = await klass(free.id, 1);
@@ -294,6 +250,83 @@ try {
     assert.equal(await seats(mixed.id), 1);
   }
   pass('L7 lớp đầy 409 CLASS_FULL, kể cả yêu cầu đồng thời');
+
+  // ---------- Bỏ đại lý ----------
+  const legacy = await actor('DAI_LY_2', { balance: 1_000_000, agencyLevel: 2 });
+  const get = (path: string, user: User) => call(path, user, undefined, 200, { method: 'GET' });
+  const me = await get('/api/auth/me', legacy);
+  assert.equal(me.role, 'HOC_VIEN');
+  assert(!('agencyLevel' in me) && !('agencyDiscounts' in me));
+  await call('/api/enrollments/request', legacy, { courseId: free.id }, 201);
+
+  const listed = await get('/api/admin/users?role=HOC_VIEN&q=' + 'p01b', admin);
+  assert(listed.some((u: any) => u.id === legacy.id && u.role === 'HOC_VIEN' && !('agencyLevel' in u)));
+  assert(listed.every((u: any) => !('balance' in u)));
+  assert(!('balance' in me));
+  for (const role of ['DAI_LY_1', 'TECHNICIAN']) {
+    await call('/api/admin/users', admin, { name: 'x', email: 'p01b-dl@example.test', password: 'p01b-password', role }, 400);
+    await call(`/api/admin/users/${legacy.id}`, admin, { name: 'x', email: 'p01b-x@example.test', role }, 400, { method: 'PUT' });
+    await call(`/api/admin/users/${legacy.id}/role`, admin, { role }, 400, { method: 'PUT' });
+  }
+  assert.equal((await db.user.findUniqueOrThrow({ where: { id: legacy.id } })).role, 'DAI_LY_2');
+  // Tài khoản KTV cũ vẫn sửa được hồ sơ, số dư cũ trong DB giữ nguyên.
+  const oldTech = await actor('TECHNICIAN', { balance: 5_000 });
+  await call(`/api/admin/users/${oldTech.id}`, admin, { name: 'ktv cũ', email: 'p01b-ktv@example.test', role: 'TECHNICIAN', balance: 0 }, 200, { method: 'PUT' });
+  assert.equal(await balanceOf(oldTech.id), 5_000);
+  const created = await call('/api/admin/users', admin, { name: 'x', email: 'p01b-hv@example.test', password: 'p01b-password', role: 'HOC_VIEN', balance: 9 });
+  assert(!('balance' in created.user) && !('password' in created.user));
+  assert.equal(await balanceOf(created.user.id), 0);
+  pass('Bỏ đại lý/KTV: tài khoản đại lý cũ như học viên, không gán mới, không trả số dư');
+
+  // Affiliate: duyệt thưởng chỉ đổi trạng thái, không cộng ví.
+  const reward = await db.referralReward.create({
+    data: { referrerId: legacy.id, referredUserId: other.id, amount: 50_000, reason: 'p01b', status: 'PENDING', ipAddress: '127.0.0.1' },
+  });
+  await call(`/api/admin/referrals/${reward.id}`, admin, { status: 'COMPLETED' }, 200, { method: 'PUT' });
+  assert.equal((await db.referralReward.findUniqueOrThrow({ where: { id: reward.id } })).status, 'COMPLETED');
+  assert.equal(await balanceOf(legacy.id), 1_000_000);
+  assert.equal(await db.transaction.count({ where: { userId: legacy.id } }), 0);
+
+  const stats = await get('/api/admin/stats', admin);
+  assert.deepEqual(Object.keys(stats).sort(), ['todayIncome', 'totalOrders', 'totalUsers']);
+  const analytics = await get('/api/admin/analytics?days=30', admin);
+  assert.deepEqual(Object.keys(analytics.stats).sort(), ['totalIncome', 'totalOrders', 'totalProfit', 'totalUsers']);
+  assert.equal(analytics.monthlyData.length, 30);
+  pass('Affiliate giữ lại, thống kê chỉ còn khóa học');
+
+  for (const [method, path] of [
+    ['GET', '/api/user/agency-upgrade-config'], ['POST', '/api/user/upgrade-agency'],
+    ['GET', '/api/admin/agency-upgrade-config'], ['PUT', '/api/admin/agency-upgrade-config'],
+    ['GET', '/api/admin/agency-invite-links'], ['POST', '/api/admin/agency-invite-links'], ['DELETE', '/api/admin/agency-invite-links/x'],
+    ['GET', '/api/admin/agency-discounts'], ['PUT', '/api/admin/agency-discounts'], ['DELETE', '/api/admin/agency-discounts'],
+    ['PUT', `/api/admin/users/${legacy.id}/agency-level`],
+    ['GET', '/api/services/tiktok'], ['GET', '/api/orders'], ['POST', '/api/orders'], ['PUT', '/api/orders/x/refund'],
+    ['GET', '/api/admin/orders'], ['PUT', '/api/admin/orders/x/status'], ['GET', '/api/technician/orders'],
+    ['PUT', '/api/technician/orders/x/approve-refund'], ['PUT', '/api/technician/orders/x/reject-refund'],
+    ['GET', '/api/admin/servers'], ['POST', '/api/admin/servers'], ['GET', '/api/admin/services'],
+    ['POST', '/api/admin/services/bulk-discount'], ['POST', '/api/admin/services/remove-discount'],
+    ['GET', '/api/resources'], ['GET', '/api/resources/my-orders'], ['POST', '/api/resources/x/buy'],
+    ['GET', '/api/admin/resources'], ['GET', '/api/admin/resource-orders'], ['POST', '/api/admin/resource-orders/x/revoke'],
+    ['GET', '/api/transactions'], ['GET', '/api/admin/transactions'], ['POST', '/api/deposits'], ['POST', '/api/sepay/webhook'],
+    ['POST', `/api/admin/users/${legacy.id}/refund`], ['POST', `/api/admin/users/${legacy.id}/revoke`],
+    ['POST', `/api/admin/chat-sessions/${session.id}/messages/x/cancel`],
+  ]) {
+    const response = await fetch(origin + path, { method, headers: { authorization: 'Bearer ' + tokenOf(admin) } });
+    assert.equal(response.status, 404, `${method} ${path}`);
+  }
+  pass('API đại lý, dịch vụ, tài nguyên, ví, KTV, hóa đơn đều 404');
+
+  // ---------- Cron nhắc lịch ----------
+  const cron = (expect: number, auth = '') => call('/api/cron/remind-schedules', null, undefined, expect, { method: 'GET', auth });
+  for (const secret of [undefined, '', '   ']) {
+    if (secret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = secret;
+    for (const auth of ['', 'Bearer ', 'Bearer undefined']) await cron(503, auth);
+  }
+  process.env.CRON_SECRET = 'p01b-cron-secret';
+  for (const auth of ['', 'Bearer sai', 'Bearer p01b-cron-secreX', 'Bearer p01b-cron-secret-dai-hon', 'p01b-cron-secret']) await cron(401, auth);
+  assert.equal((await cron(200, 'Bearer p01b-cron-secret')).ok, true);
+  pass('Cron: thiếu CRON_SECRET 503, sai token 401, đúng token 200');
 
   // ---------- L9 + hạ tầng ----------
   const code = await readFile(join(backend, 'src', 'server.ts'), 'utf8');

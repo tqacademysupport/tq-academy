@@ -12,20 +12,13 @@ import withReactContent from 'sweetalert2-react-content';
 const MySwal = withReactContent(Swal);
 
 const defaultData = {
-  hero: { title: 'Về TQMEDIA', desc: 'Đơn vị tiên phong trong giải pháp tự động hóa Marketing mạng xã hội tại Việt Nam.' },
-  vision: { title: 'Tầm nhìn', desc: 'Trở thành nền tảng tự động hóa marketing mạng xã hội hàng đầu khu vực...' },
-  mission: { title: 'Sứ mệnh', desc: 'Cung cấp các giải pháp công nghệ tiên tiến...' },
-  stats: [
-    { value: '5+', label: 'Năm kinh nghiệm' },
-    { value: '10k+', label: 'Khách hàng' },
-    { value: '50M+', label: 'Tương tác tạo ra' },
-    { value: '99%', label: 'Hài lòng' }
-  ],
+  hero: { title: 'Về TQ Academy', desc: 'Nội dung giới thiệu đang được cập nhật.' },
+  vision: { title: 'Tầm nhìn', desc: 'Đang cập nhật.' },
+  mission: { title: 'Sứ mệnh', desc: 'Đang cập nhật.' },
+  stats: [] as { value: string; label: string }[],
   teamTitle: 'Đội ngũ của chúng tôi',
-  teamDesc: 'Những con người tâm huyết đứng sau sự thành công của TQMEDIA.',
-  team: [
-    { name: 'Nguyễn Văn A', role: 'CEO & Founder', avatar: 'https://lh3.googleusercontent.com/a/ACg8ocLw_w1B6G_J-YgH1x0jUo9n1f7_z8UvT3B-n-UfO9d7=s288-c-no' },
-  ]
+  teamDesc: '',
+  team: [] as { name: string; role: string; avatar: string }[]
 };
 
 export default function AboutPage() {

@@ -1,5 +1,5 @@
-import AcademyHome from '@/components/AcademyHome'
+import StoreHome from '@/components/store/StoreHome'
 
 export default function HomePage() {
-  return <AcademyHome />
+  return <StoreHome />
 }

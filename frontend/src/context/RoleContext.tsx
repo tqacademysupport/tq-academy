@@ -3,16 +3,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { fetchPublicSettings, invalidateClientCache } from '@/lib/clientCache'
 
-export type UserRole = 'GUEST' | 'HOC_VIEN' | 'DAI_LY_1' | 'DAI_LY_2' | 'DAI_LY_3' | 'DAI_LY_4' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
+export type UserRole = 'GUEST' | 'HOC_VIEN' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
 
 interface UserData {
-  agencyDiscounts?: any[];
   id: string
   studentCode?: string | null
   name: string
   email: string
   role: UserRole
-  agencyLevel: number
   phone?: string
   isTwoFactorEnabled?: boolean
   isEmailVerified?: boolean
@@ -25,8 +23,6 @@ interface RoleContextType {
   user: UserData | null
   isLoading: boolean
   refreshUser: () => Promise<void>
-  getDiscountPercentage: () => number
-  getDiscountFor: (itemType: string, itemIds: string | string[]) => number
   logout: () => void
   settings: any
 }
@@ -136,51 +132,6 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
     // Thường sẽ gọi API để đổi role, nhưng tạm thời fake UI
   }
 
-  const getDiscountPercentage = () => {
-    switch (role) {
-      case 'ADMIN': return 100 // Miễn phí hoặc tuỳ chỉnh
-      case 'DAI_LY_4': return parseInt(settings.discount_DAI_LY_4) || 30
-      case 'DAI_LY_3': return parseInt(settings.discount_DAI_LY_3) || 25
-      case 'DAI_LY_2': return parseInt(settings.discount_DAI_LY_2) || 20
-      case 'DAI_LY_1': return parseInt(settings.discount_DAI_LY_1) || 15
-      case 'HOC_VIEN': return parseInt(settings.discount_HOC_VIEN) || 10
-      case 'GUEST':
-      default: return 0
-    }
-  }
-
-  const getDiscountFor = (itemType: string, itemIds: string | string[]) => {
-    if (role === 'ADMIN') return 100;
-    
-    let maxPercent = -1;
-    
-    // 1. Check specific Agency Discounts if they exist
-    if (user?.agencyDiscounts && user.agencyDiscounts.length > 0) {
-      const ids = Array.isArray(itemIds) ? itemIds : [itemIds];
-      for (const id of ids) {
-        const specific = user.agencyDiscounts.find((d: any) => d.itemType === itemType && d.itemId === id);
-        if (specific && specific.discountPercent > maxPercent) {
-          maxPercent = specific.discountPercent;
-        }
-      }
-      
-      const all = user.agencyDiscounts.find((d: any) => d.itemType === itemType && d.itemId === 'ALL');
-      if (all && all.discountPercent > maxPercent) {
-        maxPercent = all.discountPercent;
-      }
-    }
-    
-    if (maxPercent > -1) return maxPercent;
-    
-    // 2. Fallback to global settings discount for the user's role
-    const globalDiscountKey = `discount_${role}`;
-    if (settings && settings[globalDiscountKey]) {
-      return parseFloat(settings[globalDiscountKey]) || 0;
-    }
-    
-    return 0;
-  }
-
   return (
     <RoleContext.Provider value={{ 
       role, 
@@ -188,8 +139,6 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
       user, 
       isLoading,
       refreshUser: fetchUser, 
-      getDiscountPercentage,
-      getDiscountFor,
       logout,
       settings
     }}>
