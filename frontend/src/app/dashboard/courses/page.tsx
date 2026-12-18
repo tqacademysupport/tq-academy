@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
 import { useCourses, type Course, type Schedule } from '@/hooks/useCourses';
-import { canSelfEnroll } from '@/lib/constants';
+import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
 
 function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null) => void }) {
   const searchParams = useSearchParams();
@@ -40,6 +40,7 @@ export default function CoursesStorePage() {
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>('');
   const [enrollNote, setEnrollNote] = useState<string>('');
   const [enrollError, setEnrollError] = useState<string>('');
+  const [needsContact, setNeedsContact] = useState(false);
   const [successEnrollInfo, setSuccessEnrollInfo] = useState<{
     course: Course;
     message: string;
@@ -123,7 +124,12 @@ export default function CoursesStorePage() {
       return;
     }
     if (!canEnroll) return;
+    if (isPaidCourse(course)) {
+      router.push(ROUTES.contact);
+      return;
+    }
 
+    setNeedsContact(false);
     setEnrollError('');
     setEnrollNote('');
     const schedules = course.schedules || [];
@@ -136,6 +142,7 @@ export default function CoursesStorePage() {
     const course = confirmEnrollCourse;
     setIsSubmitting(true);
     setEnrollError('');
+    setNeedsContact(false);
     try {
       const result = await enrollCourse(
         course.id,
@@ -143,6 +150,7 @@ export default function CoursesStorePage() {
         enrollNote.trim() || undefined
       );
       if (!result.success) {
+        setNeedsContact(result.code === 'PAYMENT_REQUIRED');
         setEnrollError(result.error || 'Chưa thể ghi danh khóa học. Vui lòng thử lại.');
         return;
       }
@@ -331,7 +339,7 @@ export default function CoursesStorePage() {
                     className="btn-primary rounded-xl w-full sm:w-auto px-4 sm:px-6 md:px-8 py-2.5 md:py-3.5 font-bold flex items-center justify-center gap-2 hover:scale-[1.02] transition-all duration-300 shadow-[0_0_20px_rgba(6,182,212,0.3)] text-xs md:text-base"
                   >
                     <span className="material-symbols-outlined text-[18px] md:text-[22px]">how_to_reg</span>
-                    Đăng ký ghi danh ngay
+                    {isPaidCourse(activeCourses[0]) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký ghi danh ngay'}
                   </button>
                 )}
                 <button
@@ -479,7 +487,7 @@ export default function CoursesStorePage() {
                           className="bg-tertiary hover:bg-tertiary/90 text-surface py-2 md:py-3 rounded-xl font-bold flex items-center justify-center gap-1 sm:gap-2 transition-colors text-xs sm:text-sm md:text-base text-center leading-tight"
                         >
                           <span className="material-symbols-outlined text-[16px] sm:text-[20px]">how_to_reg</span>
-                          Đăng ký
+                          {isPaidCourse(combo) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
                         </button>
                       )}
                     </div>
@@ -582,7 +590,7 @@ export default function CoursesStorePage() {
                         className="w-auto px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-background font-bold transition-all flex items-center justify-center gap-1.5 text-sm shadow-[0_0_15px_rgba(6,182,212,0.3)]"
                       >
                         <span className="material-symbols-outlined text-[18px]">how_to_reg</span>
-                        Đăng ký
+                        {isPaidCourse(course) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
                       </button>
                     )}
                   </div>
@@ -694,7 +702,7 @@ export default function CoursesStorePage() {
                           </div>
                           <h3 className="text-xl font-bold text-white mb-2">Đã hết thời gian Demo</h3>
                           <p className="text-on-surface-variant text-sm mb-6 max-w-sm">
-                            {canEnroll ? 'Bạn đã xem hết 15 giây Demo. Ghi danh để xem toàn bộ bài giảng và lịch học.' : 'Bạn đã xem hết 15 giây Demo.'}
+                            {canEnroll ? `Bạn đã xem hết 15 giây Demo. ${isPaidCourse(selectedCourse) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh'} để xem toàn bộ bài giảng và lịch học.` : 'Bạn đã xem hết 15 giây Demo.'}
                           </p>
                           {(canEnroll || purchasedCourseIds.has(selectedCourse.id)) && <button
                             type="button"
@@ -702,7 +710,7 @@ export default function CoursesStorePage() {
                             className="btn-primary px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
                           >
                             <span className="material-symbols-outlined">how_to_reg</span>
-                            {purchasedCourseIds.has(selectedCourse.id) ? 'Vào lớp ngay' : 'Ghi danh lớp học'}
+                            {purchasedCourseIds.has(selectedCourse.id) ? 'Vào lớp ngay' : isPaidCourse(selectedCourse) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh lớp học'}
                           </button>}
                         </div>
                       )}
@@ -733,7 +741,9 @@ export default function CoursesStorePage() {
                       <div>
                         <p className="text-sm font-bold text-on-surface">Ghi danh học thuật trực tiếp</p>
                         <p className="text-xs text-on-surface-variant mt-0.5">
-                          {selectedCourse.schedules && selectedCourse.schedules.length > 0
+                          {isPaidCourse(selectedCourse) && !purchasedCourseIds.has(selectedCourse.id)
+                            ? 'Khóa học có phí. Liên hệ TQ Academy để được đăng ký và xếp ca học.'
+                            : selectedCourse.schedules && selectedCourse.schedules.length > 0
                             ? `Hiện có ${selectedCourse.schedules.length} ca học trực tuyến để bạn chọn ngay khi ghi danh.`
                             : 'Ghi danh vào lớp để truy cập giáo trình, theo dõi tiến độ và cập nhật lịch học.'}
                         </p>
@@ -772,7 +782,7 @@ export default function CoursesStorePage() {
                         className="w-full btn-primary py-3 md:py-4 rounded-xl md:rounded-2xl font-bold flex items-center justify-center gap-2 text-sm md:text-base transition-colors"
                       >
                         <span className="material-symbols-outlined text-[20px] md:text-[22px]">how_to_reg</span>
-                        Đăng ký ghi danh lớp học
+                        {isPaidCourse(selectedCourse) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký ghi danh lớp học'}
                       </button>
                     )}
                   </div>}
@@ -951,7 +961,17 @@ export default function CoursesStorePage() {
                 className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 dark:text-red-400 text-xs font-medium flex items-center gap-2"
               >
                 <span className="material-symbols-outlined text-[18px] shrink-0">error</span>
-                <span>{enrollError}</span>
+                <span>
+                  {enrollError}
+                  {needsContact && (
+                    <>
+                      {' '}
+                      <button type="button" onClick={() => router.push(ROUTES.contact)} className="underline font-bold">
+                        {CONTACT_TO_ENROLL_LABEL}
+                      </button>
+                    </>
+                  )}
+                </span>
               </div>
             )}
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
+import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole, UserRole } from '@/context/RoleContext'
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
 
@@ -153,6 +154,7 @@ export default function LoginPage() {
         }
         if (data.success) {
           localStorage.setItem('tq_token', data.token)
+          invalidateClientCache()
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
@@ -176,6 +178,7 @@ export default function LoginPage() {
         const data = await res.json()
         if (data.success) {
           localStorage.setItem('tq_token', data.token)
+          invalidateClientCache()
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
@@ -223,6 +226,7 @@ export default function LoginPage() {
 
         if (data.success) {
           localStorage.setItem('tq_token', data.token)
+          invalidateClientCache()
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()

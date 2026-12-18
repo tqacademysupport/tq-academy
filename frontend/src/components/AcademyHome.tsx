@@ -8,6 +8,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
 import { useRole } from '@/context/RoleContext'
+import { CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
 import { useCourses, type Course, type Schedule } from '@/hooks/useCourses'
 import { usePublicUiCms } from '@/hooks/usePublicUiCms'
 import type { PublicUiCmsConfig } from '@/lib/publicUiCms'
@@ -230,8 +231,9 @@ export default function AcademyHome() {
       ? 'lg:grid-cols-4'
       : 'lg:grid-cols-3'
 
-  const getEnrollHref = (courseId: string, enrolled = false) => {
+  const getEnrollHref = (courseId: string, enrolled: boolean, paid: boolean) => {
     if (enrolled) return '/dashboard/my-courses'
+    if (paid) return ROUTES.contact
     const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`
     return user ? target : `/login?redirect=${encodeURIComponent(target)}`
   }
@@ -1101,7 +1103,7 @@ export default function AcademyHome() {
                             Đề cương
                           </button>
                           <Link
-                            href={getEnrollHref(course.id, isEnrolled)}
+                            href={getEnrollHref(course.id, isEnrolled, isPaidCourse({ price: course.price }))}
                             onClick={(e) => e.stopPropagation()}
                             className={`inline-flex h-9 items-center gap-1 rounded-lg px-3.5 text-xs font-semibold text-white no-underline shadow-2xs transition-colors ${
                               isEnrolled
@@ -1110,7 +1112,7 @@ export default function AcademyHome() {
                             }`}
                             style={{ color: '#FFFFFF' }}
                           >
-                            <span>{isEnrolled ? 'Vào lớp' : 'Ghi danh'}</span>
+                            <span>{isEnrolled ? 'Vào lớp' : isPaidCourse({ price: course.price }) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh'}</span>
                             <span className="material-symbols-outlined text-[14px]">
                               arrow_forward
                             </span>
@@ -1611,12 +1613,12 @@ export default function AcademyHome() {
                     <span>Mở trang khóa học</span>
                   </Link>
                   <Link
-                    href={getEnrollHref(previewCourse.id, isEnrolled)}
+                    href={getEnrollHref(previewCourse.id, isEnrolled, isPaidCourse({ price: previewCourse.price }))}
                     className={`${isEnrolled ? 'furniro-btn-emerald' : 'furniro-btn-gold'} h-10 px-5 text-xs no-underline`}
                     style={{ color: '#FFFFFF' }}
                   >
                     <span>
-                      {isEnrolled ? 'Đã nhập học · Vào lớp' : 'Tiếp tục Ghi danh'}
+                      {isEnrolled ? 'Đã nhập học · Vào lớp' : isPaidCourse({ price: previewCourse.price }) ? CONTACT_TO_ENROLL_LABEL : 'Tiếp tục Ghi danh'}
                     </span>
                     <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                   </Link>

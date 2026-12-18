@@ -9,7 +9,7 @@ import { FurniroPageBanner, FurniroFeaturesStrip } from '@/components/FurniroSec
 import OptimizedImage from '@/components/OptimizedImage';
 import { useCourses, Course } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
-import { canSelfEnroll } from '@/lib/constants';
+import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
 import { isLearningNotice } from '@/lib/legacyPayments';
 import { fetchCachedJson, fetchNotifications } from '@/lib/clientCache';
@@ -141,8 +141,9 @@ export default function AcademyPage() {
     setSelectedCourse(matched);
   }, [queryCourseId, isCatalogLoading, activeCourses, courses]);
 
-  const getEnrollHref = (courseId: string, enrolled: boolean) => {
+  const getEnrollHref = (courseId: string, enrolled: boolean, paid: boolean) => {
     if (enrolled) return '/dashboard/my-courses';
+    if (paid) return ROUTES.contact;
     const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`;
     return user ? target : `/login?redirect=${encodeURIComponent(target)}`;
   };
@@ -168,6 +169,7 @@ export default function AcademyPage() {
         courseTitle: publicCourseTitle(course.title),
         instructor: course.instructor,
         isEnrolled: purchasedCourseIds.has(course.id),
+        isPaid: isPaidCourse(course),
       }))
     );
   }, [activeCourses, purchasedCourseIds]);
@@ -514,12 +516,12 @@ export default function AcademyPage() {
                               Chi tiết
                             </button>
                             {(enrolled || showEnrollmentLink) && <Link
-                              href={getEnrollHref(course.id, enrolled)}
+                              href={getEnrollHref(course.id, enrolled, isPaidCourse(course))}
                               onClick={(e) => e.stopPropagation()}
                               className="inline-flex items-center h-8.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#102A4C] hover:bg-[#163863] text-white transition-colors no-underline"
                               style={{ color: '#FFFFFF' }}
                             >
-                              {enrolled ? 'Vào lớp' : 'Ghi danh'}
+                              {enrolled ? 'Vào lớp' : isPaidCourse(course) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh'}
                             </Link>}
                           </div>
                         </div>
@@ -592,7 +594,7 @@ export default function AcademyPage() {
                         <p className="text-xs text-[#7A7A7A]">{item.instructor}</p>
                       </div>
                       {(item.isEnrolled || showEnrollmentLink) && <Link
-                        href={getEnrollHref(item.courseId, item.isEnrolled)}
+                        href={getEnrollHref(item.courseId, item.isEnrolled, item.isPaid)}
                         style={{ color: '#FFFFFF' }}
                         className={`inline-flex items-center justify-center h-8 px-3.5 rounded-[6px] text-xs font-semibold transition-colors no-underline shrink-0 ${
                           item.isEnrolled
@@ -600,7 +602,7 @@ export default function AcademyPage() {
                             : 'bg-[#102A4C] hover:bg-[#163863] text-white'
                         }`}
                       >
-                        {item.isEnrolled ? 'Vào lớp' : 'Đăng ký'}
+                        {item.isEnrolled ? 'Vào lớp' : item.isPaid ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
                       </Link>}
                     </div>
                   ))}
@@ -937,7 +939,7 @@ export default function AcademyPage() {
                 </div>
 
                 {(isEnrolled || showEnrollmentLink) && <Link
-                  href={getEnrollHref(selectedCourse.id, isEnrolled)}
+                  href={getEnrollHref(selectedCourse.id, isEnrolled, isPaidCourse(selectedCourse))}
                   className={`inline-flex items-center gap-1.5 h-10 px-5 rounded-xl font-semibold text-xs sm:text-sm transition-colors no-underline shadow-xs ${
                     isEnrolled
                       ? 'bg-[#19864C] hover:bg-[#146E3E] text-white'
@@ -951,7 +953,9 @@ export default function AcademyPage() {
                   <span>
                     {isEnrolled
                       ? 'Đã nhập học · Vào lớp ngay'
-                      : user
+                      : isPaidCourse(selectedCourse)
+                        ? CONTACT_TO_ENROLL_LABEL
+                        : user
                         ? 'Đăng ký khóa học'
                         : 'Đăng ký ngay'}
                   </span>

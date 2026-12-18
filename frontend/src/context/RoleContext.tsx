@@ -66,7 +66,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
       const [settingsData, userRes] = await Promise.all([
         fetchPublicSettings({ timeoutMs: 12000 }).catch(() => null),
         token
-          ? fetchWithTimeout('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+          ? fetchWithTimeout('/api/auth/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null)
           : Promise.resolve(null),
       ]);
 

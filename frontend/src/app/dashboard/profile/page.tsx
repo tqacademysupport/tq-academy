@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import SuccessModal from '@/components/ui/SuccessModal'
+import { invalidateClientCache } from '@/lib/clientCache';
 import { useRole } from '@/context/RoleContext'
 
 type Tab = 'info' | 'security' | 'password'
@@ -143,7 +144,9 @@ export default function ProfilePage() {
       const data = await res.json();
       if (data.success) {
         setShowEmailModal(false);
-        await refreshUser(); // Cập nhật lại context để lấy isEmailVerified
+        if (data.token) localStorage.setItem('tq_token', data.token);
+        invalidateClientCache();
+        await refreshUser(); // Lấy lại isEmailVerified và vai trò mới (GUEST -> HOC_VIEN)
         setModalTitle('Xác Thực Thành Công!');
         setModalMessage('Email của bạn đã được xác thực thành công.');
         setShowModal(true);

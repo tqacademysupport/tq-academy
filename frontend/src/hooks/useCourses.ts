@@ -44,6 +44,7 @@ export interface EnrollCourseResult {
   enrollment?: Enrollment;
   message?: string;
   error?: string;
+  code?: 'PAYMENT_REQUIRED' | 'CLASS_FULL';
 }
 
 export interface Course {
@@ -391,6 +392,21 @@ export function useCourses(query: CourseQuery = {}) {
             typeof data.message === 'string' && data.message.trim()
               ? data.message
               : 'Ghi danh lớp học thành công!',
+        };
+      }
+      if (res.status === 402 || data?.code === 'PAYMENT_REQUIRED') {
+        return {
+          success: false,
+          code: 'PAYMENT_REQUIRED',
+          error: 'Khóa học có phí. Vui lòng liên hệ TQ Academy để đăng ký.',
+        };
+      }
+      if (data?.code === 'CLASS_FULL') {
+        await refreshCourses();
+        return {
+          success: false,
+          code: 'CLASS_FULL',
+          error: 'Lớp học đã đủ học viên. Vui lòng chọn ca khác hoặc liên hệ học vụ.',
         };
       }
       const errorMessage =

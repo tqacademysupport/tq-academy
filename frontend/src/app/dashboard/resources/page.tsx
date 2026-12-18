@@ -110,8 +110,7 @@ export default function ClientResourcesPage() {
         body: JSON.stringify({ 
           quantity, 
           variantId: selectedVariant.id,
-          voucherCode: discountAmount > 0 ? voucherCode : undefined, 
-          discount: discountAmount 
+          voucherCode: discountAmount > 0 ? voucherCode : undefined
         })
       });
       const data = await res.json();

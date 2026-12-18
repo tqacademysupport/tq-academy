@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
-import { jwtDecode } from 'jwt-decode';
+import { useRole } from '@/context/RoleContext';
 import { isLegacyPaymentMessage, mentionsLegacyPayments } from '@/lib/legacyPayments';
 
 type Message = {
@@ -14,20 +14,20 @@ type Message = {
   technicianName?: string;
 };
 
+const GREETING: Message = { role: 'model', text: 'Chào bạn! Mình là Trợ lý Học vụ của TQ Academy. Bạn cần tư vấn khóa học hay lịch học Live thì nhắn mình nhé!' };
+
 export default function Chatbot() {
   const router = useRouter();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [showGreeting, setShowGreeting] = useState(false);
   const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<Message[]>([
-    { role: 'model', text: 'Chào bạn! Mình là Trợ lý Học vụ của TQ Academy. Bạn cần tư vấn khóa học hay lịch học Live thì nhắn mình nhé!' }
-  ]);
+  const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [isLoading, setIsLoading] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [status, setStatus] = useState<'AI_MODE' | 'PENDING_LIVE_CHAT' | 'LIVE_CHAT'>('AI_MODE');
-  const [socket, setSocket] = useState<any>(null);
-  const [userId, setUserId] = useState<string>('');
+  const { user } = useRole();
+  const accountId = user?.id;
   
   const audioCtxRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -75,22 +75,19 @@ export default function Chatbot() {
     return () => clearTimeout(timer);
   }, [isOpen]);
 
+  // Kết nối lại mỗi khi đăng nhập / đăng xuất / đổi tài khoản.
   useEffect(() => {
     const token = localStorage.getItem('tq_token');
-    if (token) {
-      try {
-        const decoded: any = jwtDecode(token);
-        const uid = decoded.userId || decoded.id;
-        setUserId(uid);
-        fetchHistory(token);
-        setupSocket(uid);
-      } catch(e) {}
-    }
-    
+    if (!accountId || !token) return;
+    fetchHistory(token);
+    const activeSocket = setupSocket(accountId, token);
+
     return () => {
-      if (socket) socket.disconnect();
-    }
-  }, []);
+      activeSocket.disconnect();
+      setMessages([GREETING]);
+      setStatus('AI_MODE');
+    };
+  }, [accountId]);
 
   const fetchHistory = async (token: string) => {
     try {
@@ -98,6 +95,7 @@ export default function Chatbot() {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
+      if (localStorage.getItem('tq_token') !== token) return; // đã đăng xuất hoặc đổi tài khoản
       if (data.history && data.history.length > 0) {
         const historyMsgs = data.history.map((m: any) => ({
           id: m.id,
@@ -147,8 +145,9 @@ export default function Chatbot() {
     } catch(e) {}
   };
 
-  const setupSocket = (uid: string) => {
+  const setupSocket = (uid: string, token: string) => {
     const newSocket = io(process.env.NEXT_PUBLIC_API_URL || '', {
+      auth: { token },
       transports: ['websocket', 'polling'],
       path: '/socket.io'
     });
@@ -187,7 +186,7 @@ export default function Chatbot() {
       scrollToBottom();
     });
 
-    setSocket(newSocket);
+    return newSocket;
   };
 
   const closeGreeting = (e: React.MouseEvent) => {
