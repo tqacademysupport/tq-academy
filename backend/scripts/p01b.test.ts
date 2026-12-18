@@ -41,6 +41,7 @@ try {
     RESEND_API_KEY: 'fixture-key', RESEND_FROM_EMAIL: 'fixture@example.test',
     SMTP_HOST: '', SMTP_EMAIL: '', SMTP_USER: '', SMTP_PASSWORD: '',
     TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '', GROQ_API_KEY: '',
+    PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '',
   });
   // Chặn mọi lời gọi ra ngoài.
   globalThis.fetch = async (input, init) => {
@@ -111,6 +112,9 @@ try {
   await db.enrollment.create({ data: { courseId: paid.id, userId: rich.id, completedCurriculumIndexes: '[]' } });
   assert.equal((await call('/api/enrollments/request', rich, { courseId: paid.id })).alreadyEnrolled, true);
   pass('L1 khóa có phí 402, khóa miễn phí và người đã ghi danh không đổi');
+
+  // Chưa có khóa payOS: báo tắt, khóa có phí vẫn 402 (kiểm tra ở L1, L2).
+  assert.deepEqual(await call('/api/payments/config', null, undefined, 200, { method: 'GET' }), { provider: 'payos', enabled: false });
 
   // ---------- L2 ----------
   const buyer = await actor('HOC_VIEN', { balance: 1_000_000 });

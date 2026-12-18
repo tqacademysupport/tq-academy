@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "test:auth": "tsx src/security/authClaims.test.ts",
+    "test:payos": "tsx src/payments/payos.test.ts",
     "test:p01b": "tsx scripts/p01b.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",

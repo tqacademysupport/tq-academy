@@ -28,6 +28,7 @@ import {
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
+import { payosConfigHandler } from './payments/payos.js';
 
 const otp = new OTP()
 
@@ -441,6 +442,9 @@ const globalLimiter = rateLimit({
   legacyHeaders: false,
 })
 app.use('/api', globalLimiter)
+
+// Công khai: frontend hỏi xem đã bật thanh toán trực tuyến chưa.
+app.get('/api/payments/config', payosConfigHandler)
 
 // 5. Auth Rate Limiting (Anti-Brute Force for auth routes)
 const authLimiter = rateLimit({
