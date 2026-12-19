@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Swal from 'sweetalert2'
 import PaginationControls from '@/components/PaginationControls'
 import { formatVnd } from '@/components/store/CourseCard'
@@ -29,10 +29,31 @@ const ERROR_TEXT: Record<string, string> = {
   ALREADY_ENROLLED: 'Học viên đã được ghi danh khóa này. Bạn có thể từ chối đơn để đóng lại.',
 }
 
+type CourseRevenueSummary = {
+  totalRevenue: number
+  monthRevenue: number
+  totalDiscount: number
+  byStatus: { pending: number; completed: number; cancelled: number }
+  byChannel: { manual: number; payos: number; sepay: number }
+}
+
 export default function CourseOrdersTab({ onApproved }: { onApproved: () => void }) {
   const [status, setStatus] = useState<string>('pending')
   const [page, setPage] = useState(1)
   const [busyId, setBusyId] = useState('')
+  const [revenue, setRevenue] = useState<CourseRevenueSummary | null>(null)
+  const loadRevenue = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/course-revenue', {
+        headers: { Authorization: `Bearer ${localStorage.getItem('tq_token')}` },
+        cache: 'no-store',
+      })
+      if (res.ok) setRevenue(await res.json())
+    } catch {
+      // Giữ im lặng nếu chưa tải được thống kê
+    }
+  }, [])
+  useEffect(() => { void loadRevenue() }, [loadRevenue])
   const keepAll = useCallback((items: AdminOrder[]) => items, [])
   const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })
   if (status !== 'ALL') params.set('status', status)
@@ -64,6 +85,7 @@ export default function CourseOrdersTab({ onApproved }: { onApproved: () => void
         invalidateClientCache('/api/courses')
         onApproved()
       }
+      void loadRevenue()
       await Swal.fire({
         icon: 'success',
         title: action === 'approve' ? 'Đã duyệt và cấp quyền học' : 'Đã từ chối đơn',
@@ -105,6 +127,34 @@ export default function CourseOrdersTab({ onApproved }: { onApproved: () => void
 
   return (
     <div className="w-full space-y-4">
+      {revenue && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
+            <p className="text-[11px] font-semibold text-on-surface-variant">Tổng doanh thu khóa học</p>
+            <p className="text-lg font-bold text-on-surface mt-1">{formatVnd(revenue.totalRevenue)}</p>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">
+              SePay: {formatVnd(revenue.byChannel.sepay)} · payOS: {formatVnd(revenue.byChannel.payos)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
+            <p className="text-[11px] font-semibold text-on-surface-variant">Doanh thu tháng này</p>
+            <p className="text-lg font-bold text-primary mt-1">{formatVnd(revenue.monthRevenue)}</p>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">Duyệt tay: {formatVnd(revenue.byChannel.manual)}</p>
+          </div>
+          <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
+            <p className="text-[11px] font-semibold text-on-surface-variant">Đơn đã duyệt / Chờ duyệt</p>
+            <p className="text-lg font-bold text-on-surface mt-1">
+              {revenue.byStatus.completed} <span className="text-sm font-normal text-on-surface-variant">/ {revenue.byStatus.pending} chờ</span>
+            </p>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">Hủy / từ chối: {revenue.byStatus.cancelled}</p>
+          </div>
+          <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
+            <p className="text-[11px] font-semibold text-on-surface-variant">Tổng giảm giá Voucher</p>
+            <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 mt-1">{formatVnd(revenue.totalDiscount)}</p>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">Tính trên các đơn đã duyệt</p>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {FILTERS.map(([key, label]) => (
           <button
