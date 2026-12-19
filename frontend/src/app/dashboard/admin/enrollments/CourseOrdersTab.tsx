@@ -142,6 +142,11 @@ export default function CourseOrdersTab({ onApproved }: { onApproved: () => void
                     <p>
                       {deliveryModeLabel(order.course?.deliveryMode ?? order.deliveryMode)} · Lớp dự kiến: {order.scheduleName || 'Chưa chọn'} · Giá:{' '}
                       <strong className="text-on-surface">{formatVnd(order.totalNum)}</strong>
+                      {order.voucherCode && (order.discountAmount ?? 0) > 0 && (
+                        <span className="ml-1.5 text-emerald-700 dark:text-emerald-300 font-semibold">
+                          (Mã {order.voucherCode}: -{formatVnd(order.discountAmount ?? 0)})
+                        </span>
+                      )}
                     </p>
                     {order.note && <p className="break-words">Ghi chú: {order.note}</p>}
                     {order.rejectReason && <p className="break-words text-red-700 dark:text-red-300">Lý do từ chối: {order.rejectReason}</p>}

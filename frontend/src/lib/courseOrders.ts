@@ -14,6 +14,9 @@ export interface CourseOrder {
   scheduleName?: string | null
   note?: string | null
   status: 'pending' | 'completed' | 'cancelled'
+  unitPrice?: number
+  discountAmount?: number
+  voucherCode?: string | null
   totalNum: number
   approvedAt?: string | null
   rejectedAt?: string | null
@@ -55,14 +58,15 @@ async function orderRequest(url: string, body?: unknown) {
 
 export type CreateOrderResult =
   | { ok: true; order: CourseOrder }
-  | { ok: false; code?: 'ORDER_PENDING' | 'ALREADY_ENROLLED' | 'CLASS_FULL'; order?: CourseOrder; error: string }
+  | { ok: false; code?: 'ORDER_PENDING' | 'ALREADY_ENROLLED' | 'CLASS_FULL' | 'INVALID_VOUCHER'; order?: CourseOrder; error: string }
 
-export async function createCourseOrder(input: { courseId: string; scheduleId?: string; note?: string }): Promise<CreateOrderResult> {
+export async function createCourseOrder(input: { courseId: string; scheduleId?: string; note?: string; voucherCode?: string }): Promise<CreateOrderResult> {
   try {
     const { res, data } = await orderRequest('/api/course-orders', {
       courseId: input.courseId,
       scheduleId: input.scheduleId || undefined,
       note: input.note?.trim() || undefined,
+      voucherCode: input.voucherCode?.trim() || undefined,
     })
     if (res.ok && data?.order) {
       invalidateClientCache('/api/notifications')

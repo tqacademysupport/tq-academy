@@ -42,6 +42,7 @@ export default function CoursesStorePage() {
   const [confirmEnrollCourse, setConfirmEnrollCourse] = useState<Course | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>('');
   const [enrollNote, setEnrollNote] = useState<string>('');
+  const [voucherCode, setVoucherCode] = useState<string>('');
   const [enrollError, setEnrollError] = useState<string>('');
   const [successEnrollInfo, setSuccessEnrollInfo] = useState<{
     course: Course;
@@ -131,6 +132,7 @@ export default function CoursesStorePage() {
 
     setEnrollError('');
     setEnrollNote('');
+    setVoucherCode('');
     setSelectedScheduleId('');
     setConfirmEnrollCourse(course);
   };
@@ -141,7 +143,7 @@ export default function CoursesStorePage() {
     setIsSubmitting(true);
     setEnrollError('');
     try {
-      const result = await createCourseOrder({ courseId: course.id, scheduleId: selectedScheduleId, note: enrollNote });
+      const result = await createCourseOrder({ courseId: course.id, scheduleId: selectedScheduleId, note: enrollNote, voucherCode });
       await reloadOrders();
       if (!result.ok) {
         setEnrollError(result.error);
@@ -939,6 +941,22 @@ export default function CoursesStorePage() {
                 </div>
               </div>
             )}
+
+            {/* Optional voucher code */}
+            <div className="mb-4 space-y-1.5">
+              <label htmlFor="enroll-voucher" className="block text-xs font-semibold text-on-surface-variant">
+                Mã giảm giá (nếu có)
+              </label>
+              <input
+                id="enroll-voucher"
+                type="text"
+                value={voucherCode}
+                onChange={(e) => setVoucherCode(e.target.value)}
+                disabled={isSubmitting}
+                placeholder="Nhập mã ưu đãi, ví dụ: TQ20OFF"
+                className="w-full bg-surface-variant/30 border border-outline-variant/40 text-on-surface rounded-xl px-3.5 py-2 text-sm uppercase focus:outline-none focus:border-primary/60 placeholder:normal-case placeholder:text-on-surface-variant/50"
+              />
+            </div>
 
             {/* Optional academic note */}
             <div className="mb-5 space-y-1.5">
