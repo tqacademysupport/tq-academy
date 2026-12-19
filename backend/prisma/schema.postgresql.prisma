@@ -141,12 +141,29 @@ model Transaction {
   @@index([type, createdAt])
 }
 
+model CourseCategory {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  courses     Course[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
 model Course {
   id             String          @id @default(uuid())
   title          String
   instructor     String
   instructorId   String?
   type           String // 'single' or 'combo'
+  deliveryMode   String          @default("LIVE_COHORT") // 'SELF_PACED' | 'LIVE_COHORT' | 'HYBRID'
+  categoryId     String?
+  category       CourseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tag            String
   tagColor       String
   importPrice    Float           @default(0)
@@ -160,6 +177,7 @@ model Course {
   students       String          @default("0")
   lessons        Int             @default(0)
   curriculum     String // JSON stringified array of strings
+  chapters       CourseChapter[]
   schedules      Schedule[]
   enrollments    Enrollment[]
   classes        AcademicClass[]
@@ -173,6 +191,22 @@ model Course {
 
   @@index([status, createdAt])
   @@index([instructorId, status])
+  @@index([categoryId, status])
+  @@index([deliveryMode, status])
+}
+
+model CourseChapter {
+  id          String   @id @default(uuid())
+  courseId    String
+  title       String
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+
+  @@index([courseId, sortOrder])
 }
 
 model Schedule {
@@ -637,10 +671,13 @@ model ClassEnrollment {
 model Lesson {
   id              String           @id @default(uuid())
   courseId        String
+  chapterId       String?
   subjectId       String?
   title           String
   summary         String?
   content         String?
+  videoUrl        String?
+  isPreview       Boolean          @default(false)
   orderNo         Int
   durationMinutes Int?
   status          String           @default("DRAFT")
@@ -648,11 +685,13 @@ model Lesson {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   course          Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chapter         CourseChapter?   @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   subject         Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   studyDocuments  StudyDocument[]
   progressRecords LessonProgress[]
 
   @@unique([courseId, orderNo])
+  @@index([chapterId, orderNo])
   @@index([subjectId])
   @@index([courseId, status])
 }
