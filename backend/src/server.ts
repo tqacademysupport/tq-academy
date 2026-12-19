@@ -10067,6 +10067,328 @@ app.get('/api/admin/activity-logs', authenticateToken, requireAdmin, async (req,
   }
 });
 
+// --- CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC & XÁC THỰC CÔNG KHAI ---
+async function generateUniqueCertificateCode(): Promise<string> {
+  const year = new Date().getFullYear();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const code = `TQ-${year}-${suffix}`;
+    const exists = await prisma.courseCertificate.findUnique({ where: { code }, select: { id: true } });
+    if (!exists) return code;
+  }
+  return `TQ-${year}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+async function computeCourseCompletionForCertificate(enrollment: {
+  id: string;
+  courseId: string;
+  userId: string;
+  completedCurriculumIndexes?: string | null;
+}) {
+  const publishedLessons = await prisma.lesson.findMany({
+    where: { courseId: enrollment.courseId, status: 'PUBLISHED' },
+    select: { id: true },
+  });
+  if (publishedLessons.length > 0) {
+    const lessonIds = publishedLessons.map((l) => l.id);
+    const completedCount = await prisma.lessonProgress.count({
+      where: {
+        enrollmentId: enrollment.id,
+        lessonId: { in: lessonIds },
+        status: 'COMPLETED',
+      },
+    });
+    const percent = Math.round((completedCount / publishedLessons.length) * 100);
+    return {
+      totalCount: publishedLessons.length,
+      completedCount,
+      percent,
+      eligible: completedCount >= publishedLessons.length,
+    };
+  }
+  const [courseInfo, verifiedSessions] = await Promise.all([
+    prisma.course.findUnique({ where: { id: enrollment.courseId }, select: { lessons: true } }),
+    prisma.sessionCompletion.count({ where: { courseId: enrollment.courseId, userId: enrollment.userId } }),
+  ]);
+  const targetSessions = Math.max(0, Number(courseInfo?.lessons) || 0);
+  if (targetSessions > 0) {
+    const pct = Math.min(100, Math.round((verifiedSessions / targetSessions) * 100));
+    return {
+      totalCount: targetSessions,
+      completedCount: verifiedSessions,
+      percent: pct,
+      eligible: verifiedSessions >= targetSessions,
+    };
+  }
+  return {
+    totalCount: 0,
+    completedCount: verifiedSessions,
+    percent: 0,
+    eligible: false,
+  };
+}
+
+function serializeCertificate(cert: {
+  id: string;
+  code: string;
+  courseId: string;
+  userId: string;
+  studentName: string;
+  courseTitle: string;
+  instructorName: string;
+  status: string;
+  issuedAt: Date;
+  revokedAt: Date | null;
+}) {
+  return {
+    id: cert.id,
+    code: cert.code,
+    courseId: cert.courseId,
+    userId: cert.userId,
+    studentName: cert.studentName,
+    courseTitle: cert.courseTitle,
+    instructorName: cert.instructorName,
+    status: cert.status,
+    issuedAt: cert.issuedAt,
+    revokedAt: cert.revokedAt,
+    verifyUrl: `${getPublicSiteOrigin()}/verify/${encodeURIComponent(cert.code)}`,
+  };
+}
+
+app.get('/api/my/certificates', authenticateToken, async (_req, res) => {
+  try {
+    const userId = String(res.locals.userId || '');
+    const [certs, enrollments] = await Promise.all([
+      prisma.courseCertificate.findMany({
+        where: { userId },
+        orderBy: { issuedAt: 'desc' },
+      }),
+      prisma.enrollment.findMany({
+        where: { userId },
+        include: {
+          course: { select: { id: true, title: true, instructor: true, deliveryMode: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const certByCourse = new Map(certs.map((c) => [c.courseId, c]));
+    const courseStatuses = await Promise.all(
+      enrollments.map(async (enr) => {
+        const completion = await computeCourseCompletionForCertificate(enr);
+        const existing = certByCourse.get(enr.courseId);
+        return {
+          courseId: enr.courseId,
+          courseTitle: enr.course.title,
+          instructorName: enr.course.instructor || 'TQ Academy',
+          deliveryMode: enr.course.deliveryMode,
+          ...completion,
+          certificateCode: existing?.code ?? null,
+          certificateStatus: existing?.status ?? null,
+        };
+      })
+    );
+
+    res.json({
+      items: certs.map(serializeCertificate),
+      courses: courseStatuses,
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/my/certificates/issue', authenticateToken, async (req, res) => {
+  try {
+    const userId = String(res.locals.userId || '');
+    const courseId = academicText(req.body?.courseId);
+    if (!courseId) return res.status(400).json({ error: 'Thiếu mã khóa học.' });
+
+    const [enrollment, user, existing] = await Promise.all([
+      prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId, userId } },
+        include: { course: { select: { id: true, title: true, instructor: true } } },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } }),
+      prisma.courseCertificate.findUnique({ where: { courseId_userId: { courseId, userId } } }),
+    ]);
+
+    if (!enrollment || !user) {
+      return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này.' });
+    }
+    if (existing) {
+      if (existing.status === 'REVOKED') {
+        return res.status(403).json({ error: 'Chứng nhận khóa học này đã bị thu hồi.', code: 'CERTIFICATE_REVOKED' });
+      }
+      return res.json({ success: true, alreadyIssued: true, certificate: serializeCertificate(existing) });
+    }
+
+    const completion = await computeCourseCompletionForCertificate(enrollment);
+    if (!completion.eligible) {
+      return res.status(400).json({
+        error: `Bạn cần hoàn thành 100% khóa học trước khi nhận chứng nhận (hiện tại: ${completion.percent}%).`,
+        code: 'INCOMPLETE_COURSE',
+        completion,
+      });
+    }
+
+    const code = await generateUniqueCertificateCode();
+    const created = await prisma.courseCertificate.create({
+      data: {
+        code,
+        courseId: enrollment.course.id,
+        userId: user.id,
+        studentName: user.name,
+        courseTitle: enrollment.course.title,
+        instructorName: enrollment.course.instructor || 'TQ Academy',
+        status: 'ISSUED',
+        issuedById: user.id,
+      },
+    });
+    res.status(201).json({ success: true, certificate: serializeCertificate(created) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/admin/certificates', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    const courseId = getQueryString(req.query.courseId);
+    const where: Prisma.CourseCertificateWhereInput = {};
+    if (status && status !== 'ALL') where.status = status;
+    if (courseId && courseId !== 'ALL') where.courseId = courseId;
+
+    const items = await prisma.courseCertificate.findMany({
+      where,
+      orderBy: { issuedAt: 'desc' },
+      take: 200,
+    });
+    res.json({ items: items.map(serializeCertificate) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/certificates/issue', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const adminId = String(res.locals.userId || '');
+    const courseId = academicText(req.body?.courseId);
+    const userId = academicText(req.body?.userId);
+    if (!courseId || !userId) return res.status(400).json({ error: 'Cần nhập đủ mã khóa học và mã học viên.' });
+
+    const [enrollment, user, existing] = await Promise.all([
+      prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId, userId } },
+        include: { course: { select: { id: true, title: true, instructor: true } } },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } }),
+      prisma.courseCertificate.findUnique({ where: { courseId_userId: { courseId, userId } } }),
+    ]);
+    if (!enrollment || !user) {
+      return res.status(404).json({ error: 'Học viên chưa ghi danh khóa học này.' });
+    }
+
+    let cert = existing;
+    if (cert) {
+      cert = await prisma.courseCertificate.update({
+        where: { id: cert.id },
+        data: { status: 'ISSUED', revokedAt: null, issuedById: adminId },
+      });
+    } else {
+      const code = await generateUniqueCertificateCode();
+      cert = await prisma.courseCertificate.create({
+        data: {
+          code,
+          courseId: enrollment.course.id,
+          userId: user.id,
+          studentName: user.name,
+          courseTitle: enrollment.course.title,
+          instructorName: enrollment.course.instructor || 'TQ Academy',
+          status: 'ISSUED',
+          issuedById: adminId,
+        },
+      });
+    }
+
+    await recordActivityLog({
+      actorId: adminId,
+      action: 'CERTIFICATE_ISSUED',
+      entityType: 'CourseCertificate',
+      entityId: cert.id,
+      metadata: { code: cert.code, courseId, userId },
+      ipAddress: req.ip,
+    });
+
+    res.status(existing ? 200 : 201).json({ success: true, certificate: serializeCertificate(cert) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.patch('/api/admin/certificates/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const adminId = String(res.locals.userId || '');
+    const id = String(req.params.id);
+    const status = academicText(req.body?.status).toUpperCase();
+    if (status !== 'ISSUED' && status !== 'REVOKED') {
+      return res.status(400).json({ error: 'Trạng thái chứng nhận chỉ chấp nhận ISSUED hoặc REVOKED.' });
+    }
+
+    const existing = await prisma.courseCertificate.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy chứng nhận.' });
+
+    const updated = await prisma.courseCertificate.update({
+      where: { id },
+      data: {
+        status,
+        revokedAt: status === 'REVOKED' ? new Date() : null,
+      },
+    });
+
+    await recordActivityLog({
+      actorId: adminId,
+      action: 'CERTIFICATE_STATUS_UPDATED',
+      entityType: 'CourseCertificate',
+      entityId: updated.id,
+      metadata: { code: updated.code, status },
+      ipAddress: req.ip,
+    });
+
+    res.json({ success: true, certificate: serializeCertificate(updated) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/public/certificates/:code', async (req, res) => {
+  try {
+    const code = decodeURIComponent(String(req.params.code || '')).trim().toUpperCase();
+    if (!code || code.length > 64) {
+      return res.status(400).json({ valid: false, error: 'Mã chứng nhận không hợp lệ.' });
+    }
+    const cert = await prisma.courseCertificate.findUnique({ where: { code } });
+    if (!cert) {
+      return res.status(404).json({ valid: false, error: 'Không tìm thấy chứng nhận với mã này.' });
+    }
+    res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
+    res.json({
+      valid: cert.status === 'ISSUED',
+      certificate: {
+        code: cert.code,
+        studentName: cert.studentName,
+        courseTitle: cert.courseTitle,
+        instructorName: cert.instructorName,
+        status: cert.status,
+        issuedAt: cert.issuedAt,
+        revokedAt: cert.revokedAt,
+      },
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
 // --- 1. VIDEO RECORDING BUỔI HỌC ---
 app.get('/api/recordings', authenticateToken, async (req, res) => {
   try {

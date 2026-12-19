@@ -18,6 +18,7 @@
     "test:step5": "tsx scripts/step5-exams-qa-reviews.test.ts",
     "test:step6": "tsx scripts/step6-storefront-admin-ops.test.ts",
     "test:step7": "tsx scripts/step7-dual-surface-sso.test.ts",
+    "test:step8": "tsx scripts/step8-certificates.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
