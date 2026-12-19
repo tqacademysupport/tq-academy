@@ -6585,6 +6585,36 @@ app.post('/api/courses/:courseId/reviews', authenticateToken, async (req, res) =
   }
 });
 
+// Danh sách bài học công khai trên trang chi tiết khóa học: chỉ mở video bài đầu tiên để học thử, các bài sau khóa videoUrl.
+app.get('/api/courses/:courseId/public-lessons', async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const course = await prisma.course.findFirst({ where: { id: courseId, status: 'active' }, select: { id: true } });
+    if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+    const rows = await prisma.lesson.findMany({
+      where: { courseId, status: 'PUBLISHED' },
+      orderBy: [{ orderNo: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, title: true, orderNo: true, durationMinutes: true, videoUrl: true },
+    });
+    const items = rows.map((lesson, idx) => {
+      const isPreview = idx === 0 && Boolean(lesson.videoUrl);
+      return {
+        id: lesson.id,
+        title: lesson.title,
+        orderNo: lesson.orderNo,
+        durationMinutes: lesson.durationMinutes,
+        isPreview,
+        videoUrl: isPreview ? lesson.videoUrl : null,
+      };
+    });
+    res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+    res.json({ items });
+  } catch (err) {
+    console.error('GET /api/courses/:courseId/public-lessons error:', err);
+    res.status(500).json({ error: 'Không thể tải danh sách bài học.' });
+  }
+});
+
 
 import cron from 'node-cron';
 

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import CourseReviewsSection from '@/components/courses/CourseReviewsSection'
+import CoursePreviewLessons from '@/components/courses/CoursePreviewLessons'
 import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
@@ -214,6 +215,8 @@ export default function CourseDetailPage() {
                   <p className="tqs-muted">Chương trình đang được cập nhật.</p>
                 )}
               </section>
+
+              <CoursePreviewLessons courseId={course.id} />
 
               <CourseReviewsSection courseId={course.id} canReview={enrolled} />
 
