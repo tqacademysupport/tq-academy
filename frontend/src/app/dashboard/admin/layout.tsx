@@ -15,8 +15,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       if (role === 'ADMIN') {
         setAuthorized(true)
       } else if (role === 'INSTRUCTOR') {
-        // Giảng viên được phép vào quản lý ghi danh và quản lý ca học
+        // Giảng viên được phép vào quản lý khóa học/giáo trình của mình, ghi danh và quản lý ca học
         if (
+          pathname === '/dashboard/admin/courses' ||
+          pathname.startsWith('/dashboard/admin/courses/') ||
           pathname === '/dashboard/admin/enrollments' ||
           pathname.startsWith('/dashboard/admin/enrollments/') ||
           pathname === '/dashboard/admin/schedules' ||

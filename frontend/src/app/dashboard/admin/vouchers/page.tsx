@@ -15,7 +15,6 @@ export default function AdminVouchersPage() {
 
   // For specific targeting
   const [courses, setCourses] = useState<any[]>([]);
-  const [services, setServices] = useState<any[]>([]);
   const [applicableType, setApplicableType] = useState('ALL');
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
 
@@ -24,19 +23,16 @@ export default function AdminVouchersPage() {
       setLoading(true);
       const token = localStorage.getItem('tq_token');
       
-      const [resV, resC, resS] = await Promise.all([
+      const [resV, resC] = await Promise.all([
         fetch('/api/admin/vouchers', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/courses', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } }),
-        fetch('/api/admin/services', { headers: { 'Authorization': `Bearer ${token}` } })
+        fetch('/api/courses', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
       ]);
       
       const dataV = await resV.json();
       const dataC = await resC.json();
-      const dataS = await resS.json();
       
       setVouchers(Array.isArray(dataV) ? dataV : []);
       setCourses(Array.isArray(dataC) ? dataC : []);
-      setServices(Array.isArray(dataS) ? dataS : []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -82,7 +78,7 @@ export default function AdminVouchersPage() {
     let finalApplicableTo = applicableType;
     if (applicableType === 'SPECIFIC') {
       if (selectedItems.size === 0) {
-        MySwal.fire({ icon: 'warning', title: 'Cảnh báo', text: 'Vui lòng chọn ít nhất 1 sản phẩm/dịch vụ' });
+        MySwal.fire({ icon: 'warning', title: 'Cảnh báo', text: 'Vui lòng chọn ít nhất 1 khóa học' });
         setIsSubmitting(false);
         return;
       }
@@ -158,71 +154,67 @@ export default function AdminVouchersPage() {
   const fmt = (n: number) => n.toLocaleString('vi-VN');
 
   return (
-    <div className="w-full min-w-0 space-y-6 relative">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+    <div className="max-w-7xl w-full min-w-0 mx-auto space-y-6 p-4 md:p-6 lg:p-8 relative">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">Mã giảm giá</h1>
-          <p className="text-on-surface-variant text-sm mt-1">Quản lý các chương trình ưu đãi học phí.</p>
+          <h1 className="text-2xl md:text-3xl font-bold text-on-surface">Mã Giảm Giá (Vouchers)</h1>
+          <p className="text-on-surface-variant text-base mt-1">Quản lý các chương trình khuyến mãi</p>
         </div>
-        <button onClick={() => openModal()} className="btn-primary h-10 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap">
-          <span className="material-symbols-outlined text-[18px]">add</span> Thêm mã mới
+        <button onClick={() => openModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">
+          <span className="material-symbols-outlined">add_box</span> Thêm Mã Mới
         </button>
       </div>
 
-      <div className="rounded-2xl bg-surface overflow-hidden border border-outline-variant">
+      <div className="glass-panel overflow-hidden border border-outline-variant/30">
         {loading ? (
-          <div className="p-12 text-center text-sm text-on-surface-variant">Đang tải...</div>
+          <div className="p-12 text-center text-on-surface-variant">Đang tải...</div>
         ) : (
           <div className="overflow-x-auto w-full custom-scrollbar">
-            <table className="w-full text-left border-collapse min-w-[900px]">
+            <table className="w-full text-left border-collapse min-w-[1000px]">
               <thead>
-                <tr className="bg-background/80 border-b border-outline-variant text-on-surface-variant uppercase text-xs tracking-wider">
-                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Mã Code</th>
-                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Mức Giảm</th>
-                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Lượt Dùng</th>
-                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Phạm vi</th>
-                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Thời hạn</th>
-                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Trạng thái</th>
-                  <th className="px-5 py-3.5 font-semibold text-right whitespace-nowrap">Thao tác</th>
+                <tr className="bg-surface/80 border-b border-outline-variant/50 text-on-surface-variant uppercase text-xs tracking-wider">
+                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Mã Code</th>
+                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Mức Giảm</th>
+                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Lượt Dùng</th>
+                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Phạm vi</th>
+                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Thời Gian Hạn</th>
+                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Trạng thái</th>
+                  <th className="px-6 py-4 font-semibold text-right whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant/70 text-sm">
+              <tbody className="divide-y divide-outline-variant/30 text-sm md:text-base">
                 {vouchers.map((v) => (
-                  <tr key={v.id} className="hover:bg-surface-container/40 transition-colors">
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <span className="inline-flex rounded-md bg-[#eaf2ff] px-2.5 py-0.5 font-mono text-xs font-bold text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container">
-                        {v.code}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap font-semibold text-on-surface">
+                  <tr key={v.id} className="hover:bg-surface-variant/30 transition-colors">
+                    <td className="px-6 py-4 font-bold text-cyan-400 whitespace-nowrap">{v.code}</td>
+                    <td className="px-6 py-4 whitespace-nowrap">
                       {v.discountType === 'PERCENT' ? `${v.discountValue}%` : `${fmt(v.discountValue)}đ`}
-                      {v.maxDiscount && <div className="text-xs font-normal text-on-surface-variant mt-0.5">Tối đa: {fmt(v.maxDiscount)}đ</div>}
+                      {v.maxDiscount && <div className="text-xs text-on-surface-variant mt-1">Tối đa: {fmt(v.maxDiscount)}đ</div>}
                     </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap tabular-nums text-on-surface">
+                    <td className="px-6 py-4 whitespace-nowrap">
                       {v.usedCount} / {v.usageLimit || '∞'}
                     </td>
-                    <td className="px-5 py-3.5 text-xs font-semibold whitespace-nowrap">
-                      {v.applicableTo === 'ALL' && <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 rounded-md">Tất cả</span>}
-                      {v.applicableTo === 'COURSES' && <span className="px-2 py-0.5 bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container rounded-md">Khóa học</span>}
-                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-0.5 bg-surface-container text-on-surface-variant rounded-md">Dịch vụ</span>}
-                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-0.5 bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524] rounded-md">Khóa cụ thể</span>}
+                    <td className="px-6 py-4 text-xs font-medium whitespace-nowrap">
+                      {v.applicableTo === 'ALL' && <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded">Tất cả</span>}
+                      {v.applicableTo === 'COURSES' && <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded">Khóa học</span>}
+                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded">Dịch vụ MXH (đã ngừng)</span>}
+                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-1 bg-orange-500/20 text-orange-400 rounded">Khóa học cụ thể</span>}
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-on-surface-variant whitespace-nowrap">
-                      <div>Từ: {fmtDate(v.validFrom)}</div>
-                      <div className="mt-0.5">Đến: {fmtDate(v.validTo)}</div>
+                    <td className="px-6 py-4 text-xs text-on-surface-variant whitespace-nowrap">
+                      <div className="text-green-400">Từ: {fmtDate(v.validFrom)}</div>
+                      <div className="text-red-400 mt-1">Đến: {fmtDate(v.validTo)}</div>
                     </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap text-xs font-semibold">
+                    <td className="px-6 py-4 whitespace-nowrap">
                       {!v.isActive ? (
-                        <span className="text-rose-600 dark:text-rose-400">Khóa</span>
+                        <span className="text-red-400 font-medium">Khóa</span>
                       ) : new Date(v.validTo).getTime() < new Date().getTime() ? (
-                        <span className="text-[#ec6a31]">Hết hạn</span>
+                        <span className="text-orange-400 font-medium">Hết hạn</span>
                       ) : (
-                        <span className="text-emerald-700 dark:text-emerald-400">Hoạt động</span>
+                        <span className="text-green-400 font-medium">Hoạt động</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      <button onClick={() => openModal(v)} className="p-2 hover:bg-surface-container rounded-lg text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[18px]">edit</span></button>
-                      <button onClick={() => handleDelete(v.id)} className="p-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg text-on-surface-variant hover:text-rose-600 transition-colors"><span className="material-symbols-outlined text-[18px]">delete</span></button>
+                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                      <button onClick={() => openModal(v)} className="p-2 hover:bg-surface-variant/80 rounded-lg text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[18px]">edit</span></button>
+                      <button onClick={() => handleDelete(v.id)} className="p-2 hover:bg-red-500/20 rounded-lg text-on-surface-variant hover:text-red-400 transition-colors"><span className="material-symbols-outlined text-[18px]">delete</span></button>
                     </td>
                   </tr>
                 ))}
@@ -294,10 +286,11 @@ export default function AdminVouchersPage() {
                     onChange={(e) => setApplicableType(e.target.value)} 
                     className="input-glass w-full"
                   >
-                    <option value="ALL">Toàn bộ Sản phẩm/Dịch vụ</option>
+                    <option value="ALL">Toàn bộ</option>
                     <option value="COURSES">Chỉ Khóa Học</option>
-                    <option value="SERVICES">Chỉ Dịch vụ MXH</option>
-                    <option value="SPECIFIC">Chỉ các SP/DV được chọn</option>
+                    {/* Chỉ hiện với mã cũ, để lưu lại không âm thầm mở rộng phạm vi */}
+                    {applicableType === 'SERVICES' && <option value="SERVICES">Dịch vụ MXH (đã ngừng)</option>}
+                    <option value="SPECIFIC">Chỉ các khóa học được chọn</option>
                   </select>
                 </div>
               </div>
@@ -317,22 +310,6 @@ export default function AdminVouchersPage() {
                             className="w-4 h-4 rounded text-cyan-500" 
                           />
                           <span className="truncate">{c.title}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-cyan-400 mb-2 sticky top-0 bg-surface/90 py-1 backdrop-blur z-10">Máy Chủ Dịch Vụ</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {services.map(s => (
-                        <label key={s.id} className="flex items-center gap-2 text-sm text-on-surface cursor-pointer p-2 hover:bg-white/5 rounded">
-                          <input 
-                            type="checkbox" 
-                            checked={selectedItems.has(s.id)} 
-                            onChange={() => handleToggleItem(s.id)} 
-                            className="w-4 h-4 rounded text-cyan-500" 
-                          />
-                          <span className="truncate">{s.platform} - {s.name}</span>
                         </label>
                       ))}
                     </div>

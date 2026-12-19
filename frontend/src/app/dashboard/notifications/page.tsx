@@ -4,6 +4,7 @@ import { isLearningNotice } from '@/lib/legacyPayments'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { teachableCourses } from '@/lib/teachableCourses'
 import EmailTemplatePreview from '@/components/EmailTemplatePreview'
 import { fetchNotifications, invalidateClientCache } from '@/lib/clientCache'
 
@@ -18,7 +19,7 @@ interface EmailLogItem {
 }
 
 export default function NotificationsPage() {
-  const { role } = useRole()
+  const { role, user } = useRole()
   const { courses } = useCourses()
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
 
@@ -37,16 +38,29 @@ export default function NotificationsPage() {
   const [emailLogs, setEmailLogs] = useState<EmailLogItem[]>([])
   const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false)
 
+  const isInstructor = role === 'INSTRUCTOR'
+  const targetCourses = teachableCourses(courses, role, user?.id)
+  // Giảng viên không được gửi toàn trung tâm: mặc định là khóa đầu tiên mình phụ trách.
+  const effectiveTarget = !isInstructor
+    ? targetCourseId
+    : targetCourses.some((c) => c.id === targetCourseId)
+      ? targetCourseId
+      : targetCourses[0]?.id ?? ''
+
   const loadAll = useCallback(async (force = false) => {
     try {
       const token = localStorage.getItem('tq_token')
       if (!token) return
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [adminData, logsRes] = await Promise.all([
-        fetchNotifications({ token, force }),
+      const [myNotifsRes, logsRes] = await Promise.all([
+        fetch('/api/my/notifications?limit=50', { headers, cache: 'no-store' }),
         isStaff ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' }) : Promise.resolve(null),
       ])
+
+      const adminData = myNotifsRes.ok
+        ? (await myNotifsRes.json().catch(() => ({})))?.items
+        : await fetchNotifications({ token, force })
 
       let allNotifs: any[] = []
 
@@ -57,6 +71,7 @@ export default function NotificationsPage() {
             ...a,
             desc: a.title,
             type: a.type || 'ADMIN_INFO',
+            isRead: Boolean(a.isRead),
             dateObj: new Date(a.createdAt),
             time: new Intl.DateTimeFormat('vi-VN', {
               day: '2-digit',
@@ -91,7 +106,7 @@ export default function NotificationsPage() {
 
   const handleSendAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !content.trim()) return
+    if (!title.trim() || !content.trim() || !effectiveTarget) return
     const token = localStorage.getItem('tq_token')
     if (!token) return
     setIsSending(true)
@@ -103,7 +118,7 @@ export default function NotificationsPage() {
         body: JSON.stringify({
           title: title.trim(),
           content: content.trim(),
-          courseId: targetCourseId,
+          courseId: effectiveTarget,
           sendEmail,
         }),
       })
@@ -138,8 +153,8 @@ export default function NotificationsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="academy-page-title text-on-surface">
-          Thông báo học vụ
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+          Thông báo học vụ &amp; Báo Gmail
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
           {isStaff
@@ -153,17 +168,17 @@ export default function NotificationsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <form
             onSubmit={handleSendAnnouncement}
-            className="lg:col-span-2 bg-surface border border-outline-variant rounded-2xl p-6 space-y-4"
+            className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[15px] font-bold text-on-surface">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                 Soạn thông báo gửi học viên
               </h2>
               <span
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
                   smtpConfigured
-                    ? 'bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container'
-                    : 'bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524]'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 }`}
               >
                 {smtpConfigured ? `Email học vụ sẵn sàng (${smtpEmailMasked || 'no-reply@tqacademy.click'})` : 'Chưa kết nối dịch vụ gửi Email'}
@@ -201,12 +216,15 @@ export default function NotificationsPage() {
                   Phạm vi gửi
                 </label>
                 <select
-                  value={targetCourseId}
+                  value={effectiveTarget}
                   onChange={(e) => setTargetCourseId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
                 >
-                  <option value="ALL">Toàn bộ học viên trung tâm</option>
-                  {courses.map((c) => (
+                  {!isInstructor && <option value="ALL">Toàn bộ học viên trung tâm</option>}
+                  {isInstructor && targetCourses.length === 0 && (
+                    <option value="">Bạn chưa được phân công khóa học nào</option>
+                  )}
+                  {targetCourses.map((c) => (
                     <option key={c.id} value={c.id}>
                       Chỉ học viên lớp: {c.title}
                     </option>
@@ -243,7 +261,7 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   onClick={() => setShowEmailPreview((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#3385F0] hover:underline"
                 >
                   <span className="material-symbols-outlined text-[16px]">
                     {showEmailPreview ? 'visibility_off' : 'visibility'}
@@ -253,8 +271,9 @@ export default function NotificationsPage() {
               </div>
               <button
                 type="submit"
-                disabled={isSending}
-                className="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
+                disabled={isSending || !effectiveTarget}
+                style={{ color: '#FFFFFF' }}
+                className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-sm font-bold disabled:opacity-50"
               >
                 {isSending ? 'Đang gửi...' : 'Đăng & gửi thông báo'}
               </button>
@@ -277,9 +296,9 @@ export default function NotificationsPage() {
                   }
                   calloutTitle="Phạm vi áp dụng"
                   calloutContent={
-                    targetCourseId === 'ALL'
+                    effectiveTarget === 'ALL'
                       ? 'Toàn bộ học viên đang theo học tại TQ Academy'
-                      : `Học viên lớp: ${courses.find((c) => c.id === targetCourseId)?.title || targetCourseId}`
+                      : `Học viên lớp: ${targetCourses.find((c) => c.id === effectiveTarget)?.title || 'chưa chọn'}`
                   }
                   ctaLabel="Mở Cổng Học viên TQ Academy"
                   ctaHref="https://tqacademy.click/dashboard"
@@ -333,9 +352,38 @@ export default function NotificationsPage() {
 
       {/* Notifications Feed */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-        <h2 className="text-base font-extrabold text-slate-900 dark:text-white mb-4">
-          Bảng tin thông báo
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Bảng tin thông báo
+            </h2>
+            {notifications.some((n) => !n.isRead) && (
+              <span className="rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                {notifications.filter((n) => !n.isRead).length} chưa đọc
+              </span>
+            )}
+          </div>
+          {notifications.some((n) => !n.isRead) && (
+            <button
+              type="button"
+              onClick={async () => {
+                const token = localStorage.getItem('tq_token')
+                if (!token) return
+                const res = await fetch('/api/my/notifications/read-all', {
+                  method: 'POST',
+                  headers: { Authorization: `Bearer ${token}` },
+                })
+                if (res.ok) {
+                  setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })))
+                  invalidateClientCache('/api/notifications')
+                }
+              }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[#3385F0] hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Đánh dấu tất cả đã đọc
+            </button>
+          )}
+        </div>
         {loading ? (
           <div className="py-12 text-center text-sm text-slate-500">Đang tải thông báo...</div>
         ) : notifications.length === 0 ? (
@@ -343,16 +391,41 @@ export default function NotificationsPage() {
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {notifications.map((n, i) => (
-              <div key={i} className="py-4 flex items-start gap-4">
+              <div key={n.id || i} className={`py-4 flex items-start gap-4 ${!n.isRead ? 'bg-emerald-50/40 dark:bg-emerald-950/15 -mx-3 px-3 rounded-xl' : ''}`}>
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-[20px]">
                     campaign
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">{n.desc || n.title}</h3>
-                    <span className="text-xs text-slate-400 shrink-0">{n.time}</span>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      {!n.isRead && <span className="inline-block size-2 rounded-full bg-rose-500 shrink-0" aria-label="Chưa đọc" />}
+                      <span>{n.desc || n.title}</span>
+                    </h3>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-slate-400">{n.time}</span>
+                      {!n.isRead && n.id && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const token = localStorage.getItem('tq_token')
+                            if (!token) return
+                            const res = await fetch(`/api/my/notifications/${encodeURIComponent(n.id)}/read`, {
+                              method: 'POST',
+                              headers: { Authorization: `Bearer ${token}` },
+                            })
+                            if (res.ok) {
+                              setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)))
+                              invalidateClientCache('/api/notifications')
+                            }
+                          }}
+                          className="text-[11px] font-semibold text-[#146B34] dark:text-emerald-300 hover:underline"
+                        >
+                          Đã đọc
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {n.content && (
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 whitespace-pre-line leading-relaxed">

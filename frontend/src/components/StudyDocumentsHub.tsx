@@ -17,6 +17,9 @@ export interface StudyDocumentItem {
   category: string
   courseId?: string | null
   courseTitle?: string | null
+  scheduleId?: string | null
+  scheduleName?: string | null
+  scheduleCode?: string | null
   description?: string | null
   fileUrl: string
   fileType: string
@@ -126,6 +129,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
   const [formTitle, setFormTitle] = useState('')
   const [formCategory, setFormCategory] = useState('Giáo trình')
   const [formCourseId, setFormCourseId] = useState('')
+  const [formScheduleId, setFormScheduleId] = useState('')
   const [formFileType, setFormFileType] = useState('PDF')
   const [formFileUrl, setFormFileUrl] = useState('')
   const [formAccessLevel, setFormAccessLevel] = useState<'PUBLIC' | 'STUDENT'>('PUBLIC')
@@ -171,6 +175,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
     setFormTitle('')
     setFormCategory('Giáo trình')
     setFormCourseId('')
+    setFormScheduleId('')
     setFormFileType('PDF')
     setFormFileUrl('')
     setFormAccessLevel('PUBLIC')
@@ -184,6 +189,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
     setFormTitle(doc.title)
     setFormCategory(doc.category || 'Giáo trình')
     setFormCourseId(doc.courseId || '')
+    setFormScheduleId(doc.scheduleId || '')
     setFormFileType(doc.fileType || 'PDF')
     setFormFileUrl(doc.fileUrl || '')
     setFormAccessLevel(doc.accessLevel === 'STUDENT' ? 'STUDENT' : 'PUBLIC')
@@ -224,6 +230,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           title: formTitle.trim(),
           category: formCategory,
           courseId: formCourseId || null,
+          scheduleId: formCourseId ? (formScheduleId || null) : null,
           fileType: formFileType,
           fileUrl: formFileUrl.trim(),
           accessLevel: formAccessLevel,
@@ -1000,7 +1007,10 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   </label>
                   <select
                     value={formCourseId}
-                    onChange={(e) => setFormCourseId(e.target.value)}
+                    onChange={(e) => {
+                      setFormCourseId(e.target.value)
+                      setFormScheduleId('')
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
                   >
                     <option value="">Tài liệu chung toàn trung tâm</option>
@@ -1028,11 +1038,40 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   >
                     <option value="PUBLIC">Đọc tự do (ai cũng xem được)</option>
                     <option value="STUDENT">
-                      {formCourseId ? 'Nội bộ học viên (đã ghi danh khóa)' : 'Nội bộ học viên (cần đăng nhập)'}
+                      {formScheduleId
+                        ? 'Nội bộ học viên của lớp đã chọn'
+                        : formCourseId
+                          ? 'Nội bộ học viên (đã ghi danh khóa)'
+                          : 'Nội bộ học viên (cần đăng nhập)'}
                     </option>
                   </select>
                 </div>
               </div>
+
+              {formCourseId && (() => {
+                const selectedCourse = publishCourses.find((c) => c.id === formCourseId)
+                const classList = selectedCourse?.schedules ?? []
+                if (classList.length === 0) return null
+                return (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Gắn riêng cho lớp học phần (tùy chọn)
+                    </label>
+                    <select
+                      value={formScheduleId}
+                      onChange={(e) => setFormScheduleId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                    >
+                      <option value="">Tất cả lớp trong khóa học</option>
+                      {classList.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {(s.code ? `[${s.code}] ` : '') + s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })()}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">

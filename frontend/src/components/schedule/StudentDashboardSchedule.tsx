@@ -87,24 +87,10 @@ function sessionState(session: TimetableSession, now: Date) {
   }
 }
 
-function mondayOf(date: string) {
-  return addDaysIso(date, -((parseIsoDateUtc(date).getUTCDay() + 6) % 7))
-}
-
-async function loadTimetable(start: string, end: string) {
-  const endpoint = '/api/academic/my-timetable'
-  const weekStart = mondayOf(start)
-  const query = new URLSearchParams({ startDate: start, endDate: end, weekStart })
-  const first = await apiFetch<StudentTimetableResponse>(`${endpoint}?${query}`)
-  if (first.startDate && first.endDate) return first
-
-  const weeks: string[] = []
-  for (let week = addDaysIso(weekStart, 7); week <= end; week = addDaysIso(week, 7)) {
-    weeks.push(week)
-  }
-  const rest = await Promise.all(weeks.map((week) =>
-    apiFetch<StudentTimetableResponse>(`${endpoint}?weekStart=${week}`)))
-  return { ...first, sessions: [first, ...rest].flatMap((week) => week.sessions) }
+function timetableUrl(start: string, end: string, courseId: string) {
+  const query = new URLSearchParams({ startDate: start, endDate: end })
+  if (courseId) query.set('courseId', courseId)
+  return `/api/academic/my-timetable?${query}`
 }
 
 function sessionKey(session: TimetableSession) {
@@ -112,17 +98,15 @@ function sessionKey(session: TimetableSession) {
     `${session.scheduleId}-${getSessionDateIso(session)}-${session.time}-${session.sessionNumber ?? ''}`
 }
 
-function groupTimeline(data: StudentTimetableResponse | undefined, courseId: string) {
+function groupTimeline(data: StudentTimetableResponse | undefined) {
   const items = new Map<string, TimelineItem>()
   for (const session of data?.sessions ?? []) {
-    if (courseId && session.courseId !== courseId) continue
     if (getSessionBadgeInfo(session).kind === 'DRAFT') continue
     const date = getSessionDateIso(session)
     const key = `session-${sessionKey(session)}`
     if (date) items.set(key, { key, date, start: sessionTimes(session).start, session })
   }
   for (const deadline of data?.assignmentDeadlines ?? []) {
-    if (courseId && deadline.courseId !== courseId) continue
     const { date, start } = deadlineTime(deadline)
     const id = deadline.assignmentId || deadline.id
     const key = `deadline-${id}`
@@ -251,7 +235,7 @@ function TimelineRow({ item, open }: { item: TimelineItem; open: (session: Timet
                 {(deadline.scheduleCode || deadline.courseTitle) && <span className="truncate">· {[deadline.scheduleCode, deadline.courseTitle].filter(Boolean).join(' · ')}</span>}
               </p>
             </div>
-            <Link href={`/dashboard/assignments?id=${encodeURIComponent(deadline.assignmentId || deadline.id)}`}
+            <Link href={`${ROUTES.assignments}?id=${encodeURIComponent(deadline.assignmentId || deadline.id)}`}
               aria-label={`Xem bài: ${deadline.title}`}
               className={`${focus} ${accent} inline-flex min-h-11 shrink-0 items-center rounded-md px-1 text-[13px] font-semibold hover:underline`}>Xem bài</Link>
           </div>
@@ -355,30 +339,28 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
   const combineRanges = !compact && !disjoint
   const start = combineRanges && visibleMonth < today ? visibleMonth : today
   const end = combineRanges && monthEnd > weekEnd ? monthEnd : weekEnd
-  const extraMonth = disjoint ? visibleMonth : ''
-  const extraMonthEnd = disjoint ? monthEnd : ''
-  const requestKey = `${start}|${end}|${extraMonth}|${extraMonthEnd}|${retry}`
+  const firstUrl = timetableUrl(start, end, courseId)
+  const monthUrl = disjoint ? timetableUrl(visibleMonth, monthEnd, courseId) : ''
+  const requestKey = `${firstUrl}|${monthUrl}|${retry}`
   const current = request?.key === requestKey ? request : undefined
   const data = current?.data
   const pending = !current
-  const byDate = groupTimeline(data, courseId)
+  const byDate = groupTimeline(data)
   const timeline = [...byDate.entries()].filter(([date]) => selected ? date === selected : date >= today && date <= weekEnd)
   const activeSession = byDate.get(today)?.find(({ session }) => {
     if (!session) return false
     const state = sessionState(session, now)
     return state.ongoing && !state.cancelled
   })?.session
-  const apiNext = !courseId || data?.nextSession?.courseId === courseId ? data?.nextSession : undefined
+  const apiNext = data?.nextSession
   const next = activeSession ?? (apiNext && sessionState(apiNext, now).upcoming ? apiNext : timelineNext(byDate, now))
   const nextState = next ? sessionState(next, now) : null
   const showNext = next && nextState && !nextState.cancelled && (nextState.upcoming || nextState.ongoing)
   const notices = new Map<string, { title: string; status: string }>()
   for (const course of data?.unassignedCourses ?? []) {
-    if (courseId && course.courseId !== courseId) continue
     notices.set(course.courseId, { title: course.courseTitle, status: 'Đang chờ xếp lớp' })
   }
   for (const course of data?.unpublishedCourses ?? []) {
-    if (courseId && course.courseId !== courseId) continue
     notices.set(course.courseId, { title: course.courseTitle, status: 'Lịch chưa công bố' })
   }
 
@@ -392,8 +374,8 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
     const load = async () => {
       try {
         const [week, extra] = await Promise.all([
-          loadTimetable(start, end),
-          extraMonth ? loadTimetable(extraMonth, extraMonthEnd) : undefined,
+          apiFetch<StudentTimetableResponse>(firstUrl),
+          monthUrl ? apiFetch<StudentTimetableResponse>(monthUrl) : undefined,
         ])
         if (!active) return
         const options = new Map<string, StudentTimetableCourse>()
@@ -403,14 +385,7 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
         ]) {
           options.set(course.courseId, course)
         }
-        for (const session of [...week.sessions, ...(extra?.sessions ?? []), week.nextSession]) {
-          if (session?.courseId) options.set(session.courseId, { courseId: session.courseId, courseTitle: session.courseTitle })
-        }
-        setCourses((previous) => {
-          const known = new Map(previous.map((course) => [course.courseId, course]))
-          for (const [id, course] of options) known.set(id, course)
-          return [...known.values()]
-        })
+        if (week.courses || !courseId) setCourses([...options.values()])
         setRequest({
           key: requestKey,
           data: extra ? {
@@ -425,7 +400,7 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
     }
     void load()
     return () => { active = false }
-  }, [start, end, extraMonth, extraMonthEnd, requestKey])
+  }, [courseId, firstUrl, monthUrl, requestKey])
 
   const headingText = selected ? readableDate(selected) : '7 ngày tới'
   const displayTimeline: typeof timeline = []

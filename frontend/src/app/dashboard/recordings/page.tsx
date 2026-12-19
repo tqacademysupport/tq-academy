@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { teachesClass } from '@/lib/courseDelivery'
 
 interface RecordingItem {
   id: string
@@ -36,6 +37,10 @@ export default function RecordingsPage() {
   const { user, role } = useRole()
   const { courses } = useCourses()
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
+  // Giảng viên đăng được cho khóa mình phụ trách, hoặc khóa có lớp mình dạy riêng.
+  const ownCourses = role !== 'INSTRUCTOR'
+    ? courses
+    : courses.filter((c) => (user?.id && c.instructorId === user.id) || c.schedules?.some((s) => teachesClass(s, c, user?.id)))
 
   const [recordings, setRecordings] = useState<RecordingItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -100,6 +105,16 @@ export default function RecordingsPage() {
     }
   }, [])
 
+  const formCourse = courses.find((c) => c.id === courseId)
+  const formClasses = (formCourse?.schedules ?? []).filter(
+    (s) => role !== 'INSTRUCTOR' || teachesClass(s, formCourse!, user?.id)
+  )
+  // Không phụ trách khóa thì máy chủ chỉ cho đăng vào lớp mình dạy.
+  const classRequired = role === 'INSTRUCTOR' && formCourse?.instructorId !== user?.id
+  const formScheduleId = formClasses.some((s) => s.id === scheduleIdParam)
+    ? scheduleIdParam
+    : classRequired && formClasses.length === 1 ? formClasses[0].id : ''
+
   const sessionDateFilter = isStaff ? '' : dateParam
   const filteredRecordings = useMemo(() => recordings.filter((recording) => {
     if (selectedCourseFilter !== 'ALL' && recording.courseId !== selectedCourseFilter) return false
@@ -110,7 +125,9 @@ export default function RecordingsPage() {
 
   const openCreate = () => {
     setEditing(null)
-    setCourseId(selectedCourseFilter !== 'ALL' ? selectedCourseFilter : courses[0]?.id || '')
+    setCourseId(
+      ownCourses.some((c) => c.id === selectedCourseFilter) ? selectedCourseFilter : ownCourses[0]?.id || ''
+    )
     setTitle('')
     setSessionDate(dateParam || new Date().toISOString().slice(0, 10))
     setVideoUrl('')
@@ -148,7 +165,7 @@ export default function RecordingsPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           courseId,
-          scheduleId: scheduleIdParam || undefined,
+          scheduleId: editing ? undefined : formScheduleId || undefined,
           title,
           sessionDate,
           videoUrl,
@@ -203,7 +220,7 @@ export default function RecordingsPage() {
 
   const canModify = (rec: RecordingItem) => {
     if (role === 'ADMIN') return true
-    if (role === 'INSTRUCTOR' && (!rec.instructorId || rec.instructorId === user?.id)) return true
+    if (role === 'INSTRUCTOR' && rec.instructorId === user?.id) return ownCourses.some((c) => c.id === rec.courseId)
     return false
   }
 
@@ -212,30 +229,30 @@ export default function RecordingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="academy-page-title text-on-surface">
-            Video buổi học
+            Video buổi học (Recording)
           </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {isStaff
               ? 'Đăng lại video ghi hình các buổi học để học viên vắng mặt hoặc ôn bài có thể xem lại ngay.'
               : 'Xem lại toàn bộ video ghi hình các buổi học của lớp bạn đang theo học.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {courses.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto min-w-0">
+          {ownCourses.length > 0 && (
             <select
               value={selectedCourseFilter}
-              onChange={(e) => {
-                setSelectedCourseFilter(e.target.value)
+              onChange={(event) => {
+                setSelectedCourseFilter(event.target.value)
                 if (sessionDateFilter) {
                   setDateParam('')
                   setActiveVideo(null)
                 }
               }}
-              className="h-10 px-3.5 rounded-xl bg-surface border border-outline-variant text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
+              className="w-full sm:w-auto max-w-full min-w-0 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
             >
               <option value="ALL">Tất cả lớp học</option>
-              {courses.map((c) => (
+              {ownCourses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
                 </option>
@@ -246,7 +263,7 @@ export default function RecordingsPage() {
           {isStaff && (
             <button
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-sm font-bold"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold"
             >
               <span className="material-symbols-outlined text-[18px]">video_call</span>
               Đăng buổi Recording
@@ -269,13 +286,13 @@ export default function RecordingsPage() {
 
       {/* Active Embedded Video Player */}
       {activeVideo && (
-        <div className="bg-surface border border-outline-variant rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-outline-variant flex items-center justify-between gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-primary">
+              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 {activeVideo.courseTitle} · Ngày {activeVideo.sessionDate}
               </div>
-              <h2 className="text-base font-bold text-on-surface truncate">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
                 {activeVideo.title}
               </h2>
             </div>
@@ -284,13 +301,13 @@ export default function RecordingsPage() {
                 href={activeVideo.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 Mở tab mới
               </a>
               <button
                 onClick={() => setActiveVideo(null)}
-                className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface"
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -314,7 +331,7 @@ export default function RecordingsPage() {
                   href={activeVideo.videoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-primary px-4 py-2 rounded-lg text-sm font-semibold"
+                  className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-bold"
                 >
                   Mở video buổi học
                 </a>
@@ -331,7 +348,7 @@ export default function RecordingsPage() {
       )}
 
       {sessionDateFilter && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant px-4 py-2 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2 text-sm">
           <p className="font-semibold">Video ngày {sessionDateFilter.split('-').reverse().join('/')}</p>
           <button type="button" onClick={() => setDateParam('')}
             className="min-h-10 rounded-md px-2 font-semibold text-on-surface underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
@@ -351,7 +368,7 @@ export default function RecordingsPage() {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2">
           <span className="material-symbols-outlined text-5xl text-slate-400">video_library</span>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
-            Chưa có video buổi học nào
+            {sessionDateFilter ? 'Chưa có video cho buổi học này' : 'Chưa có video buổi học nào'}
           </h3>
           <p className="text-sm text-slate-500">
             {isStaff
@@ -364,39 +381,39 @@ export default function RecordingsPage() {
           {filteredRecordings.map((rec) => (
             <div
               key={rec.id}
-              className="bg-surface border border-outline-variant rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-primary/40 transition-colors"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-emerald-700/40 transition-colors"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container font-semibold truncate">
+                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold truncate">
                     {rec.courseTitle}
                   </span>
-                  <span className="text-on-surface-variant shrink-0">{rec.sessionDate}</span>
+                  <span className="text-slate-500 shrink-0">{rec.sessionDate}</span>
                 </div>
 
-                <h3 className="text-[15px] font-bold text-on-surface line-clamp-2">
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white line-clamp-2">
                   {rec.title}
                 </h3>
 
-                <div className="flex items-center gap-3 text-xs text-on-surface-variant">
+                <div className="flex items-center gap-3 text-xs text-slate-500">
                   <span>GV: {rec.instructorName}</span>
                   {rec.duration && <span>· {rec.duration}</span>}
                 </div>
 
                 {rec.summary && (
-                  <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
                     {rec.summary}
                   </p>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-outline-variant/70 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <button
                   onClick={() => {
                     setActiveVideo(rec)
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                   }}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-on-primary text-xs font-bold"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold"
                 >
                   <span className="material-symbols-outlined text-[16px]">play_circle</span>
                   Xem buổi học
@@ -452,18 +469,43 @@ export default function RecordingsPage() {
               {!editing && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Chọn lớp học *
+                    Khóa học *
                   </label>
                   <select
                     value={courseId}
-                    onChange={(e) => setCourseId(e.target.value)}
+                    onChange={(e) => {
+                      setCourseId(e.target.value)
+                      setScheduleIdParam('')
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
                     required
                   >
                     <option value="">-- Chọn khóa học --</option>
-                    {courses.map((c) => (
+                    {ownCourses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {!editing && formCourse && (formClasses.length > 0 || classRequired) && (
+                <div>
+                  <label htmlFor="recording-class" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Lớp học{classRequired ? ' *' : ''}
+                  </label>
+                  <select
+                    id="recording-class"
+                    value={formScheduleId}
+                    onChange={(e) => setScheduleIdParam(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                    required={classRequired}
+                  >
+                    <option value="">{classRequired ? '-- Chọn lớp --' : 'Cả khóa (không gắn lớp)'}</option>
+                    {formClasses.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {[s.name, s.days, s.time].filter(Boolean).join(' · ')}
                       </option>
                     ))}
                   </select>
@@ -561,7 +603,7 @@ export default function RecordingsPage() {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-sm font-bold disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold disabled:opacity-50"
                 >
                   {isSaving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Đăng buổi Recording'}
                 </button>

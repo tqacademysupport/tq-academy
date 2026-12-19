@@ -14,6 +14,7 @@ model User {
   name                    String
   email                   String                      @unique
   phone                   String?
+  studentCode             String?                     @unique
   password                String
   balance                 Float                       @default(0)
   role                    String                      @default("USER")
@@ -57,8 +58,19 @@ model User {
   assessmentAuditLogs     AssessmentAuditLog[]        @relation("AssessmentActor")
   authoredStudyDocuments  StudyDocument[]             @relation("StudyDocumentAuthor")
   userNotifications       UserNotification[]
+  notificationReads       NotificationRead[]
   announcementsCreated    Announcement[]              @relation("AnnouncementAuthor")
   sessionAttendances      SessionAttendance[]
+  assignmentSubmissions   AssignmentSubmission[]
+  gradedSubmissions       AssignmentSubmission[]      @relation("SubmissionGrader")
+  sessionCompletions      SessionCompletion[]
+  teachingSchedules       Schedule[]                  @relation("ScheduleTeacher")
+  cartItems               CartItem[]
+  courseOrders            CourseOrder[]
+  voucherRedemptions      VoucherRedemption[]
+  courseReviews           CourseReview[]
+  discussions             Discussion[]
+  discussionPosts         DiscussionPost[]
 
   @@index([role])
   @@index([createdAt])
@@ -141,9 +153,27 @@ model Transaction {
   @@index([type, createdAt])
 }
 
+model CourseCategory {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  orderNo     Int      @default(0)
+  isActive    Boolean  @default(true)
+  courses     Course[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, orderNo])
+}
+
 model Course {
   id             String          @id @default(uuid())
   title          String
+  slug           String?         @unique
+  categoryId     String?
+  category       CourseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  codePrefix     String          @default("")
   instructor     String
   instructorId   String?
   type           String // 'single' or 'combo'
@@ -153,6 +183,7 @@ model Course {
   originalPrice  Float
   salePrice      Float
   status         String // 'active' or 'inactive'
+  deliveryMode   String          @default("LIVE") // SELF_PACED | LIVE | BLENDED
   thumbnail      String
   videoDemo      String?
   description    String?
@@ -164,8 +195,13 @@ model Course {
   enrollments    Enrollment[]
   classes        AcademicClass[]
   subjects       CourseSubject[]
+  chapters       Chapter[]
   lessonItems    Lesson[]
   studyDocuments StudyDocument[]
+  cartItems      CartItem[]
+  orderItems     CourseOrderItem[]
+  reviews        CourseReview[]
+  discussions    Discussion[]
   exams          Exam[]
   announcements  Announcement[]
   createdAt      DateTime        @default(now())
@@ -173,6 +209,7 @@ model Course {
 
   @@index([status, createdAt])
   @@index([instructorId, status])
+  @@index([categoryId, status])
 }
 
 model Schedule {
@@ -186,10 +223,14 @@ model Schedule {
   time           String
   meetLink       String
   code           String   @default("")
+  totalSessions  Int      @default(0)
+  scheduleConfig String   @default("")
   semester       String   @default("HK1-2026")
   shiftType      String   @default("TOI")
   room           String   @default("Online · Google Meet")
   instructorName String   @default("")
+  teacherId      String?
+  teacher        User?    @relation("ScheduleTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
   maxStudents    Int      @default(30)
   status         String   @default("OPEN")
   note           String   @default("")
@@ -199,12 +240,105 @@ model Schedule {
   updatedAt      DateTime @default(now()) @updatedAt
   overrides      ScheduleSessionOverride[]
   attendances    SessionAttendance[]
+  sessions       ClassSession[]
+  assignments    ClassAssignment[]
+  sessionCompletions SessionCompletion[]
+  studyDocuments StudyDocument[]
+  cartItems      CartItem[]
+  orderItems     CourseOrderItem[]
+  discussions    Discussion[]
 
   @@index([courseId])
   @@index([courseId, status])
+  @@index([courseId, code])
+  @@index([teacherId])
   @@index([semester])
   @@index([shiftType])
   @@index([isPublished])
+}
+
+model ClassSession {
+  id             String   @id @default(uuid())
+  scheduleId     String
+  schedule       Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  sessionNumber  Int      @default(1)
+  title          String   @default("")
+  sessionDate    String
+  startTime      String
+  endTime        String
+  meetLink       String   @default("")
+  room           String   @default("")
+  status         String   @default("SCHEDULED") // SCHEDULED | RESCHEDULED | MAKEUP | CANCELLED
+  originalDate   String   @default("")
+  note           String   @default("")
+  isCustomEdited Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([scheduleId, sessionDate])
+  @@index([sessionDate])
+}
+
+model ClassTransferLog {
+  id             String   @id @default(uuid())
+  enrollmentId   String
+  userId         String
+  courseId       String
+  fromScheduleId String?
+  toScheduleId   String
+  reason         String   @default("")
+  transferredBy  String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([enrollmentId, createdAt])
+}
+
+model ClassAssignment {
+  id            String                 @id @default(uuid())
+  scheduleId    String
+  schedule      Schedule               @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  courseId      String
+  sessionId     String?
+  title         String
+  description   String                 @default("")
+  attachmentUrl String                 @default("")
+  dueAt         DateTime
+  allowLate     Boolean                @default(true)
+  isPublished   Boolean                @default(true)
+  createdById   String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  submissions   AssignmentSubmission[]
+
+  @@index([scheduleId, dueAt])
+  @@index([courseId, dueAt])
+}
+
+model AssignmentSubmission {
+  id            String          @id @default(uuid())
+  assignmentId  String
+  assignment    ClassAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduleId    String
+  contentText   String          @default("")
+  submissionUrl String          @default("")
+  status        String          @default("SUBMITTED") // SUBMITTED | LATE | GRADED
+  grade         String          @default("")
+  score         Float?
+  maxScore      Float?
+  feedback      String          @default("")
+  gradedById    String?
+  gradedBy      User?           @relation("SubmissionGrader", fields: [gradedById], references: [id], onDelete: SetNull)
+  gradedAt      DateTime?
+  submittedAt   DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([assignmentId, userId])
+  @@index([userId, submittedAt])
+  @@index([assignmentId, status])
+  @@index([gradedById])
 }
 
 model SessionAttendance {
@@ -243,6 +377,32 @@ model ScheduleSessionOverride {
   @@index([sessionDate])
 }
 
+model SessionCompletion {
+  id              String     @id @default(uuid())
+  enrollmentId    String
+  enrollment      Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  courseId        String
+  scheduleId      String
+  schedule        Schedule   @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId       String?
+  sessionNumber   Int?
+  sessionDate     String     // YYYY-MM-DD (Asia/Ho_Chi_Minh)
+  curriculumIndex Int?
+  status          String     @default("VERIFIED") // VERIFIED | REVOKED
+  verifiedById    String
+  verifiedByName  String     @default("")
+  verifiedAt      DateTime   @default(now())
+  note            String     @default("")
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @default(now()) @updatedAt
+
+  @@unique([enrollmentId, scheduleId, sessionDate])
+  @@index([scheduleId, sessionDate])
+  @@index([userId, courseId, status])
+}
+
 model Enrollment {
   id                         String           @id @default(uuid())
   courseId                   String
@@ -259,6 +419,8 @@ model Enrollment {
   updatedAt                  DateTime         @updatedAt
   classEnrollment            ClassEnrollment?
   lessonProgress             LessonProgress[]
+  sessionCompletions         SessionCompletion[]
+  courseOrderItem            CourseOrderItem?
 
   @@unique([courseId, userId])
   @@index([userId, createdAt])
@@ -289,7 +451,7 @@ model Post {
   content   String
   thumbnail String
   views     Int      @default(0)
-  status    String   @default("Báº£n nhÃ¡p")
+  status    String   @default("Bản nháp")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -303,6 +465,7 @@ model Notification {
   type       String             @default("ADMIN") // Ä�á»ƒ phÃ¢n biá»‡t vá»›i thÃ´ng bÃ¡o tá»± Ä‘á»™ng (náº¿u cáº§n sau nÃ y)
   createdAt  DateTime           @default(now())
   recipients UserNotification[]
+  reads      NotificationRead[]
 
   @@index([createdAt])
   @@index([type, createdAt])
@@ -320,15 +483,110 @@ model Voucher {
   validFrom     DateTime
   validTo       DateTime
   applicableTo  String   @default("ALL") // 'ALL', 'SERVICES', 'COURSES', or specific IDs
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  isActive      Boolean             @default(true)
+  redemptions   VoucherRedemption[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+}
+
+model CartItem {
+  id         String    @id @default(uuid())
+  userId     String
+  courseId   String
+  scheduleId String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course     Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schedule   Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, courseId])
+  @@index([userId, updatedAt])
+}
+
+model CourseOrder {
+  id                String             @id @default(uuid())
+  orderCode         Int                @unique
+  userId            String
+  status            String             @default("PENDING") // PENDING | PAID | CANCELLED | EXPIRED | FAILED | NEEDS_REVIEW
+  paymentMethod     String             @default("PAYOS")   // PAYOS | MANUAL
+  subtotalVnd       Int
+  discountVnd       Int                @default(0)
+  totalVnd          Int
+  voucherCode       String?
+  idempotencyKey    String?            @unique
+  checkoutUrl       String?
+  qrCode            String?
+  paymentLinkId     String?
+  note              String             @default("")
+  paidAt            DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items             CourseOrderItem[]
+  payments          Payment[]
+  voucherRedemption VoucherRedemption?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model CourseOrderItem {
+  id           String      @id @default(uuid())
+  orderId      String
+  courseId     String
+  scheduleId   String?
+  enrollmentId String?     @unique
+  courseTitle  String
+  scheduleName String?
+  deliveryMode String      @default("LIVE")
+  unitPriceVnd Int
+  createdAt    DateTime    @default(now())
+  order        CourseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  course       Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schedule     Schedule?   @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  enrollment   Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, courseId])
+  @@index([courseId])
+}
+
+model Payment {
+  id            String      @id @default(uuid())
+  orderId       String
+  provider      String      @default("PAYOS")
+  providerTxnId String
+  amountVnd     Int
+  status        String      @default("PENDING") // PENDING | SUCCEEDED | FAILED | REFUNDED
+  rawPayload    String      @default("")
+  paidAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  order         CourseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerTxnId])
+  @@index([orderId, status])
+}
+
+model VoucherRedemption {
+  id          String      @id @default(uuid())
+  voucherId   String
+  userId      String
+  orderId     String      @unique
+  discountVnd Int
+  createdAt   DateTime    @default(now())
+  voucher     Voucher     @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order       CourseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([voucherId, userId])
 }
 
 model Resource {
   id           String   @id @default(uuid())
   name         String
-  category     String   @default("KhÃ¡c")
+  category     String   @default("Khác")
   iconPlatform String?
   description  String?
   thumbnail    String?
@@ -349,7 +607,7 @@ model Resource {
 model ResourceVariant {
   id          String          @id @default(uuid())
   resourceId  String
-  name        String          @default("Máº·c Ä‘á»‹nh")
+  name        String          @default("Mặc định")
   importPrice Float           @default(0)
   price       Float
   stockData   String          @default("")
@@ -464,6 +722,7 @@ model StudyDocument {
   category       String   @default("Giáo trình") // Giáo trình, Slide bài giảng, Bài tập thực hành, Tài liệu tham khảo, Biểu mẫu
   courseId       String?
   courseTitle    String?
+  scheduleId     String?
   lessonId       String?
   uploadedFileId String?
   documentKey    String?
@@ -481,6 +740,7 @@ model StudyDocument {
   updatedAt      DateTime @updatedAt
 
   course       Course?         @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  schedule     Schedule?       @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
   lesson       Lesson?         @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   uploadedFile UploadedFile?   @relation(fields: [uploadedFileId], references: [id], onDelete: SetNull)
   author       User?           @relation("StudyDocumentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
@@ -489,6 +749,7 @@ model StudyDocument {
 
   @@unique([documentKey, version])
   @@index([courseId, category, createdAt])
+  @@index([courseId, scheduleId])
   @@index([lessonId])
   @@index([accessLevel, createdAt])
   @@index([authorId])
@@ -634,40 +895,64 @@ model ClassEnrollment {
   @@index([classId, status])
 }
 
-model Lesson {
-  id              String           @id @default(uuid())
-  courseId        String
-  subjectId       String?
-  title           String
-  summary         String?
-  content         String?
-  orderNo         Int
-  durationMinutes Int?
-  status          String           @default("DRAFT")
-  publishedAt     DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  course          Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  subject         Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
-  studyDocuments  StudyDocument[]
-  progressRecords LessonProgress[]
+model Chapter {
+  id          String   @id @default(uuid())
+  courseId    String
+  title       String
+  description String?
+  orderNo     Int
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
 
   @@unique([courseId, orderNo])
+  @@index([courseId, isPublished, orderNo])
+}
+
+model Lesson {
+  id               String           @id @default(uuid())
+  courseId         String
+  chapterId        String?
+  subjectId        String?
+  title            String
+  summary          String?
+  content          String?
+  videoUrl         String?
+  videoDurationSec Int?
+  isPreview        Boolean          @default(false)
+  orderNo          Int
+  durationMinutes  Int?
+  status           String           @default("DRAFT")
+  publishedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  course           Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chapter          Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  subject          Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  studyDocuments   StudyDocument[]
+  progressRecords  LessonProgress[]
+  discussions      Discussion[]
+
+  @@unique([courseId, orderNo])
+  @@index([chapterId, orderNo])
   @@index([subjectId])
   @@index([courseId, status])
 }
 
 model LessonProgress {
-  id           String     @id @default(uuid())
-  enrollmentId String
-  lessonId     String
-  status       String     @default("NOT_STARTED")
-  progress     Int        @default(0)
-  startedAt    DateTime?
-  completedAt  DateTime?
-  updatedAt    DateTime   @updatedAt
-  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  id              String     @id @default(uuid())
+  enrollmentId    String
+  lessonId        String
+  status          String     @default("NOT_STARTED")
+  progress        Int        @default(0)
+  lastPositionSec Int        @default(0)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  updatedAt       DateTime   @updatedAt
+  enrollment      Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson          Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@unique([enrollmentId, lessonId])
   @@index([lessonId, status])
@@ -1028,6 +1313,93 @@ model UserNotification {
 
   @@id([notificationId, userId])
   @@index([userId, readAt, createdAt])
+}
+
+model NotificationRead {
+  notificationId String
+  userId         String
+  readAt         DateTime     @default(now())
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([userId, readAt])
+}
+
+model NotificationOutbox {
+  id          String    @id @default(uuid())
+  dedupeKey   String    @unique
+  eventType   String
+  recipientId String?
+  toEmail     String?
+  subject     String    @default("")
+  title       String    @default("")
+  content     String    @default("")
+  htmlBody    String    @default("")
+  courseId    String?
+  status      String    @default("PENDING") // PENDING | SENT | FAILED
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  lastError   String?
+  nextRetryAt DateTime  @default(now())
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, nextRetryAt])
+  @@index([eventType, createdAt])
+}
+
+model CourseReview {
+  id        String   @id @default(uuid())
+  courseId  String
+  userId    String
+  rating    Int
+  comment   String   @default("")
+  status    String   @default("APPROVED") // APPROVED | HIDDEN
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, userId])
+  @@index([courseId, status, createdAt])
+}
+
+model Discussion {
+  id         String           @id @default(uuid())
+  courseId   String
+  scheduleId String?
+  lessonId   String?
+  authorId   String
+  title      String
+  content    String
+  isResolved Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  course     Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schedule   Schedule?        @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  lesson     Lesson?          @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  author     User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  posts      DiscussionPost[]
+
+  @@index([courseId, createdAt])
+  @@index([lessonId, createdAt])
+  @@index([scheduleId, createdAt])
+}
+
+model DiscussionPost {
+  id                String     @id @default(uuid())
+  discussionId      String
+  authorId          String
+  content           String
+  isInstructorReply Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  discussion        Discussion @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+  author            User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([discussionId, createdAt])
 }
 
 model ActivityLog {

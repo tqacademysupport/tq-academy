@@ -83,6 +83,7 @@ export default function AdminSettingsPage() {
     videoLink: '',
     copyright: '',
     maintenance_mode: 'false',
+    affiliate_enabled: 'false',
   });
 
   const [contactSettings, setContactSettings] = useState({
@@ -121,11 +122,7 @@ export default function AdminSettingsPage() {
     });
 
   const [discountSettings, setDiscountSettings] = useState({
-    discount_HOC_VIEN: '10',
-    discount_DAI_LY_1: '15',
-    discount_DAI_LY_2: '20',
-    discount_DAI_LY_3: '25',
-    discount_DAI_LY_4: '30'
+    discount_HOC_VIEN: '10'
   });
 
   // Landing page dynamic sections
@@ -134,9 +131,9 @@ export default function AdminSettingsPage() {
     title2: '',
     subtitle: '',
     features: [
-      { icon: 'dashboard', color: 'text-secondary', title: 'Quản trị tập trung', desc: 'Hệ thống hóa mọi tương tác từ các nền tảng vào một màn hình duy nhất.' },
-      { icon: 'analytics', color: 'text-primary', title: 'Phân tích chuyên sâu', desc: 'Theo dõi chỉ số hiệu quả chiến dịch với biểu đồ và báo cáo chi tiết.' },
-      { icon: 'groups', color: 'text-primary', title: 'Phân quyền linh hoạt', desc: 'Quản lý không gian làm việc độc lập cho chi nhánh và đại lý.' }
+      { icon: 'dashboard', color: 'text-secondary', title: 'Học tập tập trung', desc: 'Lịch học, tài liệu và video buổi học ở cùng một nơi.' },
+      { icon: 'analytics', color: 'text-primary', title: 'Theo dõi tiến độ', desc: 'Xem tiến độ từng buổi học và bài tập.' },
+      { icon: 'groups', color: 'text-primary', title: 'Phân quyền theo vai trò', desc: 'Không gian riêng cho học viên, giảng viên và ban đào tạo.' }
     ] as any[]
   });
 
@@ -163,9 +160,9 @@ export default function AdminSettingsPage() {
     title: 'Dịch vụ cung cấp',
     desc: 'Mở rộng phễu khách hàng trên các nền tảng mạng xã hội tỷ người dùng.',
     list: [
-      { icon: 'play_circle', color: 'text-[#00f2fe]', title: 'TikTok Ads', desc: 'Bắt trend thần tốc. Phân phối video viral đến hàng triệu Gen Z và Millennials.', glow: 'rgba(0,242,254,0.1)', link: '/dashboard/tiktok' },
-      { icon: 'thumb_up', color: 'text-[#1877F2]', title: 'Facebook Ads', desc: 'Tối ưu chi phí chuyển đổi (CPA). Re-targeting chính xác từng tệp khách truy cập.', glow: 'rgba(24,119,242,0.1)', link: '/dashboard/facebook' },
-      { icon: 'search', color: 'text-[#EA4335]', title: 'Google SEO & Ads', desc: 'Chiếm lĩnh Top 1 Google. Đón đầu nhu cầu tìm kiếm của khách hàng có ý định mua cao.', glow: 'rgba(234,67,53,0.1)', link: '/dashboard/google' }
+      { icon: 'play_circle', color: 'text-[#00f2fe]', title: 'TikTok Ads', desc: 'Bắt trend thần tốc. Phân phối video viral đến hàng triệu Gen Z và Millennials.', glow: 'rgba(0,242,254,0.1)', link: '/academy' },
+      { icon: 'thumb_up', color: 'text-[#1877F2]', title: 'Facebook Ads', desc: 'Tối ưu chi phí chuyển đổi (CPA). Re-targeting chính xác từng tệp khách truy cập.', glow: 'rgba(24,119,242,0.1)', link: '/academy' },
+      { icon: 'search', color: 'text-[#EA4335]', title: 'Google SEO & Ads', desc: 'Chiếm lĩnh Top 1 Google. Đón đầu nhu cầu tìm kiếm của khách hàng có ý định mua cao.', glow: 'rgba(234,67,53,0.1)', link: '/academy' }
     ] as any[]
   });
 
@@ -210,17 +207,14 @@ export default function AdminSettingsPage() {
           slogan: data.footer_desc || '',
           copyright: data.footer_copyright || '',
           maintenance_mode: data.maintenance_mode || 'false',
+          affiliate_enabled: data.affiliate_enabled === 'true' ? 'true' : 'false',
         });
         setUiSettings({
           logo: data.ui_logo || '',
           favicon: data.ui_favicon || ''
         });
         setDiscountSettings({
-          discount_HOC_VIEN: data.discount_HOC_VIEN || '10',
-          discount_DAI_LY_1: data.discount_DAI_LY_1 || '15',
-          discount_DAI_LY_2: data.discount_DAI_LY_2 || '20',
-          discount_DAI_LY_3: data.discount_DAI_LY_3 || '25',
-          discount_DAI_LY_4: data.discount_DAI_LY_4 || '30'
+          discount_HOC_VIEN: data.discount_HOC_VIEN || '10'
         });
         setLoginSettings(prev => ({
           title1: data.login_title1 !== undefined ? data.login_title1 : prev.title1,
@@ -318,6 +312,7 @@ export default function AdminSettingsPage() {
         footer_desc: homeSettings.slogan,
         footer_copyright: homeSettings.copyright,
         maintenance_mode: homeSettings.maintenance_mode,
+        affiliate_enabled: homeSettings.affiliate_enabled,
         ui_logo: uiSettings.logo,
         ui_favicon: uiSettings.favicon,
         telegram_bot_token: telegramSettings.telegram_bot_token,
@@ -333,10 +328,6 @@ export default function AdminSettingsPage() {
         contact_address: contactSettings.address,
         contact_working_hours: contactSettings.working_hours,
         discount_HOC_VIEN: discountSettings.discount_HOC_VIEN,
-        discount_DAI_LY_4: discountSettings.discount_DAI_LY_4,
-        discount_DAI_LY_3: discountSettings.discount_DAI_LY_3,
-        discount_DAI_LY_2: discountSettings.discount_DAI_LY_2,
-        discount_DAI_LY_1: discountSettings.discount_DAI_LY_1,
         login_title1: loginSettings.title1,
         login_title2: loginSettings.title2,
         login_subtitle: loginSettings.subtitle,
@@ -352,7 +343,7 @@ export default function AdminSettingsPage() {
         home_stats_users: homeStats.users,
         home_stats_growth: homeStats.growth
       };
-      await Promise.all([
+      const responses = await Promise.all([
         fetch('/api/admin/settings', {
           method: 'PUT',
           headers: {
@@ -375,6 +366,7 @@ export default function AdminSettingsPage() {
       ]);
       invalidateClientCache('/api/settings');
       invalidateClientCache('/api/pages/home-furniro');
+      if (responses.some(res => !res.ok)) throw new Error('save failed');
       MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu toàn bộ cấu hình & giao diện!' })
     } catch (err) {
       MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể lưu cài đặt' });
@@ -534,6 +526,27 @@ export default function AdminSettingsPage() {
                 </div>
                 <p className="text-sm text-orange-400/80 mt-2">Khi bật, tất cả người dùng (trừ Admin) sẽ bị chuyển hướng đến trang Bảo trì hệ thống.</p>
               </div>
+              <div className="space-y-2 p-4 rounded-xl bg-surface-variant/30 border border-outline-variant/30 mb-6">
+                <div className="flex items-center justify-between gap-4">
+                  <label htmlFor="affiliate-enabled" className="text-base font-bold text-on-surface flex items-center gap-2 cursor-pointer">
+                    <span className="material-symbols-outlined" aria-hidden="true">handshake</span>
+                    Chương trình tiếp thị liên kết
+                  </label>
+                  <label className="relative inline-flex shrink-0 items-center cursor-pointer">
+                    <input
+                      id="affiliate-enabled"
+                      type="checkbox"
+                      role="switch"
+                      aria-describedby="affiliate-enabled-hint"
+                      className="sr-only peer"
+                      checked={homeSettings.affiliate_enabled === 'true'}
+                      onChange={(e) => setHomeSettings({...homeSettings, affiliate_enabled: e.target.checked ? 'true' : 'false'})}
+                    />
+                    <div className="w-11 h-6 bg-surface-variant peer-focus-visible:ring-2 peer-focus-visible:ring-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                  </label>
+                </div>
+                <p id="affiliate-enabled-hint" className="text-sm text-on-surface-variant mt-2">Mặc định đang tắt. Khi bật, học viên thấy mục giới thiệu trong menu và dùng được chương trình. Nhấn &quot;Lưu thay đổi&quot; để áp dụng.</p>
+              </div>
               <div className="space-y-2">
                 <label className="text-sm font-label-sm text-on-surface">Slogan</label>
                 <RichTextEditor 
@@ -559,7 +572,7 @@ export default function AdminSettingsPage() {
                   value={homeSettings.copyright}
                   onChange={(e) => setHomeSettings({...homeSettings, copyright: e.target.value})}
                   className="input-glass w-full text-on-surface placeholder-white/30"
-                  placeholder="VD: © 2024 TQ MEDIA. Tất cả quyền được bảo lưu."
+                  placeholder="VD: © 2026 TQ Academy. Tất cả quyền được bảo lưu."
                 />
               </div>
             </div>

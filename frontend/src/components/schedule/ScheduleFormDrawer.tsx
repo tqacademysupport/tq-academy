@@ -17,8 +17,12 @@ import {
   generatePreviewSessions,
   getTodayVnIso,
   invalidateAllScheduleCaches,
+  isScheduleNeedingClassAssignment,
   parseTimeRange,
 } from './types'
+import ClassTeacherSelect from './ClassTeacherSelect'
+import { useRole } from '@/context/RoleContext'
+import { teachableCourses } from '@/lib/teachableCourses'
 
 interface ScheduleFormDrawerProps {
   open: boolean
@@ -64,6 +68,15 @@ export default function ScheduleFormDrawer({
   const [room, setRoom] = useState('Online · Google Meet')
   const [meetLink, setMeetLink] = useState('')
   const [instructorName, setInstructorName] = useState('')
+  const [teacherId, setTeacherId] = useState('')
+  const { role, user } = useRole()
+  const isAdmin = role === 'ADMIN'
+  const initialTeacherId = (mode === 'edit' && initialSchedule?.teacherId) || ''
+  // Tạo lớp mới cần quyền phụ trách khóa; sửa lớp giữ đủ danh sách để hiện đúng khóa.
+  const courseOptions = useMemo(
+    () => (mode === 'create' ? teachableCourses(courses, role, user?.id) : courses),
+    [mode, courses, role, user?.id]
+  )
   const [maxStudents, setMaxStudents] = useState('30')
   const [status, setStatus] = useState<ScheduleStatus>('OPEN')
   const [note, setNote] = useState('')
@@ -96,12 +109,15 @@ export default function ScheduleFormDrawer({
       setRoom(initialSchedule.room || 'Online · Google Meet')
       setMeetLink(initialSchedule.meetLink || '')
       setInstructorName(initialSchedule.instructorName || '')
+      setTeacherId(initialSchedule.teacherId || '')
       setMaxStudents(String(initialSchedule.maxStudents || 30))
       setStatus(initialSchedule.status || 'OPEN')
       setNote(initialSchedule.note || '')
     } else {
       const today = getTodayVnIso()
-      setCourseId(defaultCourseId || courses[0]?.id || '')
+      setCourseId(
+        courseOptions.some((c) => c.id === defaultCourseId) ? defaultCourseId : courseOptions[0]?.id || ''
+      )
       setCode('')
       setName('')
       setSemester(defaultSemester || 'HK1-2026')
@@ -114,11 +130,12 @@ export default function ScheduleFormDrawer({
       setRoom('Online · Google Meet')
       setMeetLink('')
       setInstructorName('')
+      setTeacherId('')
       setMaxStudents('30')
       setStatus('OPEN')
       setNote('')
     }
-  }, [open, mode, initialSchedule, courses, defaultCourseId, defaultSemester])
+  }, [open, mode, initialSchedule, courseOptions, defaultCourseId, defaultSemester])
 
   const selectedCourse = useMemo(
     () => courses.find((c) => c.id === courseId) || null,
@@ -138,6 +155,22 @@ export default function ScheduleFormDrawer({
         .filter(Boolean),
     [days]
   )
+
+  const startTimeOptions = useMemo(() => {
+    if (startTime && !TIME_SLOTS_15M.includes(startTime)) {
+      return [...TIME_SLOTS_15M, startTime].sort()
+    }
+    return TIME_SLOTS_15M
+  }, [startTime])
+
+  const endTimeOptions = useMemo(() => {
+    if (endTime && !TIME_SLOTS_15M.includes(endTime)) {
+      return [...TIME_SLOTS_15M, endTime].sort()
+    }
+    return TIME_SLOTS_15M
+  }, [endTime])
+
+  const isLegacyClass = mode === 'edit' && isScheduleNeedingClassAssignment(initialSchedule)
 
   const previewResult = useMemo(
     () => generatePreviewSessions(days, composedTime, startDate, endDate, 120),
@@ -220,6 +253,8 @@ export default function ScheduleFormDrawer({
         room: room.trim() || 'Online · Google Meet',
         meetLink: meetLink.trim(),
         instructorName: instructorName.trim(),
+        // Không gửi teacherId khi không đổi để máy chủ giữ nguyên phân công.
+        ...(isAdmin && teacherId !== initialTeacherId ? { teacherId: teacherId || null } : {}),
         maxStudents: maxNum,
         status,
         note: note.trim(),
@@ -296,13 +331,27 @@ export default function ScheduleFormDrawer({
 
         {/* Body */}
         <form id="schedule-drawer-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+          {isLegacyClass && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200">
+              <span className="material-symbols-outlined text-[18px] shrink-0 text-amber-600 dark:text-amber-400">
+                warning
+              </span>
+              <div>
+                <p className="font-bold">Ca học cũ cần gán mã lớp &amp; lịch chuẩn</p>
+                <p className="mt-0.5 leading-relaxed">
+                  Ngày giờ, phòng học và Link Meet hiện có đã được giữ nguyên. Hãy bổ sung mã lớp hoặc thứ học rồi lưu lại để đồng bộ lên Thời khóa biểu.
+                </p>
+              </div>
+            </div>
+          )}
+
           {conflictError && (
             <div className="flex items-start gap-3 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/40 p-3.5 text-sm text-rose-800 dark:text-rose-200">
               <span className="material-symbols-outlined text-[20px] shrink-0 text-rose-600 dark:text-rose-400">
                 event_busy
               </span>
               <div>
-                <p className="font-bold">Trùng lịch giảng viên</p>
+                <p className="font-bold">Trùng lịch hoặc dữ liệu lớp</p>
                 <p className="text-xs mt-0.5 leading-relaxed">{conflictError}</p>
               </div>
             </div>
@@ -329,7 +378,7 @@ export default function ScheduleFormDrawer({
                 className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary disabled:opacity-60"
               >
                 <option value="">-- Chọn khóa học --</option>
-                {courses.map((c) => (
+                {courseOptions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.title} {c.instructor ? `(GV: ${c.instructor})` : ''}
                   </option>
@@ -387,17 +436,33 @@ export default function ScheduleFormDrawer({
               <label className="block text-xs font-semibold text-on-surface mb-1.5">
                 Giảng viên phụ trách
               </label>
-              <input
-                type="text"
-                value={instructorName}
-                onChange={(e) => setInstructorName(e.target.value)}
-                placeholder={
-                  selectedCourse?.instructor
-                    ? `Mặc định: ${selectedCourse.instructor}`
-                    : 'Nhập tên giảng viên'
-                }
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary"
-              />
+              {isAdmin && (
+                <ClassTeacherSelect
+                  value={teacherId}
+                  onChange={(id) => {
+                    setTeacherId(id)
+                    if (id !== initialTeacherId) setInstructorName('')
+                    else setInstructorName(initialSchedule?.instructorName || '')
+                  }}
+                  courseInstructor={selectedCourse?.instructor}
+                  currentName={initialSchedule?.instructorName}
+                  className="mb-2 w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+              )}
+              {!(isAdmin && teacherId) && (
+                <input
+                  type="text"
+                  value={instructorName}
+                  readOnly={!isAdmin && Boolean(teacherId)}
+                  onChange={(e) => setInstructorName(e.target.value)}
+                  placeholder={
+                    selectedCourse?.instructor
+                      ? `Mặc định: ${selectedCourse.instructor}`
+                      : 'Nhập tên giảng viên'
+                  }
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+              )}
             </div>
           </div>
 
@@ -462,7 +527,7 @@ export default function ScheduleFormDrawer({
                   onChange={(e) => setStartTime(e.target.value)}
                   className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 >
-                  {TIME_SLOTS_15M.map((slot) => (
+                  {startTimeOptions.map((slot) => (
                     <option key={slot} value={slot}>
                       {slot}
                     </option>
@@ -478,7 +543,7 @@ export default function ScheduleFormDrawer({
                   onChange={(e) => setEndTime(e.target.value)}
                   className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 >
-                  {TIME_SLOTS_15M.map((slot) => (
+                  {endTimeOptions.map((slot) => (
                     <option key={slot} value={slot}>
                       {slot}
                     </option>

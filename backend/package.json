@@ -1,5 +1,5 @@
 {
-  "name": "tqmedia-backend",
+  "name": "tqacademy-backend",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -8,6 +8,16 @@
     "start": "tsx src/server.ts",
     "test:auth": "tsx src/security/authClaims.test.ts",
     "test:google": "tsx src/security/googleLogin.test.ts",
+    "test:payos": "tsx src/payments/payos.test.ts",
+    "test:p01b": "tsx scripts/p01b.test.ts",
+    "test:l6l8": "tsx scripts/l6-l8.test.ts",
+    "test:p02": "tsx scripts/p02.test.ts",
+    "test:p03": "tsx scripts/p03-orders.test.ts",
+    "test:step2": "tsx scripts/step2-lms.test.ts",
+    "test:step3": "tsx scripts/step3-checkout-payos.test.ts",
+    "test:step4": "tsx scripts/step4-notifications-outbox.test.ts",
+    "test:step5": "tsx scripts/step5-exams-qa-reviews.test.ts",
+    "test:step6": "tsx scripts/step6-storefront-admin-ops.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
@@ -51,6 +61,7 @@
     "@types/qrcode": "^1.5.6",
     "node-ssh": "^13.2.1",
     "prisma": "^5.22.0",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
   }

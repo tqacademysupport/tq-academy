@@ -137,6 +137,12 @@
 .tqs-cart .tqs-price { display:block; }
 .tqs-cart h3 a:hover,.tqs-cart p a:hover { color:var(--accent); }
 .tqs-link { color:var(--green); font-weight:600; }
+.tqs-btn:disabled { opacity:.55; cursor:not-allowed; }
+.tqs-choice { display:flex; flex-direction:column; gap:6px; margin-top:10px; font-size:12px; color:var(--muted); }
+.tqs-choice .tqs-field { width:100%; }
+.tqs .tqs-error,.tqs .tqs-success { margin-top:8px; font-size:13px; font-weight:600; }
+.tqs .tqs-error { color:#c92a2a; }
+.tqs .tqs-success { color:#2b8a3e; }
 
 /* Footer */
 .tqs.tqs-footer { background:#122a25; color:#b6c8bf; padding:48px 24px 22px; }

@@ -2,9 +2,11 @@
 
 import { isLegacyPaymentMessage } from '@/lib/legacyPayments'
 import React, { useState, useEffect, useRef } from 'react';
+import { useRole } from '@/context/RoleContext';
 import { io, Socket } from 'socket.io-client';
 
 export default function LiveChatAdmin() {
+  const { user } = useRole();
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSession, setActiveSession] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
@@ -75,7 +77,11 @@ export default function LiveChatAdmin() {
       } catch(e) {}
     };
 
+    const token = localStorage.getItem('tq_token');
+    if (!user?.id || !token) return;
+
     const newSocket = io(process.env.NEXT_PUBLIC_API_URL || '', {
+      auth: { token },
       transports: ['websocket', 'polling'],
       path: '/socket.io'
     });
@@ -126,7 +132,7 @@ export default function LiveChatAdmin() {
     return () => {
       newSocket.disconnect();
     };
-  }, [activeSession]);
+  }, [activeSession, user?.id]);
 
   useEffect(() => {
     if (activeSession) {
@@ -308,7 +314,7 @@ export default function LiveChatAdmin() {
                           ? 'bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-br-sm'
                           : 'bg-primary/20 text-primary border border-primary/20 rounded-br-sm'
                     }`}>
-                      {m.senderRole === 'TECHNICIAN' && <div className="text-[10px] font-bold text-primary-100 mb-1">Kỹ thuật viên</div>}
+                      {m.senderRole === 'TECHNICIAN' && <div className="text-[10px] font-bold text-primary-100 mb-1">Tư vấn viên</div>}
                       {m.senderRole === 'AI' && <div className="text-[10px] font-bold text-purple-400 mb-1">AI Trả lời</div>}
                       <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
                     </div>

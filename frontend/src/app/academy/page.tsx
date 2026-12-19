@@ -10,7 +10,9 @@ import InstructorGrid, { groupByInstructor } from '@/components/store/Instructor
 import { usePublicUiCms } from '@/hooks/usePublicUiCms';
 import { useCourses } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
-import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
+import { canSelfEnroll, isPaidCourse } from '@/lib/constants';
+import { MY_ORDERS_HREF, useMyCourseOrders } from '@/lib/courseOrders';
+import { DELIVERY_MODE_OPTIONS, type DeliveryMode } from '@/lib/courseDelivery';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
 import { isLearningNotice } from '@/lib/legacyPayments';
 import { fetchCachedJson, fetchNotifications } from '@/lib/clientCache';
@@ -64,11 +66,15 @@ export default function AcademyPage() {
   } = useCourses({ status: 'active' });
   const { user } = useRole();
   const showEnrollmentLink = !user || canSelfEnroll(user.role);
+  const { pendingCourseIds } = useMyCourseOrders(user);
 
   const [activeTab, setActiveTab] = useState<SchoolTab>('classes');
   const [courseFilter, setCourseFilter] = useState<'all' | 'combo' | 'single'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
+  const [deliveryFilter, setDeliveryFilter] = useState<'all' | DeliveryMode>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; activeCourseCount: number }>>([]);
   const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'title'>('default');
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [posts, setPosts] = useState<BlogPostItem[]>([]);
@@ -84,15 +90,19 @@ export default function AcademyPage() {
     const loadCampusFeeds = async () => {
       try {
         const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
-        const [notifsData, postsData] = await Promise.all([
+        const [notifsData, postsData, catsData] = await Promise.all([
           fetchNotifications({ token }),
           fetchCachedJson<BlogPostItem[]>('/api/posts', { ttlMs: 30_000 }),
+          fetchCachedJson<{ items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }> }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
         ]);
         if (Array.isArray(notifsData)) {
           setNotices(notifsData.filter(isLearningNotice).slice(0, 6));
         }
         if (Array.isArray(postsData)) {
           setPosts(postsData.slice(0, 6));
+        }
+        if (Array.isArray(catsData?.items)) {
+          setCategories(catsData.items);
         }
       } catch {
         // Ignore if offline
@@ -106,11 +116,11 @@ export default function AcademyPage() {
     [courses]
   );
 
-  const getEnrollHref = (courseId: string, enrolled: boolean, paid: boolean) => {
+  // Đặt mua ở trang chi tiết để học viên chọn được lớp.
+  const getEnrollHref = (courseId: string, enrolled: boolean) => {
     if (enrolled) return '/dashboard/my-courses';
-    if (paid) return ROUTES.contact;
-    const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`;
-    return user ? target : `/login?redirect=${encodeURIComponent(target)}`;
+    if (pendingCourseIds.has(courseId)) return MY_ORDERS_HREF;
+    return `/academy/${encodeURIComponent(courseId)}`;
   };
 
   const filteredCourses = useMemo(() => {
@@ -118,6 +128,8 @@ export default function AcademyPage() {
     const matched = activeCourses.filter((course) => {
       if (courseFilter !== 'all' && course.type !== courseFilter) return false;
       if (priceFilter !== 'all' && isPaidCourse(course) !== (priceFilter === 'paid')) return false;
+      if (deliveryFilter !== 'all' && (course.deliveryMode || 'LIVE') !== deliveryFilter) return false;
+      if (categoryFilter !== 'all' && course.categoryId !== categoryFilter) return false;
       if (!q) return true;
       return (
         publicCourseTitle(course.title).toLowerCase().includes(q) ||
@@ -131,7 +143,7 @@ export default function AcademyPage() {
         ? publicCourseTitle(a.title).localeCompare(publicCourseTitle(b.title), 'vi')
         : (sortBy === 'price-asc' ? 1 : -1) * (a.salePrice - b.salePrice)
     );
-  }, [activeCourses, courseFilter, priceFilter, sortBy, searchQuery]);
+  }, [activeCourses, courseFilter, priceFilter, deliveryFilter, categoryFilter, sortBy, searchQuery]);
 
   const allSchedules = useMemo(() => {
     return activeCourses.flatMap((course) =>
@@ -141,7 +153,6 @@ export default function AcademyPage() {
         courseTitle: publicCourseTitle(course.title),
         instructor: course.instructor,
         isEnrolled: purchasedCourseIds.has(course.id),
-        isPaid: isPaidCourse(course),
       }))
     );
   }, [activeCourses, purchasedCourseIds]);
@@ -149,12 +160,14 @@ export default function AcademyPage() {
   const instructors = useMemo(() => groupByInstructor(activeCourses), [activeCourses]);
   const enrolledCount = activeCourses.filter((c) => purchasedCourseIds.has(c.id)).length;
   const loadFailed = coursesError && activeCourses.length === 0;
-  const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all';
+  const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all' || deliveryFilter !== 'all' || categoryFilter !== 'all';
 
   const clearFilters = () => {
     setSearchQuery('');
     setCourseFilter('all');
     setPriceFilter('all');
+    setDeliveryFilter('all');
+    setCategoryFilter('all');
   };
 
   const status = (message: string) => (
@@ -226,6 +239,20 @@ export default function AcademyPage() {
                 <option value="free">Miễn phí</option>
                 <option value="paid">Có phí</option>
               </select>
+              <select className="tqs-field" value={deliveryFilter} onChange={(e) => setDeliveryFilter(e.target.value as typeof deliveryFilter)} aria-label="Lọc theo hình thức học">
+                <option value="all">Mọi hình thức học</option>
+                {DELIVERY_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+              {categories.length > 0 && (
+                <select className="tqs-field" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Lọc theo danh mục">
+                  <option value="all">Mọi danh mục</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}{cat.activeCourseCount > 0 ? ` (${cat.activeCourseCount})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select className="tqs-field" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sắp xếp">
                 <option value="default">Mặc định</option>
                 <option value="price-asc">Giá tăng dần</option>
@@ -252,7 +279,7 @@ export default function AcademyPage() {
             ) : (
               <div className="tqs-grid">
                 {filteredCourses.map((course) => (
-                  <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} />
+                  <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} pending={pendingCourseIds.has(course.id)} />
                 ))}
               </div>
             )}
@@ -276,10 +303,10 @@ export default function AcademyPage() {
                     </div>
                     {(item.isEnrolled || showEnrollmentLink) && (
                       <Link
-                        href={getEnrollHref(item.courseId, item.isEnrolled, item.isPaid)}
+                        href={getEnrollHref(item.courseId, item.isEnrolled)}
                         className={`tqs-btn small ${item.isEnrolled ? 'green' : ''}`}
                       >
-                        {item.isEnrolled ? 'Vào lớp' : item.isPaid ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
+                        {item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang chờ duyệt' : 'Đặt mua'}
                       </Link>
                     )}
                   </li>

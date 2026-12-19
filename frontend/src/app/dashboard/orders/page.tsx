@@ -1,286 +1,216 @@
 'use client'
 
-import Link from 'next/link';
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
+import { ROUTES } from '@/lib/constants'
+import { formatVnd } from '@/components/store/CourseCard'
+import { cancelCourseOrder, courseOrderStatus, type CourseOrder as LegacyCourseOrder } from '@/lib/courseOrders'
 
-import { useState, useEffect } from 'react';
-import Swal from 'sweetalert2';
-import withReactContent from 'sweetalert2-react-content';
-const MySwal = withReactContent(Swal);
-
-type OrderStatus = 'completed' | 'processing' | 'cancelled' | 'running' | 'refund_requested';
-
-interface Order {
-  id: string;
-  date: string;
-  service: string;
-  target: string;
-  status: OrderStatus;
-  total: string;
-  totalNum?: number;
-  createdAt?: string;
-  updatedAt?: string;
-  quantity?: number; // Might not exist in DB yet
-  startCount?: number;
-  remains?: number;
+interface CheckoutOrder {
+  id: string
+  orderCode: number
+  status: string
+  paymentMethod: string
+  subtotalVnd: number
+  discountVnd: number
+  totalVnd: number
+  voucherCode: string | null
+  checkoutUrl: string | null
+  paidAt: string | null
+  createdAt: string
+  items: { id: string; courseId: string; courseTitle: string; scheduleName: string | null; unitPriceVnd: number }[]
 }
 
-const renderStatus = (status: OrderStatus) => {
-  switch (status) {
-    case 'completed':
-      return <span className="text-[#4cd7f6] font-medium">Hoàn thành</span>;
-    case 'processing':
-      return <span className="text-[#ffb784] font-medium">Chờ xử lý</span>;
-    case 'running':
-      return <span className="text-primary font-medium">Đang chạy</span>;
-    case 'refund_requested':
-      return <span className="text-warning font-medium">Yêu cầu hủy</span>;
-    case 'cancelled':
-      return <span className="text-[#ffb4ab] font-medium">Đã hủy</span>;
-    default:
-      return <span>{status}</span>;
+function formatDateVi(value?: string | null) {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d)
+}
+
+function checkoutBadge(status: string) {
+  if (status === 'PAID') return { label: 'Đã thanh toán', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' }
+  if (status === 'NEEDS_REVIEW') return { label: 'Đang kiểm tra / Xếp lớp', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
+  if (status === 'CANCELLED' || status === 'EXPIRED' || status === 'FAILED') {
+    return { label: 'Đã hủy', cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' }
   }
-};
+  return { label: 'Chờ thanh toán', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' }
+}
 
-export default function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
-  
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [serverFilter, setServerFilter] = useState('');
-  const [limitFilter, setLimitFilter] = useState('10');
+export default function StudentOrdersPage() {
+  const [checkoutOrders, setCheckoutOrders] = useState<CheckoutOrder[]>([])
+  const [legacyOrders, setLegacyOrders] = useState<LegacyCourseOrder[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState<string | null>(null)
 
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const loadOrders = () => {
-    const token = localStorage.getItem('tq_token');
-    fetch('/api/orders', {
-      headers: { 'Authorization': `Bearer ${token}` }
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          data.forEach((order: Order) => {
-            order.totalNum = order.totalNum || 0;
-          });
-          setOrders(data);
-        } else {
-          setOrders([]);
-        }
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error('Failed to load orders', err);
-        setLoading(false);
-      });
-  };
+  const loadAll = useCallback(async () => {
+    setLoading(true)
+    try {
+      const token = localStorage.getItem('tq_token')
+      if (!token) return
+      const headers = { Authorization: `Bearer ${token}` }
+      const [coRes, legRes] = await Promise.all([
+        fetch('/api/checkout/orders/mine', { headers, cache: 'no-store' }),
+        fetch('/api/course-orders/mine', { headers, cache: 'no-store' }),
+      ])
+      if (coRes.ok) {
+        const data = await coRes.json().catch(() => [])
+        setCheckoutOrders(Array.isArray(data) ? data : [])
+      }
+      if (legRes.ok) {
+        const data = await legRes.json().catch(() => [])
+        setLegacyOrders(Array.isArray(data) ? data : [])
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    loadOrders();
-  }, []);
+    void loadAll()
+  }, [loadAll])
 
-  const handleSupport = (orderId: string) => {
-    window.location.href = `/contact?orderId=${encodeURIComponent(orderId)}`;
-  };
-
-  const filteredOrders = orders.filter(order => {
-    if (statusFilter && order.status !== statusFilter) return false;
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      if (!order.id?.toLowerCase().includes(term) && !order.target?.toLowerCase().includes(term)) return false;
+  const cancelCheckout = async (id: string) => {
+    setBusyId(id)
+    try {
+      const token = localStorage.getItem('tq_token')
+      const res = await fetch(`/api/checkout/orders/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) await loadAll()
+    } finally {
+      setBusyId(null)
     }
-    return true;
-  });
+  }
 
-  const itemsPerPage = parseInt(limitFilter) || 10;
-  const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
-  const currentOrders = filteredOrders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  if (loading) return <div className="p-8 text-center text-on-surface">Đang tải lịch sử đơn hàng...</div>;
+  const cancelLegacy = async (id: string) => {
+    setBusyId(id)
+    try {
+      const res = await cancelCourseOrder(id)
+      if (res.ok) await loadAll()
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="academy-page-title text-on-surface">Đơn hàng của tôi</h1>
-        <div className="text-sm text-on-surface-variant mt-1 flex items-center gap-2">
-          <Link href="/dashboard" className="hover:text-primary">Tổng quan</Link>
-          <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-          <span className="text-primary">Nhật ký đơn hàng</span>
+    <div className="space-y-6 min-w-0">
+      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Đơn hàng &amp; Thanh toán</h1>
+          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-0.5">
+            Theo dõi lịch sử đặt mua khóa học, liên kết thanh toán payOS và trạng thái cấp quyền.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/cart" className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-3.5 py-2 text-xs font-semibold text-[#1B2124] dark:text-white">
+            Mở giỏ hàng
+          </Link>
+          <Link href={ROUTES.courses} className="rounded-xl bg-[#146B34] px-3.5 py-2 text-xs font-bold text-white">
+            Khám phá khóa học
+          </Link>
         </div>
       </div>
 
-      {/* Filter Box */}
-      <div className="glass-card p-6 rounded-xl border border-outline-variant/30">
-        <h3 className="text-on-surface font-medium mb-4">Lọc tìm kiếm</h3>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm text-on-surface-variant">Tìm kiếm</label>
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm kiếm..."
-              className="input-glass w-full px-4 py-2 rounded-lg font-body-md text-sm border-white/10"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm text-on-surface-variant">Cột</label>
-            <select className="input-glass w-full px-4 py-2 rounded-lg appearance-none bg-surface/50 font-body-md text-sm border-white/10">
-              <option>--Mã đơn Uid</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm text-on-surface-variant">servers</label>
-            <select 
-              value={serverFilter}
-              onChange={(e) => setServerFilter(e.target.value)}
-              className="input-glass w-full px-4 py-2 rounded-lg appearance-none bg-surface/50 font-body-md text-sm border-white/10"
-            >
-              <option value="">Tất cả servers</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm text-on-surface-variant">Trạng thái</label>
-            <select 
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="input-glass w-full px-4 py-2 rounded-lg appearance-none bg-surface/50 font-body-md text-sm border-white/10"
-            >
-              <option value="">Tất cả</option>
-              <option value="processing">Chờ xử lý</option>
-              <option value="running">Đang chạy</option>
-              <option value="completed">Hoàn thành</option>
-              <option value="cancelled">Đã hủy</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm text-on-surface-variant">Số lượng</label>
-            <select 
-              value={limitFilter}
-              onChange={(e) => setLimitFilter(e.target.value)}
-              className="input-glass w-full px-4 py-2 rounded-lg appearance-none bg-surface/50 font-body-md text-sm border-white/10"
-            >
-              <option value="10">10 đơn</option>
-              <option value="20">20 đơn</option>
-              <option value="50">50 đơn</option>
-            </select>
-          </div>
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2].map((i) => (
+            <div key={i} className="h-28 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+          ))}
         </div>
-      </div>
-
-      {/* Orders Table */}
-      <div className="glass-panel overflow-hidden rounded-xl bg-surface/40">
-        <div className="overflow-x-auto scrollbar-hide">
-          <table className="w-full text-left border-collapse min-w-[1000px]">
-            <thead>
-              <tr className="border-b border-white/10 bg-surface-variant/30 text-sm font-medium text-on-surface">
-                <th className="p-4 whitespace-nowrap w-[50px]"><input type="checkbox" className="rounded border-white/20 bg-transparent" /></th>
-                <th className="p-4 whitespace-nowrap w-[100px]">Mã đơn</th>
-                <th className="p-4 whitespace-nowrap w-[120px]">Thao tác <span className="material-symbols-outlined text-[16px] align-middle">expand_more</span></th>
-                <th className="p-4 whitespace-nowrap w-[250px]">UID</th>
-                <th className="p-4 whitespace-nowrap min-w-[200px]">Dịch vụ</th>
-                <th className="p-4 whitespace-nowrap min-w-[150px]">Trạng thái</th>
-                <th className="p-4 whitespace-nowrap min-w-[150px]">Số lượng</th>
-                <th className="p-4 whitespace-nowrap min-w-[180px]">Thời gian</th>
-                <th className="p-4 whitespace-nowrap">Nội dung</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {currentOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="p-8 text-center text-on-surface-variant">Không có dữ liệu</td>
-                </tr>
-              ) : currentOrders.map((order) => {
-                const numericId = order.id.replace('#ORD-', '');
-                return (
-                  <tr key={order.id} className="hover:bg-surface-variant/20 transition-colors">
-                    <td className="p-4 whitespace-nowrap">
-                      <input type="checkbox" className="rounded border-white/20 bg-transparent" />
-                    </td>
-                    <td className="p-4 font-bold text-on-surface whitespace-nowrap">
-                      {numericId}
-                    </td>
-                    <td className="p-4 whitespace-nowrap">
-                      <button 
-                        onClick={() => handleSupport(order.id)}
-                        className="bg-[#5B58FF] hover:bg-[#4a47e6] text-white px-3 py-1.5 rounded text-xs font-medium transition-colors"
+      ) : checkoutOrders.length === 0 && legacyOrders.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-2">
+          <span className="material-symbols-outlined text-4xl text-[#77878F]">receipt_long</span>
+          <p className="text-sm font-bold text-[#1B2124] dark:text-white">Bạn chưa có đơn hàng nào</p>
+          <p className="text-xs text-[#77878F]">Thêm khóa học vào giỏ và thanh toán để bắt đầu học ngay.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {checkoutOrders.map((order) => {
+            const badge = checkoutBadge(order.status)
+            return (
+              <div key={order.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs sm:text-sm font-bold text-[#1B2124] dark:text-white">
+                    Đơn #{order.orderCode} · <span className="font-normal text-[#77878F]">{formatDateVi(order.createdAt)}</span>
+                  </div>
+                  <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${badge.cls}`}>{badge.label}</span>
+                </div>
+                <div className="space-y-1.5">
+                  {order.items.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                      <span className="font-medium text-[#1B2124] dark:text-slate-200">
+                        {item.courseTitle}{item.scheduleName ? ` · Lớp ${item.scheduleName}` : ''}
+                      </span>
+                      <span className="tabular-nums font-semibold text-[#4D595E] dark:text-slate-300">{formatVnd(item.unitPriceVnd)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[#EBF2F5] dark:border-white/10">
+                  <div className="text-xs sm:text-sm font-bold text-[#1B2124] dark:text-white tabular-nums">
+                    Tổng: {formatVnd(order.totalVnd)}
+                    {order.discountVnd > 0 && <span className="ml-2 text-xs font-normal text-emerald-700 dark:text-emerald-300">(Đã giảm {formatVnd(order.discountVnd)})</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/checkout/result?orderId=${encodeURIComponent(order.id)}`}
+                      className="rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#1B2124] dark:text-white"
+                    >
+                      Chi tiết
+                    </Link>
+                    {order.status === 'PENDING' && order.checkoutUrl && (
+                      <a
+                        href={order.checkoutUrl}
+                        className="rounded-lg bg-[#0872b6] px-3 py-1.5 text-xs font-bold text-white"
                       >
-                        Hỗ trợ
-                      </button>
-                    </td>
-                    <td className="p-4 whitespace-nowrap">
-                      <a href={order.target?.startsWith('http') ? order.target : `https://${order.target}`} target="_blank" rel="noopener noreferrer" className="text-[#5B58FF] hover:underline font-medium text-sm truncate block max-w-[220px]" title={order.target}>
-                        {order.target}
+                        Thanh toán payOS
                       </a>
-                    </td>
-                    <td className="p-4 text-sm text-on-surface font-medium max-w-[200px] break-words">
-                      {order.service}
-                    </td>
-                    <td className="p-4 text-sm">
-                      <ul className="list-disc list-inside space-y-1">
-                        <li className="text-on-surface">Bắt đầu : <span className="text-[#FF5252] font-medium">{(order.startCount || 0).toLocaleString('vi-VN')}</span></li>
-                        <li className="text-on-surface">Tình trạng : {renderStatus(order.status)}</li>
-                        <li className="text-on-surface">Còn lại : <span className="text-[#4cd7f6] font-medium">{(order.remains || 0).toLocaleString('vi-VN')}</span></li>
-                      </ul>
-                    </td>
-                    <td className="p-4 text-sm">
-                      <ul className="list-disc list-inside space-y-1">
-                        <li className="text-on-surface">Chi phí : <span className="text-[#8e24aa] font-medium">{order.totalNum ? order.totalNum.toLocaleString('vi-VN') + ' đ' : (Number(order.total) ? Number(order.total).toLocaleString('vi-VN') + ' đ' : order.total)}</span></li>
-                        <li className="text-on-surface">Số lượng : <span className="text-primary font-medium">{(order.quantity || 1).toLocaleString('vi-VN')}</span></li>
-                        <li className="text-on-surface">Đơn giá : <span className="text-[#4cd7f6] font-medium">{order.totalNum ? (order.totalNum / (order.quantity || 1)).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' đ' : (Number(order.total) ? (Number(order.total) / (order.quantity || 1)).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' đ' : '0 đ')}</span></li>
-                      </ul>
-                    </td>
-                    <td className="p-4 text-xs text-on-surface">
-                      <ul className="list-disc list-inside space-y-1">
-                        <li className="whitespace-nowrap"><span className="font-medium">Ngày tạo :</span> <span className="text-[#ffb784] font-medium">{order.createdAt ? new Date(order.createdAt).toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).replace('T', ' ') : ''}</span></li>
-                        <li className="whitespace-nowrap"><span className="font-medium">Update :</span> <span className="text-[#ffb784] font-medium">{order.updatedAt ? new Date(order.updatedAt).toLocaleString('sv-SE', {timeZone: 'Asia/Ho_Chi_Minh'}).replace('T', ' ') : ''}</span></li>
-                      </ul>
-                    </td>
-                    <td className="p-4 text-sm font-medium text-[#5B58FF]">
-                      Bình luận & ghi chú
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    )}
+                    {order.status === 'PENDING' && (
+                      <button
+                        type="button"
+                        disabled={busyId === order.id}
+                        onClick={() => void cancelCheckout(order.id)}
+                        className="rounded-lg border border-rose-300 dark:border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 disabled:opacity-50"
+                      >
+                        Hủy
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+
+          {legacyOrders.map((order) => {
+            const st = courseOrderStatus(order)
+            return (
+              <div key={order.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs sm:text-sm font-bold text-[#1B2124] dark:text-white">
+                    {order.courseTitle}{order.scheduleName ? ` · ${order.scheduleName}` : ''}
+                  </div>
+                  <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${st.className}`}>{st.label}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#77878F]">
+                  <span>{formatDateVi(order.createdAt)} · {formatVnd(order.totalNum)}</span>
+                  {order.status === 'pending' && (
+                    <button
+                      type="button"
+                      disabled={busyId === order.id}
+                      onClick={() => void cancelLegacy(order.id)}
+                      className="rounded-lg border border-rose-300 dark:border-rose-500/40 px-3 py-1 font-semibold text-rose-700 dark:text-rose-300 disabled:opacity-50"
+                    >
+                      Hủy yêu cầu
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </div>
-        
-        {/* Pagination */}
-        <div className="p-4 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 font-body-md text-sm">
-          <span className="text-on-surface-variant">
-            Hiển thị {filteredOrders.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}-{Math.min(currentPage * itemsPerPage, filteredOrders.length)} của {filteredOrders.length} bản ghi
-          </span>
-          {totalPages > 1 && (
-            <div className="flex items-center gap-1">
-              <button 
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-outline-variant/30 text-on-surface-variant hover:bg-white/10 hover:text-primary transition-colors disabled:opacity-50 flex items-center"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-              </button>
-              {Array.from({ length: totalPages }).map((_, i) => (
-                <button 
-                  key={i}
-                  onClick={() => setCurrentPage(i + 1)}
-                  className={`w-8 h-8 rounded-lg border font-medium flex items-center justify-center transition-colors ${currentPage === i + 1 ? 'bg-[#5B58FF] text-white border-[#5B58FF]' : 'border-white/10 text-on-surface-variant hover:bg-white/10 hover:text-primary'}`}
-                >
-                  {i + 1}
-                </button>
-              ))}
-              <button 
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-outline-variant/30 text-on-surface-variant hover:bg-white/10 hover:text-primary transition-colors disabled:opacity-50 flex items-center"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </div>
-  );
+  )
 }

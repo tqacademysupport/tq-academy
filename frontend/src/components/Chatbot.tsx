@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
-import { jwtDecode } from 'jwt-decode';
+import { useRole } from '@/context/RoleContext';
 import { isLegacyPaymentMessage, mentionsLegacyPayments } from '@/lib/legacyPayments';
 
 type Message = {
@@ -14,20 +14,20 @@ type Message = {
   technicianName?: string;
 };
 
+const GREETING: Message = { role: 'model', text: 'Chào bạn! Mình là Trợ lý Học vụ của TQ Academy. Bạn cần tư vấn khóa học hay lịch học Live thì nhắn mình nhé!' };
+
 export default function Chatbot() {
   const router = useRouter();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [showGreeting, setShowGreeting] = useState(false);
   const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<Message[]>([
-    { role: 'model', text: 'Chào bạn! Mình là Trợ lý Học vụ của TQ Academy. Bạn cần tư vấn khóa học hay lịch học Live thì nhắn mình nhé!' }
-  ]);
+  const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [isLoading, setIsLoading] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [status, setStatus] = useState<'AI_MODE' | 'PENDING_LIVE_CHAT' | 'LIVE_CHAT'>('AI_MODE');
-  const [socket, setSocket] = useState<any>(null);
-  const [userId, setUserId] = useState<string>('');
+  const { user } = useRole();
+  const accountId = user?.id;
   
   const audioCtxRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -75,22 +75,19 @@ export default function Chatbot() {
     return () => clearTimeout(timer);
   }, [isOpen]);
 
+  // Kết nối lại mỗi khi đăng nhập / đăng xuất / đổi tài khoản.
   useEffect(() => {
     const token = localStorage.getItem('tq_token');
-    if (token) {
-      try {
-        const decoded: any = jwtDecode(token);
-        const uid = decoded.userId || decoded.id;
-        setUserId(uid);
-        fetchHistory(token);
-        setupSocket(uid);
-      } catch(e) {}
-    }
-    
+    if (!accountId || !token) return;
+    fetchHistory(token);
+    const activeSocket = setupSocket(accountId, token);
+
     return () => {
-      if (socket) socket.disconnect();
-    }
-  }, []);
+      activeSocket.disconnect();
+      setMessages([GREETING]);
+      setStatus('AI_MODE');
+    };
+  }, [accountId]);
 
   const fetchHistory = async (token: string) => {
     try {
@@ -98,6 +95,7 @@ export default function Chatbot() {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
+      if (localStorage.getItem('tq_token') !== token) return; // đã đăng xuất hoặc đổi tài khoản
       if (data.history && data.history.length > 0) {
         const historyMsgs = data.history.map((m: any) => ({
           id: m.id,
@@ -147,8 +145,9 @@ export default function Chatbot() {
     } catch(e) {}
   };
 
-  const setupSocket = (uid: string) => {
+  const setupSocket = (uid: string, token: string) => {
     const newSocket = io(process.env.NEXT_PUBLIC_API_URL || '', {
+      auth: { token },
       transports: ['websocket', 'polling'],
       path: '/socket.io'
     });
@@ -175,19 +174,19 @@ export default function Chatbot() {
       setStatus(data.status);
       if (data.status === 'LIVE_CHAT') {
         if (data.technicianName) {
-          setMessages(prev => [...prev, { role: 'model', text: `Kỹ thuật viên ${data.technicianName} đã tham gia cuộc trò chuyện.` }]);
+          setMessages(prev => [...prev, { role: 'model', text: `Tư vấn viên ${data.technicianName} đã tham gia cuộc trò chuyện.` }]);
           playNotificationSound();
           setIsOpen(true);
         }
       } else if (data.status === 'PENDING_LIVE_CHAT') {
-        // Just waiting for KTV
+        // Đang chờ tư vấn viên
       } else {
-        setMessages(prev => [...prev, { role: 'model', text: 'Kỹ thuật viên đã kết thúc phiên hỗ trợ trực tiếp. Trợ lý AI Oanh đã quay trở lại!' }]);
+        setMessages(prev => [...prev, { role: 'model', text: 'Tư vấn viên đã kết thúc phiên hỗ trợ trực tiếp. Trợ lý AI Oanh đã quay trở lại!' }]);
       }
       scrollToBottom();
     });
 
-    setSocket(newSocket);
+    return newSocket;
   };
 
   const closeGreeting = (e: React.MouseEvent) => {
@@ -236,7 +235,7 @@ export default function Chatbot() {
       const data = await res.json();
       if (data.success) {
         setStatus('PENDING_LIVE_CHAT');
-        setMessages(prev => [...prev, { role: 'model', text: 'Đã gửi yêu cầu kết nối Kỹ thuật viên. Vui lòng chờ trong giây lát...' }]);
+        setMessages(prev => [...prev, { role: 'model', text: 'Đã gửi yêu cầu kết nối tư vấn viên. Vui lòng chờ trong giây lát...' }]);
         scrollToBottom();
         
         if (platform) {
@@ -311,7 +310,6 @@ export default function Chatbot() {
   if (
     pathname === '/' ||
     pathname?.startsWith('/dashboard/admin') ||
-    pathname?.startsWith('/dashboard/ktv') ||
     pathname?.startsWith('/dashboard/technician')
   ) {
     return null;
@@ -438,7 +436,7 @@ export default function Chatbot() {
                           : 'bg-gray-100 text-gray-900 dark:bg-surface-variant/40 dark:text-on-surface-variant rounded-bl-sm border border-gray-200 dark:border-outline-variant/20'
                     }`}
                   >
-                    {msg.role === 'technician' && <div className="text-[10px] font-bold text-blue-200 mb-1">KTV {msg.technicianName}</div>}
+                    {msg.role === 'technician' && <div className="text-[10px] font-bold text-blue-200 mb-1">Tư vấn viên {msg.technicianName}</div>}
                     {parts.length > 0 ? parts : parsedText}
                       {redirectPath && (
                         <Link 
@@ -504,7 +502,7 @@ export default function Chatbot() {
                   onClick={() => requestLiveChat()}
                   className="text-[11px] text-on-surface-variant hover:text-primary transition-colors font-medium flex items-center gap-1"
                 >
-                  <span className="material-symbols-outlined text-[14px]">support_agent</span> Gặp KTV trực tiếp
+                  <span className="material-symbols-outlined text-[14px]">support_agent</span> Gặp tư vấn viên
                 </button>
               </div>
             )}
@@ -513,7 +511,7 @@ export default function Chatbot() {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder={status === 'LIVE_CHAT' ? "Nhắn tin với kỹ thuật viên..." : "Nhập câu hỏi của bạn..."}
+                placeholder={status === 'LIVE_CHAT' ? "Nhắn tin với tư vấn viên..." : "Nhập câu hỏi của bạn..."}
                 className="flex-1 min-w-0 bg-surface-variant/50 border border-outline-variant/30 rounded-xl px-4 py-2 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary/50 focus:bg-surface-variant transition-colors"
               />
               <button 

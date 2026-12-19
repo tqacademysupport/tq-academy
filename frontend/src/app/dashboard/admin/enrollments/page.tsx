@@ -7,6 +7,7 @@ import withReactContent from 'sweetalert2-react-content';
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 import PaginationControls from '@/components/PaginationControls'
+import CourseOrdersTab from './CourseOrdersTab'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
 import { fetchCachedJson, invalidateClientCache } from '@/lib/clientCache'
 
@@ -17,6 +18,8 @@ export default function AdminEnrollmentsPage() {
   const { role, user, isLoading: isRoleLoading } = useRole()
   const canManage = role === 'ADMIN' || role === 'INSTRUCTOR'
   const router = useRouter()
+  const [tab, setTab] = useState<'students' | 'orders'>('students')
+  const showOrders = role === 'ADMIN' && tab === 'orders'
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
   const q = useDebouncedSearch(searchQuery)
@@ -148,38 +151,56 @@ export default function AdminEnrollmentsPage() {
   if (!canManage) return null
 
   return (
-    <div className="w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="w-full space-y-6 animate-fade-in-up">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">Ghi danh học viên</h1>
-          <p className="text-on-surface-variant text-sm mt-1">Quản lý danh sách ghi danh, ca học đã xếp và tiến độ lớp.</p>
+          <h1 className="academy-page-title text-on-surface">{showOrders ? 'Đơn đặt mua' : 'Danh sách Học viên'}</h1>
+          <p className="text-on-surface-variant text-sm mt-1">{showOrders ? 'Duyệt đơn để cấp quyền học cho học viên.' : 'Quản lý học viên và lịch học đã đăng ký.'}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        {!showOrders && <div className="flex gap-3 relative">
           <div className="relative">
-            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant/70 text-lg">search</span>
             <input 
               type="text"
-              placeholder="Tìm học viên, khóa học..."
+              placeholder="Tìm kiếm học viên, khóa học..."
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
-              className="pl-9 pr-4 h-10 rounded-xl bg-surface border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary w-full sm:w-64 transition-colors"
+              className="pl-10 pr-4 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/30 text-sm text-on-surface focus:outline-none focus:border-primary w-full sm:w-64 transition-colors"
             />
           </div>
           {role === 'ADMIN' && <button
             onClick={() => setIsAddModalOpen(true)}
-            className="btn-primary inline-flex h-10 items-center gap-2 px-4 rounded-xl text-sm font-semibold whitespace-nowrap"
+            className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-on-primary px-4 py-2 rounded-xl text-sm font-bold transition-all shadow-[0_0_15px_rgba(var(--primary),0.3)] whitespace-nowrap"
           >
-            <span className="material-symbols-outlined text-[18px]">person_add</span>
-            Ghi danh học viên
+            <span className="material-symbols-outlined text-[20px]">person_add</span>
+            Thêm học viên
           </button>}
-        </div>
+        </div>}
       </div>
 
-      <div className="bg-surface border border-outline-variant rounded-2xl p-4 sm:p-5 w-full overflow-hidden">
+      {role === 'ADMIN' && (
+        <div className="flex gap-2 overflow-x-auto border-b border-outline-variant">
+          {([['students', 'Học viên đã ghi danh'], ['orders', 'Đơn đặt mua']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === key}
+              onClick={() => setTab(key)}
+              className={`shrink-0 border-b-2 px-3 py-2 text-sm font-bold ${tab === key ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showOrders && <CourseOrdersTab onApproved={refresh} />}
+
+      {!showOrders && <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
         {loading ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3">
-            <span className="material-symbols-outlined text-3xl animate-spin text-primary">progress_activity</span>
-            <span className="text-sm">Đang tải dữ liệu...</span>
+            <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
+            <span>Đang tải dữ liệu...</span>
           </div>
         ) : error ? (
           <p role="alert" className="py-12 text-center">Không thể tải ghi danh. <button onClick={refresh} className="underline">Thử lại</button></p>
@@ -229,27 +250,27 @@ export default function AdminEnrollmentsPage() {
                         </div>
                       </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524] text-xs font-semibold">
-                        <span className="material-symbols-outlined text-[14px]">schedule</span> Chưa xếp ca
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-orange-500/10 text-orange-400 text-xs font-medium border border-orange-500/20">
+                        <span className="material-symbols-outlined text-[14px]">warning</span> Chưa đăng ký ca
                       </span>
                     )}
                   </td>
                   <td className="py-3 pr-4">
                     <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[18px] text-emerald-600">check_circle</span>
-                      <span className="text-sm font-semibold tabular-nums text-on-surface whitespace-nowrap">{enrollment.completedCurriculumIndexes?.length || 0} / {enrollment.courseCurriculum?.length || 0} buổi</span>
+                      <span className="material-symbols-outlined text-green-400">check_circle</span>
+                      <span className="text-sm font-bold text-on-surface whitespace-nowrap">{enrollment.completedCurriculumIndexes?.length || 0} / {enrollment.courseCurriculum?.length || 0} bài</span>
                     </div>
                   </td>
                   <td className="py-3 pr-4 text-right">
                     <button
                       onClick={() => { openProgressModal(enrollment); }}
-                      className="bg-primary-container text-on-primary-container hover:brightness-95 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all mr-2 whitespace-nowrap mb-2 sm:mb-0"
+                      className="bg-primary/20 hover:bg-primary/30 text-primary border border-primary/30 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm mr-2 whitespace-nowrap mb-2 sm:mb-0"
                     >
-                      Cập nhật tiến độ
+                      Đánh dấu
                     </button>
                     <button
                       onClick={() => { handleDelete(enrollment.courseId, enrollment.userId); }}
-                      className="bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm"
                       title="Xóa khỏi khóa học"
                     >
                       <span className="material-symbols-outlined text-[16px]">delete</span>
@@ -261,7 +282,7 @@ export default function AdminEnrollmentsPage() {
           </div>
         )}
         {!error && <PaginationControls result={result} onPageChange={setPage} busy={loading} />}
-      </div>
+      </div>}
 
       {/* Add Modal */}
       {isAddModalOpen && (

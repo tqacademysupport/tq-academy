@@ -78,7 +78,7 @@ type AdminSeedResult = {
 }
 
 async function seedInitialAdmin(): Promise<AdminSeedResult> {
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tqmedia.com').trim()
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tqacademy.click').trim()
   const adminName = (process.env.ADMIN_NAME || 'Admin TQ ACADEMY').trim()
   const initialPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim()
 
@@ -114,7 +114,6 @@ async function seedInitialAdmin(): Promise<AdminSeedResult> {
         email: adminEmail,
         password: hashedPassword,
         role: 'ADMIN',
-        balance: 0,
         isEmailVerified: true,
       },
     })

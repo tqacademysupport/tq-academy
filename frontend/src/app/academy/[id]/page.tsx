@@ -5,22 +5,68 @@ import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
-import CourseCard, { formatVnd } from '@/components/store/CourseCard'
+import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
-import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
+import { canSelfEnroll } from '@/lib/constants'
+import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders'
 import { fetchAllItems } from '@/lib/pagination'
+import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 type Detail = { key: string; course?: Course; error?: 'missing' | 'failed' }
+
+type PreviewLesson = {
+  id: string
+  title: string
+  summary?: string | null
+  orderNo: number
+  durationMinutes?: number | null
+  isPreview: boolean
+  locked: boolean
+  videoUrl?: string | null
+  content?: string | null
+}
+
+type StructuredChapter = {
+  id: string
+  title: string
+  description?: string | null
+  orderNo: number
+  lessons: PreviewLesson[]
+}
+
+type CourseReviewItem = {
+  id: string
+  authorName: string
+  rating: number
+  comment: string
+  createdAt: string
+}
+
+function previewEmbedUrl(url?: string | null): string | null {
+  if (!url) return null
+  const yt = url.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|&v=)([^#&?]{11})/)
+  if (yt?.[1]) return `https://www.youtube.com/embed/${yt[1]}`
+  const drive = url.match(/drive\.google\.com\/file\/d\/([^/]+)/)
+  if (drive?.[1]) return `https://drive.google.com/file/d/${drive[1]}/preview`
+  return null
+}
 
 export default function CourseDetailPage() {
   const { id: rawId } = useParams<{ id: string }>()
   const id = decodeURIComponent(rawId)
   const [attempt, setAttempt] = useState(0)
   const [detail, setDetail] = useState<Detail | null>(null)
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string>('')
+  const [chapters, setChapters] = useState<StructuredChapter[]>([])
+  const [ungroupedLessons, setUngroupedLessons] = useState<PreviewLesson[]>([])
+  const [previewLesson, setPreviewLesson] = useState<PreviewLesson | null>(null)
+  const [reviews, setReviews] = useState<CourseReviewItem[]>([])
+  const [reviewSummary, setReviewSummary] = useState<{ averageRating: number | null; reviewCount: number }>({
+    averageRating: null,
+    reviewCount: 0,
+  })
   const key = `${id}:${attempt}`
 
   useEffect(() => {
@@ -55,209 +101,377 @@ export default function CourseDetailPage() {
 
   // Danh sách ngắn cho "Khóa học khác", kèm trạng thái ghi danh của người đang đăng nhập.
   const { courses, purchasedCourseIds, isLoaded } = useCourses({ status: 'active', page: 1, pageSize: 5 })
-  const { user } = useRole()
+  const { user, isLoading: isRoleLoading } = useRole()
+  const myOrders = useMyCourseOrders(user)
   const cart = useCart()
   const current = detail?.key === key ? detail : null
   const course = current?.course
+
+  useEffect(() => {
+    if (!course?.id) return
+    const controller = new AbortController()
+    const token = localStorage.getItem('tq_token')
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined
+    Promise.all([
+      fetch(`/api/courses/${encodeURIComponent(course.id)}/curriculum`, { headers, signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`/api/courses/${encodeURIComponent(course.id)}/reviews`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([currData, revData]) => {
+      if (controller.signal.aborted) return
+      if (currData) {
+        setChapters(Array.isArray(currData.chapters) ? currData.chapters : [])
+        setUngroupedLessons(Array.isArray(currData.ungroupedLessons) ? currData.ungroupedLessons : [])
+      }
+      if (revData) {
+        setReviews(Array.isArray(revData.items) ? revData.items : [])
+        setReviewSummary({
+          averageRating: typeof revData.averageRating === 'number' ? revData.averageRating : null,
+          reviewCount: Number(revData.reviewCount || 0),
+        })
+      }
+    })
+    return () => controller.abort()
+  }, [course?.id])
   const related = courses.filter((c) => c.id !== id && publicCourseTitle(c.title)).slice(0, 4)
-  const openSchedules = (course?.schedules || []).filter(
-    (s) => s.status !== 'FULL' && (s.availableSlots === undefined || s.availableSlots > 0)
-  )
-  const activeSchedule =
-    (course?.schedules || []).find((s) => s.id === selectedScheduleId) || openSchedules[0] || null
-  const enrollTarget = `/dashboard/courses?courseId=${encodeURIComponent(id)}${
-    activeSchedule ? `&scheduleId=${encodeURIComponent(activeSchedule.id)}` : ''
-  }`
-  const enrolled = purchasedCourseIds.has(id)
+  const [scheduleId, setScheduleId] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [notice, setNotice] = useState<{ courseId: string; error: boolean; text: string; code?: string } | null>(null)
+  const message = notice?.courseId === id ? notice : null
+  const enrolled = purchasedCourseIds.has(id) || message?.code === 'ALREADY_ENROLLED'
+  const pending = myOrders.pendingCourseIds.has(id) || message?.code === 'ORDER_PENDING'
+  const classes = course ? openSchedules(course) : []
+  const selectedClass = classes.some((s) => s.id === scheduleId) ? scheduleId : ''
+  const canOrder = !user || canSelfEnroll(user.role)
+
+  const placeOrder = async () => {
+    setSubmitting(true)
+    setNotice(null)
+    const result = await createCourseOrder({ courseId: id, scheduleId: selectedClass })
+    if (result.ok) {
+      setNotice({ courseId: id, error: false, text: ORDER_SENT_MESSAGE, code: 'ORDER_PENDING' })
+      cart.remove(id)
+    } else {
+      setNotice({ courseId: id, error: true, text: result.error, code: result.code })
+      if (result.code === 'CLASS_FULL') {
+        setScheduleId('')
+        setAttempt((n) => n + 1)
+      }
+    }
+    await myOrders.reload()
+    setSubmitting(false)
+  }
   const students = course?.realStudentCount ?? 0
-  const deliveryLabel =
-    course?.type === 'combo'
-      ? 'Lộ trình kết hợp'
-      : (course?.schedules?.length || 0) > 0
-        ? 'Lớp học trực tuyến'
-        : 'Video tự học'
 
   return (
     <div className="min-h-screen flex flex-col">
       <TopNavbar />
-      <div className="ref provided-fe flex-1">
-        <main className="container course-detail">
-          <div className="breadcrumb">
-            <Link href="/academy">Khóa học</Link> / <span>{course ? publicCourseTitle(course.title) : 'Chi tiết'}</span>
-          </div>
-          {!course ? (
-            <div className="empty" role="status">
-              <h3>
-                {!current
-                  ? 'Đang tải khóa học…'
-                  : current.error === 'missing'
-                    ? 'Khóa học không tồn tại hoặc đã đóng.'
-                    : 'Không tải được khóa học.'}
-              </h3>
-              <div className="actions">
-                {current?.error === 'failed' && (
-                  <button type="button" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
-                )}
-                <Link href="/academy" className="button secondary">Về danh sách khóa</Link>
-              </div>
+      <main className="tqs tqs-container flex-1">
+        <p className="tqs-crumbs">
+          <Link href="/academy">Khóa học</Link> / {course ? publicCourseTitle(course.title) : 'Chi tiết'}
+        </p>
+        {!course ? (
+          <div className="tqs-empty" role="status">
+            {!current
+              ? 'Đang tải khóa học…'
+              : current.error === 'missing'
+                ? 'Khóa học không tồn tại hoặc đã đóng.'
+                : 'Không tải được khóa học.'}
+            <div className="tqs-actions">
+              {current?.error === 'failed' && (
+                <button type="button" className="tqs-btn secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
+              )}
+              <Link href="/academy" className="tqs-btn secondary">Về danh sách khóa</Link>
             </div>
-          ) : (
-            <div className="detail-layout">
-              <div className="detail-main">
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span className="eyebrow">{deliveryLabel}</span>
-                  {!!course.curriculum?.length && (
-                    <span className="inline-flex items-center rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
-                      {course.curriculum.length} buổi học
-                    </span>
-                  )}
-                </div>
-                <h1>{publicCourseTitle(course.title)}</h1>
-                <p className="course-description">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
-                <p className="muted">
-                  {[course.instructor || 'TQ Academy', students > 0 && `${students} học viên đã ghi danh`].filter(Boolean).join(' · ')}
+          </div>
+        ) : (
+          <div className="tqs-detail">
+            <div className="tqs-intro">
+              <span className="tqs-pill">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>{' '}
+              <span className="tqs-pill">{deliveryModeLabel(course.deliveryMode)}</span>
+              {course.category?.name && (
+                <>
+                  {' '}
+                  <span className="tqs-pill">{course.category.name}</span>
+                </>
+              )}
+              <h1>{publicCourseTitle(course.title)}</h1>
+              {(course.instructor || students > 0 || reviewSummary.reviewCount > 0) && (
+                <p className="tqs-muted" style={{ marginTop: 10 }}>
+                  {[
+                    course.instructor && `Giảng viên: ${course.instructor}`,
+                    students > 0 && `${students} học viên đã ghi danh`,
+                    reviewSummary.reviewCount > 0 && reviewSummary.averageRating !== null && `★ ${reviewSummary.averageRating}/5 (${reviewSummary.reviewCount} đánh giá)`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
-                {course.videoDemo && /^https?:\/\//.test(course.videoDemo) && (
-                  <div className="actions">
-                    <a className="button secondary small" href={course.videoDemo} target="_blank" rel="noopener noreferrer">▷ Xem video giới thiệu</a>
-                  </div>
-                )}
+              )}
+              <p className="tqs-desc">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
+              {course.videoDemo && /^https?:\/\//.test(course.videoDemo) && (
+                <div className="tqs-actions">
+                  <a className="tqs-btn secondary" href={course.videoDemo} target="_blank" rel="noopener noreferrer">
+                    ▷ Xem video giới thiệu
+                  </a>
+                </div>
+              )}
+            </div>
 
-                <section className="section">
-                  <div className="section-head">
-                    <h2>Chương trình học</h2>
-                    {!!course.curriculum?.length && <span className="muted compact">{course.curriculum.length} buổi học</span>}
-                  </div>
-                  {course.curriculum?.length ? (
-                    <div className="list">
-                      {course.curriculum.map((lesson, index) => (
-                        <div key={index} className="list-item"><div><h3>Buổi {index + 1}: {String(lesson).replace(/^\s*buổi\s*\d+\s*[:.\-–]\s*/i, '')}</h3></div></div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="muted">Chương trình đang được cập nhật.</p>
+            <aside className="tqs-buy">
+              <CourseThumb course={course} />
+              <CoursePrice course={course} />
+              {message && (
+                <p role={message.error ? 'alert' : 'status'} className={message.error ? 'tqs-error' : 'tqs-success'}>{message.text}</p>
+              )}
+              {!isLoaded || isRoleLoading || myOrders.loading ? (
+                <p className="tqs-muted" role="status">Đang kiểm tra ghi danh…</p>
+              ) : enrolled ? (
+                <Link href="/dashboard/my-courses" className="tqs-btn green">Vào lớp học</Link>
+              ) : pending ? (
+                <>
+                  <button type="button" className="tqs-btn" disabled>Đang chờ duyệt</button>
+                  <Link href={MY_ORDERS_HREF} className="tqs-btn secondary">Xem đơn đặt mua</Link>
+                </>
+              ) : !canOrder ? (
+                <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>
+              ) : (
+                <>
+                  {classes.length > 0 && (
+                    <label className="tqs-choice">
+                      Lớp muốn học (không bắt buộc)
+                      <select className="tqs-field" value={selectedClass} onChange={(e) => setScheduleId(e.target.value)}>
+                        <option value="">Để học vụ xếp lớp</option>
+                        {classes.map((s) => (
+                          <option key={s.id} value={s.id}>{[s.name, s.days, s.time].filter(Boolean).join(' · ')}</option>
+                        ))}
+                      </select>
+                    </label>
                   )}
-                </section>
+                  {user ? (
+                    <button type="button" className="tqs-btn" disabled={submitting} onClick={placeOrder}>
+                      {submitting ? 'Đang gửi đơn…' : 'Đặt mua khóa học'}
+                    </button>
+                  ) : (
+                    <Link href={`/login?redirect=${encodeURIComponent(`/academy/${encodeURIComponent(id)}`)}`} className="tqs-btn">
+                      Đặt mua khóa học
+                    </Link>
+                  )}
+                  <p className="tqs-muted">Quản trị viên duyệt đơn rồi cấp quyền học cho bạn.</p>
+                  {cart.ids.includes(course.id) ? (
+                    <Link href="/cart" className="tqs-btn secondary">Đã có trong giỏ · Xem giỏ</Link>
+                  ) : (
+                    <button type="button" className="tqs-btn secondary" onClick={() => cart.add(course.id)}>
+                      Thêm vào giỏ hàng
+                    </button>
+                  )}
+                </>
+              )}
+            </aside>
 
-                <section className="section">
-                  <div className="section-head">
-                    <h2>Lịch khai giảng &amp; Chọn lớp</h2>
-                    {openSchedules.length > 0 && (
-                      <span className="muted compact">{openSchedules.length} lớp đang mở</span>
-                    )}
-                  </div>
-                  {course.schedules?.length ? (
-                    <div className="list">
-                      {course.schedules.map((s) => {
-                        const isFull =
-                          s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
-                        const isSelected = activeSchedule?.id === s.id
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            disabled={isFull}
-                            onClick={() => setSelectedScheduleId(s.id)}
-                            className={`list-item w-full text-left transition-all ${
-                              isSelected
-                                ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                                : ''
-                            } ${isFull ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-primary/40'}`}
-                          >
-                            <div>
-                              <h3 className="flex items-center gap-2">
-                                <span>{s.name}</span>
-                                {isSelected && (
-                                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
-                                    Đã chọn
+            <div className="tqs-body">
+              <section className="tqs-section">
+                <h2>Chương trình học &amp; Học thử</h2>
+                {chapters.length > 0 || ungroupedLessons.length > 0 ? (
+                  <div className="space-y-4">
+                    {chapters.map((ch) => (
+                      <div key={ch.id} className="rounded-xl border border-outline-variant/60 p-4 space-y-2">
+                        <h3 className="text-sm font-bold text-on-surface">
+                          Chương {ch.orderNo}: {ch.title}
+                        </h3>
+                        {ch.description && <p className="tqs-muted text-xs">{ch.description}</p>}
+                        {ch.lessons.length > 0 ? (
+                          <ol className="tqs-lessons">
+                            {ch.lessons.map((lesson) => (
+                              <li key={lesson.id} className="flex flex-wrap items-center justify-between gap-2">
+                                <span>
+                                  Bài {lesson.orderNo}: {lesson.title}
+                                  {lesson.durationMinutes ? ` (${lesson.durationMinutes} phút)` : ''}
+                                </span>
+                                {lesson.isPreview && !lesson.locked ? (
+                                  <button
+                                    type="button"
+                                    className="tqs-btn secondary text-xs px-3 py-1"
+                                    onClick={() => setPreviewLesson(lesson)}
+                                  >
+                                    ▷ Học thử miễn phí
+                                  </button>
+                                ) : (
+                                  <span className="tqs-muted text-xs">
+                                    {enrolled ? 'Đã mở khóa' : 'Dành cho học viên'}
                                   </span>
                                 )}
-                              </h3>
-                              <p>{[s.days, s.time].filter(Boolean).join(' · ')}</p>
-                            </div>
-                            <span className="muted compact">
-                              {[
-                                s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
-                                isFull
-                                  ? 'Lớp đã đủ sĩ số'
-                                  : s.availableSlots !== undefined
-                                    ? `Còn ${s.availableSlots} chỗ`
-                                    : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <p className="muted">Khóa học linh hoạt — có thể bắt đầu học ngay sau khi ghi danh.</p>
-                  )}
-                </section>
-              </div>
-
-              <aside className="purchase-card">
-                {course.thumbnail && !course.thumbnail.includes('/images/furniro/') && <img src={course.thumbnail} alt="" />}
-                <div className="price-large">{formatVnd(Number(course.salePrice) || 0)}</div>
-                {course.originalPrice > course.salePrice && <p className="muted"><s>{formatVnd(course.originalPrice)}</s></p>}
-                {activeSchedule && !enrolled && (
-                  <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-on-surface mb-3">
-                    <div className="font-semibold text-primary">Lớp đang chọn: {activeSchedule.name}</div>
-                    <div className="text-on-surface-variant mt-0.5">
-                      {[activeSchedule.days, activeSchedule.time].filter(Boolean).join(' · ')}
-                    </div>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p className="tqs-muted text-xs">Chưa có bài học trong chương này.</p>
+                        )}
+                      </div>
+                    ))}
+                    {ungroupedLessons.length > 0 && (
+                      <ol className="tqs-lessons">
+                        {ungroupedLessons.map((lesson) => (
+                          <li key={lesson.id} className="flex flex-wrap items-center justify-between gap-2">
+                            <span>Bài {lesson.orderNo}: {lesson.title}</span>
+                            {lesson.isPreview && !lesson.locked ? (
+                              <button
+                                type="button"
+                                className="tqs-btn secondary text-xs px-3 py-1"
+                                onClick={() => setPreviewLesson(lesson)}
+                              >
+                                ▷ Học thử miễn phí
+                              </button>
+                            ) : (
+                              <span className="tqs-muted text-xs">{enrolled ? 'Đã mở khóa' : 'Dành cho học viên'}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
                   </div>
-                )}
-                <ul className="space-y-1.5 text-xs text-on-surface-variant mb-4 border-y border-outline-variant/50 py-3">
-                  <li>✓ Hình thức: <strong className="text-on-surface">{deliveryLabel}</strong></li>
-                  {!!course.curriculum?.length && (
-                    <li>✓ Thời lượng: <strong className="text-on-surface">{course.curriculum.length} buổi học</strong></li>
-                  )}
-                  <li>✓ Video ghi hình &amp; tài liệu học tập đi kèm</li>
-                  <li>✓ Giảng viên hỗ trợ trực tiếp trong suốt khóa</li>
-                </ul>
-                {!isLoaded ? (
-                  <p className="muted" role="status">Đang kiểm tra ghi danh…</p>
-                ) : enrolled ? (
-                  <Link href="/dashboard/my-courses" className="button">Vào lớp học</Link>
+                ) : course.curriculum?.length ? (
+                  <ol className="tqs-lessons">
+                    {course.curriculum.map((lesson, index) => (
+                      <li key={index}><span>Buổi {index + 1}: {lesson}</span></li>
+                    ))}
+                  </ol>
                 ) : (
-                  <>
-                    {isPaidCourse(course) ? (
-                      <Link href={ROUTES.contact} className="button">{CONTACT_TO_ENROLL_LABEL}</Link>
-                    ) : !user || canSelfEnroll(user.role) ? (
-                      <Link href={user ? enrollTarget : `/login?redirect=${encodeURIComponent(enrollTarget)}`} className="button">Đăng ký học</Link>
-                    ) : (
-                      <p className="muted">Chỉ tài khoản học viên mới ghi danh được.</p>
-                    )}
-                    {cart.ids.includes(course.id) ? (
-                      <Link href="/cart" className="button secondary">Đã có trong giỏ · Xem giỏ</Link>
-                    ) : (
-                      <button type="button" className="button secondary" onClick={() => cart.add(course.id)}>Thêm vào giỏ hàng</button>
-                    )}
-                  </>
+                  <p className="tqs-muted">Chương trình đang được cập nhật.</p>
                 )}
-              </aside>
-            </div>
-          )}
+              </section>
 
-          {course && related.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <h2>Khóa học khác</h2>
-                <Link href="/academy">Xem tất cả ↗</Link>
+              <section className="tqs-section">
+                <h2>Đánh giá của học viên</h2>
+                {reviewSummary.reviewCount > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm font-bold text-on-surface">
+                      ★ {reviewSummary.averageRating}/5 từ {reviewSummary.reviewCount} học viên đã ghi danh
+                    </p>
+                    <ul className="space-y-3">
+                      {reviews.map((rev) => (
+                        <li key={rev.id} className="rounded-xl border border-outline-variant/60 p-3.5 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <strong className="text-on-surface">{rev.authorName}</strong>
+                            <span className="text-amber-600 dark:text-amber-400 font-bold">
+                              {'★'.repeat(rev.rating)}{'☆'.repeat(Math.max(0, 5 - rev.rating))}
+                            </span>
+                          </div>
+                          {rev.comment && <p className="text-sm text-on-surface-variant whitespace-pre-wrap">{rev.comment}</p>}
+                          <p className="text-[11px] tqs-muted">{new Date(rev.createdAt).toLocaleDateString('vi-VN')}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="tqs-muted">Chưa có đánh giá nào cho khóa học này.</p>
+                )}
+              </section>
+
+              <section className="tqs-section">
+                <h2>Lịch học</h2>
+                {course.schedules?.length ? (
+                  <ul className="tqs-lessons">
+                    {course.schedules.map((s) => (
+                      <li key={s.id}>
+                        <span><strong>{s.name}</strong><br /><span className="tqs-muted">{[s.days, s.time].filter(Boolean).join(' · ')}</span>
+                          {classTeacherName(s, course.instructor) && (
+                            <><br /><span className="tqs-muted">Giảng viên lớp: {classTeacherName(s, course.instructor)}</span></>
+                          )}</span>
+                        <span className="tqs-muted">
+                          {[
+                            s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
+                            s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
+                              ? 'Lớp đã đủ sĩ số'
+                              : s.availableSlots !== undefined ? `Còn ${s.availableSlots} chỗ` : '',
+                          ].filter(Boolean).join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="tqs-muted">Chưa có lịch khai giảng.</p>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
+
+        {course && related.length > 0 && (
+          <section className="tqs-section">
+            <div className="tqs-section-head">
+              <h2>Khóa học khác</h2>
+              <Link href="/academy">Xem tất cả ↗</Link>
+            </div>
+            <div className="tqs-grid">
+              {related.map((item) => (
+                <CourseCard key={item.id} course={item} enrolled={purchasedCourseIds.has(item.id)} />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+      {previewLesson && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Học thử: ${previewLesson.title}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setPreviewLesson(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl bg-surface border border-outline-variant p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-primary">Bài học thử miễn phí</p>
+                <h3 className="text-lg font-bold text-on-surface mt-0.5">{previewLesson.title}</h3>
               </div>
-              <div className="tqs">
-                <div className="tqs-grid">
-                  {related.map((item) => (
-                    <CourseCard key={item.id} course={item} enrolled={purchasedCourseIds.has(item.id)} />
-                  ))}
-                </div>
+              <button
+                type="button"
+                className="rounded-lg border border-outline-variant px-2.5 py-1 text-xs font-bold text-on-surface"
+                onClick={() => setPreviewLesson(null)}
+              >
+                Đóng
+              </button>
+            </div>
+            {previewLesson.videoUrl && (() => {
+              const embed = previewEmbedUrl(previewLesson.videoUrl)
+              if (embed) {
+                return (
+                  <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+                    <iframe
+                      src={embed}
+                      title={previewLesson.title}
+                      className="h-full w-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                )
+              }
+              return (
+                <a
+                  href={previewLesson.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tqs-btn secondary inline-block"
+                >
+                  Mở video bài học thử ↗
+                </a>
+              )
+            })()}
+            {previewLesson.summary && <p className="text-sm text-on-surface-variant">{previewLesson.summary}</p>}
+            {previewLesson.content && (
+              <div className="rounded-xl bg-surface-container/40 p-4 text-sm text-on-surface whitespace-pre-wrap">
+                {previewLesson.content}
               </div>
-            </section>
-          )}
-        </main>
-      </div>
+            )}
+          </div>
+        </div>
+      )}
       <Footer />
     </div>
   )

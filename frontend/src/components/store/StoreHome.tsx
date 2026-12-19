@@ -8,6 +8,8 @@ import { groupByInstructor } from '@/components/store/Instructors'
 import { useCourses } from '@/hooks/useCourses'
 import { usePublicUiCms } from '@/hooks/usePublicUiCms'
 import { useRole } from '@/context/RoleContext'
+import { useMyCourseOrders } from '@/lib/courseOrders'
+import { deliveryModeLabel } from '@/lib/courseDelivery'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import './store.css'
 import './sample.css'
@@ -36,12 +38,13 @@ const BENEFITS: [SampleIconName, string, string][] = [
 
 const FAQS = [
   ['Tôi có thể học theo hình thức nào?', 'Lớp trực tuyến theo ca cố định, kèm video ghi hình và tài liệu. Hình thức cụ thể được ghi trên trang chi tiết từng khóa.'],
-  ['Đăng ký khóa học thế nào?', 'Khóa miễn phí đăng ký ngay bằng tài khoản học viên. Khóa có phí, bạn liên hệ TQ Academy để được ghi danh.'],
+  ['Đăng ký khóa học thế nào?', 'Bạn đăng nhập tài khoản học viên, mở khóa học và bấm Đặt mua khóa học. Quản trị viên duyệt đơn rồi cấp quyền học.'],
   ['Tôi xem lịch học ở đâu?', 'Sau khi đăng nhập, mở mục Học tập để xem lịch học, video buổi học và tài liệu của lớp.'],
 ]
 
 export default function StoreHome() {
-  const { role } = useRole()
+  const { role, user } = useRole()
+  const { pendingCourseIds } = useMyCourseOrders(user)
   const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
     useCourses({ status: 'active' })
   const { cms } = usePublicUiCms()
@@ -114,10 +117,17 @@ export default function StoreHome() {
                         <div className="course-placeholder" aria-hidden="true">TQ Academy</div>
                       )}
                       <div className="card-body">
-                        <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+                        <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : pendingCourseIds.has(course.id) ? 'Đang chờ duyệt' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+                        <span className="instructor">Hình thức: {deliveryModeLabel(course.deliveryMode)}</span>
                         <h3>{publicCourseTitle(course.title)}</h3>
                         <span className="instructor">{course.instructor || 'TQ Academy'}</span>
-                        <div className="card-price"><strong>{formatVnd(Number(course.salePrice) || 0)}</strong><span>Chi tiết ↗</span></div>
+                        <div className="card-price">
+                          <div className="course-price-values">
+                            <strong>{formatVnd(Number(course.salePrice) || 0)}</strong>
+                            {course.originalPrice > course.salePrice && <del>{formatVnd(course.originalPrice)}</del>}
+                          </div>
+                          <span>Chi tiết ↗</span>
+                        </div>
                       </div>
                     </Link>
                   )

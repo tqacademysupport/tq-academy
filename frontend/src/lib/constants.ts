@@ -6,6 +6,10 @@ export const ROUTES = {
   documents: '/documents',
   dashboard_documents: '/dashboard/documents',
   schedule: '/dashboard/schedule',
+  assignments: '/dashboard/assignments',
+  grades: '/dashboard/grades',
+  exams: '/dashboard/exams',
+  questions: '/dashboard/questions',
   recordings: '/dashboard/recordings',
   attendance: '/dashboard/attendance',
   courses: '/dashboard/courses',
@@ -17,7 +21,11 @@ export const ROUTES = {
   terms: '/terms',
   privacy: '/privacy',
   notifications: '/dashboard/notifications',
+  orders: '/dashboard/orders',
+  affiliate: '/dashboard/affiliate',
   instructor_schedule: '/dashboard/instructor/schedule',
+  instructor_grading: '/dashboard/instructor/grading',
+  instructor_exams: '/dashboard/instructor/exams',
   // Admin academic routes
   users: '/dashboard/admin/users',
   admin_courses: '/dashboard/admin/courses',
@@ -25,32 +33,11 @@ export const ROUTES = {
   admin_enrollments: '/dashboard/admin/enrollments',
   admin_blog: '/dashboard/admin/blog',
   admin_vouchers: '/dashboard/admin/vouchers',
+  admin_operations: '/dashboard/admin/operations',
+  admin_referrals: '/dashboard/admin/referrals',
   admin_settings: '/dashboard/admin/settings',
   admin_supports: '/dashboard/admin/supports',
   admin_live_chat: '/dashboard/admin/live-chat',
-  // Legacy aliases kept mapped to academic routes so existing imports stay safe
-  services: '/academy',
-  orders: '/dashboard/my-courses',
-  resources: '/academy',
-  my_resources: '/dashboard/my-courses',
-  tiktok: '/academy',
-  facebook: '/academy',
-  google: '/academy',
-  instagram: '/academy',
-  youtube: '/academy',
-  ads_tiktok: '/academy',
-  ads_facebook: '/academy',
-  ads_google: '/academy',
-  admin_services: '/dashboard/admin/courses',
-  admin_orders: '/dashboard/admin/enrollments',
-  admin_agencies: '/dashboard/admin/users',
-  admin_resources: '/dashboard/admin/courses',
-  admin_resource_orders: '/dashboard/admin/enrollments',
-  admin_referrals: '/dashboard/admin/users',
-  api_docs: '/academy',
-  upgrade: '/dashboard/courses',
-  affiliate: '/dashboard',
-  ktv_orders: '/dashboard',
 } as const
 
 export interface NavItem {
@@ -67,6 +54,15 @@ export interface RoleMeta {
   shortLabel: string
   badgeClass: string
   icon: string
+}
+
+// Khóa có giá hiệu lực (salePrice ?? price) > 0 là khóa có phí.
+export function isPaidCourse(course: { salePrice?: number | null; price?: number | null }): boolean {
+  return Number(course.salePrice ?? course.price ?? 0) > 0
+}
+
+export function canSelfEnroll(role?: string | null): boolean {
+  return role === 'HOC_VIEN' || role === 'USER'
 }
 
 export function getAcademicRoleMeta(role?: string | null): RoleMeta {
@@ -103,23 +99,31 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
   { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Khóa học của tôi', href: ROUTES.my_courses, icon: 'local_library' },
   { label: 'Lịch học', href: ROUTES.schedule, icon: 'calendar_month' },
+  { label: 'Bài tập', href: ROUTES.assignments, icon: 'assignment' },
+  { label: 'Thi thử & Kiểm tra', href: ROUTES.exams, icon: 'quiz' },
+  { label: 'Điểm số', href: ROUTES.grades, icon: 'grading' },
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'folder_copy' },
   { label: 'Xin vắng mặt', href: ROUTES.attendance, icon: 'event_busy' },
 ]
 
 export const MENU_STUDENT_ACADEMIC: NavItem[] = [
-  { label: 'Khám phá khóa học', href: ROUTES.courses, icon: 'menu_book' },
+  { label: 'Hỏi đáp học tập', href: ROUTES.questions, icon: 'help_center' },
+  { label: 'Đơn hàng', href: ROUTES.orders, icon: 'receipt_long' },
   { label: 'Thông báo', href: ROUTES.notifications, icon: 'campaign' },
+  { label: 'Giới thiệu bạn bè', href: ROUTES.affiliate, icon: 'handshake' },
 ]
 
 export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
   { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Lịch dạy', href: ROUTES.instructor_schedule, icon: 'event_available' },
   { label: 'Lớp học phần', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
+  { label: 'Chấm bài & Sổ điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+  { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+  { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'help_center' },
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
-  { label: 'Đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
   { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'upload_file' },
+  { label: 'Đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
   { label: 'Học viên', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
   { label: 'Khóa học', href: ROUTES.admin_courses, icon: 'play_lesson' },
 ]
@@ -133,27 +137,25 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
   { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Khóa học', href: ROUTES.admin_courses, icon: 'play_lesson' },
   { label: 'Lịch học & Lớp', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
-  { label: 'Ghi danh học viên', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
+  { label: 'Ghi danh & Duyệt đơn', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
+  { label: 'Chấm bài & Sổ điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+  { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'upload_file' },
   { label: 'Đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
+  { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'help_center' },
   { label: 'Thành viên', href: ROUTES.users, icon: 'groups' },
 ]
 
 export const MENU_ADMIN_OPERATIONS: NavItem[] = [
+  { label: 'Doanh thu & Vận hành', href: ROUTES.admin_operations, icon: 'monitoring' },
   { label: 'Mã giảm giá', href: ROUTES.admin_vouchers, icon: 'local_activity' },
+  { label: 'Hoa hồng giới thiệu', href: ROUTES.admin_referrals, icon: 'handshake' },
   { label: 'Bài viết', href: ROUTES.admin_blog, icon: 'edit_document' },
   { label: 'Hỗ trợ & Email', href: ROUTES.admin_supports, icon: 'contact_support' },
   { label: 'Live Chat', href: ROUTES.admin_live_chat, icon: 'forum' },
   { label: 'Cài đặt', href: ROUTES.admin_settings, icon: 'settings_applications' },
 ]
-
-// Backwards-compatible exports
-export const MENU_FINANCE: NavItem[] = MENU_STUDENT_STUDY
-export const MENU_SERVICES: NavItem[] = MENU_STUDENT_ACADEMIC
-export const MENU_SOCIAL: NavItem[] = []
-export const MENU_UTILITIES: NavItem[] = MENU_ADMIN_ACADEMIC
-export const MENU_INSTRUCTOR: NavItem[] = MENU_INSTRUCTOR_TEACH
 
 export const SIDEBAR_FOOTER_ITEMS: NavItem[] = [
   { label: 'Hồ sơ cá nhân', href: ROUTES.profile, icon: 'manage_accounts' },
@@ -176,13 +178,3 @@ export const FOOTER_LINKS = [
   { label: 'Liên hệ', href: ROUTES.contact },
 ]
 
-export const CONTACT_TO_ENROLL_LABEL = 'Liên hệ để đăng ký'
-
-// Khóa có giá hiệu lực (salePrice ?? price) > 0 không tự ghi danh được, phải liên hệ.
-export function isPaidCourse(course: { salePrice?: number | null; price?: number | null }): boolean {
-  return Number(course.salePrice ?? course.price ?? 0) > 0
-}
-
-export function canSelfEnroll(role?: string | null): boolean {
-  return role === 'HOC_VIEN' || role === 'USER'
-}

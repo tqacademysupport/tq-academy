@@ -28,7 +28,15 @@ import {
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { createGoogleLogin } from './security/googleLogin.js';
+import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
+import {
+  createPayosPaymentLink,
+  getPayosPaymentStatus,
+  isPayosConfigured,
+  payosConfigHandler,
+  verifyPayosSignature,
+} from './payments/payos.js';
 
 const otp = new OTP()
 
@@ -192,7 +200,12 @@ function invalidateAdminStatsCache(): void {
   adminStatsCache.clear();
 }
 
-function parseLimit(value: unknown, defaultLimit: number, maxLimit: number): number {
+// Affiliate is off unless the admin has explicitly stored affiliate_enabled = 'true'.
+function isAffiliateEnabled(value: string | null | undefined): boolean {
+  return value === 'true';
+}
+
+function parseLimit(value: unknown,defaultLimit: number, maxLimit: number): number {
   const raw = getQueryString(value);
   if (!/^\d+$/.test(raw)) return defaultLimit;
 
@@ -216,78 +229,11 @@ export async function initTelegramBot() {
       }
       bot = new TelegramBot(token, { polling: true });
       currentBotToken = token;
-      
-      // Setup callback query listener
-      bot.on('callback_query', handleTelegramCallback);
+
       console.log('✅ Telegram Bot Polling Started');
     }
   } catch (err) {
     console.error('Failed to init Telegram bot:', err);
-  }
-}
-
-async function handleTelegramCallback(callbackQuery: TelegramBot.CallbackQuery) {
-  if (!bot) return;
-  const data = callbackQuery.data;
-  const message = callbackQuery.message;
-  
-  if (!data || !message) return;
-  
-  try {
-    if (data.startsWith('approve_refund_')) {
-      const orderId = data.replace('approve_refund_', '');
-      const order = await prisma.order.findUnique({ where: { id: orderId } });
-      if (!order) return bot.answerCallbackQuery(callbackQuery.id, { text: 'Không tìm thấy đơn hàng' });
-      if (order.status === 'cancelled') return bot.answerCallbackQuery(callbackQuery.id, { text: 'Đơn hàng đã hủy trước đó' });
-
-      await prisma.$transaction(async (tx) => {
-        await tx.order.update({ where: { id: orderId }, data: { status: 'cancelled' } });
-        const user = await tx.user.findUnique({ where: { id: order.userId } });
-        if (user) {
-          await tx.user.update({
-            where: { id: user.id },
-            data: { balance: user.balance + order.totalNum }
-          });
-          const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-          await tx.transaction.create({
-            data: {
-              id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-              userId: user.id,
-              type: 'HOÀN TIỀN',
-              amount: `+${fmt(order.totalNum)} ₫`,
-              balance: `${fmt(user.balance + order.totalNum)} ₫`,
-              desc: `Hoàn tiền do KTV duyệt hủy đơn ${order.id}`,
-              typeClass: 'text-blue-400 bg-blue-400/10 border-blue-400/30'
-            }
-          });
-        }
-      });
-      invalidateAdminStatsCache();
-      
-      await bot.editMessageText(`✅ Đã DUYỆT hủy đơn ${orderId} thành công. Khách hàng đã được hoàn lại tiền.`, {
-        chat_id: message.chat.id,
-        message_id: message.message_id
-      });
-      await bot.answerCallbackQuery(callbackQuery.id, { text: 'Đã duyệt hủy đơn và hoàn tiền!' });
-
-    } else if (data.startsWith('reject_refund_')) {
-      const orderId = data.replace('reject_refund_', '');
-      const order = await prisma.order.findUnique({ where: { id: orderId } });
-      if (!order) return bot.answerCallbackQuery(callbackQuery.id, { text: 'Không tìm thấy đơn hàng' });
-      
-      if (order.status === 'refund_requested') {
-         await prisma.order.update({ where: { id: orderId }, data: { status: 'running' } });
-      }
-
-      await bot.editMessageText(`❌ Đã TỪ CHỐI yêu cầu hủy đơn ${orderId}.`, {
-        chat_id: message.chat.id,
-        message_id: message.message_id
-      });
-      await bot.answerCallbackQuery(callbackQuery.id, { text: 'Đã từ chối hủy đơn' });
-    }
-  } catch(err) {
-    console.error('Error handling telegram callback:', err);
-    if (bot) bot.answerCallbackQuery(callbackQuery.id, { text: 'Đã xảy ra lỗi' });
   }
 }
 
@@ -394,12 +340,36 @@ const io = new SocketIOServer(httpServer, {
 });
 (global as any).io = io; // Make io globally accessible
 
+const userRoom = (userId: string) => `user:${userId}`;
+
+// Kết nối không có token (khách) vẫn được chấp nhận nhưng không vào được phòng nào.
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (typeof token === 'string' && token) {
+    try {
+      const claims = jwt.verify(token, JWT_SECRET);
+      if (isSessionTokenClaims(claims)) socket.data.userId = claims.id;
+    } catch {}
+  }
+  next();
+});
+
 io.on("connection", (socket) => {
   console.log("New client connected: ", socket.id);
-  
-  socket.on("join", (room) => {
-    socket.join(room);
-    console.log(`Socket ${socket.id} joined room ${room}`);
+  const userId: string | undefined = socket.data.userId;
+  if (userId) socket.join(userRoom(userId));
+
+  socket.on("join", async (room) => {
+    if (!userId || room !== 'admin_room') return;
+    try {
+      // Vai trò đọc từ DB, không tin vai trò ghi trong token.
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+      if (user?.role !== 'ADMIN') return;
+      await socket.join(room);
+      console.log(`Socket ${socket.id} joined room ${room}`);
+    } catch (error) {
+      console.error('Socket join failed:', error);
+    }
   });
 
   socket.on("disconnect", () => {
@@ -419,7 +389,6 @@ if (!resolvedJwtSecret) {
   console.warn('⚠️ JWT_SECRET not set in .env — using an ephemeral dev secret (tokens reset on restart).');
 }
 
-const SEPAY_API_TOKEN = process.env.SEPAY_API_TOKEN || ''
 const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || ''
 
 // Healthcheck endpoint for Render / Railway / uptime monitors
@@ -459,6 +428,7 @@ const sanitizeObject = (obj: any) => {
   }
 }
 app.use((req, res, next) => {
+  if (req.path === '/api/webhooks/payos') return next()
   if (req.body) sanitizeObject(req.body)
   if (req.query) sanitizeObject(req.query)
   if (req.params) sanitizeObject(req.params)
@@ -482,6 +452,9 @@ const globalLimiter = rateLimit({
 })
 app.use('/api', globalLimiter)
 
+// Công khai: frontend hỏi xem đã bật thanh toán trực tuyến chưa.
+app.get('/api/payments/config', payosConfigHandler)
+
 // 5. Auth Rate Limiting (Anti-Brute Force for auth routes)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -493,7 +466,7 @@ app.use('/api/auth', authLimiter)
 // Seed Admin User (chỉ tạo khi có ADMIN_INITIAL_PASSWORD trong biến môi trường)
 async function seedAdmin() {
   try {
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tqmedia.com').trim();
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tqacademy.click').trim();
     const initialPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim();
     const existing = await prisma.user.findUnique({ where: { email: adminEmail } })
     if (!existing) {
@@ -504,11 +477,10 @@ async function seedAdmin() {
       const hashedPassword = await bcrypt.hash(initialPassword, 12)
       await prisma.user.create({
         data: {
-          name: 'Admin TQMEDIA',
+          name: 'Admin TQ Academy',
           email: adminEmail,
           password: hashedPassword,
           role: 'ADMIN',
-          balance: 0,
           isEmailVerified: true
         }
       })
@@ -521,27 +493,6 @@ async function seedAdmin() {
 }
 seedAdmin()
 
-// --- HELPER: Revert expired flash sales ---
-async function revertExpiredFlashSales() {
-  try {
-    const expiredServices = await prisma.serverService.findMany({
-      where: { flashSaleEndTime: { lt: new Date() } }
-    });
-    for (const svc of expiredServices) {
-      await prisma.serverService.update({
-        where: { id: svc.id },
-        data: {
-          price: svc.originalPrice || svc.price,
-          originalPrice: null,
-          flashSaleEndTime: null
-        }
-      });
-    }
-  } catch (err) {
-    console.error('Error reverting flash sales:', err);
-  }
-}
-
 // --- AUTH MIDDLEWARE ---
 const optionalAuthenticateToken = (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
@@ -551,7 +502,7 @@ const optionalAuthenticateToken = (req: Request, res: Response, next: NextFuncti
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
     if (!err && isSessionTokenClaims(user)) {
       res.locals.userId = user.id;
-      res.locals.userRole = user.role;
+      res.locals.userRole = effectiveRole(user.role);
     }
     next();
   });
@@ -565,7 +516,7 @@ const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
     if (err || !isSessionTokenClaims(user)) return res.status(403).json({ error: 'Token hết hạn hoặc không hợp lệ' })
     res.locals.userId = user.id
-    res.locals.userRole = user.role
+    res.locals.userRole = effectiveRole(user.role)
     next()
   })
 }
@@ -593,15 +544,6 @@ const requireAdminOrInstructor = async (req: Request, res: Response, next: NextF
   } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
 }
 
-const requireAdminOrTechnician = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const user = await (prisma as any).user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
-    if (user?.role !== 'ADMIN' && user?.role !== 'TECHNICIAN') return res.status(403).json({ error: 'Chỉ Admin hoặc Kỹ thuật viên mới có quyền.' });
-    res.locals.userRole = user.role;
-    next();
-  } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
-}
-
 const requireAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await (prisma as any).user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
@@ -610,6 +552,31 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
     next();
   } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
 }
+
+// Giá hiệu lực của khóa học (model Course không có cột price; originalPrice là giá gốc).
+const effectiveCoursePrice = (course: { salePrice: number | null; originalPrice: number }) =>
+  Number(course.salePrice ?? course.originalPrice);
+// Không còn tự ghi danh: học viên đặt mua (admin duyệt) hoặc được admin cấp quyền.
+const orderRequired = { code: 'ORDER_REQUIRED', error: 'Khóa học cần được đặt mua hoặc do quản trị viên cấp quyền.' };
+
+function isEnrollmentStudentRole(role?: string | null): boolean {
+  // USER is the legacy student role and the role used by existing student accounts.
+  const current = effectiveRole(role);
+  return current === 'HOC_VIEN' || current === 'USER';
+}
+
+const requireStudentEnrollment = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
+    if (!isEnrollmentStudentRole(user?.role)) {
+      return res.status(403).json({ error: 'Chỉ tài khoản học viên mới được tự đăng ký khóa học hoặc lớp học.' });
+    }
+    next();
+  } catch (err) {
+    console.error('Student enrollment role check failed:', err);
+    res.status(500).json({ error: 'Không thể kiểm tra quyền đăng ký học.' });
+  }
+};
 
 
 const verifyTurnstile = async (req: Request, res: Response, next: NextFunction) => {
@@ -860,9 +827,7 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
        }
     }
     
-    const newUser = await prisma.user.create({
-      data: createData
-    })
+    const newUser = await createUserWithStudentCode(createData)
     const ip = Array.isArray(req.headers['x-forwarded-for']) ? req.headers['x-forwarded-for'][0] : req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Unknown'
     await afterUserRegistered(newUser, ip)
     
@@ -919,8 +884,8 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
       return res.json({ success: true, require2FA: true, tempToken })
     }
 
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
+    const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
   } catch (err) {
     if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
@@ -984,7 +949,7 @@ app.get('/api/auth/2fa/generate', authenticateToken, async (req, res) => {
       data: { twoFactorSecret: secret }
     })
 
-    const otpauthUrl = `otpauth://totp/TQMEDIA:${encodeURIComponent(user.email)}?secret=${secret}&issuer=TQMEDIA`;
+    const otpauthUrl = `otpauth://totp/TQ%20Academy:${encodeURIComponent(user.email)}?secret=${secret}&issuer=TQ%20Academy`;
     const qrImageUrl = await qrcode.toDataURL(otpauthUrl)
 
     res.json({ success: true, qrImageUrl, secret })
@@ -1047,14 +1012,26 @@ app.post('/api/auth/2fa/verify-login', async (req, res) => {
     const isValid = await otp.verify({ token: code, secret: user.twoFactorSecret })
     if (!isValid.valid) return res.status(401).json({ error: 'Mã xác thực không đúng' })
 
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
+    const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
   } catch (err) {
     res.status(401).json({ error: 'Phiên bản hoặc mã xác nhận không hợp lệ' })
   }
 })
 
 // -- EMAIL VERIFICATION --
+
+// Xác thực email thành công: chỉ GUEST được nâng lên HOC_VIEN, vai trò khác giữ nguyên.
+async function markEmailVerified(userId: string) {
+  const [, , user] = await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { isEmailVerified: true, emailVerificationCode: null } }),
+    prisma.user.updateMany({ where: { id: userId, role: 'GUEST' }, data: { role: 'HOC_VIEN' } }),
+    prisma.user.findUniqueOrThrow({ where: { id: userId } }),
+  ]);
+  invalidateAdminStatsCache();
+  academicStudentsCache.clear();
+  return user;
+}
 
 app.post('/api/auth/verify-login-email', async (req, res) => {
   try {
@@ -1064,17 +1041,14 @@ app.post('/api/auth/verify-login-email', async (req, res) => {
     const decoded = jwt.verify(tempToken, JWT_SECRET) as any
     if (!decoded.pendingEmail) return res.status(401).json({ error: 'Token không hợp lệ' })
 
-    const user = await prisma.user.findUnique({ where: { id: decoded.id } })
-    if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
+    const found = await prisma.user.findUnique({ where: { id: decoded.id } })
+    if (!found) return res.status(404).json({ error: 'Không tìm thấy user' })
 
-    if (user.emailVerificationCode !== code) {
+    if (found.emailVerificationCode !== code) {
       return res.status(400).json({ error: 'Mã xác thực không đúng' })
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { isEmailVerified: true, emailVerificationCode: null }
-    })
+    const user = await markEmailVerified(found.id)
 
     // Nếu có 2FA thì yêu cầu 2FA
     if (user.isTwoFactorEnabled) {
@@ -1083,8 +1057,8 @@ app.post('/api/auth/verify-login-email', async (req, res) => {
     }
 
     // Nếu không có 2FA, cấp token đăng nhập luôn
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role, balance: user.balance } })
+    const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
   } catch (err) {
     res.status(401).json({ error: 'Phiên bản hoặc mã xác nhận không hợp lệ' })
   }
@@ -1117,10 +1091,7 @@ app.post('/api/auth/verify-email', authenticatePendingEmailToken, async (req, re
       return res.status(400).json({ error: 'Mã xác thực không đúng' })
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { isEmailVerified: true, emailVerificationCode: null }
-    })
+    await markEmailVerified(user.id)
 
     res.json({ success: true, message: 'Xác thực Email thành công' })
   } catch (err) {
@@ -1136,199 +1107,13 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
     })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
     
-    let agencyDiscounts = [];
-    if (user.agencyLevel > 0) {
-      agencyDiscounts = await (prisma as any).agencyDiscount.findMany({
-        where: { agencyLevel: user.agencyLevel }
-      });
-    }
-    
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, balance: user.balance, createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, agencyLevel: user.agencyLevel, agencyDiscounts, studentCode: user.studentProfile?.studentCode ?? null })
+    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentProfile?.studentCode ?? user.studentCode ?? null, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
 })
 
 // --- USER ROUTES ---
-// Lấy danh sách dịch vụ theo nền tảng (Public)
-app.get('/api/services/:platform', async (req, res) => {
-  try {
-    await revertExpiredFlashSales();
-    const platform = req.params.platform
-    const servers = await prisma.serverService.findMany({
-      where: { platform }
-    })
-    
-    const grouped: any = {}
-    for (const s of servers) {
-      if (!grouped[s.serviceType]) grouped[s.serviceType] = []
-      grouped[s.serviceType].push(s)
-    }
-    
-    if (Object.keys(grouped).length > 0) {
-      res.json(grouped)
-    } else {
-      res.status(404).json({ error: 'Platform not found or no services' })
-    }
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// Lịch sử đơn hàng của cá nhân
-app.get('/api/orders', authenticateToken, async (_req, res) => {
-  try {
-    const userId = res.locals.userId;
-    
-    // User page chỉ thấy đơn của mình, dù là admin
-    const where = { userId };
-
-    const orders = await prisma.order.findMany({
-      where,
-      orderBy: { createdAt: 'desc' }
-    })
-    const formatted = orders.map(o => ({
-      ...o,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(o.createdAt)
-    }))
-    res.json(formatted)
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// Lịch sử toàn bộ đơn hàng cho Admin
-app.get('/api/admin/orders', authenticateToken, requireAdmin, async (_req, res) => {
-  try {
-    const orders = await prisma.order.findMany({
-      orderBy: { createdAt: 'desc' }
-    })
-    const formatted = orders.map(o => ({
-      ...o,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(o.createdAt)
-    }))
-    res.json(formatted)
-} catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// KTV: Lấy danh sách đơn hàng (không hiển thị tiền)
-app.get('/api/technician/orders', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const orders = await prisma.order.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: { user: { select: { email: true, name: true } } }
-    })
-    const formatted = orders.map(o => ({
-      id: o.id,
-      platform: o.platform,
-      service: o.service,
-      target: o.target,
-      status: o.status,
-      quantity: o.quantity,
-      startCount: o.startCount,
-      remains: o.remains,
-      customData: o.customData,
-      user: o.user,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(o.createdAt)
-    }))
-    res.json(formatted)
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-// KTV: Duyệt hủy đơn
-app.put('/api/technician/orders/:id/approve-refund', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const orderId = String(req.params.id);
-    const order = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    if (order.status === 'cancelled') return res.status(400).json({ error: 'Đơn hàng đã hủy trước đó' });
-
-    await prisma.$transaction(async (tx) => {
-      await tx.order.update({ where: { id: orderId }, data: { status: 'cancelled' } });
-      const user = await tx.user.findUnique({ where: { id: order.userId } });
-      if (user) {
-        await tx.user.update({
-          where: { id: user.id },
-          data: { balance: user.balance + order.totalNum }
-        });
-        const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-        await tx.transaction.create({
-          data: {
-            id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-            userId: user.id,
-            type: 'HOÀN TIỀN',
-            amount: `+${fmt(order.totalNum)} ₫`,
-            balance: `${fmt(user.balance + order.totalNum)} ₫`,
-            desc: `Hoàn tiền do KTV duyệt hủy đơn ${order.id}`,
-            typeClass: 'text-blue-400 bg-blue-400/10 border-blue-400/30'
-          }
-        });
-      }
-    });
-    invalidateAdminStatsCache();
-    res.json({ success: true, message: 'Đã duyệt hủy đơn và hoàn tiền.' });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-})
-
-// KTV: Từ chối hủy đơn
-app.put('/api/technician/orders/:id/reject-refund', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const orderId = String(req.params.id);
-    const order = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    if (order.status === 'refund_requested') {
-       await prisma.order.update({ where: { id: orderId }, data: { status: 'running' } });
-    }
-    res.json({ success: true, message: 'Đã từ chối hủy đơn.' });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-})
-
-// Toàn bộ giao dịch cho Admin (Tài chính & Dòng tiền)
-app.get('/api/admin/transactions', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const limit = parseInt(req.query.limit as string) || 100;
-    const transactions = await (prisma as any).transaction.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: limit,
-      include: {
-        user: { select: { name: true, email: true } }
-      }
-    });
-    
-    const formatted = transactions.map((t: any) => ({
-      ...t,
-      date: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(t.createdAt)
-    }));
-    
-    res.json(formatted);
-  } catch (err) {
-    console.error('Error fetching admin transactions:', err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-
-// Cập nhật thông tin profile (chỉ cập nhật tên)
 app.put('/api/auth/profile', authenticateToken, async (req, res) => {
   try {
     const userId = res.locals.userId;
@@ -1340,7 +1125,7 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
       data: { name, phone: phone || null }
     });
     academicStudentsCache.clear();
-    res.json({ success: true, user: { id: updatedUser.id, name: updatedUser.name, email: updatedUser.email, phone: updatedUser.phone, role: updatedUser.role, balance: updatedUser.balance } });
+    res.json({ success: true, user: { id: updatedUser.id, name: updatedUser.name, email: updatedUser.email, phone: updatedUser.phone, role: effectiveRole(updatedUser.role) } });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi hệ thống' });
   }
@@ -1365,525 +1150,18 @@ app.put('/api/auth/password', authenticateToken, async (req, res) => {
       data: { password: hashedPassword }
     });
 
-    
-    // Send Telegram Notification
-    const userUpdate = await prisma.user.findUnique({ where: { id: userId } });
-    if (userUpdate) {
-      sendTelegramNotification(`<b>[NÂNG CẤP ĐẠI LÝ]</b>\n👤 Tên: ${userUpdate.name} (${userUpdate.email})\n⭐ Lên cấp: Thành công\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-    }
-
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi hệ thống' });
   }
 });
 
-// Tạo đơn hàng mới
-app.post('/api/orders', authenticateToken, async (req, res) => {
+app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const userId = res.locals.userId;
-    let { platform, serviceType, serverId, serverName, target, quantity, total, voucherCode, discount = 0 } = req.body
-    
-    // Strict numeric validation
-    quantity = Number(quantity);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      return res.status(400).json({ error: 'Số lượng không hợp lệ.' })
-    }
-
-    if (!platform || !serviceType || !serverId || !target || total === undefined) {
-      return res.status(400).json({ error: 'Thiếu thông tin đơn hàng.' })
-    }
-
-    const txResult = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: userId } })
-      if (!user) throw new Error('User not found')
-
-      const server = await tx.serverService.findUnique({ where: { id: serverId } })
-      if (!server) throw new Error('Máy chủ không tồn tại.')
-      if (server.status === 'bao_tri') {
-        throw new Error('Máy chủ này đang được bảo trì. Vui lòng chọn máy chủ khác!')
-      }
-
-      if (quantity < server.min) {
-        throw new Error(`Số lượng tối thiểu là ${server.min}.`)
-      }
-      if (quantity > server.max) {
-        throw new Error(`Số lượng tối đa là ${server.max}.`)
-      }
-
-      let calculatedTotal = server.price * quantity;
-
-      // Check voucher if present
-      if (voucherCode) {
-        const voucher = await tx.voucher.findUnique({ where: { code: voucherCode } });
-        if (!voucher || !voucher.isActive) throw new Error('Mã giảm giá không hợp lệ hoặc đã hết hạn.');
-        if (voucher.validTo < new Date() || voucher.validFrom > new Date()) throw new Error('Mã giảm giá ngoài thời gian hiệu lực.');
-        if (voucher.usageLimit && voucher.usedCount >= voucher.usageLimit) throw new Error('Mã giảm giá đã hết lượt sử dụng.');
-        
-        if (voucher.discountType === 'PERCENTAGE') {
-          calculatedTotal = Math.max(0, calculatedTotal * (1 - voucher.discountValue / 100));
-        } else {
-          calculatedTotal = Math.max(0, calculatedTotal - voucher.discountValue);
-        }
-        
-        await tx.voucher.update({
-          where: { code: voucherCode },
-          data: { usedCount: voucher.usedCount + 1 }
-        });
-      }
-
-      let maxPercent = -1;
-      if (user.role === 'ADMIN') {
-        maxPercent = 100;
-      } else {
-        if (user.agencyLevel > 0) {
-          const agencyDiscount = await tx.agencyDiscount.findFirst({
-            where: { agencyLevel: user.agencyLevel, itemType: 'SERVICE', itemId: { in: [server.id, 'ALL'] } },
-            orderBy: { discountPercent: 'desc' }
-          });
-          if (agencyDiscount) {
-            maxPercent = agencyDiscount.discountPercent;
-          }
-        }
-
-        if (maxPercent === -1) {
-          const globalDiscountSetting = await tx.setting.findUnique({ where: { key: `discount_${user.role}` } });
-          if (globalDiscountSetting) {
-            maxPercent = parseFloat(globalDiscountSetting.value) || 0;
-          } else {
-            maxPercent = 0;
-          }
-        }
-      }
-
-      if (maxPercent > 0) {
-        calculatedTotal = Math.max(0, calculatedTotal * (1 - maxPercent / 100));
-      }
-
-      total = calculatedTotal;
-
-      if (total > 0 && user.balance < total) {
-        throw new Error('Số dư không đủ. Vui lòng nạp thêm tiền.');
-      }
-
-      const newBalance = user.balance - total
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: newBalance }
-      })
-
-      const orderId = `#ORD-${Math.floor(1000 + Math.random() * 9000)}`
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val)
-
-      await tx.order.create({
-        data: {
-          id: orderId,
-          userId: user.id,
-          platform: platform,
-          service: `${platform.toUpperCase()} ${serviceType.toUpperCase()} - ${serverName}`,
-          target: target,
-          status: 'processing',
-          total: `${fmt(total)} đ`,
-          totalNum: Number(total),
-          voucherCode: voucherCode || null,
-          discount: Number(discount) || 0,
-          apiProvider: server.apiProvider || null,
-          quantity: Number(quantity),
-          costPrice: (server.costPrice || 0) * Number(quantity),
-          profit: Number(total) - ((server.costPrice || 0) * Number(quantity))
-        }
-      })
-
-      await tx.transaction.create({
-        data: {
-          id: `#TRX-${Date.now()}`,
-          userId: user.id,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(total)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: `Tạo đơn ${orderId} (${platform.toUpperCase()} ${serviceType.toUpperCase()} - ${serverName})`,
-          typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-        }
-      })
-      
-      return { orderId, server }
-    })
-    
-    const user = await prisma.user.findUnique({ where: { id: userId } })
-
-    
-    // Send Telegram Notification
-    sendTelegramNotification(`<b>[ĐƠN TƯƠNG TÁC MỚI]</b>\n👤 Người đặt: ${user?.email}\n🚀 Dịch vụ: ${platform.toUpperCase()} ${serviceType.toUpperCase()} - ${serverName}\n🔗 Link: ${target}\n🔢 Số lượng: ${quantity}\n💰 Tổng tiền: ${total.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-    res.json({ 
-      success: true, 
-      message: 'Tạo đơn thành công!',
-      newBalance: user?.balance
-    })
-    invalidateAdminStatsCache();
-
-    // Gửi đơn cho bên thứ 3 ngầm ở phía sau (không làm chậm response)
-    if (txResult.server.apiProvider && txResult.server.apiServiceId) {
-      placeProviderOrder(
-        txResult.orderId,
-        txResult.server.apiProvider,
-        txResult.server.apiServiceId,
-        target,
-        quantity
-      ).catch(console.error);
-    }
-  } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Lỗi hệ thống' })
-  }
-})
-
-
-// --- API PROVIDER INTEGRATION ---
-async function placeProviderOrder(orderId: string, provider: string, serviceId: string, target: string, quantity: number) {
-  if (!provider || !serviceId) return;
-  try {
-    let apiUrl = '';
-    let apiToken = '';
-    
-    const settings = await prisma.setting.findMany({
-      where: { key: { in: ['subgiare_api_key', 'subgiare_api_url', '1dg_api_key', '1dg_api_url', 'baostar_api_key', 'baostar_api_url'] } }
-    });
-    const sMap = settings.reduce((acc: any, s: any) => ({...acc, [s.key]: s.value}), {});
-
-    if (provider === 'subgiare') {
-      apiUrl = sMap['subgiare_api_url'] || 'https://subgiare.vn/api/order';
-      apiToken = sMap['subgiare_api_key'] || '';
-    } else if (provider === '1dg') {
-      apiUrl = sMap['1dg_api_url'] || 'https://1dg.me/api/v2';
-      apiToken = sMap['1dg_api_key'] || '';
-    } else if (provider === 'baostar') {
-      apiUrl = sMap['baostar_api_url'] || 'https://smm.baostar.net/api/v2';
-      apiToken = sMap['baostar_api_key'] || process.env.BAOSTAR_API_KEY || '';
-    }
-
-    if (!apiToken || !apiUrl) {
-      console.log(`[API] Missing token or url for ${provider}`);
-      return;
-    }
-
-    const formData = new URLSearchParams();
-    formData.append('key', apiToken);
-    formData.append('action', 'add');
-    formData.append('service', serviceId);
-    formData.append('link', target);
-    formData.append('quantity', quantity.toString());
-
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      body: formData
-    });
-    const data = await res.json();
-    
-    if (data.error || data.status === 'error' || data.error === 'true') {
-      console.log(`[API] ${provider} error for ${orderId}:`, data);
-      const order = await prisma.order.findUnique({ where: { id: orderId } });
-      if (order && order.status === 'processing') {
-        await prisma.$transaction(async (tx) => {
-          await tx.order.update({
-            where: { id: orderId },
-            data: { status: 'cancelled', apiResponse: JSON.stringify(data) }
-          });
-          const user = await tx.user.findUnique({ where: { id: order.userId } });
-          if (user) {
-            await tx.user.update({
-              where: { id: user.id },
-              data: { balance: { increment: order.totalNum } }
-            });
-            await tx.transaction.create({
-              data: {
-                id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-                userId: user.id,
-                type: 'HOÀN TIỀN',
-                amount: `+${new Intl.NumberFormat('vi-VN').format(order.totalNum)} đ`,
-                balance: `${new Intl.NumberFormat('vi-VN').format(user.balance + order.totalNum)} đ`,
-                desc: `Hoàn tiền đơn ${order.id} (Nhà cung cấp từ chối)`,
-                typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-              }
-            });
-          }
-        });
-        invalidateAdminStatsCache();
-      } else {
-        await prisma.order.update({
-          where: { id: orderId },
-          data: { apiResponse: JSON.stringify(data) }
-        });
-      }
-    } else {
-      console.log(`[API] ${provider} success for ${orderId}:`, data);
-      const externalId = data.order ? String(data.order) : (data.data?.id ? String(data.data.id) : null);
-      await prisma.order.update({
-        where: { id: orderId },
-        data: { 
-          apiOrderId: externalId,
-          apiResponse: JSON.stringify(data) 
-        }
-      });
-    }
-  } catch (err: any) {
-    console.error(`[API] Network error calling ${provider}:`, err.message);
-  }
-}
-
-// Khách hàng yêu cầu hủy đơn
-
-app.put('/api/orders/:id/refund', authenticateToken, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const userId = res.locals.userId;
-    const order = await prisma.order.findUnique({ where: { id }, include: { user: true } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    
-    // Check permission
-    if (res.locals.userRole !== 'ADMIN' && res.locals.userRole !== 'TECHNICIAN' && order.userId !== userId) {
-      return res.status(403).json({ error: 'Không có quyền thao tác trên đơn hàng này' });
-    }
-    
-    if (order.status === 'processing' || order.status === 'running') {
-      await prisma.order.update({
-        where: { id },
-        data: { status: 'refund_requested' }
-      });
-      
-      const inlineKeyboard = [
-        [
-          { text: '✅ Duyệt Hủy Đơn', callback_data: `approve_refund_${order.id}` },
-          { text: '❌ Từ Chối', callback_data: `reject_refund_${order.id}` }
-        ]
-      ];
-      
-      await sendTelegramNotification(`⚠️ <b>YÊU CẦU HỦY ĐƠN TỪ KHÁCH HÀNG</b>\n\n👤 Khách: ${order.user.email}\n📦 Đơn: ${order.id} (${order.platform} ${order.service})\n🔗 Target: ${order.target}\n💰 Tổng tiền cần hoàn: ${order.total}\n\nVui lòng duyệt hoặc từ chối yêu cầu này.`, inlineKeyboard);
-
-      return res.json({ success: true, message: 'Đã gửi yêu cầu hủy đơn cho Admin/KTV duyệt.' });
-    } else {
-      return res.status(400).json({ error: 'Không thể hủy đơn hàng ở trạng thái này.' });
-    }
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi máy chủ' });
-  }
-});
-
-// Lịch sử giao dịch
-app.get('/api/transactions', authenticateToken, async (_req, res) => {
-  try {
-    const userId = res.locals.userId;
-    
-    // User page chỉ thấy giao dịch của mình, dù là admin
-    const where = { userId };
-
-    const transactions = await (prisma as any).transaction.findMany({
-      where,
-      orderBy: { createdAt: 'desc' }
-    })
-    const formatted = transactions.map(t => ({
-      ...t,
-      time: new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-      }).format(t.createdAt)
-    }))
-    res.json(formatted)
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi hệ thống' })
-  }
-})
-
-// Nạp tiền thủ công (Đã bị vô hiệu hóa vì chuyển sang SePay Webhook)
-app.post('/api/deposits', authenticateToken, async (req, res) => {
-  return res.status(400).json({ error: 'Tính năng nạp tiền thủ công đã bị khóa. Vui lòng quét mã QR và chuyển khoản đúng cú pháp để hệ thống tự động cộng tiền.' })
-})
-
-// --- SEPAY WEBHOOK ---
-app.post('/api/sepay/webhook', async (req, res) => {
-  const sepayToken = SEPAY_API_TOKEN.trim()
-  const authHeader = req.headers.authorization || ''
-  if (!sepayToken || !authHeader.includes(sepayToken)) {
-    return res.status(401).json({ success: false, message: 'Unauthorized' })
-  }
-  try {
-    const {
-      gateway,
-      transferType,
-      transferAmount,
-      transactionContent,
-      content: sepayContent,
-      body,
-      description
-    } = req.body
-
-    const content = transactionContent || sepayContent || body || description || ''
-
-    if (!content) {
-      return res.json({ success: true, message: 'No content found' })
-    }
-    if (transferType !== 'in' || !transferAmount || transferAmount <= 0) {
-      return res.json({ success: true, message: 'Ignored non-incoming transaction' })
-    }
-
-    const chatMatch = content.match(/KTVTQ\s*([a-zA-Z0-9\-]{6})/i)
-    if (chatMatch) {
-      const shortId = chatMatch[1]
-      const session = await (prisma as any).chatSession.findFirst({
-        where: { id: { startsWith: shortId } },
-        include: { user: true, technician: true }
-      })
-      if (!session) {
-        return res.json({ success: true, message: 'Chat session not found for ID: ' + shortId })
-      }
-
-      // Fetch latest invoice to get service context
-      const latestInvoice = await (prisma as any).chatMessage.findFirst({
-        where: { sessionId: session.id, content: { startsWith: '[INVOICE:' } },
-        orderBy: { createdAt: 'desc' }
-      });
-      const invoiceDesc = latestInvoice ? (latestInvoice.content.match(/\|(.*?)(?:\||\])/)?.[1] || 'Tư vấn KTV') : 'Tư vấn KTV';
-      const technicianName = session.technician?.name || 'Hệ thống';
-
-      // Record Order for Revenue Analytics
-      await prisma.order.create({
-        data: {
-          id: '#ORD-CHAT-' + Math.floor(Math.random() * 100000000),
-          userId: session.userId,
-          platform: 'Live Chat',
-          service: invoiceDesc,
-          target: session.id,
-          status: 'completed',
-          total: `${transferAmount.toLocaleString('vi-VN')} ₫`,
-          totalNum: transferAmount,
-          quantity: 1,
-          unitPrice: transferAmount,
-          profit: transferAmount,
-          costPrice: 0,
-          apiProvider: 'manual'
-        }
-      });
-
-      invalidateAdminStatsCache();
-
-      // Record Transaction for Admin Finance
-      await (prisma as any).transaction.create({
-        data: {
-          id: '#TRX-CHAT-' + Math.floor(Math.random() * 100000000),
-          userId: session.userId,
-          type: 'HÓA ĐƠN CHAT',
-          amount: `+${transferAmount.toLocaleString('vi-VN')} ₫`,
-          balance: `${session.user.balance} ₫`,
-          desc: `Thanh toán hóa đơn trực tiếp cho KTV: ${invoiceDesc}`,
-          typeClass: 'text-purple-400 bg-purple-400/10 border-purple-400/30'
-        }
-      });
-
-      // Notify Telegram
-      sendTelegramNotification(`<b>[THANH TOÁN HÓA ĐƠN CHAT]</b>\n👤 Khách hàng: ${session.user?.name}\n📧 Email: ${session.user?.email}\n💰 Số tiền: ${transferAmount.toLocaleString('vi-VN')} ₫\n🆔 Session ID: ${shortId}\n🛠 Dịch vụ: ${invoiceDesc}\n👨‍💻 KTV Hỗ trợ: ${technicianName}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-      // Add System Message to Chat
-      const msg = await (prisma as any).chatMessage.create({
-        data: {
-          sessionId: session.id,
-          senderRole: 'SYSTEM',
-          content: `[PAYMENT_SUCCESS: ${transferAmount} | ${invoiceDesc}]`
-        },
-        include: { session: { include: { user: true } } }
-      })
-
-      // Emit Socket
-      const io = (global as any).io;
-      if (io) {
-        io.to('admin_room').emit('new_admin_message', { ...msg, userName: session.user?.name });
-        io.emit('receive_message_' + session.userId, msg);
-      }
-
-      return res.json({ success: true, message: 'Chat invoice payment processed successfully' })
-    }
-
-    const match = content.match(/(?:NAPTQ|NAP\s+TQMEDIA|DH)\s*([a-f0-9]{6})/i)
-    if (!match) {
-      return res.json({ success: true, message: 'No valid transfer code found' })
-    }
-
-    const transferCode = match[1].toLowerCase()
-    
-    const users = await prisma.user.findMany({
-      where: { id: { startsWith: transferCode } }
-    })
-
-    if (users.length === 0) {
-      return res.json({ success: true, message: 'User not found for code ' + transferCode })
-    }
-
-    const user = users[0]
-
-    // Cộng tiền
-    await prisma.$transaction(async (tx) => {
-      const newBalance = user.balance + transferAmount
-      
-      const depositTxs = await tx.transaction.findMany({
-        where: { userId: user.id, type: 'CỘNG TIỀN' }
-      });
-      let totalDeposited = depositTxs.reduce((sum, t) => {
-        const numStr = t.amount.replace(/[^\d]/g, '');
-        return sum + (parseInt(numStr) || 0);
-      }, 0);
-      
-      totalDeposited += transferAmount;
-
-      const rankOrder = ['GUEST', 'HOC_VIEN', 'DAI_LY_1', 'DAI_LY_2', 'DAI_LY_3', 'DAI_LY_4', 'ADMIN'];
-      const currentRankIndex = rankOrder.indexOf(user.role);
-      
-      let newRole = user.role;
-      if (user.role !== 'ADMIN' && user.role !== 'HOC_VIEN') {
-        if (totalDeposited >= 100000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_4')) newRole = 'DAI_LY_4';
-        else if (totalDeposited >= 30000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_3')) newRole = 'DAI_LY_3';
-        else if (totalDeposited >= 10000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_2')) newRole = 'DAI_LY_2';
-        else if (totalDeposited >= 2000000 && currentRankIndex < rankOrder.indexOf('DAI_LY_1')) newRole = 'DAI_LY_1';
-      }
-
-      await tx.user.update({ 
-        where: { id: user.id }, 
-        data: { balance: newBalance, role: newRole } 
-      })
-
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val)
-      await tx.transaction.create({
-        data: {
-          id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-          userId: user.id,
-          type: 'CỘNG TIỀN',
-          amount: `+${fmt(transferAmount)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: `Nạp tiền tự động (SePay)`,
-          typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-        }
-      })
-    })
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    
-    
-    // Send Telegram Notification
-    sendTelegramNotification(`<b>[NẠP TIỀN THÀNH CÔNG]</b>\n👤 Tên: ${user.name} (${user.email})\n💰 Số tiền nạp: ${transferAmount.toLocaleString('vi-VN')} ₫\n🏦 Cổng nạp: ${gateway || 'N/A'}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-    return res.json({ success: true, message: 'Processed successfully' })
-  } catch (err) {
-    console.error('SePay Webhook Error:', err)
-    return res.status(500).json({ error: 'Server error' })
-  }
-})
-
-// --- ADMIN ROUTES ---
-app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const role = res.locals.userRole;
     const pagination = parsePagination(req.query);
     const q = getQueryString(req.query.q);
     const roleFilter = getQueryString(req.query.role);
-    const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'name', 'email', 'role', 'balance'] as const, 'createdAt');
+    const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'name', 'email', 'role'] as const, 'createdAt');
     const where: any = {};
     if (q) {
       const search = searchContains(q);
@@ -1894,11 +1172,14 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
         { studentProfile: { is: { studentCode: search } } },
       ];
     }
-    if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
+    if (roleFilter === 'HOC_VIEN') {
+      // Gồm cả tài khoản đại lý cũ; dùng AND vì where.OR đã dành cho ô tìm kiếm.
+      where.AND = [{ OR: [{ role: 'HOC_VIEN' }, { role: { startsWith: 'DAI_LY_' } }] }];
+    } else if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
 
     const findArgs: any = {
       where,
-      select: { id: true, name: true, email: true, phone: true, role: true, balance: true, agencyLevel: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
+      select: { id: true, name: true, email: true, phone: true, role: true, studentCode: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -1906,30 +1187,33 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
     const [foundUsers, total] = pagination.enabled
       ? await Promise.all([prisma.user.findMany(findArgs), prisma.user.count({ where })])
       : [await prisma.user.findMany(findArgs), 0];
-    let users = foundUsers.map((u: any) => {
+    const users = foundUsers.map((u: any) => {
       const { studentProfile, ...rest } = u;
       return {
         ...rest,
-        studentCode: studentProfile?.studentCode ?? null,
-        ...(role === 'TECHNICIAN' ? { balance: 0 } : {}),
+        role: effectiveRole(u.role),
+        studentCode: studentProfile?.studentCode ?? u.studentCode ?? null,
       };
     });
-    
     res.json(pagination.enabled ? pageResponse(users, pagination, total) : users);
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
   }
 });
 
+const retiredRole = { error: 'Vai trò đại lý hoặc kỹ thuật viên đã ngừng sử dụng.' };
+const isUnassignableRole = (role: unknown) => isRetiredRole(role) || role === 'TECHNICIAN';
+
 app.post('/api/admin/users', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { name, email, password, phone, role, balance, agencyLevel } = req.body;
+    const { name, email, password, phone, role } = req.body;
+    if (isUnassignableRole(role)) return res.status(400).json(retiredRole);
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return res.status(400).json({ error: 'Email đã tồn tại' });
     const hashedPassword = await bcrypt.hash(password, 10);
     
-    const user = await prisma.user.create({
-      data: { name, email, password: hashedPassword, phone: phone || null, role: role || 'GUEST', balance: Number(balance) || 0, agencyLevel: Number(agencyLevel) || 0 }
+    const { password: _password, balance: _balance, ...user } = await createUserWithStudentCode({
+      name, email, password: hashedPassword, phone: phone || null, role: role || 'GUEST',
     });
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
@@ -1942,9 +1226,13 @@ app.post('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =
 app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const { name, email, password, phone, role, balance, agencyLevel } = req.body;
-    let updateData: any = { name, email, phone: phone || null, role, balance: Number(balance) };
-    if (agencyLevel !== undefined) updateData.agencyLevel = Number(agencyLevel);
+    const { name, email, password, phone, role } = req.body;
+    if (isRetiredRole(role)) return res.status(400).json(retiredRole);
+    if (role === 'TECHNICIAN') {
+      const current = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+      if (current?.role !== 'TECHNICIAN') return res.status(400).json(retiredRole);
+    }
+    let updateData: any = { name, email, phone: phone || null, role };
     if (password) {
       updateData.password = await bcrypt.hash(password, 10);
     }
@@ -1960,8 +1248,18 @@ app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res
 app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
-    await prisma.user.delete({ where: { id } });
+    // Xóa giảng viên: lớp đã phân công trở về giảng viên của khóa (teacherId tự thành null).
+    // Đơn đã duyệt là chứng từ mua hàng nên giữ lại; đơn chờ / đã hủy xóa cùng tài khoản.
+    if (await prisma.order.count({ where: { userId: id, platform: 'COURSE', status: 'completed' } })) {
+      return res.status(409).json({ error: 'Tài khoản đã có đơn mua khóa học được duyệt nên không thể xóa.' });
+    }
+    await prisma.$transaction([
+      prisma.order.deleteMany({ where: { userId: id, platform: 'COURSE' } }),
+      prisma.schedule.updateMany({ where: { teacherId: id }, data: { instructorName: '' } }),
+      prisma.user.delete({ where: { id } }),
+    ]);
     invalidateAdminStatsCache();
+    publicCoursesCache.clear();
     academicStudentsCache.clear();
     notificationsCache.clear();
     res.json({ success: true, message: 'Xóa thành công' });
@@ -1970,90 +1268,11 @@ app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, 
   }
 });
 
-app.post('/api/admin/users/:id/refund', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { amount, reason } = req.body;
-    
-    if (!amount || amount <= 0) return res.status(400).json({ error: 'Số tiền không hợp lệ' });
-    
-    await (prisma as any).$transaction(async (tx: any) => {
-      const user = await tx.user.findUnique({ where: { id } });
-      if (!user) throw new Error('Không tìm thấy người dùng');
-      
-      const newBalance = user.balance + amount;
-      
-      await tx.user.update({
-        where: { id },
-        data: { balance: newBalance }
-      });
-      
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-      
-      await tx.transaction.create({
-        data: {
-          id: `#RFD-${Math.floor(1000 + Math.random() * 9000)}`,
-          userId: user.id,
-          type: 'CỘNG TIỀN',
-          amount: `+${fmt(amount)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: reason || 'Admin hoàn tiền',
-          typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-        }
-      });
-    });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Lỗi hệ thống' });
-  }
-});
-
-app.post('/api/admin/users/:id/revoke', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { amount, reason } = req.body;
-    
-    if (!amount || amount <= 0) return res.status(400).json({ error: 'Số tiền không hợp lệ' });
-    
-    await (prisma as any).$transaction(async (tx: any) => {
-      const user = await tx.user.findUnique({ where: { id } });
-      if (!user) throw new Error('Không tìm thấy người dùng');
-      
-      const newBalance = user.balance - amount;
-      
-      await tx.user.update({
-        where: { id },
-        data: { balance: newBalance }
-      });
-      
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-      
-      await tx.transaction.create({
-        data: {
-          id: `#RVK-${Math.floor(1000 + Math.random() * 9000)}`,
-          userId: user.id,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(amount)} ₫`,
-          balance: `${fmt(newBalance)} ₫`,
-          desc: reason || 'Admin thu hồi tiền',
-          typeClass: 'text-orange-400 bg-orange-400/10 border-orange-400/30'
-        }
-      });
-    });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Lỗi hệ thống' });
-  }
-});
-
 app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
     const { role } = req.body;
+    if (isUnassignableRole(role)) return res.status(400).json(retiredRole);
     await prisma.user.update({ where: { id }, data: { role } });
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
@@ -2063,206 +1282,13 @@ app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req
   }
 });
 
-app.get('/api/admin/servers', authenticateToken, requireAdmin, async (_req, res) => {
-  try {
-    const servers = await prisma.serverService.findMany()
-    res.json(servers)
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' })
-  }
-})
-
-app.get('/api/admin/services', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const services = await prisma.serverService.findMany();
-    res.json(services);
-  } catch (err) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-app.post('/api/admin/services/bulk-discount', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { target, targetIds, discountType, discountValue, flashSaleEndTime } = req.body;
-    let filter = {};
-    if (target === 'SELECTED') {
-      filter = { id: { in: targetIds } };
-    }
-    const servicesToUpdate = await prisma.serverService.findMany({ where: filter });
-    let updatedCount = 0;
-    for (const svc of servicesToUpdate) {
-      const currentPrice = svc.price;
-      const originalPrice = svc.originalPrice || currentPrice;
-      let newPrice = currentPrice;
-      if (discountType === 'PERCENT') {
-        newPrice = originalPrice - (originalPrice * discountValue / 100);
-      } else if (discountType === 'FIXED') {
-        newPrice = originalPrice - discountValue;
-      }
-      if (newPrice < 0) newPrice = 0;
-      await prisma.serverService.update({
-        where: { id: svc.id },
-        data: {
-          originalPrice: originalPrice,
-          price: newPrice,
-          flashSaleEndTime: flashSaleEndTime ? new Date(flashSaleEndTime) : null
-        }
-      });
-      updatedCount++;
-    }
-    res.json({ success: true, updatedCount });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/services/remove-discount', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { target, targetIds } = req.body;
-    let filter = {};
-    if (target === 'SELECTED') filter = { id: { in: targetIds } };
-    const servicesToUpdate = await prisma.serverService.findMany({ where: filter });
-    let updatedCount = 0;
-    for (const svc of servicesToUpdate) {
-      if (svc.originalPrice || svc.flashSaleEndTime) {
-        await prisma.serverService.update({
-          where: { id: svc.id },
-          data: {
-            price: svc.originalPrice || svc.price,
-            originalPrice: null,
-            flashSaleEndTime: null
-          }
-        });
-        updatedCount++;
-      }
-    }
-    res.json({ success: true, updatedCount });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/services/remove-discount-single/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const svc = await prisma.serverService.findUnique({ where: { id: String(req.params.id) } });
-    if (!svc) return res.status(404).json({ error: 'Not found' });
-    if (svc.originalPrice || svc.flashSaleEndTime) {
-      await prisma.serverService.update({
-        where: { id: svc.id },
-        data: { price: svc.originalPrice || svc.price, originalPrice: null, flashSaleEndTime: null }
-      });
-    }
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/servers', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { platform, serviceType, name, price, costPrice, min, max, desc, hot, status, apiProvider, apiServiceId, tags } = req.body;
-    const newServer = await prisma.serverService.create({
-      data: {
-        platform, serviceType, name, price: Number(price), costPrice: Number(costPrice) || 0,
-        min: Number(min), max: Number(max), desc: desc || '', hot: Boolean(hot), status: status || 'hoat_dong',
-        apiProvider: apiProvider || '', apiServiceId: apiServiceId || '', tags: tags || ''
-      }
-    })
-    res.json({ success: true, message: 'Thêm server thành công', server: newServer });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
-
-app.put('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const updates = req.body;
-    await prisma.serverService.update({
-      where: { id },
-      data: {
-        platform: updates.platform, serviceType: updates.serviceType, name: updates.name,
-        price: updates.price ? Number(updates.price) : undefined,
-        costPrice: updates.costPrice ? Number(updates.costPrice) : undefined,
-        min: updates.min ? Number(updates.min) : undefined,
-        max: updates.max ? Number(updates.max) : undefined,
-        desc: updates.desc, hot: updates.hot !== undefined ? Boolean(updates.hot) : undefined,
-        status: updates.status,
-        apiProvider: updates.apiProvider,
-        apiServiceId: updates.apiServiceId,
-        tags: updates.tags
-      }
-    });
-    res.json({ success: true, message: 'Cập nhật server thành công' });
-  } catch (err) {
-    res.status(404).json({ error: 'Không tìm thấy server' });
-  }
-});
-
-app.delete('/api/admin/servers/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    await prisma.serverService.delete({ where: { id: String(req.params.id) } })
-    res.json({ success: true, message: 'Xóa server thành công' });
-  } catch (err) {
-    res.status(404).json({ error: 'Không tìm thấy server' });
-  }
-});
-
-app.put('/api/admin/orders/:id/status', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { status } = req.body;
-    const order = await prisma.order.findUnique({ where: { id } });
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-
-    if (status === 'cancelled' && (order.status === 'processing' || order.status === 'refund_requested' || order.status === 'running')) {
-      await prisma.$transaction(async (tx) => {
-        await tx.order.update({ where: { id }, data: { status: 'cancelled' } });
-        const user = await tx.user.findUnique({ where: { id: order.userId } });
-        if (user) {
-          const percentage = order.status === 'refund_requested' ? 80 : 100;
-          const refundAmount = Math.round(order.totalNum * (percentage / 100));
-          if (refundAmount > 0) {
-            const newBalance = user.balance + refundAmount;
-            await tx.user.update({ where: { id: user.id }, data: { balance: newBalance } });
-            const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-            await tx.transaction.create({
-              data: {
-                id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-                userId: user.id, type: 'HOÀN TIỀN', amount: `+${fmt(refundAmount)} ₫`, balance: `${fmt(newBalance)} ₫`,
-                desc: percentage === 100 ? `Hoàn tiền do hủy đơn hàng ${order.id}` : `Hoàn tiền do hủy đơn hàng ${order.id} (Trừ 20% phí)`,
-                typeClass: 'text-blue-400 bg-blue-400/10 border-blue-400/30'
-              }
-            });
-          }
-        }
-      });
-      invalidateAdminStatsCache();
-      return res.json({ success: true, message: 'Đã hủy đơn' });
-    }
-
-    if (status === 'completed' && (order.status === 'processing' || order.status === 'running')) {
-      await prisma.order.update({ where: { id }, data: { status: 'completed' } });
-      return res.json({ success: true, message: 'Hoàn thành' });
-    }
-    if (status === 'running' && (order.status === 'processing' || order.status === 'refund_requested')) {
-      await prisma.order.update({ where: { id }, data: { status: 'running' } });
-      return res.json({ success: true, message: 'Đang chạy' });
-    }
-    res.json({ success: true, message: 'Cập nhật thành công' });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
-
-// --- USER REFERRAL ENDPOINT ---
 app.get('/api/referrals', authenticateToken, async (req: Request, res: Response) => {
   try {
     const userId = res.locals.userId;
     const user = await prisma.user.findUnique({ where: { id: userId } });
     
     const enabledSetting = await prisma.setting.findUnique({ where: { key: 'affiliate_enabled' } });
-    const affiliateEnabled = enabledSetting?.value === 'true';
+    const affiliateEnabled = isAffiliateEnabled(enabledSetting?.value);
 
     const milestoneSetting = await prisma.setting.findUnique({ where: { key: 'affiliate_milestone_count' } });
     const milestoneCount = parseInt(milestoneSetting?.value || '3', 10);
@@ -2347,16 +1373,6 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
       const notAdminUserFilter = { user: { role: { not: 'ADMIN' } } };
 
     const totalUsers = await prisma.user.count({ where: { role: { not: 'ADMIN' } } });
-    const sumBalanceAggr = await prisma.user.aggregate({ _sum: { balance: true }, where: { role: { not: 'ADMIN' } } });
-    const totalBalance = sumBalanceAggr._sum.balance || 0;
-
-    const totalOrders = await prisma.order.count({ where: { createdAt: dateFilter, ...notAdminUserFilter } });
-    const recentOrders = await prisma.order.findMany({ 
-      where: { createdAt: dateFilter, status: { not: 'cancelled' }, ...notAdminUserFilter },
-      select: { totalNum: true, profit: true, createdAt: true }
-    });
-    const orderRevenue = recentOrders.reduce((sum: number, o: any) => sum + (o.totalNum || 0), 0);
-    const orderProfit = recentOrders.reduce((sum: number, o: any) => sum + (o.profit || 0), 0);
 
     const enrollments = await (prisma as any).enrollment.findMany({
       where: { createdAt: dateFilter, ...notAdminUserFilter },
@@ -2365,45 +1381,11 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
     const courseRevenue = enrollments.reduce((sum: number, e: any) => sum + (e.totalAmount || 0), 0);
     const courseProfit = enrollments.reduce((sum: number, e: any) => sum + ((e.totalAmount || 0) - (e.totalImportAmount || 0)), 0);
 
-    const recentResourceOrders = await (prisma as any).resourceOrder.findMany({
-      where: { createdAt: dateFilter, ...notAdminUserFilter },
-      select: { totalAmount: true, totalImportAmount: true, createdAt: true }
-    });
-    const resourceRevenue = recentResourceOrders.reduce((sum: number, o: any) => sum + (o.totalAmount || 0), 0);
-    const resourceProfit = recentResourceOrders.reduce((sum: number, o: any) => sum + ((o.totalAmount || 0) - (o.totalImportAmount || 0)), 0);
-
-    const recentRevokeTxs = await (prisma as any).transaction.findMany({
-      where: { 
-        type: 'TRỪ TIỀN',
-        desc: { startsWith: 'Admin thu hồi tiền' },
-        createdAt: dateFilter,
-        ...notAdminUserFilter
-      },
-      select: { amount: true }
-    });
-    const revokeRevenue = recentRevokeTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
-
-    const totalIncome = orderRevenue + courseRevenue + resourceRevenue + revokeRevenue;
-    const totalProfit = orderProfit + courseProfit + resourceProfit + revokeRevenue;
-
-    const depositTxs = await (prisma as any).transaction.findMany({
-      where: { 
-         type: 'CỘNG TIỀN',
-         desc: { startsWith: 'Nạp tiền' },
-         createdAt: dateFilter
-      },
-      select: { amount: true }
-    });
-    const totalDeposited = depositTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
+    const totalOrders = enrollments.length;
+    const totalIncome = courseRevenue;
+    const totalProfit = courseProfit;
 
     // Prev Income calculation
-    const prevOrders = await prisma.order.findMany({ 
-      where: { createdAt: prevDateFilter, status: { not: 'cancelled' }, ...notAdminUserFilter },
-      select: { totalNum: true, profit: true }
-    });
-    const prevOrderRevenue = prevOrders.reduce((sum: number, o: any) => sum + (o.totalNum || 0), 0);
-    const prevOrderProfit = prevOrders.reduce((sum: number, o: any) => sum + (o.profit || 0), 0);
-
     const prevEnrollments = await (prisma as any).enrollment.findMany({
       where: { createdAt: prevDateFilter, ...notAdminUserFilter },
       include: { course: { select: { salePrice: true } } }
@@ -2411,36 +1393,8 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
     const prevCourseRevenue = prevEnrollments.reduce((sum: number, e: any) => sum + (e.totalAmount || 0), 0);
     const prevCourseProfit = prevEnrollments.reduce((sum: number, e: any) => sum + ((e.totalAmount || 0) - (e.totalImportAmount || 0)), 0);
 
-    const prevResourceOrders = await (prisma as any).resourceOrder.findMany({
-      where: { createdAt: prevDateFilter, ...notAdminUserFilter },
-      select: { totalAmount: true, totalImportAmount: true }
-    });
-    const prevResourceRevenue = prevResourceOrders.reduce((sum: number, o: any) => sum + (o.totalAmount || 0), 0);
-    const prevResourceProfit = prevResourceOrders.reduce((sum: number, o: any) => sum + ((o.totalAmount || 0) - (o.totalImportAmount || 0)), 0);
-
-    const prevRevokeTxs = await (prisma as any).transaction.findMany({
-      where: { 
-        type: 'TRỪ TIỀN',
-        desc: { startsWith: 'Admin thu hồi tiền' },
-        createdAt: prevDateFilter,
-        ...notAdminUserFilter
-      },
-      select: { amount: true }
-    });
-    const prevRevokeRevenue = prevRevokeTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
-
-    const prevIncome = prevOrderRevenue + prevCourseRevenue + prevResourceRevenue + prevRevokeRevenue;
-    const prevProfit = prevOrderProfit + prevCourseProfit + prevResourceProfit + prevRevokeRevenue;
-
-    const prevDepositTxs = await (prisma as any).transaction.findMany({
-      where: { 
-        type: 'CỘNG TIỀN',
-        desc: { startsWith: 'Nạp tiền' },
-        createdAt: prevDateFilter
-      },
-      select: { amount: true }
-    });
-    const prevDeposited = prevDepositTxs.reduce((sum: number, t: any) => sum + (parseInt(t.amount.replace(/[^\d]/g, '')) || 0), 0);
+    const prevIncome = prevCourseRevenue;
+    const prevProfit = prevCourseProfit;
 
     const currentUsers = await (prisma as any).user.count({ where: { createdAt: dateFilter, role: { not: 'ADMIN' } } });
     const prevUsers = await (prisma as any).user.count({ where: { createdAt: prevDateFilter, role: { not: 'ADMIN' } } });
@@ -2451,13 +1405,6 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
       return (percent > 0 ? '+' : '') + percent.toFixed(1) + '%';
     };
 
-    const transactions = await (prisma as any).transaction.findMany({
-      where: { createdAt: dateFilter, ...notAdminUserFilter },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-      include: { user: { select: { name: true } } }
-    });
-
     const monthlyDataMap = new Map<string, number>();
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date();
@@ -2465,43 +1412,145 @@ app.get('/api/admin/analytics', authenticateToken, requireAdmin, async (req, res
       monthlyDataMap.set(d.toLocaleDateString('vi-VN'), 0);
     }
     
-    recentOrders.forEach((o: any) => {
-      const d = new Date(o.createdAt).toLocaleDateString('vi-VN');
-      if (monthlyDataMap.has(d)) monthlyDataMap.set(d, monthlyDataMap.get(d)! + o.totalNum);
-    });
     enrollments.forEach((e: any) => {
       const d = new Date(e.createdAt).toLocaleDateString('vi-VN');
       if (monthlyDataMap.has(d)) monthlyDataMap.set(d, monthlyDataMap.get(d)! + (e.totalAmount || 0));
     });
-    recentResourceOrders.forEach((o: any) => {
-      const d = new Date(o.createdAt).toLocaleDateString('vi-VN');
-      if (monthlyDataMap.has(d)) monthlyDataMap.set(d, monthlyDataMap.get(d)! + o.totalAmount);
-    });
     
     const monthlyData = Array.from(monthlyDataMap.entries()).map(([name, income]) => ({ name, income }));
 
-    const paymentMethods = [
-      { name: 'Ngân hàng', value: 80 },
-      { name: 'Momo', value: 20 },
-    ];
-
     res.json({
       success: true,
-      stats: { totalUsers, totalBalance, totalOrders, totalIncome, totalDeposited, totalProfit },
-      trends: { 
-        incomeTrend: calcTrend(totalIncome, prevIncome), 
-        depositTrend: calcTrend(totalDeposited, prevDeposited), 
+      stats: { totalUsers, totalOrders, totalIncome, totalProfit },
+      trends: {
+        incomeTrend: calcTrend(totalIncome, prevIncome),
         usersTrend: calcTrend(currentUsers, prevUsers),
         profitTrend: calcTrend(totalProfit, prevProfit)
       },
-      transactions,
-      monthlyData,
-      paymentMethods
+      monthlyData
     });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
   }
 });
+
+// Link lớp chỉ dành cho học viên được xếp đúng lớp đó; scheduleConfig cũng chứa meetLink nên phải lọc.
+function studentScheduleView<T extends { id: string; meetLink: string; scheduleConfig: string }>(schedule: T, assigned?: Set<string>): T {
+  if (assigned?.has(schedule.id)) return schedule;
+  let scheduleConfig = '';
+  try {
+    if (schedule.scheduleConfig) {
+      scheduleConfig = JSON.stringify(JSON.parse(schedule.scheduleConfig, (key, value) => (key.toLowerCase() === 'meetlink' ? undefined : value)));
+    }
+  } catch {}
+  return { ...schedule, meetLink: '', scheduleConfig };
+}
+
+// Giá vốn và tiền tố mã lớp là dữ liệu nội bộ.
+const withoutInternalCourseFields = <T extends { importPrice: number; codePrefix: string }>(course: T) => {
+  const { importPrice: _importPrice, codePrefix: _codePrefix, ...visible } = course;
+  return visible;
+};
+
+const courseListInclude = {
+  schedules: true,
+  category: { select: { id: true, name: true, slug: true } },
+  _count: { select: { enrollments: true } },
+} satisfies Prisma.CourseInclude;
+type ListedCourse = Prisma.CourseGetPayload<{ include: typeof courseListInclude }>;
+
+function slugifyVietnamese(input: string): string {
+  return String(input || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+async function recordActivityLog(input: {
+  actorId?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  metadata?: Record<string, unknown>;
+  ipAddress?: string | null;
+}) {
+  try {
+    await prisma.activityLog.create({
+      data: {
+        actorId: input.actorId || null,
+        action: input.action,
+        entityType: input.entityType,
+        entityId: input.entityId || null,
+        metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+        ipAddress: input.ipAddress ? String(input.ipAddress).slice(0, 100) : null,
+      },
+    });
+  } catch (err) {
+    console.error('recordActivityLog failed:', err);
+  }
+}
+
+async function courseViewer(userId: string | undefined) {
+  const [user, enrollments] = userId ? await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    prisma.enrollment.findMany({
+      where: { userId },
+      select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+    }),
+  ]) : [null, []];
+  return {
+    id: userId,
+    role: user?.role,
+    assigned: new Map(enrollments.map((enrollment) => [enrollment.courseId, new Set(parseScheduleIds(enrollment))])),
+  };
+}
+type CourseViewer = Awaited<ReturnType<typeof courseViewer>>;
+
+// Khóa đã đóng chỉ còn hiện với admin, giảng viên của khóa và người đã ghi danh.
+function visibleCourseWhere(viewer: CourseViewer): Prisma.CourseWhereInput {
+  if (viewer.role === 'ADMIN') return {};
+  const allowed: Prisma.CourseWhereInput[] = [{ status: 'active' }];
+  if (viewer.id) allowed.push({ enrollments: { some: { userId: viewer.id } } });
+  if (viewer.role === 'INSTRUCTOR') allowed.push({ instructorId: viewer.id }, { schedules: { some: { teacherId: viewer.id } } });
+  return { OR: allowed };
+}
+
+async function formatCourses(courses: ListedCourse[], viewer: CourseViewer) {
+  const members = courses.length ? await prisma.enrollment.findMany({
+    where: { courseId: { in: courses.map((course) => course.id) } },
+    select: { registeredScheduleId: true, registeredScheduleIds: true },
+  }) : [];
+  const seats = new Map<string, number>();
+  for (const member of members) {
+    for (const id of parseScheduleIds(member)) seats.set(id, (seats.get(id) || 0) + 1);
+  }
+  return courses.map((course) => {
+    const isStaff = viewer.role === 'ADMIN' || (viewer.role === 'INSTRUCTOR' && course.instructorId === viewer.id);
+    const teaches = (schedule: { teacherId: string | null }) => viewer.role === 'ADMIN' ||
+      (viewer.role === 'INSTRUCTOR' && classTeacherId({ teacherId: schedule.teacherId, course }) === viewer.id);
+    const schedules = course.schedules.filter((schedule) => teaches(schedule) || schedule.isPublished)
+      .map((schedule) => teaches(schedule) ? schedule : studentScheduleView(schedule, viewer.assigned.get(course.id)))
+      .map((schedule) => {
+      const enrolledCount = seats.get(schedule.id) || 0;
+      return {
+        ...schedule,
+        enrolledCount,
+        availableSlots: schedule.status === 'FULL' ? 0 : Math.max(0, schedule.maxStudents - enrolledCount),
+      };
+    });
+    return {
+      ...(isStaff ? course : withoutInternalCourseFields(course)),
+      schedules,
+      curriculum: readEnrollmentArray(course.curriculum),
+      realStudentCount: course._count.enrollments,
+    };
+  });
+}
 
 app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
   try {
@@ -2510,6 +1559,8 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
     const q = getQueryString(req.query.q);
     const status = getQueryString(req.query.status);
     const type = getQueryString(req.query.type);
+    const categoryId = getQueryString(req.query.categoryId);
+    const deliveryMode = getQueryString(req.query.deliveryMode);
     const instructorId = getQueryString(req.query.instructorId);
     const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'title', 'salePrice', 'rating', 'lessons'] as const, 'createdAt');
     const cacheKey = isPublicRequest
@@ -2520,6 +1571,8 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
           q,
           status: status && status !== 'ALL' ? status : '',
           type: type && type !== 'ALL' ? type : '',
+          categoryId: categoryId && categoryId !== 'ALL' ? categoryId : '',
+          deliveryMode: deliveryMode && deliveryMode !== 'ALL' ? deliveryMode : '',
           instructorId,
           sortField: sort.field,
           sortDirection: sort.direction,
@@ -2535,16 +1588,8 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
       }
     }
 
-    const userId: string | undefined = res.locals.userId;
-    const [viewer, enrollments] = userId ? await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
-      prisma.enrollment.findMany({
-        where: { userId },
-        select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
-      }),
-    ]) : [null, []];
-    const assignedIdsByCourse = new Map(enrollments.map((enrollment) => [enrollment.courseId, new Set(parseScheduleIds(enrollment))]));
-    const where: Prisma.CourseWhereInput = {};
+    const viewer = await courseViewer(res.locals.userId);
+    const where: Prisma.CourseWhereInput = { AND: [visibleCourseWhere(viewer)] };
     if (q) {
       const search = searchContains(q);
       where.OR = [
@@ -2555,32 +1600,18 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
     }
     if (status && status !== 'ALL') where.status = status;
     if (type && type !== 'ALL') where.type = type;
+    if (categoryId && categoryId !== 'ALL') where.categoryId = categoryId;
+    if (deliveryMode && deliveryMode !== 'ALL' && DELIVERY_MODES.has(deliveryMode)) where.deliveryMode = deliveryMode;
     if (instructorId) where.instructorId = instructorId;
 
     const findCourses = prisma.course.findMany({
       where,
-      include: { 
-        schedules: true,
-        _count: {
-          select: { enrollments: true }
-        }
-      },
-      ...((pagination.enabled || sort.requested) ? { orderBy: { [sort.field]: sort.direction } } : {}),
+      include: courseListInclude,
+      orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     });
-    const formatCourses = (courses: Awaited<typeof findCourses>) => courses.map((course) => ({
-      ...course,
-      schedules: viewer?.role === 'ADMIN' || (viewer?.role === 'INSTRUCTOR' && course.instructorId === userId)
-        ? course.schedules
-        : course.schedules.filter((schedule) => schedule.isPublished).map((schedule) => ({
-            ...schedule,
-            meetLink: assignedIdsByCourse.get(course.id)?.has(schedule.id) ? schedule.meetLink : '',
-          })),
-      curriculum: JSON.parse(course.curriculum),
-      realStudentCount: course._count.enrollments,
-    }));
     if (!pagination.enabled) {
-      const payload = formatCourses(await findCourses);
+      const payload = await formatCourses(await findCourses, viewer);
       if (isPublicRequest) {
         publicCoursesCache.set(cacheKey, payload);
         res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
@@ -2597,7 +1628,7 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
       prisma.enrollment.count({ where: { course: where } }),
     ], { isolationLevel: 'Serializable' });
     const payload = {
-      ...pageResponse(formatCourses(courses), pagination, totals._count),
+      ...pageResponse(await formatCourses(courses, viewer), pagination, totals._count),
       summary: { activeCourses, totalLessons: totals._sum.lessons ?? 0, totalEnrollments },
     };
     if (isPublicRequest) {
@@ -2612,27 +1643,85 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
   }
 });
 
+app.get('/api/courses/:id', optionalAuthenticateToken, async (req, res) => {
+  try {
+    const isPublicRequest = !req.headers.authorization;
+    const id = String(req.params.id);
+    const cacheKey = 'detail:' + id;
+    const cached = isPublicRequest ? publicCoursesCache.get(cacheKey) : undefined;
+    let payload: unknown = cached?.hit ? cached.value : undefined;
+    if (!payload) {
+      const viewer = await courseViewer(res.locals.userId);
+      const found = await prisma.course.findFirst({
+        where: { AND: [{ OR: [{ id }, { slug: id }] }, visibleCourseWhere(viewer)] },
+        include: courseListInclude,
+      });
+      if (!found) return res.status(404).json({ error: 'Không tìm thấy khóa học' });
+      [payload] = await formatCourses([found], viewer);
+      if (isPublicRequest) publicCoursesCache.set(cacheKey, payload);
+    }
+    res.setHeader('Cache-Control', isPublicRequest ? PUBLIC_CDN_CACHE_CONTROL : 'private, no-store');
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
 app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
-    const { title, instructor, instructorId: bodyInstructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules } = req.body;
+    const { title, instructor, instructorId: bodyInstructorId, type, tag, originalPrice, salePrice, videoDemo, description, curriculum, schedules } = req.body ?? {};
+    const tagColor = req.body?.tagColor ?? '';
+    const status = req.body?.status || 'active';
+    const thumbnail = req.body?.thumbnail ?? '';
+    const missing = Object.entries({ title, instructor, type, tag }).filter(([, value]) => !academicText(value)).map(([key]) => key);
+    if (missing.length) {
+      return res.status(400).json({ error: 'Vui lòng nhập đầy đủ tên khóa học, giảng viên, loại và nhãn.', fields: missing });
+    }
+    const badPrices = Object.entries({ originalPrice, salePrice }).filter(([, value]) =>
+      !(typeof value === 'number' || (typeof value === 'string' && value.trim())) || !Number.isFinite(Number(value)) || Number(value) < 0).map(([key]) => key);
+    if (badPrices.length) return res.status(400).json({ error: 'Giá khóa học phải là số từ 0 trở lên.', fields: badPrices });
+    if ([tagColor, status, thumbnail].some((value) => typeof value !== 'string')) {
+      return res.status(400).json({ error: 'Màu nhãn, trạng thái và ảnh bìa phải là văn bản.' });
+    }
+    if (schedules && (!Array.isArray(schedules) || schedules.some((s: any) =>
+      typeof s?.name !== 'string' || typeof s?.time !== 'string' || typeof s?.meetLink !== 'string'))) {
+      return res.status(400).json({ error: 'Mỗi lớp cần có tên, giờ học và link phòng học.' });
+    }
     const instructorId = res.locals.userRole === 'INSTRUCTOR' ? res.locals.userId : bodyInstructorId;
-    const newCourse = await prisma.course.create({
-      data: {
-        title, instructor, instructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
-        status, thumbnail, videoDemo, description, 
-        curriculum: JSON.stringify(curriculum || []),
-        schedules: {
-          create: (schedules || []).map((s: any) => ({
-            name: s.name, days: s.days || "", time: s.time, meetLink: s.meetLink
-          }))
-        }
-      },
-      include: { schedules: true }
+    const rawMode = req.body.deliveryMode;
+    const deliveryMode = rawMode === undefined || rawMode === null || rawMode === '' ? 'LIVE' : rawMode;
+    if (!DELIVERY_MODES.has(deliveryMode)) return res.status(400).json(invalidDeliveryMode);
+    const rawCategoryId = typeof req.body?.categoryId === 'string' ? req.body.categoryId.trim() : '';
+    const categoryId = rawCategoryId || null;
+    if (categoryId) {
+      const cat = await prisma.courseCategory.findUnique({ where: { id: categoryId }, select: { id: true } });
+      if (!cat) return res.status(400).json({ error: 'Danh mục khóa học không tồn tại.' });
+    }
+    const rawSlug = typeof req.body?.slug === 'string' ? slugifyVietnamese(req.body.slug) : '';
+    const slug = rawSlug || null;
+    const newCourse = await scheduleTransaction(async (tx) => {
+      const classes = [];
+      for (const s of schedules || []) {
+        classes.push({
+          name: s.name, days: s.days || "", time: s.time, meetLink: s.meetLink,
+          ...await classTeacherChange(tx, res.locals, s.teacherId, null),
+        });
+      }
+      return tx.course.create({
+        data: {
+          title, slug, categoryId, instructor, instructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
+          status, thumbnail, videoDemo, description, deliveryMode,
+          curriculum: JSON.stringify(curriculum || []),
+          schedules: { create: classes }
+        },
+        include: { schedules: true, category: { select: { id: true, name: true, slug: true } } }
+      });
     });
     academicStudentsCache.clear();
     publicCoursesCache.clear();
     res.json({ success: true, course: { ...newCourse, curriculum: JSON.parse(newCourse.curriculum) } });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     res.status(500).json({ error: 'Lỗi tạo khóa học' });
   }
 });
@@ -2647,33 +1736,51 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
     if (res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId) {
       return res.status(403).json({ error: 'Không có quyền chỉnh sửa khóa học này' });
     }
+    const { deliveryMode } = req.body;
+    if (deliveryMode !== undefined && !DELIVERY_MODES.has(deliveryMode)) return res.status(400).json(invalidDeliveryMode);
+    let nextCategoryId: string | null | undefined = undefined;
+    if (req.body.categoryId !== undefined) {
+      const rawCat = typeof req.body.categoryId === 'string' ? req.body.categoryId.trim() : '';
+      if (rawCat) {
+        const cat = await prisma.courseCategory.findUnique({ where: { id: rawCat }, select: { id: true } });
+        if (!cat) return res.status(400).json({ error: 'Danh mục khóa học không tồn tại.' });
+        nextCategoryId = rawCat;
+      } else {
+        nextCategoryId = null;
+      }
+    }
+    const nextSlug = req.body.slug !== undefined
+      ? (typeof req.body.slug === 'string' && slugifyVietnamese(req.body.slug) ? slugifyVietnamese(req.body.slug) : null)
+      : undefined;
 
     const effectiveInstructorId = res.locals.userRole === 'INSTRUCTOR'
       ? res.locals.userId
       : instructorId;
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await scheduleTransaction(async (tx) => {
+      // Chỉ kiểm trùng lịch cho lớp mới hoặc lớp đổi lịch/giảng viên.
+      const rescheduled: string[] = [];
       if (Array.isArray(schedules)) {
         const existingSchedules = await tx.schedule.findMany({ where: { courseId: id } });
         const existingById = new Map(existingSchedules.map((s) => [s.id, s]));
-        const incomingIds = new Set(
-          schedules
-            .map((s: any) => (typeof s?.id === 'string' ? s.id.trim() : ''))
-            .filter((sid: string) => sid && existingById.has(sid))
-        );
-
-        const toDeleteIds = existingSchedules
-          .filter((s) => !incomingIds.has(s.id))
-          .map((s) => s.id);
-        if (toDeleteIds.length > 0) {
-          await tx.schedule.deleteMany({ where: { id: { in: toDeleteIds } } });
-        }
-
+        // Lớp không có trong danh sách được giữ nguyên; xóa lớp chỉ qua DELETE /api/admin/schedules/:id.
         for (const s of schedules) {
           const sid = typeof s?.id === 'string' ? s.id.trim() : '';
           if (sid && existingById.has(sid)) {
             const prev = existingById.get(sid)!;
-            await tx.schedule.update({
+            if (isForeignClass(res.locals, { teacherId: prev.teacherId, course })) {
+              // Lớp của giảng viên khác: gửi lại nguyên trạng thì bỏ qua, đổi bất kỳ trường nào thì từ chối.
+              const textFields = ['name', 'days', 'time', 'code', 'semester', 'shiftType', 'room', 'instructorName', 'status', 'note'] as const;
+              const changed = textFields.some((key) => typeof s[key] === 'string' && s[key].trim() !== prev[key].trim()) ||
+                (typeof s.meetLink === 'string' && s.meetLink.trim() !== '' && s.meetLink.trim() !== prev.meetLink.trim()) ||
+                (s.maxStudents !== undefined && Number(s.maxStudents) !== prev.maxStudents) ||
+                (s.teacherId !== undefined && (s.teacherId || null) !== prev.teacherId);
+              if (changed) throw new AcademicHttpError(403, 'Không có quyền chỉnh sửa lớp của giảng viên khác.');
+              continue;
+            }
+            const teacher = await classTeacherChange(tx, res.locals, s.teacherId, prev);
+            const teacherId = teacher.teacherId !== undefined ? teacher.teacherId : prev.teacherId;
+            const next = await tx.schedule.update({
               where: { id: sid },
               data: {
                 name: typeof s.name === 'string' ? s.name.trim() : prev.name,
@@ -2684,14 +1791,25 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
                 semester: typeof s.semester === 'string' && s.semester.trim() ? s.semester.trim() : prev.semester,
                 shiftType: typeof s.shiftType === 'string' && SCHEDULE_SHIFT_TYPES.has(s.shiftType) ? s.shiftType : prev.shiftType,
                 room: typeof s.room === 'string' && s.room.trim() ? s.room.trim() : prev.room,
-                instructorName: typeof s.instructorName === 'string' ? s.instructorName.trim() : prev.instructorName,
+                teacherId,
+                instructorName: teacher.instructorName ??
+                  (!teacherId && typeof s.instructorName === 'string' ? s.instructorName.trim() : prev.instructorName),
                 maxStudents: Number.isInteger(Number(s.maxStudents)) && Number(s.maxStudents) > 0 ? Number(s.maxStudents) : prev.maxStudents,
                 status: typeof s.status === 'string' && SCHEDULE_STATUSES.has(s.status) ? s.status : prev.status,
                 note: typeof s.note === 'string' ? s.note.trim() : prev.note,
               }
             });
+            const moved = next.days !== prev.days.trim() || next.time !== prev.time.trim();
+            if (moved && await tx.classSession.findFirst({ where: { scheduleId: sid }, select: { id: true } })) {
+              throw new AcademicHttpError(409, 'Vui lòng chỉnh lịch từng buổi trong mục Lập lịch cả khóa.');
+            }
+            if (moved || next.semester !== prev.semester.trim() || next.instructorName !== prev.instructorName.trim() || next.teacherId !== prev.teacherId ||
+                (!activeClassStatus(prev.status) && activeClassStatus(next.status))) {
+              rescheduled.push(sid);
+            }
           } else {
-            await tx.schedule.create({
+            const teacher = await classTeacherChange(tx, res.locals, s?.teacherId, null);
+            const created = await tx.schedule.create({
               data: {
                 courseId: id,
                 name: String(s?.name || '').trim() || 'Ca học mới',
@@ -2702,29 +1820,48 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
                 semester: typeof s?.semester === 'string' && s.semester.trim() ? s.semester.trim() : 'HK1-2026',
                 shiftType: typeof s?.shiftType === 'string' && SCHEDULE_SHIFT_TYPES.has(s.shiftType) ? s.shiftType : 'TOI',
                 room: typeof s?.room === 'string' && s.room.trim() ? s.room.trim() : 'Online · Google Meet',
-                instructorName: typeof s?.instructorName === 'string' ? s.instructorName.trim() : '',
+                teacherId: teacher.teacherId,
+                instructorName: teacher.instructorName ?? (typeof s?.instructorName === 'string' ? s.instructorName.trim() : ''),
                 maxStudents: Number.isInteger(Number(s?.maxStudents)) && Number(s?.maxStudents) > 0 ? Number(s.maxStudents) : 30,
                 status: typeof s?.status === 'string' && SCHEDULE_STATUSES.has(s.status) ? s.status : 'OPEN',
                 note: typeof s?.note === 'string' ? s.note.trim() : '',
               }
             });
+            rescheduled.push(created.id);
           }
         }
       }
 
-      return tx.course.update({
+      const saved = await tx.course.update({
         where: { id },
         data: {
-          title, instructor, instructorId: effectiveInstructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
-          status, thumbnail, videoDemo, description, students: students ? String(students) : "0", lessons: Number(lessons) || 0, rating: Number(rating) || 5.0, curriculum: JSON.stringify(curriculum || []),
+          title,
+          ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
+          ...(nextCategoryId !== undefined ? { categoryId: nextCategoryId } : {}),
+          instructor, instructorId: effectiveInstructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
+          status, thumbnail, videoDemo, description, deliveryMode, students: students ? String(students) : "0", lessons: Number(lessons) || 0, rating: Number(rating) || 5.0, curriculum: JSON.stringify(curriculum || []),
         },
-        include: { schedules: true }
+        include: { schedules: true, category: { select: { id: true, name: true, slug: true } } }
       });
+
+      // Kiểm sau khi ghi hết để hai lớp đổi giờ cho nhau không bị chặn oan; lỗi sẽ hoàn tác toàn bộ.
+      const today = scheduleClock.format(new Date()).slice(0, 10);
+      for (const scheduleId of rescheduled) {
+        const current = await tx.schedule.findUniqueOrThrow({ where: { id: scheduleId }, include: timetableInclude });
+        if (current.sessions.length) {
+          await checkPlannedInstructorConflict(tx, current, today);
+          continue;
+        }
+        const conflict = await detectScheduleConflict(tx, current, scheduleId);
+        if (conflict) throw new AcademicHttpError(409, 'Trùng lịch giảng viên với lớp học phần khác.', { conflict });
+      }
+      return saved;
     });
     academicStudentsCache.clear();
     publicCoursesCache.clear();
     res.json({ success: true, course: { ...updated, curriculum: JSON.parse(updated.curriculum) } });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     res.status(500).json({ error: 'Lỗi cập nhật khóa học' });
   }
 });
@@ -2761,9 +1898,10 @@ const normalizeScheduleMeetUrl = (raw: unknown): { ok: boolean; value: string } 
 
 const SCHEDULE_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const SCHEDULE_DAY_MS = 86_400_000;
+const PRESERVED_SESSION = 'PRESERVED';
 const scheduleClock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: SCHEDULE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 
 const isScheduleDate = (value: string): boolean => {
@@ -2835,34 +1973,245 @@ const validScheduleDateRange = (startDate: string, endDate: string) =>
 const schedulePublication = (value: string): boolean | undefined =>
   value === 'PUBLISHED' ? true : value === 'DRAFT' ? false : undefined;
 
-async function scheduleTransaction<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+async function scheduleTransaction<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>, retryUnique = false): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await prisma.$transaction(operation, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) ||
-          !['P2034', 'P1008', 'P2028'].includes(error.code) || attempt >= 3) throw error;
+          (!['P2034', 'P1008', 'P2028'].includes(error.code) && !(retryUnique && error.code === 'P2002')) || attempt >= 3) throw error;
       await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
     }
   }
 }
 
-async function generateNextScheduleCode(): Promise<string> {
-  const existing = await prisma.schedule.findMany({ select: { code: true } });
-  let maxNum = 0;
-  for (const row of existing) {
-    const m = String(row.code || '').match(/^CA-(\d+)$/i);
-    if (m) {
-      const n = Number(m[1]);
-      if (n > maxNum) maxNum = n;
+const CLASS_FULL = { code: 'CLASS_FULL', error: 'Lớp học đã đủ sĩ số. Vui lòng chọn lớp khác.' };
+
+// Phải gọi trong scheduleTransaction để hai yêu cầu đồng thời không cùng lấy chỗ cuối.
+async function isClassFull(
+  tx: Prisma.TransactionClient, schedule: { id: string; courseId: string; status: string; maxStudents: number },
+) {
+  if (schedule.status === 'FULL') return true;
+  const members = await tx.enrollment.findMany({
+    where: { courseId: schedule.courseId },
+    select: { registeredScheduleId: true, registeredScheduleIds: true },
+  });
+  return members.filter((member) => parseScheduleIds(member).includes(schedule.id)).length >= schedule.maxStudents;
+}
+
+const academicText = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+
+function nextAcademicNumber(codes: (string | null)[], prefix: string) {
+  let max = 0;
+  for (const code of codes) {
+    const normalized = code?.toUpperCase();
+    if (!normalized?.startsWith(prefix + '-')) continue;
+    const suffix = normalized.slice(prefix.length + 1);
+    if (/^\d+$/.test(suffix) && Number.isSafeInteger(Number(suffix))) max = Math.max(max, Number(suffix));
+  }
+  return max + 1;
+}
+
+async function createUserWithStudentCode(data: Prisma.UserUncheckedCreateInput) {
+  return scheduleTransaction(async (tx) => {
+    const users = await tx.user.findMany({ where: { studentCode: { not: null } }, select: { studentCode: true } });
+    const number = nextAcademicNumber(users.map((user) => user.studentCode), 'HV');
+    return tx.user.create({ data: { ...data, studentCode: 'HV-' + String(number).padStart(4, '0') } });
+  }, true);
+}
+
+async function getNextClassCodes(client: Prisma.TransactionClient, prefix: string, count: number) {
+  const rows = await client.schedule.findMany({ select: { code: true } });
+  const first = nextAcademicNumber(rows.map((row) => row.code), prefix);
+  return Array.from({ length: count }, (_, index) => prefix + '-' + String(first + index).padStart(2, '0'));
+}
+
+function getCoursePrefix(course: { codePrefix: string; title: string }) {
+  return (course.codePrefix || course.title).toUpperCase().normalize('NFD').replace(/Đ/g, 'D')
+    .replace(/[^A-Z0-9]/g, '').slice(0, 20) || 'LOP';
+}
+
+class AcademicHttpError extends Error {
+  constructor(readonly status: number, message: string, readonly details: Record<string, unknown> = {}) {
+    super(message);
+  }
+}
+
+function academicError(res: Response, error: unknown) {
+  if (error instanceof AcademicHttpError) {
+    return res.status(error.status).json({ error: error.message, ...error.details });
+  }
+  console.error('Academic portal error:', error);
+  return res.status(500).json({ error: 'Không thể xử lý yêu cầu học vụ.' });
+}
+
+function requireCourseOwnership(locals: { userRole?: string; userId?: string }, instructorId: string | null) {
+  if (locals.userRole === 'INSTRUCTOR' && instructorId !== locals.userId) {
+    throw new AcademicHttpError(403, 'Không có quyền quản lý lớp hoặc khóa học này.');
+  }
+}
+
+// Giảng viên chỉ thao tác trên khóa mình phụ trách; khóa chưa gán giảng viên thuộc về admin.
+const isForeignInstructor = (locals: { userRole?: string; userId?: string }, instructorId?: string | null) =>
+  locals.userRole === 'INSTRUCTOR' && (!instructorId || instructorId !== locals.userId);
+const ownedCourseIds = async (userId: string) =>
+  (await prisma.course.findMany({ where: { instructorId: userId }, select: { id: true } })).map((course) => course.id);
+const isForeignCourseId = async (locals: { userRole?: string; userId?: string }, courseId: string) =>
+  locals.userRole === 'INSTRUCTOR' &&
+  isForeignInstructor(locals, (await prisma.course.findUnique({ where: { id: courseId }, select: { instructorId: true } }))?.instructorId);
+
+// Giảng viên hiệu lực của lớp: teacherId, nếu trống thì giảng viên phụ trách khóa. Quyền theo lớp dựa vào đây.
+type ClassTeacherRef = { teacherId: string | null; course: { instructorId: string | null } };
+const classTeacherId = (schedule: ClassTeacherRef) => schedule.teacherId ?? schedule.course.instructorId;
+const isForeignClass = (locals: { userRole?: string; userId?: string }, schedule: ClassTeacherRef) =>
+  isForeignInstructor(locals, classTeacherId(schedule));
+function requireClassAccess(locals: { userRole?: string; userId?: string }, schedule: ClassTeacherRef) {
+  if (isForeignClass(locals, schedule)) throw new AcademicHttpError(403, 'Không có quyền quản lý lớp học phần này.');
+}
+const taughtClassWhere = (userId: string): Prisma.ScheduleWhereInput => ({
+  OR: [{ teacherId: userId }, { teacherId: null, course: { instructorId: userId } }],
+});
+
+// Phạm vi của một giảng viên: khóa phụ trách, lớp mình dạy và lớp của người khác trong các khóa liên quan.
+async function instructorScope(userId: string, client: Prisma.TransactionClient = prisma) {
+  const courses = await client.course.findMany({
+    where: { OR: [{ instructorId: userId }, { schedules: { some: { teacherId: userId } } }] },
+    select: { id: true, instructorId: true, schedules: { select: { id: true, teacherId: true } } },
+  });
+  const owned = new Set<string>();
+  const taught = new Set<string>();
+  const foreign = new Set<string>();
+  const courseIds = new Set<string>();
+  for (const course of courses) {
+    if (course.instructorId === userId) {
+      owned.add(course.id);
+      courseIds.add(course.id);
+    }
+    for (const schedule of course.schedules) {
+      if (classTeacherId({ teacherId: schedule.teacherId, course }) === userId) {
+        taught.add(schedule.id);
+        courseIds.add(course.id);
+      } else {
+        foreign.add(schedule.id);
+      }
     }
   }
-  return `CA-${String(maxNum + 1).padStart(2, '0')}`;
+  // Thấy học viên của lớp mình; khóa mình phụ trách thì thêm học viên không thuộc lớp của người khác.
+  const sees = (enrollment: { courseId: string; registeredScheduleId: string | null; registeredScheduleIds: string }) => {
+    const ids = parseScheduleIds(enrollment);
+    return ids.some((id) => taught.has(id)) || (owned.has(enrollment.courseId) && !ids.some((id) => foreign.has(id)));
+  };
+  return { owned, taught, foreign, courseIds, sees };
 }
+
+// Video, đơn xin vắng: gắn lớp thì theo giảng viên của lớp, không gắn lớp thì theo giảng viên khóa.
+async function isForeignTarget(
+  locals: { userRole?: string; userId?: string }, courseId: string, scheduleId: string | null,
+) {
+  if (locals.userRole !== 'INSTRUCTOR') return false;
+  if (scheduleId) {
+    const schedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId }, include: { course: { select: { instructorId: true } } },
+    });
+    if (schedule) return isForeignClass(locals, schedule);
+  }
+  return isForeignCourseId(locals, courseId);
+}
+
+// teacherId trong body: không gửi = giữ nguyên; null/rỗng = về giảng viên của khóa; ghi kèm instructorName.
+async function classTeacherChange(
+  tx: Prisma.TransactionClient, locals: { userRole?: string; userId?: string }, raw: unknown,
+  current: { teacherId: string | null } | null,
+): Promise<{ teacherId?: string | null; instructorName?: string }> {
+  if (raw === undefined) return {};
+  if (raw !== null && typeof raw !== 'string') throw new AcademicHttpError(400, 'Giảng viên của lớp không hợp lệ.');
+  const teacherId = (typeof raw === 'string' && raw.trim()) || null;
+  if (teacherId === (current?.teacherId ?? null)) return {};
+  if (locals.userRole === 'INSTRUCTOR' && !(current === null && teacherId === locals.userId)) {
+    throw new AcademicHttpError(403, 'Chỉ quản trị viên được phân công giảng viên cho lớp.');
+  }
+  if (!teacherId) return { teacherId: null, instructorName: '' };
+  const teacher = await tx.user.findUnique({ where: { id: teacherId }, select: { name: true, role: true } });
+  if (teacher?.role !== 'INSTRUCTOR') throw new AcademicHttpError(400, 'Giảng viên của lớp phải là tài khoản giảng viên.');
+  return { teacherId, instructorName: teacher.name };
+}
+
+const DELIVERY_MODES = new Set(['SELF_PACED', 'LIVE', 'BLENDED']);
+const invalidDeliveryMode = { error: 'Hình thức học không hợp lệ (SELF_PACED, LIVE, BLENDED).' };
+
+app.get('/api/admin/instructors', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const instructors = await prisma.user.findMany({
+      where: { role: 'INSTRUCTOR' }, select: { id: true, name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ instructors });
+  } catch (err) {
+    console.error('GET /api/admin/instructors error:', err);
+    res.status(500).json({ error: 'Không thể tải danh sách giảng viên.' });
+  }
+});
+
+app.get('/api/admin/schedules/preview-codes', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = getQueryString(req.query.courseId);
+    const count = Number(getQueryString(req.query.count) || 1);
+    if (!courseId || !Number.isInteger(count) || count < 1 || count > 100) {
+      throw new AcademicHttpError(400, 'Vui lòng chọn khóa học và số lớp từ 1 đến 100.');
+    }
+    const course = await prisma.course.findUnique({ where: { id: courseId } });
+    if (!course) throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+    requireCourseOwnership(res.locals, course.instructorId);
+    const coursePrefix = getCoursePrefix(course);
+    res.json({ coursePrefix, nextCodes: await getNextClassCodes(prisma, coursePrefix, count) });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/schedules/batch', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const courseId = academicText(body.courseId);
+    const count = Number(body.count);
+    const maxStudents = body.maxStudents == null || body.maxStudents === '' ? 30 : Number(body.maxStudents);
+    const startDate = academicText(body.startDate);
+    const meet = normalizeScheduleMeetUrl(body.meetLink);
+    if (!courseId || !Number.isInteger(count) || count < 1 || count > 100 ||
+        !Number.isInteger(maxStudents) || maxStudents < 1 || maxStudents > 500 ||
+        (startDate && !isScheduleDate(startDate)) || !meet.ok) {
+      throw new AcademicHttpError(400, 'Khóa học, số lớp, sĩ số, ngày bắt đầu hoặc link học không hợp lệ.');
+    }
+    const created = await scheduleTransaction(async (tx) => {
+      const course = await tx.course.findUnique({ where: { id: courseId } });
+      if (!course) throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+      requireCourseOwnership(res.locals, course.instructorId);
+      const teacher = await classTeacherChange(tx, res.locals, body.teacherId, null);
+      const codes = await getNextClassCodes(tx, getCoursePrefix(course), count);
+      const schedules = [];
+      for (const code of codes) {
+        schedules.push(await tx.schedule.create({
+          data: {
+            courseId, code, name: course.title + ' · ' + code, startDate, time: '', maxStudents,
+            semester: academicText(body.semester) || 'HK1-2026', teacherId: teacher.teacherId,
+            instructorName: teacher.instructorName ?? academicText(body.instructorName),
+            room: academicText(body.room) || 'Online · Google Meet', meetLink: meet.value, note: academicText(body.note),
+          },
+        }));
+      }
+      return schedules;
+    }, true);
+    academicStudentsCache.clear();
+    publicCoursesCache.clear();
+    res.status(201).json({ success: true, created });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
 
 async function detectScheduleConflict(
   tx: Prisma.TransactionClient,
-  candidate: SchedulePattern & { courseId: string; semester: string; instructorName: string; instructorId: string | null; status: string },
+  candidate: SchedulePattern & TeacherSlot & { semester: string; status: string },
   excludeId?: string
 ) {
   if (['CANCELLED', 'COMPLETED'].includes(candidate.status)) return null;
@@ -2874,17 +2223,13 @@ async function detectScheduleConflict(
     },
     select: {
       id: true, courseId: true, code: true, name: true, days: true, time: true, startDate: true, endDate: true, instructorName: true,
+      teacherId: true,
       course: { select: { instructor: true, instructorId: true } },
     },
   });
-  const instructorName = candidate.instructorName.trim().toLowerCase();
-  const conflict = peers.find((peer) => (
-    peer.courseId === candidate.courseId ||
-    Boolean(candidate.instructorId && candidate.instructorId === peer.course.instructorId) ||
-    Boolean(instructorName && instructorName === (peer.instructorName || peer.course.instructor).trim().toLowerCase())
-  ) && schedulePatternsOverlap(candidate, peer));
+  const conflict = peers.find((peer) => sameScheduleInstructor(candidate, peer) && schedulePatternsOverlap(candidate, peer));
   if (!conflict) return null;
-  const { course: _course, instructorName: _instructorName, ...details } = conflict;
+  const { course: _course, instructorName: _instructorName, teacherId: _teacherId, ...details } = conflict;
   return { ...details, scheduleId: conflict.id };
 }
 
@@ -2901,30 +2246,30 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
     const publication = schedulePublication(getQueryString(req.query.publishStatus));
     const search = getQueryString(req.query.search).toLowerCase();
 
+    const scope = isInstructor ? await instructorScope(userId) : null;
     const scopedCourses = await prisma.course.findMany({
-      where: isInstructor ? { instructorId: userId } : undefined,
+      where: scope ? { id: { in: [...scope.courseIds] } } : undefined,
       select: { id: true, title: true, instructor: true, instructorId: true, status: true },
       orderBy: { createdAt: 'desc' },
     });
     const allowedCourseIds = scopedCourses.map((c) => c.id);
 
-    const baseWhere: Prisma.ScheduleWhereInput = isInstructor
-      ? { courseId: { in: allowedCourseIds } }
-      : {};
+    const baseWhere: Prisma.ScheduleWhereInput = isInstructor ? taughtClassWhere(userId) : {};
 
     const [allScopedSchedules, enrollments] = await Promise.all([
       prisma.schedule.findMany({
         where: baseWhere,
         include: {
           course: { select: { id: true, title: true, instructor: true, instructorId: true, tag: true, status: true } },
-          overrides: { orderBy: { sessionDate: 'asc' } },
+          overrides: { where: { type: { not: PRESERVED_SESSION } }, orderBy: { sessionDate: 'asc' } },
+          _count: { select: { sessions: true } },
         },
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
       prisma.enrollment.findMany({
         where: isInstructor ? { courseId: { in: allowedCourseIds } } : undefined,
         select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
-      }),
+      }).then((rows) => scope ? rows.filter(scope.sees) : rows),
     ]);
 
     const enrolledCountBySchedule = new Map<string, number>();
@@ -2949,13 +2294,15 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
       cancelled: 0,
       published: 0,
       draft: 0,
+      needsClassAssignment: 0,
       unassignedStudentsCount,
       totalEnrolled: 0,
       byShift: { SANG: 0, CHIEU: 0, TOI: 0, CUOI_TUAN: 0 } as Record<string, number>,
     };
     const semesterSet = new Set<string>();
 
-    const enrichedAll = allScopedSchedules.map((s) => {
+    const today = scheduleClock.format(new Date()).slice(0, 10);
+    const enrichedAll = allScopedSchedules.map(({ _count, ...s }) => {
       const enrolledCount = enrolledCountBySchedule.get(s.id) || 0;
       const maxStudents = s.maxStudents || 30;
       const availableSlots = Math.max(0, maxStudents - enrolledCount);
@@ -2969,6 +2316,8 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
 
       if (s.isPublished) summary.published += 1;
       else summary.draft += 1;
+      const needsClassAssignment = !s.code.trim() || !s.days.trim() || !s.time.trim();
+      if (needsClassAssignment) summary.needsClassAssignment += 1;
 
       summary.totalEnrolled += enrolledCount;
       if (s.shiftType in summary.byShift) {
@@ -2977,6 +2326,10 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
 
       return {
         ...s,
+        needsClassAssignment,
+        scheduleState: s.isPublished ? 'PUBLISHED' : _count.sessions || hasScheduleShift(s) ? 'DRAFT' : 'UNSCHEDULED',
+        sessionCount: _count.sessions,
+        isOverduePublish: !s.isPublished && Boolean(s.startDate) && s.startDate <= today,
         effectiveInstructor: s.instructorName || s.course?.instructor || '',
         enrolledCount,
         availableSlots,
@@ -3091,7 +2444,7 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
       return res.status(400).json({ error: 'Link phòng học phải bắt đầu bằng http:// hoặc https://.' });
     }
 
-    const cleanCode = String(code || '').trim().toUpperCase() || (await generateNextScheduleCode());
+    const requestedCode = String(code || '').trim().toUpperCase();
     const cleanSemester = String(semester || '').trim() || 'HK1-2026';
     const cleanRoom = String(room || '').trim() || 'Online · Google Meet';
     const cleanInstructor = String(instructorName || '').trim();
@@ -3102,10 +2455,16 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
     }
 
     const result = await scheduleTransaction(async (tx) => {
+      const cleanCode = requestedCode || (await getNextClassCodes(tx, 'CA', 1))[0];
+      if (requestedCode && await tx.schedule.findFirst({ where: { code: requestedCode }, select: { id: true } })) {
+        throw new AcademicHttpError(409, 'Mã lớp đã tồn tại.');
+      }
+      const teacher = await classTeacherChange(tx, res.locals, req.body.teacherId, null);
+      const className = teacher.instructorName ?? cleanInstructor;
       const conflict = await detectScheduleConflict(tx, {
         courseId: cleanCourseId, semester: cleanSemester, days: cleanDays, time: cleanTime,
-        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: cleanInstructor || course.instructor,
-        instructorId: course.instructorId, status: cleanStatus,
+        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: className,
+        teacherId: teacher.teacherId ?? null, course, status: cleanStatus,
       });
       if (conflict) return { conflict };
       const schedule = await tx.schedule.create({
@@ -3121,7 +2480,8 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
           time: cleanTime,
           room: cleanRoom,
           meetLink: urlCheck.value,
-          instructorName: cleanInstructor,
+          teacherId: teacher.teacherId,
+          instructorName: className,
           maxStudents: parsedMax,
           status: cleanStatus,
           note: cleanNote,
@@ -3131,7 +2491,7 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
         },
       });
       return { schedule };
-    });
+    }, true);
     if (result.conflict) {
       return res.status(409).json({ error: 'Trùng lịch giảng viên với lớp học phần khác.', conflict: result.conflict });
     }
@@ -3151,6 +2511,7 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
       conflictWarning: null,
     });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     console.error('POST /api/admin/schedules error:', err);
     res.status(500).json({ error: 'Không thể tạo ca học mới.' });
   }
@@ -3164,7 +2525,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
       include: { course: { select: { id: true, title: true, instructor: true, instructorId: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && existing.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, existing)) {
       return res.status(403).json({ error: 'Không có quyền chỉnh sửa ca học này.' });
     }
 
@@ -3187,8 +2548,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
     } = req.body;
 
     let targetCourseId = existing.courseId;
-    let targetCourseInstructor = existing.course?.instructor || '';
-    let targetInstructorId = existing.course?.instructorId ?? null;
+    let targetCourse = existing.course;
     if (courseId && String(courseId).trim() !== existing.courseId) {
       const nextCourse = await prisma.course.findUnique({ where: { id: String(courseId).trim() } });
       if (!nextCourse) return res.status(404).json({ error: 'Khóa học đích không tồn tại.' });
@@ -3196,13 +2556,12 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
         return res.status(403).json({ error: 'Không có quyền chuyển ca sang khóa học này.' });
       }
       targetCourseId = nextCourse.id;
-      targetCourseInstructor = nextCourse.instructor;
-      targetInstructorId = nextCourse.instructorId;
+      targetCourse = nextCourse;
     }
 
     const cleanName = name !== undefined ? String(name).trim() : existing.name;
     const cleanTime = time !== undefined ? String(time).trim() : existing.time;
-    if (!cleanName || !cleanTime) {
+    if (!cleanName || (!cleanTime && existing.time.trim())) {
       return res.status(400).json({ error: 'Tên ca học và khung giờ không được để trống.' });
     }
 
@@ -3237,17 +2596,38 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
     }
 
     const result = await scheduleTransaction(async (tx) => {
-      const conflict = await detectScheduleConflict(tx, {
+      const current = await tx.schedule.findUniqueOrThrow({ where: { id }, include: timetableInclude });
+      requireClassAccess(res.locals, current);
+      const teacher = await classTeacherChange(tx, res.locals, req.body.teacherId, current);
+      const teacherId = teacher.teacherId !== undefined ? teacher.teacherId : current.teacherId;
+      const className = teacher.instructorName ?? (teacherId ? current.instructorName : cleanInstructor);
+      const initialCode = !current.code.trim() ? academicText(code).toUpperCase() : '';
+      if (initialCode && await tx.schedule.findFirst({ where: { code: initialCode }, select: { id: true } })) {
+        throw new AcademicHttpError(409, 'Mã lớp đã tồn tại.');
+      }
+      if (targetCourseId !== current.courseId && (current.sessions.length ||
+          await tx.classAssignment.findFirst({ where: { scheduleId: id }, select: { id: true } }))) {
+        throw new AcademicHttpError(409, 'Không thể đổi khóa học của lớp đã lập lịch hoặc giao bài.');
+      }
+      if (current.sessions.length) {
+        if (cleanDays !== existing.days || cleanTime !== existing.time ||
+            cleanStartDate !== existing.startDate || cleanEndDate !== existing.endDate) {
+          throw new AcademicHttpError(409, 'Vui lòng chỉnh lịch từng buổi trong mục Lập lịch cả khóa.');
+        }
+        await checkPlannedInstructorConflict(tx, { ...current, teacherId, instructorName: className, status: cleanStatus },
+          scheduleClock.format(new Date()).slice(0, 10));
+      }
+      const conflict = current.sessions.length ? null : await detectScheduleConflict(tx, {
         courseId: targetCourseId, semester: cleanSemester, days: cleanDays, time: cleanTime,
-        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: cleanInstructor || targetCourseInstructor,
-        instructorId: targetInstructorId, status: cleanStatus,
+        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: className,
+        teacherId, course: targetCourse, status: cleanStatus,
       }, id);
       if (conflict) return { conflict };
       const schedule = await tx.schedule.update({
         where: { id },
         data: {
           courseId: targetCourseId,
-          code: code !== undefined ? String(code).trim().toUpperCase() : existing.code,
+          ...(initialCode ? { code: initialCode } : {}),
           name: cleanName,
           semester: cleanSemester,
           shiftType: cleanShiftType,
@@ -3257,7 +2637,8 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
           time: cleanTime,
           room: room !== undefined ? (String(room).trim() || 'Online · Google Meet') : existing.room,
           meetLink: urlCheck.value,
-          instructorName: cleanInstructor,
+          teacherId,
+          instructorName: className,
           maxStudents: parsedMax,
           status: cleanStatus,
           note: note !== undefined ? String(note).trim() : existing.note,
@@ -3285,6 +2666,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
       conflictWarning: null,
     });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     console.error('PUT /api/admin/schedules/:id error:', err);
     res.status(500).json({ error: 'Không thể cập nhật ca học.' });
   }
@@ -3303,7 +2685,7 @@ app.patch('/api/admin/schedules/:id/status', authenticateToken, requireAdminOrIn
       include: { course: { select: { instructorId: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && existing.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, existing)) {
       return res.status(403).json({ error: 'Không có quyền đổi trạng thái ca học này.' });
     }
 
@@ -3332,7 +2714,7 @@ app.delete('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstruct
       include: { course: { select: { instructorId: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && existing.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, existing)) {
       return res.status(403).json({ error: 'Không có quyền xóa ca học này.' });
     }
 
@@ -3342,16 +2724,35 @@ app.delete('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstruct
     });
     const affected = courseEnrollments.filter((enr) => parseScheduleIds(enr).includes(id));
 
-    if (affected.length > 0 && !force) {
+    // Điểm danh và bài nộp bị xóa theo lớp (cascade) nên cũng phải xác nhận bắt buộc.
+    const [attendanceCount, submissionCount] = await Promise.all([
+      prisma.sessionAttendance.count({ where: { scheduleId: id } }),
+      prisma.assignmentSubmission.count({ where: { assignment: { scheduleId: id } } }),
+    ]);
+
+    if ((affected.length > 0 || attendanceCount > 0 || submissionCount > 0) && !force) {
+      const records = [
+        attendanceCount ? `${attendanceCount} lượt điểm danh` : '',
+        submissionCount ? `${submissionCount} bài nộp` : '',
+      ].filter(Boolean).join(', ');
       return res.status(409).json({
-        error: `Ca học đang có ${affected.length} học viên đăng ký. Xác nhận xóa bắt buộc để gỡ lịch của các học viên này.`,
+        error: records
+          ? `Ca học đang có ${affected.length ? `${affected.length} học viên đăng ký, ` : ''}${records}. Xác nhận xóa bắt buộc sẽ xóa vĩnh viễn dữ liệu này.`
+          : `Ca học đang có ${affected.length} học viên đăng ký. Xác nhận xóa bắt buộc để gỡ lịch của các học viên này.`,
         enrolledCount: affected.length,
+        attendanceCount,
+        submissionCount,
         requiresForce: true,
       });
     }
 
-    await prisma.$transaction(async (tx) => {
-      for (const enr of affected) {
+    await scheduleTransaction(async (tx) => {
+      // Đọc lại trong giao dịch để không ghi đè thay đổi xếp lớp vừa xảy ra.
+      const rows = await tx.enrollment.findMany({
+        where: { courseId: existing.courseId },
+        select: { id: true, registeredScheduleId: true, registeredScheduleIds: true },
+      });
+      for (const enr of rows.filter((row) => parseScheduleIds(row).includes(id))) {
         const remaining = parseScheduleIds(enr).filter((sid) => sid !== id);
         await tx.enrollment.update({
           where: { id: enr.id },
@@ -3384,14 +2785,15 @@ app.get('/api/admin/schedules/:id/students', authenticateToken, requireAdminOrIn
       },
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền xem danh sách học viên của ca này.' });
     }
+    const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
 
     const enrollments = await prisma.enrollment.findMany({
       where: { courseId: schedule.courseId },
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true } },
+        user: { select: { id: true, name: true, email: true, phone: true, studentCode: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -3403,14 +2805,15 @@ app.get('/api/admin/schedules/:id/students', authenticateToken, requireAdminOrIn
         enrollmentId: enr.id,
         name: enr.user.name,
         email: enr.user.email,
+        studentCode: enr.user.studentCode,
         phone: enr.user.phone || '',
         enrolledAt: enr.createdAt,
       }));
 
     const assignedUserIds = new Set(students.map((s) => s.id));
     const availableStudents = enrollments
-      .filter(({ user }) => !assignedUserIds.has(user.id))
-      .map(({ user }) => ({ id: user.id, name: user.name, email: user.email, phone: user.phone || '' }));
+      .filter((enr) => !assignedUserIds.has(enr.user.id) && (!scope || scope.sees(enr)))
+      .map(({ user }) => ({ id: user.id, name: user.name, email: user.email, studentCode: user.studentCode, phone: user.phone || '' }));
 
     res.json({
       schedule: {
@@ -3442,12 +2845,13 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
     const result = await scheduleTransaction(async (tx) => {
       const schedule = await tx.schedule.findUnique({
         where: { id },
-        include: { course: { select: { id: true, title: true, instructor: true, instructorId: true } } },
+        include: timetableInclude,
       });
       if (!schedule) return { status: 404, error: 'Không tìm thấy ca học.' };
-      if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== res.locals.userId) {
+      if (isForeignClass(res.locals, schedule)) {
         return { status: 403, error: 'Không có quyền xếp học viên vào ca học này.' };
       }
+      const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId, tx) : null;
       if (['CANCELLED', 'COMPLETED'].includes(schedule.status)) {
         return { status: 400, error: 'Ca học này đã kết thúc hoặc bị hủy, không thể xếp thêm học viên.' };
       }
@@ -3470,9 +2874,10 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
       }
       const peerIds = [...new Set(enrollments.flatMap(parseScheduleIds))].filter((peerId) => peerId !== id);
       const peers = await tx.schedule.findMany({
-        where: { id: { in: peerIds }, status: { notIn: ['CANCELLED', 'COMPLETED'] } },
+        where: { id: { in: peerIds }, status: { notIn: ['CANCELLED', 'COMPLETED'] } }, include: timetableInclude,
       });
-      const conflictingSchedules = new Map(peers.filter((peer) => schedulePatternsOverlap(schedule, peer)).map((peer) => [peer.id, peer]));
+      const peersById = new Map(peers.map((peer) => [peer.id, peer]));
+      const conflictingSchedules = new Map(peers.filter((peer) => timetableSchedulesOverlap(schedule, peer, scheduleClock.format(new Date()).slice(0, 10))).map((peer) => [peer.id, peer]));
       const scheduleLabel = `${schedule.code ? `[${schedule.code}] ` : ''}${schedule.name} (${schedule.days || 'Lịch học'} · ${schedule.time})`;
       const assigned: { userId: string; name: string; email: string }[] = [];
       const skipped: { userId: string; name: string; email: string; code: string; reason: string }[] = [];
@@ -3492,7 +2897,17 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
           skipped.push({ ...person, code: 'ALREADY_ASSIGNED', reason: 'Học viên đã ở lớp học phần này.' });
           continue;
         }
-        if (schedule.status === 'FULL' || enrolledCount >= schedule.maxStudents) {
+        const priorClass = prevIds.map((peerId) => peersById.get(peerId))
+          .find((peer) => peer?.courseId === schedule.courseId && (peer.code.trim() || hasScheduleShift(peer)));
+        if (scope && (!scope.sees(enrollment) || prevIds.some((peerId) => scope.foreign.has(peerId)))) {
+          skipped.push({ ...person, code: 'FORBIDDEN', reason: 'Học viên đang thuộc phạm vi của giảng viên khác.' });
+          continue;
+        }
+        if (priorClass && !replaceExisting) {
+          skipped.push({ ...person, code: 'CLASS_TRANSFER_REQUIRED', reason: 'Học viên đã có lớp trong khóa học này. Vui lòng dùng Chuyển lớp.' });
+          continue;
+        }
+        if (await isClassFull(tx, schedule)) {
           skipped.push({ ...person, code: 'FULL', reason: 'Lớp học phần đã đủ sĩ số.' });
           continue;
         }
@@ -3508,7 +2923,7 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
           continue;
         }
 
-        const nextIds = replaceExisting ? [id] : [...prevIds, id];
+        const nextIds = [id];
         let history: unknown[] = [];
         try {
           const parsed = JSON.parse(enrollment.history);
@@ -3594,23 +3009,26 @@ app.delete('/api/admin/schedules/:id/students/:userId', authenticateToken, requi
       include: { course: { select: { instructorId: true } } },
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền gỡ học viên khỏi ca học này.' });
     }
 
-    const existing = await prisma.enrollment.findUnique({
-      where: { courseId_userId: { courseId: schedule.courseId, userId: targetUserId } },
+    const removed = await scheduleTransaction(async (tx) => {
+      const existing = await tx.enrollment.findUnique({
+        where: { courseId_userId: { courseId: schedule.courseId, userId: targetUserId } },
+      });
+      if (!existing) return false;
+      const remaining = parseScheduleIds(existing).filter((sid) => sid !== id);
+      await tx.enrollment.update({
+        where: { id: existing.id },
+        data: {
+          registeredScheduleId: remaining[0] || null,
+          registeredScheduleIds: JSON.stringify(remaining),
+        },
+      });
+      return true;
     });
-    if (!existing) return res.status(404).json({ error: 'Học viên chưa có ghi danh trong khóa học này.' });
-
-    const remaining = parseScheduleIds(existing).filter((sid) => sid !== id);
-    await prisma.enrollment.update({
-      where: { id: existing.id },
-      data: {
-        registeredScheduleId: remaining[0] || null,
-        registeredScheduleIds: JSON.stringify(remaining),
-      },
-    });
+    if (!removed) return res.status(404).json({ error: 'Học viên chưa có ghi danh trong khóa học này.' });
 
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
@@ -3630,15 +3048,25 @@ const formatDisplayDateVn = (isoDate: string): string => {
 
 const scheduleIsoDate = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);
 
+const getTimetableDays = (start: number, length: number) =>
+  Array.from({ length }, (_, i) => {
+    const day = new Date(start + i * SCHEDULE_DAY_MS);
+    const date = day.toISOString().slice(0, 10);
+    return { date, weekday: WEEKDAY_VN_NAMES[day.getUTCDay()], shortDate: date.slice(5).split('-').reverse().join('/') };
+  });
+
+const getTimetableWindow = (startDate: string, endDate: string) => {
+  const start = Date.parse(startDate);
+  const length = (Date.parse(endDate) - start) / SCHEDULE_DAY_MS + 1;
+  return { startDate, endDate, days: getTimetableDays(start, length) };
+};
+
 const getWeekWindow = (weekStartRaw?: string) => {
   const anchor = new Date(weekStartRaw && isScheduleDate(weekStartRaw) ? weekStartRaw : scheduleClock.format(new Date()).slice(0, 10));
   const monday = anchor.getTime() - ((anchor.getUTCDay() + 6) % 7) * SCHEDULE_DAY_MS;
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const dateObj = new Date(monday + i * SCHEDULE_DAY_MS);
-    const date = dateObj.toISOString().slice(0, 10);
-    return { date, weekday: WEEKDAY_VN_NAMES[dateObj.getUTCDay()], shortDate: date.slice(5).split('-').reverse().join('/') };
-  });
-  return { weekStart: days[0].date, weekEnd: days[6].date, days };
+  const weekStart = scheduleIsoDate(monday);
+  const weekEnd = scheduleIsoDate(monday + 6 * SCHEDULE_DAY_MS);
+  return { weekStart, weekEnd, startDate: weekStart, endDate: weekEnd, days: getTimetableDays(monday, 7) };
 };
 
 const getOverrideChangeLabel = (override: { type: string; originalDate?: string; sessionDate: string }): string => {
@@ -3651,10 +3079,12 @@ const getOverrideChangeLabel = (override: { type: string; originalDate?: string;
 const timetableInclude = {
   course: { select: { id: true, title: true, instructor: true, instructorId: true } },
   overrides: { orderBy: { sessionDate: 'asc' } },
+  sessions: { orderBy: { sessionNumber: 'asc' } },
 } satisfies Prisma.ScheduleInclude;
 
 type TimetableSchedule = Prisma.ScheduleGetPayload<{ include: typeof timetableInclude }>;
 type TimetableOverride = TimetableSchedule['overrides'][number];
+type PlannedSession = TimetableSchedule['sessions'][number];
 
 const overrideSourceDate = (override: TimetableOverride) =>
   override.type === 'MAKEUP' ? '' : override.originalDate || override.sessionDate;
@@ -3662,26 +3092,35 @@ const overrideSourceDate = (override: TimetableOverride) =>
 const overrideDisplayDate = (override: TimetableOverride) =>
   override.type === 'CANCELLED' ? overrideSourceDate(override) : override.sessionDate;
 
-const buildTimetableSession = (schedule: TimetableSchedule, date: string, enrolledCount: number, override?: TimetableOverride) => {
-  const id = override ? `${schedule.id}_${date}_${override.id}` : `${schedule.id}_${date}`;
-  const cancelled = override?.type === 'CANCELLED';
-  const time = override?.time || schedule.time;
+const buildTimetableSession = (
+  schedule: TimetableSchedule, date: string, enrolledCount: number, override?: TimetableOverride, planned?: PlannedSession,
+) => {
+  const preserved = override?.type === PRESERVED_SESSION ? override : undefined;
+  const change = preserved ? undefined : override;
+  const id = change ? `${schedule.id}_${date}_${change.id}` : `${schedule.id}_${date}`;
+  const status = change?.type || planned?.status || schedule.status;
+  const changeType = change?.type || (planned && planned.status !== 'SCHEDULED' ? planned.status : null);
+  const originalDate = change ? overrideSourceDate(change) : planned?.originalDate;
+  const cancelled = status === 'CANCELLED';
+  const time = override?.time || (planned ? planned.startTime + ' - ' + planned.endTime : schedule.time);
   const range = parseTimeRangeMinutes(time);
   const instructor = schedule.instructorName || schedule.course.instructor;
   return {
-    id, key: id, scheduleId: schedule.id, courseId: schedule.courseId, courseTitle: schedule.course.title,
+    id, key: id, sessionId: planned?.id ?? null, sessionNumber: planned?.sessionNumber ?? null,
+    sessionTitle: planned?.title ?? null, scheduleId: schedule.id, courseId: schedule.courseId, courseTitle: schedule.course.title,
     code: schedule.code, name: schedule.name, semester: schedule.semester, shiftType: schedule.shiftType,
     date, weekday: WEEKDAY_VN_NAMES[new Date(date).getUTCDay()], time,
     startTime: range ? formatScheduleTime(range[0]) : '',
     endTime: range ? formatScheduleTime(range[1]) : '',
-    room: override?.room || schedule.room || 'Online · Google Meet',
-    meetLink: cancelled ? '' : override?.meetLink || schedule.meetLink,
+    room: override?.room || planned?.room || schedule.room || 'Online · Google Meet',
+    meetLink: cancelled ? '' : preserved ? preserved.meetLink : change?.meetLink || planned?.meetLink || schedule.meetLink,
     instructor, effectiveInstructor: instructor, enrolledCount, maxStudents: schedule.maxStudents,
-    isPublished: schedule.isPublished, status: override?.type || schedule.status,
-    isCancelled: cancelled, overrideId: override?.id ?? null, overrideType: override?.type ?? null,
-    changeType: override?.type ?? null, changeLabel: override ? getOverrideChangeLabel(override) : null,
-    note: override?.note || schedule.note, changeNote: override?.note || '',
-    originalDate: override ? overrideSourceDate(override) || null : null,
+    isPublished: schedule.isPublished, status,
+    isCancelled: cancelled, overrideId: change?.id ?? null, overrideType: change?.type ?? null,
+    changeType, changeLabel: changeType ? getOverrideChangeLabel({ type: changeType, originalDate, sessionDate: date }) : null,
+    note: preserved ? preserved.note : change?.note || planned?.note || schedule.note,
+    changeNote: change?.note || (changeType ? planned?.note || '' : ''),
+    originalDate: originalDate || null,
   };
 };
 
@@ -3689,32 +3128,59 @@ type TimetableSession = ReturnType<typeof buildTimetableSession>;
 const compareTimetableSessions = (a: TimetableSession, b: TimetableSession) =>
   a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id);
 
-const buildWeeklyTimetableSessions = (
+function buildPlannedTimetableSessions(schedule: TimetableSchedule, enrolledCount: number) {
+  const overridesBySource = new Map(schedule.overrides
+    .filter((override) => override.type !== 'MAKEUP')
+    .map((override) => [overrideSourceDate(override), override]));
+  const used = new Set<string>();
+  const regular = schedule.sessions.map((session) => {
+    const override = overridesBySource.get(session.sessionDate);
+    if (override) used.add(override.id);
+    return buildTimetableSession(schedule, override ? overrideDisplayDate(override) : session.sessionDate,
+      enrolledCount, override, session);
+  });
+  const extra = schedule.overrides
+    .filter((override) => !used.has(override.id))
+    .map((override) => buildTimetableSession(schedule, overrideDisplayDate(override), enrolledCount, override));
+  return [...regular, ...extra];
+}
+
+const buildTimetableSessions = (
   schedules: TimetableSchedule[],
-  weekWindow: ReturnType<typeof getWeekWindow>,
+  window: ReturnType<typeof getTimetableWindow>,
   enrolledCountMap: Map<string, number>
 ) => schedules.flatMap((schedule) => {
   if (schedule.status === 'CANCELLED') return [];
   const enrolledCount = enrolledCountMap.get(schedule.id) || 0;
+  if (schedule.sessions.length) {
+    return buildPlannedTimetableSessions(schedule, enrolledCount)
+      .filter(({ date }) => date >= window.startDate && date <= window.endDate);
+  }
   const replacedDates = new Set(schedule.overrides.map(overrideSourceDate));
-  const regular = weekWindow.days
+  const regular = window.days
     .filter(({ date }) => !replacedDates.has(date) && matchesScheduleDate(schedule, date))
     .map(({ date }) => buildTimetableSession(schedule, date, enrolledCount));
   const overrides = schedule.overrides
     .map((override) => ({ override, date: overrideDisplayDate(override) }))
-    .filter(({ date }) => date >= weekWindow.weekStart && date <= weekWindow.weekEnd)
+    .filter(({ date }) => date >= window.startDate && date <= window.endDate)
     .map(({ date, override }) => buildTimetableSession(schedule, date, enrolledCount, override));
   return [...regular, ...overrides];
 }).sort(compareTimetableSessions);
 
-const getNextTimetableSession = (schedules: TimetableSchedule[]) => {
-  const [today, now] = scheduleClock.format(new Date()).split(' ');
+const getNextTimetableSession = (schedules: TimetableSchedule[], today: string, now: string, horizon = 90) => {
+  const endDate = scheduleIsoDate(Date.parse(today) + horizon * SCHEDULE_DAY_MS);
   const candidates: TimetableSession[] = [];
   const upcoming = (session: TimetableSession) =>
-    Boolean(session.startTime) && (session.date > today || (session.date === today && session.startTime >= now));
+    Boolean(session.startTime) && session.date <= endDate &&
+    (session.date > today || (session.date === today && session.startTime + ':00' >= now));
 
   for (const schedule of schedules) {
     if (['CANCELLED', 'COMPLETED'].includes(schedule.status)) continue;
+    if (schedule.sessions.length) {
+      candidates.push(...buildPlannedTimetableSessions(schedule, 0)
+        .filter((session) => !session.isCancelled && upcoming(session)));
+      continue;
+    }
     const replacedDates = new Set(schedule.overrides.map(overrideSourceDate));
     for (const override of schedule.overrides) {
       if (override.type === 'CANCELLED') continue;
@@ -3727,16 +3193,16 @@ const getNextTimetableSession = (schedules: TimetableSchedule[]) => {
       if (upcoming(session)) candidates.push(session);
     }
     const range = parseTimeRangeMinutes(schedule.time);
-    if (!range) continue;
+    if (!range || schedule.startDate > endDate) continue;
     const start = Date.parse(schedule.startDate > today ? schedule.startDate : today);
     for (const weekday of scheduleWeekdays(schedule.days)) {
       let timestamp = start + ((weekday - new Date(start).getUTCDay() + 7) % 7) * SCHEDULE_DAY_MS;
       let date = scheduleIsoDate(timestamp);
-      while (replacedDates.has(date) || (date === today && formatScheduleTime(range[0]) < now)) {
+      while (date <= endDate && (replacedDates.has(date) || (date === today && formatScheduleTime(range[0]) + ':00' < now))) {
         timestamp += 7 * SCHEDULE_DAY_MS;
         date = scheduleIsoDate(timestamp);
       }
-      if (isWithinScheduleDates(schedule, date)) candidates.push(buildTimetableSession(schedule, date, 0));
+      if (date <= endDate && isWithinScheduleDates(schedule, date)) candidates.push(buildTimetableSession(schedule, date, 0));
     }
   }
   return candidates.sort(compareTimetableSessions)[0] || null;
@@ -3749,7 +3215,7 @@ const publicationTargets = (
   courseId?: string,
 ): Prisma.ScheduleWhereInput => ({
   status: { not: 'CANCELLED' },
-  ...(locals.userRole === 'INSTRUCTOR' ? { course: { instructorId: locals.userId } } : {}),
+  ...(locals.userRole === 'INSTRUCTOR' ? { AND: [taughtClassWhere(locals.userId!)] } : {}),
   ...(scheduleIds.length ? { id: { in: scheduleIds } } : {}),
   ...(semester && semester !== 'ALL' ? { semester } : {}),
   ...(courseId && courseId !== 'ALL' ? { courseId } : {}),
@@ -3759,11 +3225,11 @@ const parsePublicationScheduleIds = (value: unknown): string[] =>
   [...new Set((Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [])
     .filter((id): id is string => typeof id === 'string').map((id) => id.trim()).filter(Boolean))];
 
-type ScheduleRecipient = { id: string; name: string; email: string };
+type ScheduleRecipient = { id: string; name: string; email: string; studentCode?: string | null };
 async function scheduleRecipientsById(tx: Prisma.TransactionClient, schedules: { id: string; courseId: string }[]) {
   const enrollments = await tx.enrollment.findMany({
     where: { courseId: { in: [...new Set(schedules.map((schedule) => schedule.courseId))] } },
-    include: { user: { select: { id: true, name: true, email: true } } },
+    include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
   });
   const courseBySchedule = new Map(schedules.map((schedule) => [schedule.id, schedule.courseId]));
   const recipients = new Map<string, ScheduleRecipient[]>();
@@ -3797,9 +3263,11 @@ const schedulePublishedSubject = (schedule: TimetableSchedule) =>
   `[Công bố thời khóa biểu · ${schedule.semester}] ${schedule.course.title} — ${schedule.code || schedule.name}`;
 const scheduleOverrideSubject = (schedule: TimetableSchedule, override: TimetableOverride) =>
   `[${getOverrideChangeLabel(override)} · ${formatDisplayDateVn(override.sessionDate)}] ${schedule.course.title} — ${schedule.code ? `[${schedule.code}] ` : ''}${schedule.name}`;
+const quickSessionSubject = (schedule: TimetableSchedule, override: TimetableOverride) =>
+  `[Thêm buổi học · ${formatDisplayDateVn(override.sessionDate)} · ${override.time}] ${schedule.course.title} — ${schedule.code || schedule.name}`;
 
 async function sendScheduleEmails(
-  recipients: ScheduleRecipient[], subject: string, html: string, type: string, courseId: string
+  recipients: ScheduleRecipient[], subject: string, html: string, type: string, courseId: string, permanentDedup = false,
 ): Promise<ScheduleEmailSummary> {
   const summary = emptyScheduleEmailSummary();
   const emails = [...new Set(recipients.map((student) => student.email.trim().toLowerCase()).filter((email) => email.includes('@')))];
@@ -3815,8 +3283,11 @@ async function sendScheduleEmails(
         const claim = await scheduleTransaction(async (tx) => {
           const recent = await tx.emailLog.findFirst({
             where: {
-              toEmail, subject, status: { in: ['SENT', 'SENDING'] },
-              createdAt: { gte: new Date(Date.now() - 10 * 60_000) },
+              toEmail, subject,
+              OR: [
+                { status: 'SENT', ...(permanentDedup ? {} : { createdAt: { gte: new Date(Date.now() - 10 * 60_000) } }) },
+                { status: 'SENDING', createdAt: { gte: new Date(Date.now() - 10 * 60_000) } },
+              ],
             },
             select: { id: true },
           });
@@ -3845,16 +3316,17 @@ async function sendScheduleEmails(
     }
   }
   if (summary.failed && !summary.reason) {
-    summary.reason = 'M?t s? email g?i th?t b?i. Th?ng b?o ?? l?u tr?n h? th?ng.';
+    summary.reason = 'Một số email gửi thất bại. Thông báo đã lưu trên hệ thống.';
   }
   return summary;
 }
 
 const countScheduleSessions = (schedule: TimetableSchedule): number => {
+  if (schedule.sessions.length) return buildPlannedTimetableSessions(schedule, 0).filter((session) => !session.isCancelled).length;
   const start = Date.parse(schedule.startDate);
   const end = Date.parse(schedule.endDate);
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    return buildWeeklyTimetableSessions([schedule], getWeekWindow(), new Map()).filter((session) => !session.isCancelled).length;
+    return buildTimetableSessions([schedule], getWeekWindow(), new Map()).filter((session) => !session.isCancelled).length;
   }
   const weekdays = scheduleWeekdays(schedule.days);
   const firstWeekday = new Date(start).getUTCDay();
@@ -4015,7 +3487,8 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
 
     const where: Prisma.ScheduleWhereInput = {};
     if (publication !== undefined) where.isPublished = publication;
-    if (isInstructor) where.course = { instructorId: userId };
+    const scope = isInstructor ? await instructorScope(userId) : null;
+    if (isInstructor) where.AND = [taughtClassWhere(userId)];
     if (semesterFilter && semesterFilter !== 'ALL') where.semester = semesterFilter;
     if (courseIdFilter && courseIdFilter !== 'ALL') where.courseId = courseIdFilter;
     if (scheduleIdFilter && scheduleIdFilter !== 'ALL') where.id = scheduleIdFilter;
@@ -4027,7 +3500,7 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
       prisma.enrollment.findMany({
-        where: isInstructor ? { course: { instructorId: userId } } : undefined,
+        where: scope ? { courseId: { in: [...scope.courseIds] } } : undefined,
         select: { registeredScheduleId: true, registeredScheduleIds: true },
       }),
     ]);
@@ -4039,7 +3512,7 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
       }
     }
 
-    const sessions = buildWeeklyTimetableSessions(schedules, weekWindow, enrolledCountMap);
+    const sessions = buildTimetableSessions(schedules, weekWindow, enrolledCountMap);
 
     res.json({
       weekStart: weekWindow.weekStart,
@@ -4063,22 +3536,25 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
     const search = getQueryString(req.query.search).toLowerCase();
 
     const enrollmentWhere: Prisma.EnrollmentWhereInput = {};
-    if (isInstructor) enrollmentWhere.course = { instructorId: userId };
-    if (courseIdFilter && courseIdFilter !== 'ALL') enrollmentWhere.courseId = courseIdFilter;
+    const scope = isInstructor ? await instructorScope(userId) : null;
+    if (scope) enrollmentWhere.courseId = { in: [...scope.courseIds] };
+    if (courseIdFilter && courseIdFilter !== 'ALL') {
+      enrollmentWhere.courseId = !scope || scope.courseIds.has(courseIdFilter) ? courseIdFilter : { in: [] };
+    }
 
     const [enrollments, schedules] = await Promise.all([
       prisma.enrollment.findMany({
         where: enrollmentWhere,
         include: {
-          user: { select: { id: true, name: true, email: true, phone: true } },
+          user: { select: { id: true, name: true, email: true, phone: true, studentCode: true } },
           course: { select: { id: true, title: true, instructor: true } },
         },
         orderBy: { createdAt: 'desc' },
-      }),
+      }).then((rows) => scope ? rows.filter(scope.sees) : rows),
       prisma.schedule.findMany({
         where: {
           ...(courseIdFilter && courseIdFilter !== 'ALL' ? { courseId: courseIdFilter } : {}),
-          ...(isInstructor ? { course: { instructorId: userId } } : {}),
+          ...(isInstructor ? taughtClassWhere(userId) : {}),
         },
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
@@ -4108,7 +3584,7 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
 
     const rows = enrollments
       .filter((enrollment) => !search ||
-        [enrollment.user.name, enrollment.user.email, enrollment.user.phone, enrollment.course.title]
+        [enrollment.user.name, enrollment.user.email, enrollment.user.phone, enrollment.user.studentCode, enrollment.course.title]
           .join(' ').toLowerCase().includes(search))
       .map((enrollment) => {
         const assignedSchedules = parseScheduleIds(enrollment)
@@ -4118,7 +3594,7 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
           : assignedSchedules.some(hasScheduleShift) ? 'ASSIGNED' : 'NO_SHIFT';
         return {
           enrollmentId: enrollment.id, userId: enrollment.userId, name: enrollment.user.name, email: enrollment.user.email,
-          phone: enrollment.user.phone || '', courseId: enrollment.courseId, courseTitle: enrollment.course.title,
+          phone: enrollment.user.phone || '', studentCode: enrollment.user.studentCode, courseId: enrollment.courseId, courseTitle: enrollment.course.title,
           instructor: enrollment.course.instructor, enrolledAt: enrollment.createdAt, assignmentStatus,
           assignedScheduleIds: assignedSchedules.map((schedule) => schedule.id), assignedSchedules,
           openSchedules: openSchedulesByCourse[enrollment.courseId] || [],
@@ -4139,6 +3615,533 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
   }
 });
 
+function regularScheduleDates(pattern: SchedulePattern, startDate: string, endDate: string): string[] {
+  if (startDate > endDate) return [];
+  const start = Date.parse(startDate);
+  const end = Date.parse(endDate);
+  const dates = new Set(scheduleExplicitDates(pattern.days).filter((date) => date >= startDate && date <= endDate));
+  for (const weekday of scheduleWeekdays(pattern.days)) {
+    const first = start + ((weekday - new Date(start).getUTCDay() + 7) % 7) * SCHEDULE_DAY_MS;
+    for (let timestamp = first; timestamp <= end; timestamp += 7 * SCHEDULE_DAY_MS) {
+      dates.add(scheduleIsoDate(timestamp));
+    }
+  }
+  return [...dates].sort();
+}
+
+async function preserveScheduleSessions(tx: Prisma.TransactionClient, current: TimetableSchedule) {
+  const time = parseTimeRangeMinutes(current.time);
+  if (!time) return [];
+  const [today, now] = scheduleClock.format(new Date()).split(' ');
+  const createdDate = scheduleClock.format(current.createdAt).split(' ')[0];
+  const pastEnd = current.endDate && current.endDate < today ? current.endDate : today;
+  const started = formatScheduleTime(time[0]) <= now;
+  const pastDates = regularScheduleDates(current, current.startDate || createdDate, pastEnd)
+    .filter((date) => date < today || started);
+  for (const date of scheduleExplicitDates(current.days)) {
+    if (date < createdDate && date < today && isWithinScheduleDates(current, date)) pastDates.push(date);
+  }
+  const where = { scheduleId: current.id };
+  const select = { sessionDate: true } as const;
+  const records = await Promise.all([
+    tx.sessionAttendance.findMany({ where, select, distinct: ['sessionDate'] }),
+    tx.sessionRecording.findMany({ where, select, distinct: ['sessionDate'] }),
+    tx.absenceRequest.findMany({ where, select, distinct: ['sessionDate'] }),
+  ]);
+  for (const record of records.flat()) {
+    if (isScheduleDate(record.sessionDate) && matchesScheduleDate(current, record.sessionDate)) pastDates.push(record.sessionDate);
+  }
+  const replaced = new Set(current.overrides.map(overrideSourceDate));
+  return [...new Set(pastDates)].filter((date) => !replaced.has(date));
+}
+
+async function detectQuickSessionConflict(
+  tx: Prisma.TransactionClient, schedule: TimetableSchedule, dates: Set<string>,
+  range: [number, number], includeOwnRegular: boolean,
+) {
+  if (!dates.size) return null;
+  const candidateDates = [...dates];
+  const peers = await tx.schedule.findMany({
+    where: { status: { notIn: ['CANCELLED', 'COMPLETED'] } },
+    include: timetableInclude,
+  });
+  const overlapsTime = (time: string) => {
+    const other = parseTimeRangeMinutes(time);
+    return other && range[0] < other[1] && other[0] < range[1];
+  };
+  for (const peer of peers) {
+    if (!sameScheduleInstructor(schedule, peer)) continue;
+    if (peer.sessions.length) {
+      const conflict = buildPlannedTimetableSessions(peer, 0).find((row) =>
+        !row.isCancelled && dates.has(row.date) && overlapsTime(row.time));
+      if (conflict) return { scheduleId: peer.id, code: peer.code, name: peer.name, date: conflict.date, time: conflict.time };
+      continue;
+    }
+    for (const override of peer.overrides) {
+      const date = overrideDisplayDate(override);
+      const time = override.time || peer.time;
+      if (override.type !== 'CANCELLED' && dates.has(date) && overlapsTime(time)) {
+        return { scheduleId: peer.id, code: peer.code, name: peer.name, date, time };
+      }
+    }
+    if ((!includeOwnRegular && peer.id === schedule.id) || !overlapsTime(peer.time)) continue;
+    const replaced = new Set(peer.overrides.map(overrideSourceDate));
+    const date = candidateDates.find((date) => !replaced.has(date) && matchesScheduleDate(peer, date));
+    if (date) return { scheduleId: peer.id, code: peer.code, name: peer.name, date, time: peer.time };
+  }
+  return null;
+}
+
+async function getManagedSchedule(
+  tx: Prisma.TransactionClient, id: string, locals: { userRole?: string; userId?: string },
+) {
+  const schedule = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
+  if (!schedule) throw new AcademicHttpError(404, 'Không tìm thấy lớp học phần.');
+  requireClassAccess(locals, schedule);
+  return schedule;
+}
+
+const activeClassStatus = (status: string) => !['CANCELLED', 'COMPLETED'].includes(status);
+const sessionWeekday = (day: unknown) => {
+  if ((typeof day === 'number' || (typeof day === 'string' && /^[0-7]$/.test(day))) &&
+      Number.isInteger(Number(day)) && Number(day) >= 0 && Number(day) <= 7) return Number(day) % 7;
+  return scheduleWeekdays(academicText(day))[0];
+};
+
+type SessionDraft = Pick<PlannedSession, 'sessionNumber' | 'title' | 'sessionDate' | 'startTime' | 'endTime' |
+  'meetLink' | 'room' | 'status' | 'originalDate' | 'note' | 'isCustomEdited'>;
+type SessionEdit = { id?: string; draft: SessionDraft; explicitlyEdited: boolean };
+
+function sessionTime(start: unknown, end: unknown) {
+  const startTime = academicText(start);
+  const endTime = academicText(end);
+  const time = startTime + ' - ' + endTime;
+  const range = /^\d{1,2}:\d{2} - \d{1,2}:\d{2}$/.test(time) && parseTimeRangeMinutes(time);
+  if (!range) throw new AcademicHttpError(400, 'Giờ bắt đầu và kết thúc phải hợp lệ và đúng thứ tự.');
+  return { startTime: formatScheduleTime(range[0]), endTime: formatScheduleTime(range[1]) };
+}
+
+function generateCourseSessions(
+  body: Record<string, unknown>, schedule: TimetableSchedule, curriculum: string,
+) {
+  const startDate = academicText(body.startDate);
+  const totalSessions = Number(body.totalSessions);
+  if (!isScheduleDate(startDate) || !Number.isInteger(totalSessions) || totalSessions < 1 || totalSessions > 500 ||
+      !Array.isArray(body.weekdays) || body.weekdays.length < 1 || body.weekdays.length > 7) {
+    throw new AcademicHttpError(400, 'Cần ngày bắt đầu, lịch theo thứ và số buổi từ 1 đến 500.');
+  }
+  const weekdays = new Map<number, ReturnType<typeof sessionTime>>();
+  for (const row of body.weekdays) {
+    const day = sessionWeekday(row?.day);
+    if (day === undefined || weekdays.has(day)) throw new AcademicHttpError(400, 'Thứ trong tuần không hợp lệ hoặc bị trùng.');
+    weekdays.set(day, sessionTime(row.startTime, row.endTime));
+  }
+  const holidays = body.holidays ?? [];
+  if (!Array.isArray(holidays) || holidays.length > 1000 ||
+      holidays.some((date) => typeof date !== 'string' || !isScheduleDate(date))) {
+    throw new AcademicHttpError(400, 'Ngày nghỉ phải theo định dạng YYYY-MM-DD.');
+  }
+  const skippedDates = new Set(holidays);
+  const meet = normalizeScheduleMeetUrl(body.meetLink ?? schedule.meetLink);
+  const room = academicText(body.room) || schedule.room;
+  if (!meet.ok) throw new AcademicHttpError(400, 'Link phòng học không hợp lệ.');
+  let titles: unknown[] = [];
+  try {
+    const parsed = JSON.parse(curriculum);
+    if (Array.isArray(parsed)) titles = parsed;
+  } catch { /* Older courses may have invalid curriculum JSON. */ }
+
+  const sessions: SessionDraft[] = [];
+  for (let timestamp = Date.parse(startDate); sessions.length < totalSessions; timestamp += SCHEDULE_DAY_MS) {
+    const date = scheduleIsoDate(timestamp);
+    if (!isScheduleDate(date)) throw new AcademicHttpError(400, 'Khoảng ngày lập lịch vượt quá giới hạn.');
+    const range = weekdays.get(new Date(timestamp).getUTCDay());
+    if (!range || skippedDates.has(date)) continue;
+    const number = sessions.length + 1;
+    const item = titles[number - 1];
+    const title = academicText(item) || academicText((item as { title?: unknown } | null)?.title);
+    sessions.push({
+      sessionNumber: number, title: title || 'Buổi ' + number, sessionDate: date,
+      ...range, meetLink: meet.value, room, status: 'SCHEDULED', originalDate: '', note: '', isCustomEdited: false,
+    });
+  }
+  const config = {
+    startDate, totalSessions, holidays: [...skippedDates], meetLink: meet.value, room, timezone: SCHEDULE_TIMEZONE,
+    weekdays: [...weekdays].map(([day, range]) => ({ day, ...range })),
+  };
+  return { sessions, config };
+}
+
+function parseSessionEdits(value: unknown, generated: SessionDraft[], existing: PlannedSession[]): SessionEdit[] {
+  if (value === undefined) return generated.map((draft) => ({ draft, explicitlyEdited: false }));
+  if (!Array.isArray(value) || value.length !== generated.length) {
+    throw new AcademicHttpError(400, 'Danh sách buổi học phải khớp với tổng số buổi.');
+  }
+  const existingById = new Map(existing.map((row) => [row.id, row]));
+  const existingByNumber = new Map(existing.map((row) => [row.sessionNumber, row]));
+  const seen = new Set<number>();
+  return value.map((row, index) => {
+    const number = Number(row?.sessionNumber ?? index + 1);
+    const base = generated[number - 1];
+    const id = academicText(row?.id ?? row?.sessionId);
+    const previous = id ? existingById.get(id) : undefined;
+    if (!row || !base || seen.has(number) || (id && previous?.sessionNumber !== number)) {
+      throw new AcademicHttpError(400, 'Số thứ tự hoặc mã buổi học không hợp lệ.');
+    }
+    seen.add(number);
+    const sessionDate = academicText(row.sessionDate ?? row.date ?? base.sessionDate);
+    const meet = normalizeScheduleMeetUrl(row.meetLink ?? base.meetLink);
+    const status = academicText(row.status || existingByNumber.get(number)?.status || base.status).toUpperCase();
+    if (!isScheduleDate(sessionDate) || !meet.ok || !['SCHEDULED', 'RESCHEDULED', 'MAKEUP', 'CANCELLED'].includes(status)) {
+      throw new AcademicHttpError(400, 'Ngày, link hoặc trạng thái buổi học không hợp lệ.');
+    }
+    const draft: SessionDraft = {
+      ...base, sessionDate, ...sessionTime(row.startTime ?? base.startTime, row.endTime ?? base.endTime),
+      title: academicText(row.title ?? row.sessionTitle) || base.title, meetLink: meet.value,
+      room: academicText(row.room ?? base.room), status, note: academicText(row.note),
+    };
+    const explicitlyEdited = row.isCustomEdited === true || (row.isCustomEdited !== false &&
+      (Object.keys(draft) as (keyof SessionDraft)[]).some((key) => draft[key] !== base[key]));
+    draft.isCustomEdited = explicitlyEdited;
+    return { id, draft, explicitlyEdited };
+  }).sort((a, b) => a.draft.sessionNumber - b.draft.sessionNumber);
+}
+
+function timetableSchedulesOverlap(a: TimetableSchedule, b: TimetableSchedule, fromDate = '') {
+  if (!a.sessions.length && !b.sessions.length && !a.overrides.length && !b.overrides.length) {
+    return schedulePatternsOverlap(a, b) && (!fromDate ||
+      schedulePatternsOverlap({ ...a, startDate: a.startDate > fromDate ? a.startDate : fromDate }, b));
+  }
+  const overlapsOn = (row: TimetableSession, other: TimetableSession) =>
+    !other.isCancelled && schedulePatternsOverlap(
+      { days: row.date, startDate: row.date, endDate: row.date, time: row.time },
+      { days: other.date, startDate: other.date, endDate: other.date, time: other.time },
+    );
+  if (a.sessions.length || b.sessions.length) {
+    const [planned, other] = a.sessions.length ? [a, b] : [b, a];
+    const otherByDate = new Map<string, TimetableSession[]>();
+    if (other.sessions.length) {
+      for (const row of buildPlannedTimetableSessions(other, 0)) {
+        const group = otherByDate.get(row.date) || [];
+        group.push(row);
+        otherByDate.set(row.date, group);
+      }
+    }
+    return buildPlannedTimetableSessions(planned, 0)
+      .filter((row) => !row.isCancelled && row.date >= fromDate)
+      .some((row) => {
+        const candidates = other.sessions.length ? otherByDate.get(row.date) || [] :
+          buildTimetableSessions([other], getTimetableWindow(row.date, row.date), new Map());
+        return candidates.some((candidate) => overlapsOn(row, candidate));
+      });
+  }
+  const affectedDates = [...new Set([...a.overrides, ...b.overrides]
+    .flatMap((override) => [overrideSourceDate(override), overrideDisplayDate(override)]).filter(Boolean))];
+  for (const date of affectedDates.filter((date) => date >= fromDate)) {
+    const window = getTimetableWindow(date, date);
+    const aRows = buildTimetableSessions([a], window, new Map());
+    const bRows = buildTimetableSessions([b], window, new Map());
+    if (aRows.some((row) => !row.isCancelled && bRows.some((other) => overlapsOn(row, other)))) return true;
+  }
+  // Between adjusted days both classes follow their original recurring patterns.
+  let startDate = fromDate;
+  for (const date of affectedDates.filter((date) => date >= fromDate).sort()) {
+    const end = scheduleIsoDate(Date.parse(date) - SCHEDULE_DAY_MS);
+    const pattern = { ...a, startDate: a.startDate > startDate ? a.startDate : startDate,
+      endDate: a.endDate && a.endDate < end ? a.endDate : end };
+    if (schedulePatternsOverlap(pattern, b)) return true;
+    startDate = scheduleIsoDate(Date.parse(date) + SCHEDULE_DAY_MS);
+  }
+  return schedulePatternsOverlap({ ...a, startDate: a.startDate > startDate ? a.startDate : startDate }, b);
+}
+
+type TeacherSlot = {
+  courseId: string; teacherId: string | null; instructorName: string;
+  course: { instructor: string; instructorId: string | null };
+};
+function sameScheduleInstructor(a: TeacherSlot, b: TeacherSlot) {
+  if (a.teacherId && b.teacherId) return a.teacherId === b.teacherId;
+  const name = (slot: TeacherSlot) => (slot.instructorName || slot.course.instructor).trim().toLowerCase();
+  if (name(a) && name(a) === name(b)) return true;
+  const [first, second] = [classTeacherId(a), classTeacherId(b)];
+  // Không xác định được giảng viên thì giữ quy tắc cũ: hai lớp cùng khóa không trùng giờ.
+  return first && second ? first === second : a.courseId === b.courseId;
+}
+
+async function checkPlannedInstructorConflict(tx: Prisma.TransactionClient, candidate: TimetableSchedule, today: string) {
+  if (!activeClassStatus(candidate.status)) return;
+  const peers = await tx.schedule.findMany({
+    where: { id: { not: candidate.id }, status: { notIn: ['CANCELLED', 'COMPLETED'] } }, include: timetableInclude,
+  });
+  const conflict = peers.find((peer) => sameScheduleInstructor(candidate, peer) && timetableSchedulesOverlap(candidate, peer, today));
+  if (conflict) {
+    const details = { scheduleId: conflict.id, code: conflict.code, name: conflict.name };
+    throw new AcademicHttpError(409, 'Trùng lịch giảng viên với lớp học phần khác.', { conflict: details, conflicts: [details] });
+  }
+}
+
+app.post('/api/admin/schedules/:id/plan-sessions/preview', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const schedule = await getManagedSchedule(prisma, String(req.params.id), res.locals);
+    const course = await prisma.course.findUniqueOrThrow({ where: { id: schedule.courseId }, select: { curriculum: true } });
+    const { sessions, config } = generateCourseSessions(req.body || {}, schedule, course.curriculum);
+    const previous = new Map(schedule.sessions.map((row) => [row.sessionNumber, row]));
+    const today = scheduleClock.format(new Date()).slice(0, 10);
+    res.json({
+      sessions: sessions.map((draft) => {
+        const existing = previous.get(draft.sessionNumber);
+        const session = existing && (existing.sessionDate < today || existing.isCustomEdited) ? existing : draft;
+        return { ...session, weekday: WEEKDAY_VN_NAMES[new Date(session.sessionDate).getUTCDay()],
+          time: session.startTime + ' - ' + session.endTime };
+      }),
+      totalSessions: config.totalSessions,
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/schedules/:id/plan-sessions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const today = scheduleClock.format(new Date()).slice(0, 10);
+    const result = await scheduleTransaction(async (tx) => {
+      const schedule = await getManagedSchedule(tx, id, res.locals);
+      const course = await tx.course.findUniqueOrThrow({ where: { id: schedule.courseId }, select: { curriculum: true } });
+      const body = req.body || {};
+      const { sessions: generated, config } = generateCourseSessions(body, schedule, course.curriculum);
+      const edits = parseSessionEdits(body.sessions, generated, schedule.sessions);
+      const existing = new Map(schedule.sessions.map((row) => [row.sessionNumber, row]));
+      const [attendance, recordings, absences, assignments] = await Promise.all([
+        tx.sessionAttendance.findMany({ where: { scheduleId: id }, select: { sessionDate: true } }),
+        tx.sessionRecording.findMany({ where: { scheduleId: id }, select: { sessionDate: true } }),
+        tx.absenceRequest.findMany({ where: { scheduleId: id }, select: { sessionDate: true } }),
+        tx.classAssignment.findMany({ where: { scheduleId: id, sessionId: { not: null } }, select: { sessionId: true } }),
+      ]);
+      const linkedDates = new Set([...attendance, ...recordings, ...absences].map((row) => row.sessionDate));
+      const linkedIds = new Set(assignments.map((row) => row.sessionId));
+      const locked = (row: PlannedSession) => row.sessionDate < today || row.isCustomEdited ||
+        linkedDates.has(row.sessionDate) || linkedDates.has(row.originalDate) || linkedIds.has(row.id) ||
+        schedule.overrides.some((override) => overrideSourceDate(override) === row.sessionDate);
+      const updated = edits.map(({ draft, explicitlyEdited }) => {
+        const previous = existing.get(draft.sessionNumber);
+        if (!previous) return { draft, previous };
+        if (previous.sessionDate < today || (locked(previous) && !explicitlyEdited)) return { draft: previous, previous };
+        if (previous.sessionDate !== draft.sessionDate) {
+          if (draft.sessionDate < today) throw new AcademicHttpError(400, 'Không thể dời buổi học về ngày đã qua.');
+          draft.originalDate = previous.originalDate || previous.sessionDate;
+          if (explicitlyEdited && draft.status === 'SCHEDULED') draft.status = 'RESCHEDULED';
+        } else {
+          draft.originalDate = previous.originalDate;
+        }
+        return { draft, previous };
+      });
+      const removed = schedule.sessions.filter((row) => row.sessionNumber > config.totalSessions);
+      if (removed.some(locked)) {
+        throw new AcademicHttpError(409, 'Số buổi mới sẽ xóa buổi đã diễn ra, đã chỉnh riêng hoặc có dữ liệu liên kết.');
+      }
+      const dates = updated.map(({ draft }) => draft.sessionDate).sort();
+      if (new Set(dates).size !== dates.length) {
+        throw new AcademicHttpError(409, 'Có nhiều buổi cùng ngày sau khi giữ các buổi đã chỉnh. Vui lòng đổi ngày cho các buổi còn lại.');
+      }
+      const dateMoves = updated.filter(({ draft, previous }) => previous && previous.sessionDate !== draft.sessionDate);
+      const linkedMoves = dateMoves.filter(({ previous }) => linkedDates.has(previous!.sessionDate));
+      const movingDates = new Set(dateMoves.map(({ previous }) => previous!.sessionDate));
+      if (dateMoves.some(({ draft }) => linkedDates.has(draft.sessionDate) && !movingDates.has(draft.sessionDate))) {
+        throw new AcademicHttpError(409, 'Ngày đích đã có dữ liệu của một buổi khác.');
+      }
+      const movedBySource = new Map(dateMoves.map(({ draft, previous }) => [previous!.sessionDate, draft.sessionDate]));
+      const legacyDates = schedule.sessions.length ? [] : (await preserveScheduleSessions(tx, schedule))
+        .filter((date) => !dates.includes(date));
+      const overrides = schedule.overrides.map((override) => {
+        const moved = movedBySource.get(overrideSourceDate(override));
+        if (!moved) return override;
+        return { ...override, originalDate: moved,
+          sessionDate: override.sessionDate === overrideSourceDate(override) ? moved : override.sessionDate };
+      });
+      const timestamp = new Date();
+      const prospective = updated.map(({ draft, previous }, index): PlannedSession => ({
+        ...draft, id: previous?.id || 'preview-' + index, scheduleId: id,
+        createdAt: previous?.createdAt || timestamp, updatedAt: timestamp,
+      }));
+      await checkPlannedInstructorConflict(tx, { ...schedule, sessions: prospective, overrides }, today);
+
+      // Date-keyed data follows the stable session ID, including when two dates are exchanged.
+      const moveSessionData = async (fromDate: string, sessionDate: string) => {
+        const where = { scheduleId: id, sessionDate: fromDate };
+        await tx.sessionAttendance.updateMany({ where, data: { sessionDate } });
+        await tx.sessionRecording.updateMany({ where, data: { sessionDate } });
+        await tx.absenceRequest.updateMany({ where, data: { sessionDate } });
+      };
+      for (const { previous } of linkedMoves) await moveSessionData(previous!.sessionDate, 'moving-' + previous!.id);
+      for (const { draft, previous } of linkedMoves) await moveSessionData('moving-' + previous!.id, draft.sessionDate);
+      if (legacyDates.length) {
+        await tx.scheduleSessionOverride.createMany({ data: legacyDates.map((date) => ({
+          scheduleId: id, type: PRESERVED_SESSION, originalDate: date, sessionDate: date,
+          time: schedule.time, room: schedule.room, meetLink: schedule.meetLink, note: schedule.note,
+        })) });
+      }
+      for (const override of overrides) {
+        const current = schedule.overrides.find((item) => item.id === override.id)!;
+        if (current.originalDate !== override.originalDate || current.sessionDate !== override.sessionDate) {
+          await tx.scheduleSessionOverride.update({
+            where: { id: override.id }, data: { originalDate: override.originalDate, sessionDate: override.sessionDate },
+          });
+        }
+      }
+      if (removed.length) await tx.classSession.deleteMany({ where: { id: { in: removed.map((row) => row.id) } } });
+      const newSessions = updated.filter(({ previous }) => !previous).map(({ draft }) => ({ ...draft, scheduleId: id }));
+      if (newSessions.length) await tx.classSession.createMany({ data: newSessions });
+      for (const { draft, previous } of updated) {
+        if (previous && (Object.keys(draft) as (keyof SessionDraft)[]).some((key) => draft[key] !== previous[key])) {
+          await tx.classSession.update({ where: { id: previous.id }, data: draft });
+        }
+      }
+      const sessions = await tx.classSession.findMany({ where: { scheduleId: id }, orderBy: { sessionNumber: 'asc' } });
+      const times = [...new Set(config.weekdays.map((item) => item.startTime + ' - ' + item.endTime))].join(' / ');
+      const saved = await tx.schedule.update({
+        where: { id },
+        data: {
+          startDate: dates[0], endDate: dates[dates.length - 1], days: config.weekdays.map(({ day }) => WEEKDAY_VN_NAMES[day]).join(', '),
+          time: times, totalSessions: sessions.length, scheduleConfig: JSON.stringify(config), meetLink: config.meetLink, room: config.room,
+        },
+      });
+      return { schedule: saved, sessions };
+    });
+    academicStudentsCache.clear();
+    publicCoursesCache.clear();
+    res.json({ success: true, ...result });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/schedules/:id/quick-sessions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const { mode, sessionDate, days, startDate, endDate, startTime, endTime, time, meetLink, title, note, notifyEmail } = req.body || {};
+    if (mode !== 'single' && mode !== 'recurring') {
+      return res.status(400).json({ error: 'Vui lòng chọn thêm một buổi hoặc lặp hằng tuần.' });
+    }
+    const timeText = `${startTime} - ${endTime}`;
+    const timeRange = parseTimeRangeMinutes(timeText);
+    const suppliedRange = typeof time === 'string' ? parseTimeRangeMinutes(time) : null;
+    if (![startTime, endTime].every((value) => typeof value === 'string' && /^\d{2}:\d{2}$/.test(value)) ||
+        !timeRange || (time !== undefined && (suppliedRange?.[0] !== timeRange[0] || suppliedRange?.[1] !== timeRange[1]))) {
+      return res.status(400).json({ error: 'Vui lòng nhập giờ bắt đầu và kết thúc hợp lệ (HH:mm).' });
+    }
+    const urlCheck = normalizeScheduleMeetUrl(meetLink);
+    if (!urlCheck.ok) {
+      return res.status(400).json({ error: 'Link phòng học phải bắt đầu bằng http:// hoặc https://.' });
+    }
+
+    const dayTokens = typeof days === 'string' ? days.split(/[,;]+/) : Array.isArray(days) ? days : [];
+    const cleanDays = dayTokens.map((day) => typeof day === 'string' ? day.trim() : '');
+    if (mode === 'single' && (typeof sessionDate !== 'string' || !isScheduleDate(sessionDate))) {
+      return res.status(400).json({ error: 'Ngày buổi học không hợp lệ (YYYY-MM-DD).' });
+    }
+    if (mode === 'recurring' && (
+      typeof startDate !== 'string' || typeof endDate !== 'string' ||
+      !isScheduleDate(startDate) || !isScheduleDate(endDate) || startDate > endDate ||
+      !cleanDays.length || cleanDays.some((day) => !scheduleWeekdays(day).length || scheduleExplicitDates(day).length)
+    )) {
+      return res.status(400).json({ error: 'Vui lòng chọn thứ trong tuần và khoảng ngày hợp lệ (YYYY-MM-DD).' });
+    }
+    const cleanNote = [mode === 'single' && typeof title === 'string' ? title.trim() : '', typeof note === 'string' ? note.trim() : '']
+      .filter(Boolean).join('\n');
+    const pattern: SchedulePattern = { days: cleanDays.join(', '), time: timeText, startDate, endDate };
+    const requestedDates: string[] = mode === 'single' ? [sessionDate] : regularScheduleDates(pattern, startDate, endDate);
+    if (!requestedDates.length) return res.status(400).json({ error: 'Khoảng ngày đã chọn không có buổi học.' });
+
+    const result = await scheduleTransaction(async (tx) => {
+      const current = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
+      if (!current) return { status: 404 as const, error: 'Không tìm thấy lớp học phần.' };
+      if (isForeignClass(res.locals, current)) {
+        return { status: 403 as const, error: 'Không có quyền thêm buổi học cho lớp này.' };
+      }
+      if (['CANCELLED', 'COMPLETED'].includes(current.status)) {
+        return { status: 400 as const, error: 'Lớp đã kết thúc hoặc đã hủy.' };
+      }
+
+      const single = mode === 'single';
+      if (!single && current.sessions.length) {
+        return { status: 409 as const, error: 'Lớp đã có lịch từng buổi. Dùng Lập lịch cả khóa để đổi lịch lặp.' };
+      }
+      const effectiveMeet = urlCheck.value || current.meetLink;
+      if (single) {
+        const existing = current.overrides.find((override) =>
+          override.type === 'MAKEUP' && override.sessionDate === sessionDate && override.time === timeText &&
+          override.meetLink === effectiveMeet && override.note === cleanNote,
+        );
+        if (existing) return { status: 201 as const, schedule: current, override: existing, students: [] };
+      }
+
+      const preservedDates = single ? [] : await preserveScheduleSessions(tx, current);
+      const replaced = new Set([...preservedDates, ...current.overrides.map(overrideSourceDate)]);
+      const dates = single ? requestedDates : requestedDates.filter((date) => !replaced.has(date));
+      const conflict = await detectQuickSessionConflict(tx, current, new Set(dates), timeRange, single);
+      if (conflict) return { status: 409 as const, error: 'Trùng lịch giảng viên.', conflict };
+
+      if (single) {
+        const override = await tx.scheduleSessionOverride.create({
+          data: { scheduleId: id, type: 'MAKEUP', sessionDate, time: timeText, meetLink: effectiveMeet, note: cleanNote },
+        });
+        const students = current.isPublished ? (await scheduleRecipientsById(tx, [current])).get(id) || [] : [];
+        await createScheduleNotification(tx, students, 'SCHEDULE_CHANGED', 'Thêm buổi học',
+          `Lớp ${current.code || current.name} · ${current.course.title}: ${formatDisplayDateVn(sessionDate)} · ${timeText}.`);
+        return { status: 201 as const, schedule: { ...current, overrides: [...current.overrides, override] }, override, students };
+      }
+
+      if (preservedDates.length) {
+        // Preserve the regular session at the original date used by attendance and recordings.
+        await tx.scheduleSessionOverride.createMany({
+          data: preservedDates.map((date) => ({
+            scheduleId: id, type: PRESERVED_SESSION, originalDate: date, sessionDate: date,
+            time: current.time, room: current.room, meetLink: current.meetLink, note: current.note,
+          })),
+        });
+      }
+      const schedule = await tx.schedule.update({
+        where: { id },
+        data: { ...pattern, ...(meetLink !== undefined ? { meetLink: urlCheck.value } : {}), ...(note !== undefined ? { note: cleanNote } : {}) },
+        include: timetableInclude,
+      });
+      const sessionsPreview = dates.map((date) => buildTimetableSession(schedule, date, 0));
+      return { status: 200 as const, schedule, sessionsPreview };
+    });
+
+    if ('error' in result) return res.status(result.status).json({ error: result.error, conflict: result.conflict });
+    academicStudentsCache.clear();
+    publicCoursesCache.clear();
+    const schedule = {
+      ...result.schedule,
+      overrides: result.schedule.overrides.filter((override) => override.type !== PRESERVED_SESSION),
+    };
+    if (result.status === 200) {
+      return res.json({ success: true, mode, createdCount: result.sessionsPreview.length, sessionsPreview: result.sessionsPreview, schedule });
+    }
+
+    notificationsCache.clear();
+    const { override, students } = result;
+    let emailSummary = emptyScheduleEmailSummary();
+    if (notifyEmail !== false && students.length) {
+      const subject = quickSessionSubject(schedule, override);
+      const meetUrl = normalizeScheduleMeetUrl(override.meetLink).value;
+      const html = buildAcademicEmailHtml('Thông báo thêm buổi học', [
+        `Lớp <strong>${escapeHtml(schedule.code || schedule.name)}</strong> · ${escapeHtml(schedule.course.title)}`,
+        `${formatDisplayDateVn(sessionDate)} · ${timeText}`,
+        escapeHtml(cleanNote),
+        meetUrl ? `Link phòng học: <a href="${escapeHtml(meetUrl)}">${escapeHtml(meetUrl)}</a>` : '',
+      ].filter(Boolean), 'Xem Thời khóa biểu của tôi', `${getPublicSiteOrigin()}/dashboard/schedule`);
+      emailSummary = await sendScheduleEmails(students, subject, html, 'SCHEDULE_CHANGED', schedule.courseId);
+    }
+    return res.status(201).json({ success: true, mode, createdCount: 1, override, schedule, emailSummary });
+  } catch (err) {
+    console.error('POST /api/admin/schedules/:id/quick-sessions error:', err);
+    return res.status(500).json({ error: 'Không thể thêm buổi học.' });
+  }
+});
+
 app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
     const id = String(req.params.id);
@@ -4149,7 +4152,7 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
       include: timetableInclude,
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền điều chỉnh buổi học của lớp này.' });
     }
 
@@ -4182,14 +4185,17 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
 
     const { override, students } = await scheduleTransaction(async (tx) => {
       const current = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
-      if (!current || (res.locals.userRole === 'INSTRUCTOR' && current.course.instructorId !== res.locals.userId)) {
+      if (!current || isForeignClass(res.locals, current)) {
         return { override: null, students: [] };
       }
+      const planned = current.sessions.find((row) => row.sessionDate === cleanOriginalDate) ||
+        current.sessions.find((row) => row.originalDate && row.originalDate === cleanOriginalDate);
+      const sourceDate = cleanType === 'MAKEUP' ? '' : planned?.sessionDate || cleanOriginalDate;
       const existing = current.overrides.find((item) => cleanType === 'MAKEUP'
         ? item.type === 'MAKEUP' && item.sessionDate === cleanSessionDate && item.time === cleanTime
-        : item.type !== 'MAKEUP' && overrideSourceDate(item) === cleanOriginalDate);
+        : item.type !== 'MAKEUP' && overrideSourceDate(item) === sourceDate);
       const data = {
-        type: cleanType, originalDate: cleanOriginalDate, sessionDate: cleanSessionDate,
+        type: cleanType, originalDate: sourceDate, sessionDate: cleanSessionDate,
         time: cleanTime, room: cleanRoom, meetLink: urlCheck.value, note: cleanNote,
       };
       const changed = !existing ||
@@ -4200,6 +4206,11 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
         ? changed ? await tx.scheduleSessionOverride.update({ where: { id: existing.id }, data }) : existing
         : await tx.scheduleSessionOverride.create({ data: { ...data, scheduleId: id } });
 
+      if (changed && current.sessions.length && cleanType !== 'CANCELLED') {
+        await checkPlannedInstructorConflict(tx, {
+          ...current, overrides: [...current.overrides.filter((item) => item.id !== override.id), override],
+        }, scheduleClock.format(new Date()).slice(0, 10));
+      }
       const students = current.isPublished ? (await scheduleRecipientsById(tx, [current])).get(id) || [] : [];
       if (changed && current.isPublished) {
         await createScheduleNotification(tx, students, 'SCHEDULE_CHANGED', getOverrideChangeLabel(override),
@@ -4249,6 +4260,7 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
       emailSummary,
     });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     console.error('POST /api/admin/schedules/:id/overrides error:', err);
     res.status(500).json({ error: 'Không thể lưu điều chỉnh buổi học.' });
   }
@@ -4263,7 +4275,7 @@ app.delete('/api/admin/schedules/:id/overrides/:overrideId', authenticateToken, 
       include: { course: { select: { instructorId: true } } },
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền xóa điều chỉnh buổi học này.' });
     }
 
@@ -4281,12 +4293,74 @@ app.delete('/api/admin/schedules/:id/overrides/:overrideId', authenticateToken, 
 
 const attendanceStatuses = new Set(['PRESENT', 'ABSENT', 'EXCUSED', 'LATE']);
 
+const verifiedSessionCompletions = {
+  where: { status: 'VERIFIED' },
+  select: { sessionDate: true, sessionNumber: true, curriculumIndex: true, verifiedByName: true, verifiedAt: true },
+  orderBy: [{ sessionDate: 'asc' }, { scheduleId: 'asc' }],
+} satisfies Prisma.Enrollment$sessionCompletionsArgs;
+
+type VerifiedCompletion = Prisma.SessionCompletionGetPayload<{ select: typeof verifiedSessionCompletions.select }>;
+
+function readEnrollmentArray(value: string): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function verifiedProgress(
+  completions: VerifiedCompletion[],
+  course: { curriculum: string; lessons: number },
+  schedule?: { totalSessions: number },
+) {
+  const completedIndexes = new Set<number>();
+  const verifiedCompletions = completions.filter(({ curriculumIndex }) => {
+    if (curriculumIndex === null) return true;
+    if (completedIndexes.has(curriculumIndex)) return false;
+    completedIndexes.add(curriculumIndex);
+    return true;
+  });
+  const verifiedSessionsCount = verifiedCompletions.length;
+  const totalProgressSessions = schedule?.totalSessions || readEnrollmentArray(course.curriculum).length || course.lessons || 0;
+  const verifiedCurriculumIndexes = [...completedIndexes].sort((a, b) => a - b);
+  return {
+    verifiedSessionsCount, totalProgressSessions, verifiedCurriculumIndexes, verifiedCompletions,
+    progressPercent: totalProgressSessions > 0 ? Math.min(100, Math.round(verifiedSessionsCount / totalProgressSessions * 100)) : 0,
+  };
+}
+
+function enrollmentProgressSchedule(
+  enrollment: { registeredScheduleId: string | null; registeredScheduleIds: string },
+  schedules: { id: string; status: string; totalSessions: number }[],
+) {
+  const assigned = parseScheduleIds(enrollment);
+  return assigned.map((id) => schedules.find((schedule) => schedule.id === id && schedule.status !== 'CANCELLED'))
+    .find((schedule) => schedule !== undefined);
+}
+
 const findTimetableSession = (schedule: TimetableSchedule, date: string, enrolledCount = 0) => {
-  const sameDay = buildWeeklyTimetableSessions([schedule], getWeekWindow(date), new Map([[schedule.id, enrolledCount]]))
+  const sameDay = buildTimetableSessions([schedule], getWeekWindow(date), new Map([[schedule.id, enrolledCount]]))
     .filter((session) => session.date === date);
   return sameDay.find((session) => session.overrideId && !session.isCancelled) ||
     sameDay.find((session) => !session.isCancelled) || sameDay[0];
 };
+
+function completionSessionWhere(session: TimetableSession): Prisma.SessionCompletionWhereInput {
+  const matches: Prisma.SessionCompletionWhereInput[] = [{ sessionDate: session.date }];
+  if (session.sessionId) matches.push({ sessionId: session.sessionId });
+  if (session.originalDate) matches.push({ sessionDate: session.originalDate, sessionId: null });
+  return { OR: matches };
+}
+
+function completionsByUser<T extends { userId: string; sessionDate: string }>(records: T[], sessionDate: string) {
+  const matches = new Map<string, T>();
+  for (const record of records) {
+    if (record.sessionDate === sessionDate || !matches.has(record.userId)) matches.set(record.userId, record);
+  }
+  return matches;
+}
 
 app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
@@ -4295,19 +4369,27 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
     if (!isScheduleDate(sessionDate)) return res.status(400).json({ error: 'Ngày buổi học không hợp lệ (YYYY-MM-DD).' });
     const schedule = await prisma.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền xem chi tiết buổi học này.' });
     }
 
     const members = (await scheduleRecipientsById(prisma, [schedule])).get(scheduleId) || [];
     const session = findTimetableSession(schedule, sessionDate, members.length);
     if (!session) return res.status(404).json({ error: 'Không tìm thấy buổi học trong ngày đã chọn.' });
-    const dates = session.originalDate && session.originalDate !== sessionDate ? [session.originalDate, sessionDate] : [sessionDate];
+    const planned = schedule.sessions.find((item) => item.id === session.sessionId);
+    const dates = [...new Set([sessionDate, session.originalDate, planned?.sessionDate, planned?.originalDate]
+      .filter((date): date is string => Boolean(date)))];
     const subjects = [schedulePublishedSubject(schedule), ...schedule.overrides
-      .filter((override) => dates.includes(overrideDisplayDate(override)))
-      .map((override) => scheduleOverrideSubject(schedule, override))];
-    const [attendance, recordings, absenceRequests, emailLogs] = await Promise.all([
+      .filter((override) => override.type !== PRESERVED_SESSION && dates.includes(overrideDisplayDate(override)))
+      .flatMap((override) => override.type === 'MAKEUP'
+        ? [scheduleOverrideSubject(schedule, override), quickSessionSubject(schedule, override)]
+        : [scheduleOverrideSubject(schedule, override)])];
+    const [attendance, completions, recordings, absenceRequests, emailLogs] = await Promise.all([
       prisma.sessionAttendance.findMany({ where: { scheduleId, sessionDate: { in: dates } } }),
+      prisma.sessionCompletion.findMany({
+        where: { scheduleId, courseId: schedule.courseId, ...completionSessionWhere(session) },
+        orderBy: { verifiedAt: 'desc' },
+      }),
       prisma.sessionRecording.findMany({ where: { scheduleId, sessionDate: { in: dates } }, orderBy: { createdAt: 'desc' } }),
       prisma.absenceRequest.findMany({ where: { scheduleId, sessionDate: { in: dates } }, orderBy: { createdAt: 'desc' } }),
       prisma.emailLog.findMany({
@@ -4325,13 +4407,21 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
         attendanceByUser.set(record.userId, record);
       }
     }
-    const students = members.map(({ id, name, email }) => {
+    const completionByUser = completionsByUser(completions, sessionDate);
+    const students = members.map(({ id, name, email, studentCode }) => {
       const record = attendanceByUser.get(id);
-      return { userId: id, name, email, attendanceStatus: record?.status ?? null, attendanceNote: record?.note ?? '' };
+      const completion = completionByUser.get(id);
+      return {
+        userId: id, name, email, studentCode, attendanceStatus: record?.status ?? null, attendanceNote: record?.note ?? '',
+        completionStatus: completion?.status === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED',
+        verifiedByName: completion?.verifiedByName ?? null, verifiedAt: completion?.verifiedAt ?? null,
+        completionNote: completion?.note ?? '',
+      };
     });
     res.json({
       schedule: {
-        ...schedule, effectiveInstructor: session.instructor, enrolledCount: members.length,
+        ...schedule, overrides: schedule.overrides.filter((override) => override.type !== PRESERVED_SESSION),
+        effectiveInstructor: session.instructor, enrolledCount: members.length,
         availableSlots: Math.max(0, schedule.maxStudents - members.length),
       },
       sessionDate, session, students, recordings, absenceRequests,
@@ -4363,7 +4453,7 @@ app.put('/api/admin/schedules/:id/attendance', authenticateToken, requireAdminOr
     const result = await scheduleTransaction(async (tx) => {
       const schedule = await tx.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
       if (!schedule) return { status: 404, error: 'Không tìm thấy lớp học phần.' };
-      if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== res.locals.userId) {
+      if (isForeignClass(res.locals, schedule)) {
         return { status: 403, error: 'Không có quyền điểm danh lớp học phần này.' };
       }
       const session = findTimetableSession(schedule, sessionDate);
@@ -4395,151 +4485,1211 @@ app.put('/api/admin/schedules/:id/attendance', authenticateToken, requireAdminOr
   }
 });
 
-app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
+app.put('/api/admin/schedules/:id/session-completion', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
-    const weekWindow = getWeekWindow(getQueryString(req.query.weekStart));
-    const enrollments = await prisma.enrollment.findMany({
-      where: { userId: res.locals.userId },
-      include: { course: { select: { title: true, instructor: true } } },
-      orderBy: { createdAt: 'desc' },
+    const scheduleId = String(req.params.id);
+    const { sessionDate, sessionId, sessionNumber, curriculumIndex, records } = req.body || {};
+    if (typeof sessionDate !== 'string' || !isScheduleDate(sessionDate) || !Array.isArray(records) || !records.length ||
+        (sessionId != null && (typeof sessionId !== 'string' || !sessionId.trim())) ||
+        (sessionNumber != null && (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 2147483647)) ||
+        (curriculumIndex != null && (!Number.isInteger(curriculumIndex) || curriculumIndex < 0 || curriculumIndex > 2147483647))) {
+      return res.status(400).json({ error: 'Thông tin buổi học hoặc danh sách xác nhận không hợp lệ.' });
+    }
+    const recordsByUser = new Map<string, { completed: boolean; note?: string }>();
+    for (const record of records) {
+      if (typeof record?.userId !== 'string' || !record.userId.trim() || typeof record.completed !== 'boolean' ||
+          (record.note !== undefined && typeof record.note !== 'string')) {
+        return res.status(400).json({ error: 'Thông tin học viên hoặc trạng thái hoàn thành không hợp lệ.' });
+      }
+      recordsByUser.set(record.userId.trim(), { completed: record.completed, note: record.note?.trim() });
+    }
+
+    const verifiedById = res.locals.userId as string;
+    const result = await scheduleTransaction(async (tx) => {
+      const schedule = await tx.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
+      if (!schedule) return { status: 404, error: 'Không tìm thấy lớp học phần.' };
+      if (isForeignClass(res.locals, schedule)) {
+        return { status: 403, error: 'Không có quyền xác nhận hoàn thành cho lớp học phần này.' };
+      }
+      const session = findTimetableSession(schedule, sessionDate);
+      if (!session || session.isCancelled) {
+        return { status: 400, error: 'Chỉ có thể xác nhận hoàn thành cho buổi học có trong lịch và chưa bị hủy.' };
+      }
+      if (session.sessionId && sessionId != null && sessionId.trim() !== session.sessionId) {
+        return { status: 400, error: 'Mã buổi học không khớp với lịch đã chọn.' };
+      }
+
+      const enrollments = await tx.enrollment.findMany({
+        where: { courseId: schedule.courseId, userId: { in: [...recordsByUser.keys()] } },
+        select: { id: true, userId: true, registeredScheduleId: true, registeredScheduleIds: true },
+      });
+      if (enrollments.length !== recordsByUser.size || enrollments.some((enrollment) => !parseScheduleIds(enrollment).includes(scheduleId))) {
+        return { status: 400, error: 'Có học viên chưa được xếp vào lớp học phần này.' };
+      }
+      const verifier = await tx.user.findUniqueOrThrow({ where: { id: verifiedById }, select: { name: true } });
+      const existing = await tx.sessionCompletion.findMany({
+        where: { scheduleId, enrollmentId: { in: enrollments.map(({ id }) => id) }, ...completionSessionWhere(session) },
+        orderBy: { verifiedAt: 'desc' },
+      });
+      const existingByUser = completionsByUser(existing, sessionDate);
+      const verifiedAt = new Date();
+      const resolvedSessionNumber = session.sessionNumber ?? sessionNumber ?? undefined;
+      const resolvedCurriculumIndex = session.sessionNumber != null ? session.sessionNumber - 1 : curriculumIndex ??
+        (resolvedSessionNumber == null ? undefined : resolvedSessionNumber - 1);
+      const saved = [];
+      for (const { id: enrollmentId, userId } of enrollments) {
+        const record = recordsByUser.get(userId)!;
+        const data = {
+          status: record.completed ? 'VERIFIED' : 'REVOKED', note: record.note,
+          verifiedById, verifiedByName: verifier.name, verifiedAt,
+          sessionId: session.sessionId ?? sessionId?.trim(),
+          sessionNumber: resolvedSessionNumber, curriculumIndex: resolvedCurriculumIndex,
+        };
+        const previousDate = existingByUser.get(userId)?.sessionDate ?? sessionDate;
+        saved.push(await tx.sessionCompletion.upsert({
+          where: { enrollmentId_scheduleId_sessionDate: { enrollmentId, scheduleId, sessionDate: previousDate } },
+          create: { ...data, enrollmentId, courseId: schedule.courseId, scheduleId, sessionDate, userId },
+          update: { ...data, sessionDate },
+        }));
+      }
+      return { records: saved };
+    }, true);
+    if ('error' in result) return res.status(result.status ?? 500).json({ error: result.error });
+    const verifiedCount = result.records.filter((record) => record.status === 'VERIFIED').length;
+    res.json({ success: true, verifiedCount, revokedCount: result.records.length - verifiedCount, records: result.records });
+  } catch (error) {
+    console.error('PUT /api/admin/schedules/:id/session-completion error:', error);
+    res.status(500).json({ error: 'Không thể lưu xác nhận hoàn thành buổi học.' });
+  }
+});
+
+app.post('/api/admin/schedules/transfer-student', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const userId = academicText(body.userId);
+    const courseId = academicText(body.courseId);
+    const fromScheduleId = academicText(body.fromScheduleId);
+    const toScheduleId = academicText(body.toScheduleId);
+    if (!userId || !courseId || !toScheduleId || fromScheduleId === toScheduleId) {
+      throw new AcademicHttpError(400, 'Vui lòng chọn học viên, khóa học và lớp đích khác lớp nguồn.');
+    }
+    const [today, now] = scheduleClock.format(new Date()).split(' ');
+    const result = await scheduleTransaction(async (tx) => {
+      const target = await getManagedSchedule(tx, toScheduleId, res.locals);
+      if (target.courseId !== courseId) throw new AcademicHttpError(400, 'Lớp đích không thuộc khóa học đã chọn.');
+      const enrollments = await tx.enrollment.findMany({ where: { userId } });
+      const enrolled = enrollments.find((row) => row.courseId === courseId);
+      if (!enrolled) throw new AcademicHttpError(404, 'Học viên chưa ghi danh khóa học này.');
+      const currentIds = parseScheduleIds(enrolled);
+      const student = await tx.user.findUniqueOrThrow({
+        where: { id: userId }, select: { id: true, name: true, email: true, studentCode: true },
+      });
+      const nextSession = target.isPublished ? getNextTimetableSession([target], today, now, 3650) : null;
+      const classCode = target.code || target.name;
+      const nextClass = nextSession ? ' Buổi tiếp theo ' + formatDisplayDateVn(nextSession.date) + ' · ' + nextSession.time + '.' : '';
+      const message = 'Bạn đã được chuyển sang lớp ' + classCode + ' · ' + target.course.title + '.' + nextClass;
+      if (currentIds.length === 1 && currentIds[0] === toScheduleId) {
+        const transferLog = await tx.classTransferLog.findFirst({
+          where: { enrollmentId: enrolled.id },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!transferLog || transferLog.toScheduleId !== toScheduleId || (fromScheduleId && transferLog.fromScheduleId !== fromScheduleId)) {
+          throw new AcademicHttpError(409, 'Học viên đã ở lớp đích.');
+        }
+        return {
+          transferLog, enrollment: { ...enrolled, studentCode: student.studentCode }, changed: false, nextSession, student, classCode, message,
+        };
+      }
+      if (res.locals.userRole === 'INSTRUCTOR') {
+        const scope = await instructorScope(res.locals.userId, tx);
+        if (!scope.sees(enrolled) || currentIds.some((id) => scope.foreign.has(id))) {
+          throw new AcademicHttpError(403, 'Không có quyền chuyển học viên của giảng viên khác.');
+        }
+      }
+      if (fromScheduleId && !currentIds.includes(fromScheduleId)) {
+        throw new AcademicHttpError(409, 'Lớp hiện tại của học viên đã thay đổi.');
+      }
+      const sourceId = fromScheduleId || currentIds.find((id) => id !== toScheduleId) || null;
+      if (sourceId) {
+        const source = await getManagedSchedule(tx, sourceId, res.locals);
+        if (source.courseId !== courseId) throw new AcademicHttpError(400, 'Lớp nguồn không thuộc khóa học đã chọn.');
+      }
+      if (!activeClassStatus(target.status)) throw new AcademicHttpError(409, 'Lớp đích đã kết thúc hoặc bị hủy.');
+      if (!currentIds.includes(target.id) && await isClassFull(tx, target)) {
+        throw new AcademicHttpError(409, 'Lớp đích đã đủ sĩ số.');
+      }
+      const peers = await tx.schedule.findMany({
+        where: {
+          id: { in: enrollments.filter((row) => row.id !== enrolled.id).flatMap(parseScheduleIds) },
+          status: { notIn: ['CANCELLED', 'COMPLETED'] },
+        },
+        include: timetableInclude,
+      });
+      const conflict = peers.find((peer) => timetableSchedulesOverlap(target, peer, today));
+      if (conflict) {
+        throw new AcademicHttpError(409, 'Lịch học viên bị trùng với lớp ' + (conflict.code || conflict.name) + '.',
+          { conflict: { scheduleId: conflict.id, code: conflict.code, name: conflict.name } });
+      }
+      let history: unknown[] = [];
+      try {
+        const parsed = JSON.parse(enrolled.history);
+        if (Array.isArray(parsed)) history = parsed;
+      } catch { /* Preserve an empty history for malformed legacy rows. */ }
+      history.unshift({ time: new Date().toLocaleString('vi-VN', { timeZone: SCHEDULE_TIMEZONE }), action: 'Chuyển sang lớp ' + classCode });
+      const enrollment = await tx.enrollment.update({
+        where: { id: enrolled.id },
+        data: { registeredScheduleId: target.id, registeredScheduleIds: JSON.stringify([target.id]), history: JSON.stringify(history.slice(0, 30)) },
+      });
+      const transferLog = await tx.classTransferLog.create({
+        data: {
+          enrollmentId: enrollment.id, userId, courseId, fromScheduleId: sourceId, toScheduleId,
+          reason: academicText(body.reason), transferredBy: res.locals.userId,
+        },
+      });
+      await createScheduleNotification(tx, [student], 'CLASS_TRANSFERRED', 'Đã chuyển lớp học phần', message);
+      return { transferLog, enrollment: { ...enrollment, studentCode: student.studentCode }, nextSession,
+        changed: true, student, classCode, message };
     });
-    const assignedIds = [...new Set(enrollments.flatMap(parseScheduleIds))];
-    const [published, unpublished] = await Promise.all([
-      prisma.schedule.findMany({ where: { id: { in: assignedIds }, isPublished: true }, include: timetableInclude }),
-      prisma.schedule.findMany({
-        where: { id: { in: assignedIds }, isPublished: false },
-        select: { id: true, courseId: true, code: true, name: true },
+    let emailSummary = emptyScheduleEmailSummary();
+    if (result.changed) {
+      notificationsCache.clear();
+      academicStudentsCache.clear();
+      publicCoursesCache.clear();
+    }
+    if (body.notifyEmail === true) {
+      const subject = '[Chuyển lớp] ' + result.classCode + ' · ' + result.transferLog.id;
+      const html = buildAcademicEmailHtml('Đã chuyển lớp học phần', [escapeHtml(result.message)],
+        'Xem Thời khóa biểu của tôi', getPublicSiteOrigin() + '/dashboard/schedule', { badge: 'CHUYỂN LỚP' });
+      emailSummary = await sendScheduleEmails([result.student], subject, html, 'CLASS_TRANSFERRED', courseId, true);
+    }
+    const { transferLog, enrollment, nextSession } = result;
+    res.json({ success: true, transferLog, enrollment, nextSession, emailSummary });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+const assignmentScheduleInfo = {
+  id: true, code: true, name: true, status: true, teacherId: true, course: { select: { title: true, instructorId: true } },
+} satisfies Prisma.ScheduleSelect;
+const assignmentInclude = { schedule: { select: assignmentScheduleInfo } } satisfies Prisma.ClassAssignmentInclude;
+type AcademicAssignment = Prisma.ClassAssignmentGetPayload<{ include: typeof assignmentInclude }>;
+type StudentSubmission = Prisma.AssignmentSubmissionGetPayload<{}>;
+
+function assignmentSubmissionStatus(dueAt: Date, submission?: StudentSubmission | null) {
+  if (submission) return submission.status === 'LATE' || submission.submittedAt > dueAt && submission.status === 'GRADED' ? 'LATE' : 'SUBMITTED';
+  return Date.now() > dueAt.getTime() ? 'OVERDUE' : 'NOT_SUBMITTED';
+}
+
+function localAssignmentDueAt(dueAt: Date) {
+  const [dueDate, time] = scheduleClock.format(dueAt).split(' ');
+  return { dueDate, dueTime: time.slice(0, 5) };
+}
+
+function assignmentForStudent(assignment: AcademicAssignment, submission?: StudentSubmission | null) {
+  const { schedule, ...item } = assignment;
+  return {
+    ...item, ...localAssignmentDueAt(assignment.dueAt),
+    scheduleCode: schedule.code, scheduleName: schedule.name, courseTitle: schedule.course.title,
+    submissionStatus: assignmentSubmissionStatus(assignment.dueAt, submission),
+    mySubmission: submission ?? null, submission: submission ?? null,
+  };
+}
+
+function assignmentUpdate(body: Record<string, unknown>, existing?: AcademicAssignment) {
+  const title = body.title === undefined ? existing?.title || '' : academicText(body.title);
+  const rawDue = academicText(body.dueAt);
+  const parseDue = (value: string) => {
+    if (!isScheduleDate(value.slice(0, 10)) ||
+        !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/i.test(value)) return new Date(NaN);
+    return new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : value + '+07:00');
+  };
+  const dueAt = body.dueAt === undefined ? existing?.dueAt : parseDue(rawDue);
+  const attachment = normalizeScheduleMeetUrl(body.attachmentUrl === undefined ? existing?.attachmentUrl : body.attachmentUrl);
+  if (!title || title.length > 250 || !dueAt || !Number.isFinite(dueAt.getTime()) || !attachment.ok) {
+    throw new AcademicHttpError(400, 'Cần tiêu đề, hạn nộp hợp lệ và link đính kèm HTTP hoặc HTTPS.');
+  }
+  for (const field of ['allowLate', 'isPublished']) {
+    if (body[field] !== undefined && typeof body[field] !== 'boolean') {
+      throw new AcademicHttpError(400, 'Thiết lập công bố và nộp muộn phải là giá trị đúng hoặc sai.');
+    }
+  }
+  return {
+    title, dueAt, attachmentUrl: attachment.value,
+    description: body.description === undefined ? existing?.description ?? '' : academicText(body.description),
+    sessionId: body.sessionId === undefined ? existing?.sessionId ?? null : academicText(body.sessionId) || null,
+    allowLate: typeof body.allowLate === 'boolean' ? body.allowLate : existing?.allowLate ?? true,
+    isPublished: typeof body.isPublished === 'boolean' ? body.isPublished : existing?.isPublished ?? true,
+  };
+}
+
+async function assertAssignmentSession(tx: Prisma.TransactionClient, scheduleId: string, sessionId: string | null) {
+  if (sessionId && !(await tx.classSession.findFirst({ where: { id: sessionId, scheduleId }, select: { id: true } }))) {
+    throw new AcademicHttpError(400, 'Buổi học được chọn không thuộc lớp của bài tập.');
+  }
+}
+
+async function getManagedAssignment(
+  tx: Prisma.TransactionClient, id: string, locals: { userRole?: string; userId?: string },
+) {
+  const assignment = await tx.classAssignment.findUnique({ where: { id }, include: assignmentInclude });
+  if (!assignment) throw new AcademicHttpError(404, 'Không tìm thấy bài tập.');
+  requireClassAccess(locals, assignment.schedule);
+  return assignment;
+}
+
+async function notifyAssignmentPublished(tx: Prisma.TransactionClient, assignment: AcademicAssignment) {
+  const recipients = (await scheduleRecipientsById(tx, [{ id: assignment.scheduleId, courseId: assignment.courseId }]))
+    .get(assignment.scheduleId) || [];
+  await createScheduleNotification(tx, recipients, 'ASSIGNMENT_PUBLISHED', 'Có bài tập mới',
+    'Lớp ' + (assignment.schedule.code || assignment.schedule.name) + ' · ' + assignment.title + '.');
+}
+
+app.get('/api/admin/schedules/:id/assignments', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const schedule = await getManagedSchedule(prisma, String(req.params.id), res.locals);
+    const [recipients, assignments] = await Promise.all([
+      scheduleRecipientsById(prisma, [schedule]),
+      prisma.classAssignment.findMany({
+        where: { scheduleId: schedule.id }, orderBy: { dueAt: 'asc' },
+        include: { ...assignmentInclude, submissions: { select: { status: true, submittedAt: true } } },
       }),
     ]);
-    const publishedById = new Map(published.map((schedule) => [schedule.id, schedule]));
-    const unpublishedById = new Map(unpublished.map((schedule) => [schedule.id, schedule]));
+    const totalStudents = recipients.get(schedule.id)?.length || 0;
+    const sessions = new Map(schedule.sessions.map((row) => [row.id, row]));
+    res.json({ assignments: assignments.map(({ submissions, schedule: _schedule, ...assignment }) => {
+      const session = sessions.get(assignment.sessionId || '');
+      return {
+        ...assignment, ...localAssignmentDueAt(assignment.dueAt), scheduleCode: schedule.code,
+        scheduleName: schedule.name, courseTitle: schedule.course.title,
+        sessionNumber: session?.sessionNumber ?? null, sessionTitle: session?.title ?? null,
+        totalStudents, submittedCount: submissions.length,
+        lateCount: submissions.filter(({ status, submittedAt }) =>
+          status === 'LATE' || (status === 'GRADED' && submittedAt > assignment.dueAt)).length,
+      };
+    }) });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/schedules/:id/assignments', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const assignment = await scheduleTransaction(async (tx) => {
+      const schedule = await getManagedSchedule(tx, String(req.params.id), res.locals);
+      const data = assignmentUpdate(req.body || {});
+      await assertAssignmentSession(tx, schedule.id, data.sessionId);
+      const item = await tx.classAssignment.create({
+        data: { ...data, scheduleId: schedule.id, courseId: schedule.courseId, createdById: res.locals.userId },
+        include: assignmentInclude,
+      });
+      if (item.isPublished) await notifyAssignmentPublished(tx, item);
+      return item;
+    });
+    notificationsCache.clear();
+    res.status(201).json({ success: true, assignment: assignmentForStudent(assignment) });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.put('/api/admin/assignments/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const assignment = await scheduleTransaction(async (tx) => {
+      const current = await getManagedAssignment(tx, String(req.params.id), res.locals);
+      const data = assignmentUpdate(req.body || {}, current);
+      if (data.sessionId !== current.sessionId) await assertAssignmentSession(tx, current.scheduleId, data.sessionId);
+      const updated = await tx.classAssignment.update({ where: { id: current.id }, data, include: assignmentInclude });
+      if (updated.isPublished && !current.isPublished) await notifyAssignmentPublished(tx, updated);
+      return updated;
+    });
+    notificationsCache.clear();
+    res.json({ success: true, assignment: assignmentForStudent(assignment) });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.delete('/api/admin/assignments/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    await scheduleTransaction(async (tx) => {
+      const assignment = await getManagedAssignment(tx, String(req.params.id), res.locals);
+      await tx.classAssignment.delete({ where: { id: assignment.id } });
+    });
+    res.json({ success: true });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/admin/assignments/:id/submissions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const assignment = await getManagedAssignment(prisma, String(req.params.id), res.locals);
+    const [enrollments, submitted] = await Promise.all([
+      prisma.enrollment.findMany({
+        where: { courseId: assignment.courseId },
+        include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
+        orderBy: { user: { name: 'asc' } },
+      }),
+      prisma.assignmentSubmission.findMany({ where: { assignmentId: assignment.id } }),
+    ]);
+    const byStudent = new Map(submitted.map((row) => [row.userId, row]));
+    const summary = { totalStudents: 0, submitted: 0, late: 0, notSubmitted: 0, overdue: 0 };
+    let gradedCount = 0;
+    const submissions = enrollments.filter((row) => parseScheduleIds(row).includes(assignment.scheduleId)).map(({ user }) => {
+      const submission = byStudent.get(user.id) || null;
+      const status = assignmentSubmissionStatus(assignment.dueAt, submission);
+      const graded = isGradedSubmission(submission);
+      summary.totalStudents += 1;
+      if (graded) gradedCount += 1;
+      if (status === 'SUBMITTED') summary.submitted += 1;
+      else if (status === 'LATE') summary.late += 1;
+      else if (status === 'OVERDUE') summary.overdue += 1;
+      else summary.notSubmitted += 1;
+      return {
+        submissionId: submission?.id ?? null,
+        userId: user.id, studentCode: user.studentCode, name: user.name, email: user.email,
+        status: graded ? 'GRADED' : status, submission,
+        contentText: submission?.contentText ?? '', submissionUrl: submission?.submissionUrl ?? '',
+        submittedAt: submission?.submittedAt ?? null, grade: submission?.grade ?? '',
+        score: submission?.score ?? null, maxScore: submission?.maxScore ?? null,
+        gradedAt: submission?.gradedAt ?? null, feedback: submission?.feedback ?? '',
+      };
+    });
+    res.json({ assignment: assignmentForStudent(assignment), submissions, summary, gradedCount });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// --- CHẤM BÀI, SỔ ĐIỂM LỚP & BẢNG ĐIỂM HỌC VIÊN ---
+const formatScoreLabel = (score: number, maxScore: number) => {
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
+  return `${fmt(score)}/${fmt(maxScore)}`;
+};
+
+app.put('/api/admin/submissions/:id/grade', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const rawScore = req.body?.score;
+    const rawMax = req.body?.maxScore;
+    const rawGrade = typeof req.body?.grade === 'string' ? req.body.grade.trim() : '';
+    const feedback = academicText(req.body?.feedback);
+    if (feedback.length > 2000) {
+      return res.status(400).json({ error: 'Nhận xét giảng viên không được vượt quá 2.000 ký tự.' });
+    }
+    const maxScore = rawMax === undefined || rawMax === null || rawMax === '' ? 10 : Number(rawMax);
+    const score = Number(rawScore);
+    if (!Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 1000) {
+      return res.status(400).json({ error: 'Thang điểm tối đa không hợp lệ (lớn hơn 0 và tối đa 1000).' });
+    }
+    if (rawScore === undefined || rawScore === null || rawScore === '' || !Number.isFinite(score) || score < 0 || score > maxScore) {
+      return res.status(400).json({ error: `Điểm số phải nằm trong khoảng từ 0 đến ${maxScore}.` });
+    }
+    const gradeLabel = rawGrade || formatScoreLabel(score, maxScore);
+    if (gradeLabel.length > 80) {
+      return res.status(400).json({ error: 'Nhãn điểm không được vượt quá 80 ký tự.' });
+    }
+
+    const updated = await scheduleTransaction(async (tx) => {
+      const submission = await tx.assignmentSubmission.findUnique({
+        where: { id },
+        include: { assignment: { include: assignmentInclude } },
+      });
+      if (!submission) throw new AcademicHttpError(404, 'Không tìm thấy bài nộp.');
+      requireClassAccess(res.locals, submission.assignment.schedule);
+
+      const gradedAt = new Date();
+      const saved = await tx.assignmentSubmission.update({
+        where: { id: submission.id },
+        data: {
+          status: 'GRADED',
+          score,
+          maxScore,
+          grade: gradeLabel,
+          feedback,
+          gradedById: res.locals.userId,
+          gradedAt,
+        },
+      });
+      const studentInfo = await tx.user.findUnique({ where: { id: submission.userId }, select: { email: true } });
+      const gradeContent = `${submission.assignment.title} · Điểm: ${gradeLabel}${feedback ? ` · ${feedback.slice(0, 120)}` : ''}`;
+      await tx.notification.create({
+        data: {
+          type: 'ASSIGNMENT_GRADED',
+          title: 'Bài tập đã có điểm',
+          content: gradeContent,
+          recipients: { create: { userId: submission.userId } },
+        },
+      });
+      await enqueueNotificationOutbox(tx, {
+        dedupeKey: `grade:${submission.id}:${gradedAt.getTime()}`,
+        eventType: 'ASSIGNMENT_GRADED',
+        recipientId: submission.userId,
+        toEmail: studentInfo?.email ?? null,
+        subject: `[TQ Academy] Kết quả chấm bài: ${submission.assignment.title}`,
+        title: 'Bài tập đã có điểm',
+        content: gradeContent,
+        courseId: submission.assignment.courseId,
+      });
+      return saved;
+    });
+    notificationsCache.clear();
+    res.json({ success: true, submission: updated });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/admin/schedules/:id/gradebook', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const schedule = await getManagedSchedule(prisma, String(req.params.id), res.locals);
+    const [assignments, enrollments] = await Promise.all([
+      prisma.classAssignment.findMany({
+        where: { scheduleId: schedule.id },
+        orderBy: { dueAt: 'asc' },
+        include: { submissions: true },
+      }),
+      prisma.enrollment.findMany({
+        where: { courseId: schedule.courseId },
+        include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
+        orderBy: { user: { name: 'asc' } },
+      }),
+    ]);
+
+    const classStudents = enrollments
+      .filter((row) => parseScheduleIds(row).includes(schedule.id))
+      .map((row) => row.user);
+
+    const students = classStudents.map((student) => {
+      let normalizedSum = 0;
+      let gradedCount = 0;
+      const items = assignments.map((asg) => {
+        const sub = asg.submissions.find((s) => s.userId === student.id) || null;
+        const graded = isGradedSubmission(sub);
+        if (graded && typeof sub?.score === 'number' && typeof sub?.maxScore === 'number' && sub.maxScore > 0) {
+          normalizedSum += (sub.score / sub.maxScore) * 10;
+          gradedCount += 1;
+        }
+        return {
+          assignmentId: asg.id,
+          submissionId: sub?.id ?? null,
+          status: graded ? 'GRADED' : assignmentSubmissionStatus(asg.dueAt, sub),
+          score: sub?.score ?? null,
+          maxScore: sub?.maxScore ?? null,
+          grade: sub?.grade ?? '',
+          feedback: sub?.feedback ?? '',
+          submittedAt: sub?.submittedAt ?? null,
+          gradedAt: sub?.gradedAt ?? null,
+          contentText: sub?.contentText ?? '',
+          submissionUrl: sub?.submissionUrl ?? '',
+        };
+      });
+      return {
+        ...student,
+        gradedCount,
+        averageScore10: gradedCount > 0 ? Number((normalizedSum / gradedCount).toFixed(2)) : null,
+        items,
+      };
+    });
+
+    res.json({
+      schedule: {
+        id: schedule.id,
+        code: schedule.code,
+        name: schedule.name,
+        courseId: schedule.courseId,
+        courseTitle: schedule.course.title,
+      },
+      assignments: assignments.map((a) => ({
+        id: a.id,
+        title: a.title,
+        dueAt: a.dueAt,
+        isPublished: a.isPublished,
+      })),
+      students,
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/my/grades', authenticateToken, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const submissions = await prisma.assignmentSubmission.findMany({
+      where: { userId },
+      include: {
+        assignment: { include: assignmentInclude },
+        gradedBy: { select: { id: true, name: true } },
+      },
+      orderBy: [{ gradedAt: 'desc' }, { submittedAt: 'desc' }],
+    });
+
+    let normalizedSum = 0;
+    let gradedNumericCount = 0;
+    let gradedCount = 0;
+    const items = submissions.map((sub) => {
+      const graded = isGradedSubmission(sub);
+      if (graded) gradedCount += 1;
+      if (graded && typeof sub.score === 'number' && typeof sub.maxScore === 'number' && sub.maxScore > 0) {
+        normalizedSum += (sub.score / sub.maxScore) * 10;
+        gradedNumericCount += 1;
+      }
+      return {
+        submissionId: sub.id,
+        assignmentId: sub.assignmentId,
+        assignmentTitle: sub.assignment.title,
+        dueAt: sub.assignment.dueAt,
+        courseId: sub.assignment.courseId,
+        courseTitle: sub.assignment.schedule.course.title,
+        scheduleId: sub.scheduleId,
+        scheduleCode: sub.assignment.schedule.code,
+        scheduleName: sub.assignment.schedule.name,
+        status: graded ? 'GRADED' : sub.status,
+        score: sub.score,
+        maxScore: sub.maxScore,
+        grade: sub.grade,
+        feedback: sub.feedback,
+        gradedByName: sub.gradedBy?.name ?? null,
+        gradedAt: sub.gradedAt,
+        submittedAt: sub.submittedAt,
+      };
+    });
+
+    res.json({
+      items,
+      summary: {
+        totalSubmissions: items.length,
+        gradedCount,
+        pendingCount: items.length - gradedCount,
+        averageScore10: gradedNumericCount > 0 ? Number((normalizedSum / gradedNumericCount).toFixed(2)) : null,
+      },
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// --- CHƯƠNG, BÀI HỌC & TIẾN ĐỘ HỌC TẬP (LESSON / LESSON PROGRESS) ---
+async function assertCourseManageAccess(courseId: string, locals: { userId?: string; userRole?: string }) {
+  const course = await prisma.course.findUnique({ where: { id: courseId } });
+  if (!course) throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+  if (locals.userRole === 'INSTRUCTOR' && course.instructorId !== locals.userId) {
+    throw new AcademicHttpError(403, 'Bạn chỉ có thể quản lý chương trình của khóa học mình phụ trách.');
+  }
+  return course;
+}
+
+async function resolveCourseLearnerAccess(courseId: string, userId?: string) {
+  const course = await prisma.course.findUnique({ where: { id: courseId }, include: { schedules: { select: { id: true, teacherId: true } } } });
+  if (!course) return null;
+  if (!userId) return { course, canManage: false, canLearn: false, enrollment: null };
+  const [user, enrollment] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } }),
+  ]);
+  const role = effectiveRole(user?.role);
+  const canManage = role === 'ADMIN' || (role === 'INSTRUCTOR' && course.instructorId === userId);
+  const teachesAnyClass = role === 'INSTRUCTOR' && course.schedules.some((s) => s.teacherId === userId);
+  return { course, canManage, canLearn: canManage || teachesAnyClass || Boolean(enrollment), enrollment };
+}
+
+app.get('/api/courses/:id/curriculum', optionalAuthenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.id);
+    const access = await resolveCourseLearnerAccess(courseId, res.locals.userId);
+    if (!access) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+    if (access.course.status !== 'active' && !access.canLearn) {
+      return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+    }
+
+    const [chapters, lessons, progressRows] = await Promise.all([
+      prisma.chapter.findMany({
+        where: access.canManage ? { courseId } : { courseId, isPublished: true },
+        orderBy: { orderNo: 'asc' },
+      }),
+      prisma.lesson.findMany({
+        where: access.canManage ? { courseId } : { courseId, status: 'PUBLISHED' },
+        orderBy: { orderNo: 'asc' },
+      }),
+      access.enrollment
+        ? prisma.lessonProgress.findMany({ where: { enrollmentId: access.enrollment.id } })
+        : Promise.resolve([]),
+    ]);
+
+    const progressByLesson = new Map(progressRows.map((p) => [p.lessonId, p]));
+    const shapeLesson = (lesson: typeof lessons[number]) => {
+      const unlocked = access.canLearn || lesson.isPreview;
+      const prog = progressByLesson.get(lesson.id) || null;
+      return {
+        id: lesson.id,
+        courseId: lesson.courseId,
+        chapterId: lesson.chapterId,
+        title: lesson.title,
+        summary: lesson.summary,
+        orderNo: lesson.orderNo,
+        durationMinutes: lesson.durationMinutes,
+        videoDurationSec: lesson.videoDurationSec,
+        isPreview: lesson.isPreview,
+        status: lesson.status,
+        publishedAt: lesson.publishedAt,
+        locked: !unlocked,
+        videoUrl: unlocked ? lesson.videoUrl : null,
+        content: unlocked ? lesson.content : null,
+        myProgress: prog ? {
+          status: prog.status,
+          progress: prog.progress,
+          lastPositionSec: prog.lastPositionSec,
+          completedAt: prog.completedAt,
+        } : null,
+      };
+    };
+
+    const shapedLessons = lessons.map(shapeLesson);
+    const chapterIds = new Set(chapters.map((c) => c.id));
+    const groupedChapters = chapters.map((chapter) => ({
+      ...chapter,
+      lessons: shapedLessons.filter((l) => l.chapterId === chapter.id),
+    }));
+    const ungroupedLessons = shapedLessons.filter((l) => !l.chapterId || !chapterIds.has(l.chapterId));
+    const completedLessons = shapedLessons.filter((l) => l.myProgress?.status === 'COMPLETED').length;
+
+    res.json({
+      course: {
+        id: access.course.id,
+        title: access.course.title,
+        deliveryMode: access.course.deliveryMode,
+        instructor: access.course.instructor,
+      },
+      canLearn: access.canLearn,
+      canManage: access.canManage,
+      chapters: groupedChapters,
+      ungroupedLessons,
+      stats: {
+        totalLessons: shapedLessons.length,
+        completedLessons,
+        percent: shapedLessons.length > 0 ? Math.round((completedLessons / shapedLessons.length) * 100) : 0,
+      },
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/courses/:courseId/chapters', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    await assertCourseManageAccess(courseId, res.locals);
+    const title = academicText(req.body?.title);
+    const description = academicText(req.body?.description) || null;
+    if (!title || title.length > 200) return res.status(400).json({ error: 'Vui lòng nhập tên chương (tối đa 200 ký tự).' });
+    const isPublished = typeof req.body?.isPublished === 'boolean' ? req.body.isPublished : true;
+    const explicitOrder = req.body?.orderNo !== undefined && req.body?.orderNo !== '' ? Number(req.body.orderNo) : null;
+    if (explicitOrder !== null && (!Number.isInteger(explicitOrder) || explicitOrder < 1)) {
+      return res.status(400).json({ error: 'Thứ tự chương phải là số nguyên dương.' });
+    }
+    const last = await prisma.chapter.findFirst({ where: { courseId }, orderBy: { orderNo: 'desc' }, select: { orderNo: true } });
+    const orderNo = explicitOrder ?? ((last?.orderNo ?? 0) + 1);
+    const chapter = await prisma.chapter.create({
+      data: { courseId, title, description, orderNo, isPublished },
+    });
+    res.status(201).json({ success: true, chapter });
+  } catch (error: any) {
+    if (error?.code === 'P2002') return res.status(409).json({ error: 'Thứ tự chương đã tồn tại trong khóa học này.' });
+    academicError(res, error);
+  }
+});
+
+app.put('/api/admin/chapters/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.chapter.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy chương.' });
+    await assertCourseManageAccess(existing.courseId, res.locals);
+    const title = req.body?.title !== undefined ? academicText(req.body.title) : existing.title;
+    if (!title || title.length > 200) return res.status(400).json({ error: 'Tên chương không hợp lệ.' });
+    const description = req.body?.description !== undefined ? (academicText(req.body.description) || null) : existing.description;
+    const isPublished = typeof req.body?.isPublished === 'boolean' ? req.body.isPublished : existing.isPublished;
+    const orderNo = req.body?.orderNo !== undefined ? Number(req.body.orderNo) : existing.orderNo;
+    if (!Number.isInteger(orderNo) || orderNo < 1) return res.status(400).json({ error: 'Thứ tự chương phải là số nguyên dương.' });
+    const chapter = await prisma.chapter.update({ where: { id }, data: { title, description, isPublished, orderNo } });
+    res.json({ success: true, chapter });
+  } catch (error: any) {
+    if (error?.code === 'P2002') return res.status(409).json({ error: 'Thứ tự chương bị trùng trong khóa học này.' });
+    academicError(res, error);
+  }
+});
+
+app.delete('/api/admin/chapters/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.chapter.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy chương.' });
+    await assertCourseManageAccess(existing.courseId, res.locals);
+    await prisma.chapter.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/courses/:courseId/lessons', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    await assertCourseManageAccess(courseId, res.locals);
+    const title = academicText(req.body?.title);
+    if (!title || title.length > 250) return res.status(400).json({ error: 'Vui lòng nhập tiêu đề bài học (tối đa 250 ký tự).' });
+    const chapterId = academicText(req.body?.chapterId) || null;
+    if (chapterId) {
+      const ch = await prisma.chapter.findFirst({ where: { id: chapterId, courseId }, select: { id: true } });
+      if (!ch) return res.status(400).json({ error: 'Chương được chọn không thuộc khóa học này.' });
+    }
+    const rawVideo = req.body?.videoUrl;
+    const videoUrl = rawVideo && String(rawVideo).trim() ? normalizeHttpUrl(rawVideo) : null;
+    if (rawVideo && String(rawVideo).trim() && !videoUrl) {
+      return res.status(400).json({ error: 'Đường dẫn video phải là URL HTTP hoặc HTTPS hợp lệ.' });
+    }
+    const summary = academicText(req.body?.summary) || null;
+    const content = req.body?.content !== undefined && req.body?.content !== null ? String(req.body.content) : null;
+    const isPreview = Boolean(req.body?.isPreview);
+    const status = req.body?.status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
+    const durationMinutes = req.body?.durationMinutes !== undefined && req.body?.durationMinutes !== '' && req.body?.durationMinutes !== null
+      ? Number(req.body.durationMinutes) : null;
+    if (durationMinutes !== null && (!Number.isInteger(durationMinutes) || durationMinutes < 0 || durationMinutes > 1440)) {
+      return res.status(400).json({ error: 'Thời lượng bài học (phút) không hợp lệ.' });
+    }
+    const videoDurationSec = req.body?.videoDurationSec !== undefined && req.body?.videoDurationSec !== '' && req.body?.videoDurationSec !== null
+      ? Number(req.body.videoDurationSec) : (durationMinutes !== null ? durationMinutes * 60 : null);
+    const explicitOrder = req.body?.orderNo !== undefined && req.body?.orderNo !== '' ? Number(req.body.orderNo) : null;
+    if (explicitOrder !== null && (!Number.isInteger(explicitOrder) || explicitOrder < 1)) {
+      return res.status(400).json({ error: 'Thứ tự bài học phải là số nguyên dương.' });
+    }
+    const last = await prisma.lesson.findFirst({ where: { courseId }, orderBy: { orderNo: 'desc' }, select: { orderNo: true } });
+    const orderNo = explicitOrder ?? ((last?.orderNo ?? 0) + 1);
+    const lesson = await prisma.lesson.create({
+      data: {
+        courseId, chapterId, title, summary, content, videoUrl, videoDurationSec, isPreview, orderNo,
+        durationMinutes, status, publishedAt: status === 'PUBLISHED' ? new Date() : null,
+      },
+    });
+    res.status(201).json({ success: true, lesson });
+  } catch (error: any) {
+    if (error?.code === 'P2002') return res.status(409).json({ error: 'Thứ tự bài học bị trùng trong khóa học này.' });
+    academicError(res, error);
+  }
+});
+
+app.put('/api/admin/lessons/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.lesson.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy bài học.' });
+    await assertCourseManageAccess(existing.courseId, res.locals);
+    const title = req.body?.title !== undefined ? academicText(req.body.title) : existing.title;
+    if (!title || title.length > 250) return res.status(400).json({ error: 'Tiêu đề bài học không hợp lệ.' });
+    const chapterId = req.body?.chapterId !== undefined ? (academicText(req.body.chapterId) || null) : existing.chapterId;
+    if (chapterId) {
+      const ch = await prisma.chapter.findFirst({ where: { id: chapterId, courseId: existing.courseId }, select: { id: true } });
+      if (!ch) return res.status(400).json({ error: 'Chương được chọn không thuộc khóa học này.' });
+    }
+    let videoUrl = existing.videoUrl;
+    if (req.body?.videoUrl !== undefined) {
+      const raw = String(req.body.videoUrl ?? '').trim();
+      if (!raw) videoUrl = null;
+      else {
+        const parsed = normalizeHttpUrl(raw);
+        if (!parsed) return res.status(400).json({ error: 'Đường dẫn video phải là URL HTTP hoặc HTTPS hợp lệ.' });
+        videoUrl = parsed;
+      }
+    }
+    const status = req.body?.status !== undefined ? (req.body.status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED') : existing.status;
+    const isPreview = req.body?.isPreview !== undefined ? Boolean(req.body.isPreview) : existing.isPreview;
+    const summary = req.body?.summary !== undefined ? (academicText(req.body.summary) || null) : existing.summary;
+    const content = req.body?.content !== undefined ? (req.body.content === null ? null : String(req.body.content)) : existing.content;
+    const durationMinutes = req.body?.durationMinutes !== undefined
+      ? (req.body.durationMinutes === '' || req.body.durationMinutes === null ? null : Number(req.body.durationMinutes))
+      : existing.durationMinutes;
+    if (durationMinutes !== null && (!Number.isInteger(durationMinutes) || durationMinutes < 0 || durationMinutes > 1440)) {
+      return res.status(400).json({ error: 'Thời lượng bài học (phút) không hợp lệ.' });
+    }
+    const orderNo = req.body?.orderNo !== undefined ? Number(req.body.orderNo) : existing.orderNo;
+    if (!Number.isInteger(orderNo) || orderNo < 1) return res.status(400).json({ error: 'Thứ tự bài học không hợp lệ.' });
+
+    const lesson = await prisma.lesson.update({
+      where: { id },
+      data: {
+        chapterId, title, summary, content, videoUrl, isPreview, orderNo, durationMinutes, status,
+        publishedAt: status === 'PUBLISHED' ? (existing.publishedAt ?? new Date()) : null,
+      },
+    });
+    res.json({ success: true, lesson });
+  } catch (error: any) {
+    if (error?.code === 'P2002') return res.status(409).json({ error: 'Thứ tự bài học bị trùng trong khóa học này.' });
+    academicError(res, error);
+  }
+});
+
+app.delete('/api/admin/lessons/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.lesson.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy bài học.' });
+    await assertCourseManageAccess(existing.courseId, res.locals);
+    await prisma.lesson.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const access = await resolveCourseLearnerAccess(courseId, res.locals.userId);
+    if (!access) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+    if (!access.canLearn) return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để vào phòng học bài giảng.' });
+
+    const [chapters, lessons, progressRows] = await Promise.all([
+      prisma.chapter.findMany({ where: { courseId, isPublished: true }, orderBy: { orderNo: 'asc' } }),
+      prisma.lesson.findMany({
+        where: { courseId, status: 'PUBLISHED' },
+        orderBy: { orderNo: 'asc' },
+        include: { studyDocuments: { select: { id: true, title: true, fileUrl: true, fileType: true, category: true } } },
+      }),
+      access.enrollment
+        ? prisma.lessonProgress.findMany({ where: { enrollmentId: access.enrollment.id } })
+        : Promise.resolve([]),
+    ]);
+    const progressByLesson = new Map(progressRows.map((p) => [p.lessonId, p]));
+    const shaped = lessons.map((lesson) => {
+      const prog = progressByLesson.get(lesson.id) || null;
+      return {
+        ...lesson,
+        myProgress: prog ? {
+          status: prog.status,
+          progress: prog.progress,
+          lastPositionSec: prog.lastPositionSec,
+          completedAt: prog.completedAt,
+        } : { status: 'NOT_STARTED', progress: 0, lastPositionSec: 0, completedAt: null },
+      };
+    });
+    const chapterIds = new Set(chapters.map((c) => c.id));
+    const completedLessons = shaped.filter((l) => l.myProgress.status === 'COMPLETED').length;
+    res.json({
+      course: {
+        id: access.course.id,
+        title: access.course.title,
+        deliveryMode: access.course.deliveryMode,
+        instructor: access.course.instructor,
+        videoDemo: access.course.videoDemo,
+      },
+      chapters: chapters.map((ch) => ({ ...ch, lessons: shaped.filter((l) => l.chapterId === ch.id) })),
+      ungroupedLessons: shaped.filter((l) => !l.chapterId || !chapterIds.has(l.chapterId)),
+      stats: {
+        totalLessons: shaped.length,
+        completedLessons,
+        percent: shaped.length > 0 ? Math.round((completedLessons / shaped.length) * 100) : 0,
+      },
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/learn/lessons/:lessonId', authenticateToken, async (req, res) => {
+  try {
+    const lessonId = String(req.params.lessonId);
+    const lesson = await prisma.lesson.findUnique({
+      where: { id: lessonId },
+      include: {
+        chapter: { select: { id: true, title: true, orderNo: true } },
+        studyDocuments: { select: { id: true, title: true, fileUrl: true, fileType: true, category: true } },
+      },
+    });
+    if (!lesson) return res.status(404).json({ error: 'Không tìm thấy bài học.' });
+    const access = await resolveCourseLearnerAccess(lesson.courseId, res.locals.userId);
+    if (!access) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+    const allowed = access.canManage || (lesson.status === 'PUBLISHED' && (access.canLearn || lesson.isPreview));
+    if (!allowed) return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để xem bài học này.' });
+    const prog = access.enrollment
+      ? await prisma.lessonProgress.findUnique({ where: { enrollmentId_lessonId: { enrollmentId: access.enrollment.id, lessonId } } })
+      : null;
+    res.json({
+      lesson,
+      myProgress: prog ?? { status: 'NOT_STARTED', progress: 0, lastPositionSec: 0, completedAt: null },
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.put('/api/learn/lessons/:lessonId/progress', authenticateToken, async (req, res) => {
+  try {
+    const lessonId = String(req.params.lessonId);
+    const userId = res.locals.userId as string;
+    const lesson = await prisma.lesson.findUnique({ where: { id: lessonId } });
+    if (!lesson || lesson.status !== 'PUBLISHED') return res.status(404).json({ error: 'Không tìm thấy bài học.' });
+    const enrollment = await prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId: lesson.courseId, userId } },
+    });
+    if (!enrollment) return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để lưu tiến độ bài học.' });
+
+    const lastPositionSec = req.body?.lastPositionSec !== undefined ? Math.max(0, Math.floor(Number(req.body.lastPositionSec) || 0)) : undefined;
+    const rawProgress = req.body?.progress !== undefined ? Math.min(100, Math.max(0, Math.round(Number(req.body.progress) || 0))) : undefined;
+    const completedFlag = typeof req.body?.completed === 'boolean' ? req.body.completed : undefined;
+
+    const existing = await prisma.lessonProgress.findUnique({
+      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+    });
+    const nextProgress = completedFlag === true ? 100 : (rawProgress ?? existing?.progress ?? 0);
+    const nextStatus = completedFlag === true || nextProgress >= 100
+      ? 'COMPLETED'
+      : (nextProgress > 0 || (lastPositionSec ?? existing?.lastPositionSec ?? 0) > 0 ? 'IN_PROGRESS' : 'NOT_STARTED');
+    const now = new Date();
+    const saved = await prisma.lessonProgress.upsert({
+      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      create: {
+        enrollmentId: enrollment.id,
+        lessonId,
+        status: nextStatus,
+        progress: nextProgress,
+        lastPositionSec: lastPositionSec ?? 0,
+        startedAt: nextStatus !== 'NOT_STARTED' ? now : null,
+        completedAt: nextStatus === 'COMPLETED' ? now : null,
+      },
+      update: {
+        status: nextStatus,
+        progress: nextProgress,
+        lastPositionSec: lastPositionSec ?? existing?.lastPositionSec ?? 0,
+        startedAt: existing?.startedAt ?? (nextStatus !== 'NOT_STARTED' ? now : null),
+        completedAt: nextStatus === 'COMPLETED' ? (existing?.completedAt ?? now) : null,
+      },
+    });
+    res.json({ success: true, progress: saved });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+async function findStudentAssignments(
+  tx: Prisma.TransactionClient, userId: string,
+  enrollments: Pick<Prisma.EnrollmentGetPayload<{}>, 'courseId' | 'registeredScheduleId' | 'registeredScheduleIds'>[],
+  dueAt?: Prisma.DateTimeFilter,
+) {
+  const classes = enrollments.flatMap((row) => {
+    const ids = parseScheduleIds(row);
+    return ids.length ? [{ courseId: row.courseId, scheduleId: { in: ids } }] : [];
+  });
+  if (!classes.length) return [];
+  return tx.classAssignment.findMany({
+    where: {
+      OR: classes, isPublished: true,
+      schedule: { status: { notIn: ['CANCELLED', 'COMPLETED'] } }, dueAt,
+    },
+    include: { ...assignmentInclude, submissions: { where: { userId } } },
+    orderBy: { dueAt: 'asc' },
+  });
+}
+
+app.get('/api/academic/my-assignments', authenticateToken, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const result = await scheduleTransaction(async (tx) => {
+      const [user, enrollments, submissions] = await Promise.all([
+        tx.user.findUnique({ where: { id: userId }, select: { studentCode: true } }),
+        tx.enrollment.findMany({ where: { userId }, select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true } }),
+        tx.assignmentSubmission.findMany({
+          where: { userId }, include: { assignment: { include: assignmentInclude } }, orderBy: { submittedAt: 'desc' },
+        }),
+      ]);
+      const assignments = await findStudentAssignments(tx, userId, enrollments);
+      const activeIds = new Set(assignments.map((row) => row.id));
+      return {
+        studentCode: user?.studentCode ?? null,
+        activeAssignments: assignments.map(({ submissions, ...row }) => assignmentForStudent(row, submissions[0])),
+        pastSubmissions: submissions.filter((row) => !activeIds.has(row.assignmentId)).map(({ assignment, ...submission }) => ({
+          ...submission, assignmentTitle: assignment.title, scheduleCode: assignment.schedule.code,
+          scheduleName: assignment.schedule.name, courseTitle: assignment.schedule.course.title,
+          dueAt: assignment.dueAt, displayStatus: assignmentSubmissionStatus(assignment.dueAt, submission),
+        })),
+      };
+    });
+    res.json(result);
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+async function getStudentAssignment(tx: Prisma.TransactionClient, id: string, userId: string) {
+  const assignment = await tx.classAssignment.findUnique({ where: { id }, include: assignmentInclude });
+  if (!assignment) throw new AcademicHttpError(404, 'Không tìm thấy bài tập.');
+  const [enrollment, submission] = await Promise.all([
+    tx.enrollment.findUnique({ where: { courseId_userId: { courseId: assignment.courseId, userId } } }),
+    tx.assignmentSubmission.findUnique({ where: { assignmentId_userId: { assignmentId: id, userId } } }),
+  ]);
+  const active = Boolean(enrollment && parseScheduleIds(enrollment).includes(assignment.scheduleId) &&
+    assignment.isPublished && activeClassStatus(assignment.schedule.status));
+  if (!active && !submission) throw new AcademicHttpError(403, 'Bạn không có quyền truy cập bài tập này.');
+  return { assignment, submission, active };
+}
+
+const isGradedSubmission = (submission: { status?: string | null; grade?: string | null } | null | undefined) =>
+  Boolean(submission && (submission.status === 'GRADED' || Boolean(submission.grade?.trim())));
+
+app.get('/api/academic/assignments/:id', authenticateToken, async (req, res) => {
+  try {
+    const { assignment, submission, active } = await scheduleTransaction((tx) =>
+      getStudentAssignment(tx, String(req.params.id), res.locals.userId));
+    res.json({
+      assignment: assignmentForStudent(assignment, submission),
+      submission,
+      canSubmit: active && !isGradedSubmission(submission),
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const id = String(req.params.id);
+    const contentText = academicText(req.body?.contentText);
+    const url = normalizeScheduleMeetUrl(req.body?.submissionUrl);
+    const submission = await scheduleTransaction(async (tx) => {
+      const { assignment, submission: existingSubmission, active } = await getStudentAssignment(tx, id, userId);
+      if (!active) throw new AcademicHttpError(403, 'Chỉ học viên đang ở lớp mới có thể nộp bài.');
+      if (isGradedSubmission(existingSubmission)) {
+        throw new AcademicHttpError(409, 'Bài tập đã được chấm điểm nên không thể nộp lại.', { code: 'ALREADY_GRADED' });
+      }
+      if (!url.ok || (!contentText && !url.value)) {
+        throw new AcademicHttpError(400, 'Vui lòng nhập nội dung hoặc link nộp bài HTTP hoặc HTTPS.');
+      }
+      const submittedAt = new Date();
+      const late = submittedAt > assignment.dueAt;
+      if (late && !assignment.allowLate) throw new AcademicHttpError(409, 'Bài tập đã hết hạn và không nhận bài nộp muộn.');
+      const data = { contentText, submissionUrl: url.value, status: late ? 'LATE' : 'SUBMITTED', submittedAt };
+      return tx.assignmentSubmission.upsert({
+        where: { assignmentId_userId: { assignmentId: id, userId } },
+        create: { ...data, assignmentId: id, userId, scheduleId: assignment.scheduleId },
+        update: data,
+      });
+    }, true);
+    res.json({ success: true, submission });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
+  try {
+    const [today, now] = scheduleClock.format(new Date()).split(' ');
+    const { startDate, endDate } = req.query;
+    let rangeWindow: ReturnType<typeof getTimetableWindow> | undefined;
+    if (startDate !== undefined || endDate !== undefined) {
+      if (typeof startDate !== 'string' || typeof endDate !== 'string' ||
+          !isScheduleDate(startDate) || !isScheduleDate(endDate) || startDate > endDate) {
+        return res.status(400).json({ error: 'Vui lòng nhập khoảng ngày hợp lệ theo định dạng YYYY-MM-DD.' });
+      }
+      if (Date.parse(endDate) - Date.parse(startDate) >= 120 * SCHEDULE_DAY_MS) {
+        return res.status(400).json({ error: 'Chỉ có thể xem tối đa 120 ngày mỗi lần.' });
+      }
+      rangeWindow = getTimetableWindow(startDate, endDate);
+    }
+    const weekWindow = getWeekWindow(rangeWindow?.startDate ?? (getQueryString(req.query.weekStart) || today));
+    const window = rangeWindow ?? weekWindow;
+    const courseId = getQueryString(req.query.courseId);
+    const userId = res.locals.userId as string;
+    const data = await scheduleTransaction(async (tx) => {
+      const enrollments = await tx.enrollment.findMany({
+        where: { userId },
+        include: {
+          course: { select: { title: true, instructor: true, curriculum: true, lessons: true } },
+          sessionCompletions: verifiedSessionCompletions,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      const selectedEnrollments = courseId && courseId !== 'ALL'
+        ? enrollments.filter((enrollment) => enrollment.courseId === courseId)
+        : enrollments;
+      const assignedIds = [...new Set(selectedEnrollments.flatMap(parseScheduleIds))];
+      const [schedules, user, deadlines] = await Promise.all([
+        tx.schedule.findMany({ where: { id: { in: assignedIds } }, include: timetableInclude }),
+        tx.user.findUnique({ where: { id: userId }, select: { studentCode: true } }),
+        findStudentAssignments(tx, userId, selectedEnrollments, {
+          gte: new Date(window.startDate + 'T00:00:00+07:00'), lte: new Date(window.endDate + 'T23:59:59.999+07:00'),
+        }),
+      ]);
+      return { enrollments, selectedEnrollments, schedules, deadlines, studentCode: user?.studentCode ?? null };
+    });
+    const courses = data.enrollments.map((enrollment) => ({
+      courseId: enrollment.courseId, courseTitle: enrollment.course.title, instructor: enrollment.course.instructor,
+    }));
+    const schedulesById = new Map(data.schedules.map((schedule) => [schedule.id, schedule]));
+    const assignmentDeadlines = data.deadlines.map(({ submissions, schedule, ...assignment }) => {
+      const status = assignmentSubmissionStatus(assignment.dueAt, submissions[0]);
+      return {
+        id: assignment.id, assignmentId: assignment.id, scheduleId: assignment.scheduleId,
+        scheduleCode: schedule.code, scheduleName: schedule.name, courseId: assignment.courseId,
+        courseTitle: schedule.course.title, title: assignment.title, dueAt: assignment.dueAt,
+        ...localAssignmentDueAt(assignment.dueAt), status, submissionStatus: status,
+      };
+    });
+    const myClasses = data.selectedEnrollments.flatMap((enrollment) => parseScheduleIds(enrollment).flatMap((id) => {
+      const schedule = schedulesById.get(id);
+      if (!schedule || schedule.courseId !== enrollment.courseId || schedule.status === 'CANCELLED') return [];
+      return [{
+        enrollmentId: enrollment.id, courseId: enrollment.courseId, courseTitle: schedule.course.title,
+        scheduleId: id, code: schedule.code, name: schedule.name, scheduleCode: schedule.code, scheduleName: schedule.name,
+        instructor: schedule.instructorName || schedule.course.instructor,
+        startDate: schedule.startDate, endDate: schedule.endDate, days: schedule.days, time: schedule.time,
+        room: schedule.room, meetLink: schedule.isPublished ? schedule.meetLink : '',
+        isPublished: schedule.isPublished, sessionCount: schedule.sessions.length,
+        scheduleState: schedule.isPublished ? 'PUBLISHED' : hasScheduleShift(schedule) ? 'DRAFT' : 'UNSCHEDULED',
+        ...verifiedProgress(enrollment.sessionCompletions, enrollment.course, schedule),
+      }];
+    }));
     const assignedSchedules: TimetableSchedule[] = [];
     type CourseNotice = { enrollmentId: string; courseId: string; courseTitle: string; instructor: string };
     const unassignedCourses: (CourseNotice & { status: 'WAITING_CLASS' })[] = [];
     const unpublishedCourses: (CourseNotice & { scheduleCode: string; scheduleName: string; status: 'UNPUBLISHED_SCHEDULE' })[] = [];
 
-    for (const enrollment of enrollments) {
+    for (const enrollment of data.selectedEnrollments) {
       const notice = {
         enrollmentId: enrollment.id, courseId: enrollment.courseId,
         courseTitle: enrollment.course.title, instructor: enrollment.course.instructor,
       };
       let found = false;
       for (const id of parseScheduleIds(enrollment)) {
-        const schedule = publishedById.get(id);
-        if (schedule?.courseId === enrollment.courseId) {
+        const schedule = schedulesById.get(id);
+        if (!schedule || schedule.courseId !== enrollment.courseId || schedule.status === 'CANCELLED') continue;
+        if (schedule.isPublished) {
           assignedSchedules.push(schedule);
-          found = true;
-          continue;
+        } else {
+          unpublishedCourses.push({ ...notice, scheduleCode: schedule.code, scheduleName: schedule.name, status: 'UNPUBLISHED_SCHEDULE' });
         }
-        const draft = unpublishedById.get(id);
-        if (draft?.courseId === enrollment.courseId) {
-          unpublishedCourses.push({ ...notice, scheduleCode: draft.code, scheduleName: draft.name, status: 'UNPUBLISHED_SCHEDULE' });
-          found = true;
-        }
+        found = true;
       }
       if (!found) unassignedCourses.push({ ...notice, status: 'WAITING_CLASS' });
     }
 
     res.set('Cache-Control', 'private, no-store');
     res.json({
-      weekStart: weekWindow.weekStart, weekEnd: weekWindow.weekEnd, timezone: SCHEDULE_TIMEZONE, days: weekWindow.days,
-      sessions: buildWeeklyTimetableSessions(assignedSchedules, weekWindow, new Map()),
-      nextSession: getNextTimetableSession(assignedSchedules), unassignedCourses, unpublishedCourses,
+      weekStart: weekWindow.weekStart, weekEnd: weekWindow.weekEnd, ...window, timezone: SCHEDULE_TIMEZONE, today,
+      sessions: buildTimetableSessions(assignedSchedules, window, new Map()),
+      studentCode: data.studentCode, myClasses, assignmentDeadlines, courses, nextSession: getNextTimetableSession(assignedSchedules, today, now), unassignedCourses, unpublishedCourses,
     });
   } catch (err) {
     console.error('GET /api/academic/my-timetable error:', err);
-    res.status(500).json({ error: 'Không thể tải thời khóa biểu tuần của bạn.' });
+    res.status(500).json({ error: 'Không thể tải thời khóa biểu của bạn.' });
   }
 });
 
-app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
-  try {
-    if (res.locals.userRole !== 'ADMIN' && res.locals.userRole !== 'INSTRUCTOR') {
-      return res.status(403).json({
-        error: 'Lịch học do trung tâm sắp xếp. Nếu ca học hiện tại chưa phù hợp, vui lòng liên hệ trung tâm để được hỗ trợ xếp lịch mới.',
-      });
-    }
-    const { courseId, scheduleId, scheduleIds } = req.body;
-    const userId = res.locals.userId;
-    const cleanCourseId = String(courseId || '').trim();
-    if (!cleanCourseId) {
-      return res.status(400).json({ error: 'Thiếu mã khóa học.' });
-    }
-    
-    const enrollment = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId: cleanCourseId, userId } }});
-    let history = [];
-    try { history = JSON.parse(enrollment?.history || "[]"); } catch {}
-    
-    const rawIds = Array.isArray(scheduleIds) ? scheduleIds : (scheduleId ? [scheduleId] : []);
-    const idsToSave = Array.from(new Set(rawIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)));
-    const previousIds = new Set(parseScheduleIds(enrollment));
-
-    if (idsToSave.length > 0) {
-      const [targetSchedules, courseEnrollments] = await Promise.all([
-        prisma.schedule.findMany({
-          where: { id: { in: idsToSave }, courseId: cleanCourseId },
-        }),
-        prisma.enrollment.findMany({
-          where: { courseId: cleanCourseId },
-          select: { userId: true, registeredScheduleId: true, registeredScheduleIds: true },
-        }),
-      ]);
-
-      if (targetSchedules.length !== idsToSave.length) {
-        return res.status(400).json({ error: 'Một hoặc nhiều ca học không tồn tại trong khóa học này.' });
-      }
-
-      for (const s of targetSchedules) {
-        if (previousIds.has(s.id)) continue;
-        if (s.status === 'CANCELLED' || s.status === 'COMPLETED') {
-          return res.status(400).json({ error: `Ca học "${s.name}" hiện không mở đăng ký.` });
-        }
-        const currentCount = courseEnrollments.filter(
-          (enr) => enr.userId !== userId && parseScheduleIds(enr).includes(s.id)
-        ).length;
-        if (s.status === 'FULL' || currentCount >= (s.maxStudents || 30)) {
-          return res.status(409).json({ error: `Ca học "${s.name}" đã đủ sĩ số (${s.maxStudents || 30} học viên).` });
-        }
-      }
-    }
-    
-    history.push({
-      time: new Date().toISOString(),
-      action: `Đăng ký ${idsToSave.length} ca học`
-    });
-
-    const updated = await prisma.$transaction(async (tx) => {
-      await ensureStudentProfile(tx, userId);
-      return tx.enrollment.upsert({
-      where: {
-        courseId_userId: { courseId: cleanCourseId, userId }
-      },
-      update: {
-        registeredScheduleId: idsToSave[0] || null,
-        registeredScheduleIds: JSON.stringify(idsToSave),
-        history: JSON.stringify(history)
-      },
-      create: {
-        courseId: cleanCourseId,
-        userId,
-        completedCurriculumIndexes: "[]",
-        registeredScheduleId: idsToSave[0] || null,
-        registeredScheduleIds: JSON.stringify(idsToSave),
-        history: JSON.stringify(history)
-      }
-    });
-    });
-    
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    const userForNotif = await prisma.user.findUnique({ where: { id: userId } });
-    const courseForNotif = await prisma.course.findUnique({ where: { id: cleanCourseId } });
-    sendTelegramNotification(`<b>[ĐĂNG KÝ LỊCH HỌC]</b>\n👤 Học viên: ${userForNotif?.name} (${userForNotif?.email})\n📚 Khóa học: ${courseForNotif?.title}\n🕒 Thời gian đăng ký: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-    res.json({ success: true, enrollment: updated });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi cập nhật lịch học' });
-  }
+app.put('/api/enrollments/schedule', authenticateToken, (_req, res) => {
+  res.status(403).json({
+    error: 'Lịch học do trung tâm sắp xếp. Vui lòng liên hệ trung tâm nếu cần đổi ca học.',
+  });
 });
 
 // --- PAGES API ---
@@ -4617,8 +5767,6 @@ const PUBLIC_SETTING_KEYS = new Set([
   'momo_number',
   'momo_name',
   'momo_status',
-  'deposit_bonus_percent',
-  'deposit_bonus_min_amount',
   'contact_hotline',
   'contact_email',
   'contact_facebook',
@@ -4627,11 +5775,6 @@ const PUBLIC_SETTING_KEYS = new Set([
   'contact_map_iframe',
   'contact_address',
   'contact_working_hours',
-  'discount_HOC_VIEN',
-  'discount_DAI_LY_4',
-  'discount_DAI_LY_3',
-  'discount_DAI_LY_2',
-  'discount_DAI_LY_1',
   'login_title1',
   'login_title2',
   'login_subtitle',
@@ -4704,40 +5847,13 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (_req, res) =
       const notAdminFilter = { user: nonAdminRole };
       const todayFilter = { createdAt: { gte: today }, ...notAdminFilter };
 
-      const [totalUsers, balances, totalOrders, orders, enrollments, resourceOrders, revokeTxs, depositTxs] =
-        await Promise.all([
-          prisma.user.count(),
-          prisma.user.aggregate({ where: nonAdminRole, _sum: { balance: true } }),
-          prisma.order.count({ where: notAdminFilter }),
-          prisma.order.aggregate({
-            where: { ...todayFilter, status: { not: 'cancelled' } },
-            _sum: { totalNum: true },
-          }),
-          prisma.enrollment.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
-          prisma.resourceOrder.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
-          prisma.transaction.findMany({
-            where: { ...todayFilter, type: 'TRỪ TIỀN', desc: { startsWith: 'Admin thu hồi tiền' } },
-            select: { amount: true },
-          }),
-          prisma.transaction.findMany({
-            where: { type: 'CỘNG TIỀN', desc: { startsWith: 'Nạp tiền' } },
-            select: { amount: true },
-          }),
-        ]);
+      const [totalUsers, totalOrders, todayRevenue] = await Promise.all([
+        prisma.user.count(),
+        prisma.enrollment.count({ where: notAdminFilter }),
+        prisma.enrollment.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
+      ]);
 
-      const sumTransactionAmounts = (transactions: { amount: string }[]) =>
-        transactions.reduce((sum, { amount }) => sum + (parseInt(amount.replace(/[^\d]/g, ''), 10) || 0), 0);
-
-      return {
-        totalUsers,
-        totalBalances: balances._sum.balance ?? 0,
-        totalOrders,
-        todayIncome: (orders._sum.totalNum ?? 0)
-          + (enrollments._sum.totalAmount ?? 0)
-          + (resourceOrders._sum.totalAmount ?? 0)
-          + sumTransactionAmounts(revokeTxs),
-        totalDeposited: sumTransactionAmounts(depositTxs),
-      };
+      return { totalUsers, totalOrders, todayIncome: todayRevenue._sum.totalAmount ?? 0 };
     });
 
     res.vary('Authorization');
@@ -4769,7 +5885,8 @@ app.get('/api/posts/:id', async (req, res) => {
   try {
     const id = String(req.params.id);
     const post = await (prisma as any).post.findUnique({ where: { id } });
-    if (!post) return res.status(404).json({ error: 'Not found' });
+    // Bản nháp không công khai; admin xem qua /api/admin/posts.
+    if (!post || post.status !== 'Công khai') return res.status(404).json({ error: 'Not found' });
     
     // Increment views
     const updated = await (prisma as any).post.update({
@@ -4863,6 +5980,12 @@ app.get('/api/notifications', optionalAuthenticateToken, async (req, res) => {
       const [items, total] = await Promise.all([
         prisma.notification.findMany({
           where,
+          include: userId
+            ? {
+                recipients: { where: { userId }, select: { readAt: true } },
+                reads: { where: { userId }, select: { readAt: true } },
+              }
+            : undefined,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: pagination.skip,
           take: limit,
@@ -4870,11 +5993,137 @@ app.get('/api/notifications', optionalAuthenticateToken, async (req, res) => {
         hasPage ? prisma.notification.count({ where }) : 0,
       ]);
 
-      return hasPage ? pageResponse(items, pagination, total) : items;
+      const shaped = items.map((row: any) => {
+        const { recipients, reads, ...base } = row;
+        if (!userId) return base;
+        const readAt = reads?.[0]?.readAt ?? recipients?.[0]?.readAt ?? null;
+        return { ...base, readAt, isRead: Boolean(readAt) };
+      });
+
+      return hasPage ? pageResponse(shaped, pagination, total) : shaped;
     });
     res.json(notifications);
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// --- TRẠNG THÁI ĐÃ ĐỌC / CHƯA ĐỌC THÔNG BÁO (BƯỚC 4) ---
+function visibleNotificationsWhere(userId: string): Prisma.NotificationWhereInput {
+  const publicNotifications: Prisma.NotificationWhereInput = {
+    type: { not: ENROLLMENT_NOTIFICATION_TYPE },
+    recipients: { none: {} },
+  };
+  return { OR: [publicNotifications, { recipients: { some: { userId } } }] };
+}
+
+async function countUnreadNotifications(userId: string): Promise<number> {
+  return prisma.notification.count({
+    where: {
+      AND: [
+        visibleNotificationsWhere(userId),
+        { reads: { none: { userId } } },
+        { NOT: { recipients: { some: { userId, readAt: { not: null } } } } },
+      ],
+    },
+  });
+}
+
+app.get('/api/my/notifications', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const limit = parseLimit(req.query.limit, 50, 100);
+    const where = visibleNotificationsWhere(userId);
+    const [rows, total, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where,
+        include: {
+          recipients: { where: { userId }, select: { readAt: true } },
+          reads: { where: { userId }, select: { readAt: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+      }),
+      prisma.notification.count({ where }),
+      countUnreadNotifications(userId),
+    ]);
+    const items = rows.map(({ recipients, reads, ...base }) => {
+      const readAt = reads[0]?.readAt ?? recipients[0]?.readAt ?? null;
+      return { ...base, readAt, isRead: Boolean(readAt) };
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ items, unreadCount, total });
+  } catch (err) {
+    console.error('GET /api/my/notifications error:', err);
+    res.status(500).json({ error: 'Không tải được thông báo.' });
+  }
+});
+
+app.post('/api/my/notifications/:id/read', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const notificationId = String(req.params.id);
+    const found = await prisma.notification.findFirst({
+      where: { AND: [{ id: notificationId }, visibleNotificationsWhere(userId)] },
+      select: { id: true },
+    });
+    if (!found) return res.status(404).json({ error: 'Không tìm thấy thông báo.' });
+
+    const readAt = new Date();
+    await prisma.$transaction([
+      prisma.notificationRead.upsert({
+        where: { notificationId_userId: { notificationId, userId } },
+        create: { notificationId, userId, readAt },
+        update: { readAt },
+      }),
+      prisma.userNotification.updateMany({
+        where: { notificationId, userId, readAt: null },
+        data: { readAt },
+      }),
+    ]);
+    notificationsCache.clear();
+    const unreadCount = await countUnreadNotifications(userId);
+    res.json({ success: true, notificationId, readAt, unreadCount });
+  } catch (err) {
+    console.error('POST /api/my/notifications/:id/read error:', err);
+    res.status(500).json({ error: 'Không đánh dấu được thông báo đã đọc.' });
+  }
+});
+
+app.post('/api/my/notifications/read-all', authenticateToken, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const unread = await prisma.notification.findMany({
+      where: {
+        AND: [
+          visibleNotificationsWhere(userId),
+          { reads: { none: { userId } } },
+          { NOT: { recipients: { some: { userId, readAt: { not: null } } } } },
+        ],
+      },
+      select: { id: true },
+    });
+    const readAt = new Date();
+    if (unread.length > 0) {
+      await prisma.$transaction([
+        ...unread.map((n) =>
+          prisma.notificationRead.upsert({
+            where: { notificationId_userId: { notificationId: n.id, userId } },
+            create: { notificationId: n.id, userId, readAt },
+            update: { readAt },
+          })
+        ),
+        prisma.userNotification.updateMany({
+          where: { userId, readAt: null },
+          data: { readAt },
+        }),
+      ]);
+    }
+    notificationsCache.clear();
+    res.json({ success: true, markedCount: unread.length, unreadCount: 0 });
+  } catch (err) {
+    console.error('POST /api/my/notifications/read-all error:', err);
+    res.status(500).json({ error: 'Không thể đánh dấu tất cả thông báo đã đọc.' });
   }
 });
 
@@ -4908,36 +6157,46 @@ app.delete('/api/admin/notifications/:id', authenticateToken, requireAdmin, asyn
 
 // --- VOUCHER APIs ---
 
+function evaluateVoucher(
+  voucher: Prisma.VoucherGetPayload<object> | null, orderTotal: number, applicableType?: string, itemId?: string,
+): { error: string } | { discountAmount: number } {
+  if (!voucher || !voucher.isActive) return { error: 'Mã giảm giá không tồn tại hoặc đã bị khóa.' };
+  if (voucher.validFrom > new Date()) return { error: 'Mã giảm giá chưa đến thời gian sử dụng.' };
+  if (voucher.validTo < new Date()) return { error: 'Mã giảm giá đã hết hạn.' };
+  if (voucher.usageLimit && voucher.usedCount >= voucher.usageLimit) return { error: 'Mã giảm giá đã hết lượt.' };
+  if (voucher.minOrderValue && orderTotal < voucher.minOrderValue) return { error: `Đơn hàng tối thiểu để áp dụng mã này là ${voucher.minOrderValue}đ.` };
+  
+  if (voucher.applicableTo.startsWith('SPECIFIC:')) {
+    const allowedIds = voucher.applicableTo.replace('SPECIFIC:', '').split(',');
+    if (!itemId || !allowedIds.includes(itemId)) {
+      return { error: 'Mã giảm giá này không áp dụng cho sản phẩm/dịch vụ này.' };
+    }
+  } else if (voucher.applicableTo !== 'ALL' && applicableType && voucher.applicableTo !== applicableType) {
+    return { error: 'Mã giảm giá này không áp dụng cho loại sản phẩm này.' };
+  }
+
+  let discountAmount = 0;
+  if (voucher.discountType === 'PERCENT') {
+    discountAmount = (orderTotal * voucher.discountValue) / 100;
+    if (voucher.maxDiscount && discountAmount > voucher.maxDiscount) {
+      discountAmount = voucher.maxDiscount;
+    }
+  } else {
+    discountAmount = voucher.discountValue;
+  }
+  
+  if (discountAmount > orderTotal) discountAmount = orderTotal; // Don't discount more than total
+
+  return { discountAmount };
+}
+
 app.post('/api/vouchers/apply', authenticateToken, async (req, res) => {
   try {
-    const { code, orderTotal, applicableType, itemId } = req.body; // applicableType e.g., 'SERVICES' or 'COURSES'
+    const { code, orderTotal, applicableType, itemId } = req.body; // applicableType e.g., 'COURSES'
     const voucher = await prisma.voucher.findUnique({ where: { code } });
-    if (!voucher || !voucher.isActive) return res.status(400).json({ error: 'Mã giảm giá không tồn tại hoặc đã bị khóa.' });
-    if (voucher.validFrom > new Date()) return res.status(400).json({ error: 'Mã giảm giá chưa đến thời gian sử dụng.' });
-    if (voucher.validTo < new Date()) return res.status(400).json({ error: 'Mã giảm giá đã hết hạn.' });
-    if (voucher.usageLimit && voucher.usedCount >= voucher.usageLimit) return res.status(400).json({ error: 'Mã giảm giá đã hết lượt.' });
-    if (voucher.minOrderValue && orderTotal < voucher.minOrderValue) return res.status(400).json({ error: `Đơn hàng tối thiểu để áp dụng mã này là ${voucher.minOrderValue}đ.` });
-    
-    if (voucher.applicableTo.startsWith('SPECIFIC:')) {
-      const allowedIds = voucher.applicableTo.replace('SPECIFIC:', '').split(',');
-      if (!itemId || !allowedIds.includes(itemId)) {
-        return res.status(400).json({ error: 'Mã giảm giá này không áp dụng cho sản phẩm/dịch vụ này.' });
-      }
-    } else if (voucher.applicableTo !== 'ALL' && applicableType && voucher.applicableTo !== applicableType) {
-      return res.status(400).json({ error: 'Mã giảm giá này không áp dụng cho loại sản phẩm này.' });
-    }
-
-    let discountAmount = 0;
-    if (voucher.discountType === 'PERCENT') {
-      discountAmount = (orderTotal * voucher.discountValue) / 100;
-      if (voucher.maxDiscount && discountAmount > voucher.maxDiscount) {
-        discountAmount = voucher.maxDiscount;
-      }
-    } else {
-      discountAmount = voucher.discountValue;
-    }
-    
-    if (discountAmount > orderTotal) discountAmount = orderTotal; // Don't discount more than total
+    const checked = evaluateVoucher(voucher, orderTotal, applicableType, itemId);
+    if ('error' in checked) return res.status(400).json({ error: checked.error });
+    const { discountAmount } = checked;
 
     res.json({ success: true, discountAmount, voucher });
   } catch (err) {
@@ -4991,431 +6250,25 @@ app.delete('/api/admin/vouchers/:id', authenticateToken, requireAdmin, async (re
   }
 });
 
-
-// --- RESOURCES API (ADMIN) ---
-// --- ADMIN RESOURCE ORDERS & REVOKE ---
-app.get('/api/admin/resource-orders', authenticateToken, requireAdminOrTechnician, async (req, res) => {
-  try {
-    const role = res.locals.userRole;
-    let orders = await prisma.resourceOrder.findMany({
-      include: {
-        user: { select: { email: true } },
-        resource: { select: { name: true, category: true, type: true } },
-        variant: { select: { name: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    
-    if (role === 'TECHNICIAN') {
-      orders = orders.map((o: any) => ({ ...o, totalAmount: 0, totalImportAmount: 0 }));
-    }
-    
-    res.json(orders);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-app.post('/api/admin/resource-orders/:id/revoke', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const { refund } = req.body;
-    
-    const order = await prisma.resourceOrder.findUnique({
-      where: { id },
-      include: { user: true, variant: true, resource: true }
-    });
-    
-    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
-    
-    // 1. Add data back to stock
-    if (order.deliveredData) {
-      if (order.variantId && order.variant) {
-        const newStock = (order.variant.stockData ? order.variant.stockData + '\n' : '') + order.deliveredData;
-        await prisma.resourceVariant.update({
-          where: { id: order.variantId },
-          data: { 
-            stockData: newStock,
-            soldCount: { decrement: order.quantity }
-          }
-        });
-      } else if (order.resourceId && order.resource) {
-        const newStock = (order.resource.stockData ? order.resource.stockData + '\n' : '') + order.deliveredData;
-        await prisma.resource.update({
-          where: { id: order.resourceId },
-          data: { 
-            stockData: newStock,
-            soldCount: { decrement: order.quantity }
-          }
-        });
-      }
-    }
-    
-    // 2. Process refund if needed
-    if (refund && order.totalAmount > 0) {
-      const user = await prisma.user.findUnique({ where: { id: order.userId } });
-      const newBalance = (user?.balance || 0) + order.totalAmount;
-      
-      await prisma.user.update({
-        where: { id: order.userId },
-        data: { balance: newBalance }
-      });
-      
-      invalidateAdminStatsCache();
-      const trxId = `#TRX-${Math.floor(10000 + Math.random() * 90000)}`;
-      await prisma.transaction.create({
-        data: {
-          id: trxId,
-          userId: order.userId,
-          type: 'HOÀN TIỀN',
-          amount: `+${new Intl.NumberFormat('vi-VN').format(order.totalAmount)} đ`,
-          balance: `${new Intl.NumberFormat('vi-VN').format(newBalance)} đ`,
-          desc: `Hoàn tiền thu hồi đơn tài nguyên ${order.id}`,
-          typeClass: 'bg-green-500/20 text-green-400'
-        }
-      });
-    }
-    
-    // 3. Delete order
-    await prisma.resourceOrder.delete({ where: { id: order.id } });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi thu hồi sản phẩm' });
-  }
-});
-
-app.get('/api/admin/resources', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const resources = await prisma.resource.findMany({ include: { variants: true }, orderBy: { createdAt: 'desc' } });
-    res.json(resources);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tải danh sách tài nguyên' });
-  }
-});
-
-app.post('/api/admin/resources', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { name, category, iconPlatform, description, type, thumbnail, status, variants } = req.body;
-    let minPrice = 0;
-    if (variants && variants.length > 0) {
-      minPrice = Math.min(...variants.map((v: any) => Number(v.price) || 0));
-    }
-    const resource = await prisma.resource.create({
-      data: { 
-        name, category: category || 'Khác', iconPlatform, description, price: minPrice, type, thumbnail, status,
-        variants: variants ? {
-          create: variants.map((v: any) => ({
-            name: v.name || 'Mặc định',
-            importPrice: Number(v.importPrice) || 0,
-            price: Number(v.price) || 0,
-            stockData: v.stockData || ''
-          }))
-        } : undefined
-      },
-      include: { variants: true }
-    });
-    res.json(resource);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tạo tài nguyên' });
-  }
-});
-
-app.put('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { name, category, iconPlatform, description, type, thumbnail, status, variants } = req.body;
-    
-    let minPrice = 0;
-    if (variants && variants.length > 0) {
-      minPrice = Math.min(...variants.map((v: any) => Number(v.price) || 0));
-    }
-
-    // Better approach: Update existing, create new, delete missing to preserve ID and soldCount
-    const resource = await (prisma as any).$transaction(async (tx: any) => {
-      await tx.resource.update({
-        where: { id: String(req.params.id) },
-        data: { name, category: category || 'Khác', iconPlatform, description, price: minPrice, type, thumbnail, status }
-      });
-
-      if (variants) {
-        const existingVariants = await tx.resourceVariant.findMany({ where: { resourceId: req.params.id } });
-        const existingIds = existingVariants.map((v: any) => v.id);
-        const incomingIds = variants.map((v: any) => v.id).filter(Boolean);
-
-        const toDelete = existingIds.filter((id: string) => !incomingIds.includes(id));
-        if (toDelete.length > 0) {
-          await tx.resourceVariant.deleteMany({ where: { id: { in: toDelete } } });
-        }
-
-        for (const v of variants) {
-          if (v.id && existingIds.includes(v.id)) {
-            await tx.resourceVariant.update({
-              where: { id: v.id },
-              data: {
-                name: v.name || 'Mặc định',
-                importPrice: Number(v.importPrice) || 0,
-                price: Number(v.price) || 0,
-                stockData: v.stockData || ''
-              }
-            });
-          } else {
-            await tx.resourceVariant.create({
-              data: {
-                resourceId: req.params.id,
-                name: v.name || 'Mặc định',
-                importPrice: Number(v.importPrice) || 0,
-                price: Number(v.price) || 0,
-                stockData: v.stockData || '',
-                soldCount: 0
-              }
-            });
-          }
-        }
-      }
-
-      return await tx.resource.findUnique({
-        where: { id: String(req.params.id) },
-        include: { variants: true }
-      });
-    });
-    res.json(resource);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi cập nhật tài nguyên' });
-  }
-});
-
-app.delete('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const resourceId = String(req.params.id);
-    await prisma.resourceOrder.deleteMany({ where: { resourceId } });
-    invalidateAdminStatsCache();
-    const variants = await prisma.resourceVariant.findMany({ where: { resourceId } });
-    const variantIds = variants.map((v: any) => v.id);
-    await prisma.agencyDiscount.deleteMany({ where: { itemType: 'RESOURCE', itemId: { in: [resourceId, ...variantIds] } } });
-    await prisma.resourceVariant.deleteMany({ where: { resourceId } });
-    await prisma.resource.delete({ where: { id: resourceId } });
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi xóa tài nguyên' });
-  }
-});
-
-// --- RESOURCES API (CLIENT) ---
-app.get('/api/resources', async (req, res) => {
-  try {
-    const resources = await prisma.resource.findMany({
-      where: { status: 'active' },
-      include: { variants: true },
-      orderBy: { createdAt: 'desc' }
-    });
-    const safeResources = resources.map(r => {
-      const { stockData, variants, ...rest } = r;
-      const safeVariants = (variants || []).map((v: any) => {
-        const { stockData: vStockData, ...vRest } = v;
-        let vStockCount = 0;
-        if (r.type === 'ACCOUNT' && vStockData) {
-          vStockCount = vStockData.split(/\n|\r?\n/).filter((l: string) => l.trim().length > 0).length;
-        }
-        return { ...vRest, stockCount: vStockCount };
-      });
-      return { ...rest, variants: safeVariants };
-    });
-    res.json(safeResources);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tải tài nguyên' });
-  }
-});
-
-app.get('/api/resources/my-orders', authenticateToken, async (req, res) => {
-  try {
-    const orders = await prisma.resourceOrder.findMany({
-      where: { userId: res.locals.userId },
-      include: { resource: { select: { name: true, type: true, iconPlatform: true } } },
-      orderBy: { createdAt: 'desc' }
-    });
-    res.json(orders);
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi tải lịch sử mua' });
-  }
-});
-
-
-app.post('/api/resources/:id/buy', authenticateToken, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    let { quantity = 1, voucherCode, discount = 0, variantId } = req.body;
-    const userId = res.locals.userId;
-
-    // Strict numeric validation
-    quantity = Number(quantity);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-       return res.status(400).json({ error: 'Số lượng không hợp lệ' });
-    }
-
-    await prisma.$transaction(async (tx) => {
-      const resource = await tx.resource.findUnique({ where: { id } });
-      if (!resource || resource.status !== 'active') throw new Error('Tài nguyên không tồn tại hoặc đã ngừng bán');
-
-      const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error('Không tìm thấy user');
-
-      let deliveredData = '';
-      let actualPrice = 0;
-      let importPrice = 0;
-
-      if (resource.type === 'ACCOUNT') {
-        if (!variantId) throw new Error('Vui lòng chọn phân loại');
-        const variant = await tx.resourceVariant.findUnique({ where: { id: variantId } });
-        if (!variant || variant.resourceId !== id) throw new Error('Phân loại không hợp lệ');
-        importPrice = variant.importPrice;
-
-        const lines = variant.stockData.split(/\n|\r?\n/).filter((l: string) => l.trim().length > 0);
-        if (lines.length < quantity) throw new Error(`Kho chỉ còn ${lines.length} sản phẩm`);
-
-        const takenLines = lines.slice(0, quantity);
-        deliveredData = takenLines.join('\n');
-        const remainingStock = lines.slice(quantity).join('\n');
-
-        await tx.resourceVariant.update({
-          where: { id: variantId },
-          data: { stockData: remainingStock, soldCount: variant.soldCount + quantity }
-        });
-        
-        actualPrice = variant.price * quantity;
-      } else {
-        // LINK/FILE: no stock deduction, no variant required
-        deliveredData = resource.stockData || '';
-        if (variantId) {
-          const variant = await tx.resourceVariant.findUnique({ where: { id: variantId } });
-          if (variant) {
-            importPrice = variant.importPrice;
-            actualPrice = variant.price * quantity;
-            await tx.resourceVariant.update({
-              where: { id: variantId },
-              data: { soldCount: variant.soldCount + quantity }
-            });
-          } else {
-            actualPrice = resource.price * quantity;
-          }
-        } else {
-          actualPrice = resource.price * quantity;
-        }
-      }
-
-      // 1. Apply Agency Discount or Fallback Global Discount
-      let maxPercent = -1;
-      if (user.role === 'ADMIN') {
-        maxPercent = 100;
-      } else {
-        if (user.agencyLevel > 0) {
-          const agencyDiscount = await tx.agencyDiscount.findFirst({
-            where: { agencyLevel: user.agencyLevel, itemType: 'RESOURCE', itemId: { in: [resource.id, 'ALL', ...(variantId ? [variantId] : [])] } },
-            orderBy: { discountPercent: 'desc' }
-          });
-          if (agencyDiscount) {
-            maxPercent = agencyDiscount.discountPercent;
-          }
-        }
-
-        if (maxPercent === -1) {
-          const globalDiscountSetting = await tx.setting.findUnique({ where: { key: `discount_${user.role}` } });
-          if (globalDiscountSetting) {
-            maxPercent = parseFloat(globalDiscountSetting.value) || 0;
-          } else {
-            maxPercent = 0;
-          }
-        }
-      }
-
-      if (maxPercent > 0) {
-        actualPrice = Math.max(0, actualPrice * (1 - maxPercent / 100));
-      }
-
-      // 2. Apply Voucher
-      actualPrice = Math.max(0, actualPrice - (discount || 0));
-      
-      // Update Voucher Usage if present
-      if (voucherCode) {
-         const voucher = await tx.voucher.findUnique({ where: { code: voucherCode } });
-         if (voucher) {
-            await tx.voucher.update({
-               where: { code: voucherCode },
-               data: { usedCount: voucher.usedCount + 1 }
-            });
-         }
-      }
-
-      if (actualPrice > 0 && user.balance < actualPrice) {
-        throw new Error('Số dư không đủ. Vui lòng nạp thêm tiền.');
-      }
-
-      // Deduct balance
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: user.balance - actualPrice }
-      });
-
-      const orderId = `#RSC-${Math.floor(1000 + Math.random() * 9000)}`;
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-
-      await tx.transaction.create({
-        data: {
-          id: orderId,
-          userId,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(actualPrice)} đ`,
-          balance: `${fmt(user.balance - actualPrice)} đ`,
-          desc: `Mua tài nguyên: ${resource.name} x${quantity}`,
-          typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-        }
-      });
-
-      
-      
-      const v = variantId ? await tx.resourceVariant.findUnique({ where: { id: variantId } }) : null;
-      const resourceDisplayName = v ? `${resource.name} (${v.name})` : resource.name;
-      // Send Telegram Notification
-      sendTelegramNotification(`<b>[MUA TÀI NGUYÊN]</b>\n👤 Người mua: ${user.name} (${user.email})\n📦 Tài nguyên: ${resourceDisplayName}\n🔢 Số lượng: ${quantity}\n💰 Tổng tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-    
-
-      await tx.resourceOrder.create({
-        data: {
-          id: orderId,
-          resourceId: id,
-          variantId: variantId || null,
-          userId,
-          quantity,
-          totalAmount: actualPrice,
-          totalImportAmount: importPrice * quantity,
-          deliveredData
-        }
-      });
-    });
-
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
 app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const { courseId, completedIndexes } = req.body;
-    let userId = res.locals.userId;
-    
-    // If the caller provides a userId and they are an ADMIN/INSTRUCTOR, allow them to update other users
-    if (req.body.userId && req.body.userId !== userId) {
-      const caller = await (prisma as any).user.findUnique({ where: { id: userId } });
-      if (caller && (caller.role === 'ADMIN' || caller.role === 'INSTRUCTOR')) {
-        userId = req.body.userId;
-      }
+    const callerId = res.locals.userId as string;
+    const { courseId, completedIndexes, userId = callerId } = req.body || {};
+    const denied = { error: 'Tiến độ học tập do giảng viên phụ trách xác nhận. Học viên không thể tự cập nhật tiến độ.' };
+    const caller = await prisma.user.findUnique({ where: { id: callerId }, select: { role: true } });
+    if (caller?.role !== 'ADMIN' && caller?.role !== 'INSTRUCTOR') return res.status(403).json(denied);
+    if (caller.role === 'INSTRUCTOR') {
+      const scope = await instructorScope(callerId);
+      const target = typeof courseId === 'string' && typeof userId === 'string'
+        ? await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } })
+        : null;
+      if (!(target ? scope.sees(target) : scope.owned.has(courseId))) return res.status(403).json(denied);
     }
-    
-    const updated = await (prisma as any).enrollment.update({
+    if (typeof courseId !== 'string' || typeof userId !== 'string' || !Array.isArray(completedIndexes)) {
+      return res.status(400).json({ error: 'Thông tin ghi danh hoặc danh sách nội dung không hợp lệ.' });
+    }
+
+    const updated = await prisma.enrollment.update({
       where: { courseId_userId: { courseId, userId } },
       data: {
         completedCurriculumIndexes: JSON.stringify(completedIndexes)
@@ -5429,118 +6282,26 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
 });
 
 
-app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res: Response) => {
-  try {
-    const id = String(req.params.id);
-    const { discount = 0 } = req.body; // Frontend sends voucher discount in 'discount'
-    const userId = res.locals.userId;
-
-    await (prisma as any).$transaction(async (tx: any) => {
-      const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error('User not found');
-
-      const course = await tx.course.findUnique({ where: { id } });
-      if (!course) throw new Error('Khóa học không tồn tại');
-
-      const existing = await tx.enrollment.findUnique({
-        where: { courseId_userId: { courseId: id, userId } }
-      });
-      if (existing) throw new Error('Bạn đã mua khóa học này rồi');
-
-      let actualPrice = course.salePrice !== null ? course.salePrice : course.price;
-
-      // 1. Apply Agency Discount FIRST (matching frontend)
-      if (user.role === 'ADMIN') {
-        actualPrice = 0;
-      } else if (user.agencyLevel > 0) {
-        const agencyDiscount = await tx.agencyDiscount.findFirst({
-          where: { agencyLevel: user.agencyLevel, itemType: 'COURSE', itemId: { in: [course.id, 'ALL'] } },
-          orderBy: { discountPercent: 'desc' }
-        });
-        if (agencyDiscount) {
-          actualPrice = Math.max(0, actualPrice * (1 - agencyDiscount.discountPercent / 100));
-        }
-      }
-
-      // 2. Apply Voucher (passed as discount amount from frontend)
-      actualPrice = Math.max(0, actualPrice - (discount || 0));
-
-      if (actualPrice > 0 && user.balance < actualPrice) {
-        throw new Error('Số dư không đủ. Vui lòng nạp thêm tiền.');
-      }
-
-      // Deduct balance
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: user.balance - actualPrice }
-      });
-
-      const orderId = `#CRS-${Math.floor(1000 + Math.random() * 9000)}`;
-      const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-
-      await tx.transaction.create({
-        data: {
-          id: orderId,
-          userId,
-          type: 'TRỪ TIỀN',
-          amount: `-${fmt(actualPrice)} đ`,
-          balance: `${fmt(user.balance - actualPrice)} đ`,
-          desc: `Mua khóa học: ${course.title}`,
-          typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-        }
-      });
-
-      
-      // Send Telegram Notification
-      sendTelegramNotification(`<b>[MUA KHÓA HỌC]</b>\n👤 Người mua: ${user.name} (${user.email})\n📘 Khóa học: ${course.title}\n💰 Số tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-      await ensureStudentProfile(tx, userId);
-      await tx.enrollment.create({
-        data: {
-          courseId: id,
-          userId,
-          completedCurriculumIndexes: '[]',
-          totalAmount: actualPrice,
-          totalImportAmount: 0 // Optional: if courses have import cost
-        }
-      });
-      // Increment students count
-      let currentStudents = parseInt(course.students);
-      if (isNaN(currentStudents)) currentStudents = 0;
-      await tx.course.update({
-        where: { id },
-        data: { students: (currentStudents + 1).toString() }
-      });
-
-    });
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    publicCoursesCache.clear();
-
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(400).json({ success: false, error: err.message });
-  }
+app.post('/api/courses/:id/enroll', authenticateToken, (_req, res) => {
+  res.status(403).json(orderRequired);
 });
-
-
 
 const newsletterLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Qu? nhi?u y?u c?u ??ng k?. Vui l?ng th? l?i sau 15 ph?t.' },
+  message: { error: 'Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau 15 phút.' },
 });
 
 app.post('/api/newsletter/subscribe', newsletterLimiter, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const emailPattern = /^[a-z0-9_+%'-]+(?:\.[a-z0-9_+%'-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
   if (email.length > 254 || email.indexOf('@') > 64 || !emailPattern.test(email)) {
-    return res.status(400).json({ error: 'Vui l?ng nh?p ??a ch? Gmail h?p l?.' });
+    return res.status(400).json({ error: 'Vui lòng nhập địa chỉ Gmail hợp lệ.' });
   }
 
-  const subject = '??ng k? nh?n l?ch khai gi?ng';
+  const subject = 'Đăng ký nhận lịch khai giảng';
   try {
     // SupportTicket is the contact-message store in both Prisma schemas.
     const existing = await prisma.$queryRaw<Array<{ id: string }>>`
@@ -5556,10 +6317,10 @@ app.post('/api/newsletter/subscribe', newsletterLimiter, async (req, res) => {
         await prisma.supportTicket.create({
           data: {
             id,
-            name: 'H?c vi?n quan t?m',
+            name: 'Học viên quan tâm',
             email,
             subject,
-            message: '??ng k? nh?n th?ng b?o l?ch khai gi?ng m?i qua Gmail.',
+            message: 'Đăng ký nhận thông báo lịch khai giảng mới qua Gmail.',
           },
         });
       } catch (err) {
@@ -5572,7 +6333,7 @@ app.post('/api/newsletter/subscribe', newsletterLimiter, async (req, res) => {
       return res.status(200).json({
         success: true,
         alreadySubscribed: true,
-        message: 'Email n?y ?? ??ng k? nh?n l?ch khai gi?ng tr??c ??.',
+        message: 'Email này đã đăng ký nhận lịch khai giảng trước đó.',
       });
     }
 
@@ -5581,27 +6342,27 @@ app.post('/api/newsletter/subscribe', newsletterLimiter, async (req, res) => {
         await transporter.sendMail({
           from: { name: 'TQ ACADEMY', address: smtpEmail },
           to: email,
-          subject: '[TQ ACADEMY] X?c nh?n ??ng k? nh?n l?ch khai gi?ng',
+          subject: '[TQ ACADEMY] Xác nhận đăng ký nhận lịch khai giảng',
           html: buildTqAcademyEmailHtml({
-            badge: 'L?CH KHAI GI?NG',
-            title: '??ng k? nh?n l?ch khai gi?ng th?nh c?ng',
-            preheader: 'B?n s? nh?n ???c th?ng b?o l?ch khai gi?ng m?i t? TQ Academy.',
-            paragraphs: ['TQ Academy ?? ghi nh?n ??ng k? c?a b?n. Ch?ng t?i s? g?i th?ng b?o khi c? l?ch khai gi?ng m?i.'],
+            badge: 'LỊCH KHAI GIẢNG',
+            title: 'Đăng ký nhận lịch khai giảng thành công',
+            preheader: 'Bạn sẽ nhận được thông báo lịch khai giảng mới từ TQ Academy.',
+            paragraphs: ['TQ Academy đã ghi nhận đăng ký của bạn. Chúng tôi sẽ gửi thông báo khi có lịch khai giảng mới.'],
           }),
         });
       } catch {
-        console.error('Kh?ng th? g?i email x?c nh?n ??ng k? l?ch khai gi?ng.');
+        console.error('Không thể gửi email xác nhận đăng ký lịch khai giảng.');
       }
     }
 
     return res.status(201).json({
       success: true,
       alreadySubscribed: false,
-      message: '?? ??ng k? nh?n th?ng b?o l?ch khai gi?ng m?i qua Gmail!',
+      message: 'Đã đăng ký nhận thông báo lịch khai giảng mới qua Gmail!',
     });
   } catch (err) {
     console.error('POST /api/newsletter/subscribe error:', err);
-    return res.status(500).json({ error: 'Kh?ng th? ??ng k? nh?n l?ch khai gi?ng.' });
+    return res.status(500).json({ error: 'Không thể đăng ký nhận lịch khai giảng.' });
   }
 });
 
@@ -5755,124 +6516,6 @@ app.delete('/api/admin/support-tickets/:id', authenticateToken, requireAdmin, as
 
 import cron from 'node-cron';
 
-// Cron job đồng bộ đơn hàng từ Subgiare/1dg (chạy mỗi 15 phút khi chạy server dài hạn)
-if (!process.env.VERCEL) {
-cron.schedule('*/15 * * * *', async () => {
-  try {
-    console.log('[CRON] Starting order sync with API providers...');
-    
-    // Tìm các đơn hàng đang xử lý và có apiOrderId
-    const orders = await prisma.order.findMany({
-      where: {
-        status: { in: ['processing', 'running'] },
-        apiProvider: { not: '' },
-        apiOrderId: { not: null }
-      }
-    });
-
-    if (orders.length === 0) return;
-
-    const settings = await prisma.setting.findMany({
-      where: { key: { in: ['subgiare_api_key', 'subgiare_api_url', '1dg_api_key', '1dg_api_url'] } }
-    });
-    const sMap = settings.reduce((acc: any, s: any) => ({...acc, [s.key]: s.value}), {});
-
-    for (const order of orders) {
-      try {
-        let apiUrl = '';
-        let apiToken = '';
-        
-        if (order.apiProvider === 'subgiare') {
-          apiUrl = sMap['subgiare_api_url'] || 'https://subgiare.vn/api/order';
-          apiToken = sMap['subgiare_api_key'] || '';
-        } else if (order.apiProvider === '1dg') {
-          apiUrl = sMap['1dg_api_url'] || 'https://1dg.me/api/v2';
-          apiToken = sMap['1dg_api_key'] || '';
-        }
-
-        if (!apiToken || !apiUrl) continue;
-
-        const formData = new URLSearchParams();
-        formData.append('key', apiToken);
-        formData.append('action', 'status');
-        formData.append('order', order.apiOrderId!);
-
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          body: formData
-        });
-        
-        const data = await res.json();
-        if (data.status === 'error' || data.error) {
-          console.log(`[CRON] Error syncing ${order.id} from ${order.apiProvider}:`, data);
-          continue;
-        }
-
-        // data format for single order usually: { "status": "Completed", "remains": 0, "start_count": 0, "currency": "VND" }
-        // or { "charge": "0.27819", "start_count": "3572", "status": "Partial", "remains": "157", "currency": "USD" }
-        
-        if (data && data.status) {
-          const providerStatus = data.status.toLowerCase();
-          let newStatus = order.status;
-          
-          if (providerStatus === 'completed' || providerStatus === 'success') newStatus = 'completed';
-          else if (providerStatus === 'processing' || providerStatus === 'in progress') newStatus = 'running';
-          else if (providerStatus === 'partial') newStatus = 'completed'; // Partially completed is still closed
-          else if (providerStatus === 'canceled' || providerStatus === 'cancelled') newStatus = 'cancelled';
-          else if (providerStatus === 'refunded') newStatus = 'cancelled'; // If refunded, we treat as cancelled
-          
-          let updateData: any = {};
-          if (newStatus !== order.status) updateData.status = newStatus;
-          if (data.remains !== undefined) updateData.remains = Number(data.remains);
-          if (data.start_count !== undefined) updateData.startCount = Number(data.start_count);
-          
-          if (Object.keys(updateData).length > 0) {
-            console.log(`[CRON] Updating order ${order.id} status to ${newStatus}`);
-            await prisma.order.update({
-              where: { id: order.id },
-              data: updateData
-            });
-            if ((newStatus === 'cancelled') !== (order.status === 'cancelled')) {
-              invalidateAdminStatsCache();
-            }
-
-            // Nếu đơn bị hủy từ hệ thống mẹ, tự động hoàn tiền cho user
-            if (newStatus === 'cancelled' && order.status !== 'cancelled') {
-              const user = await prisma.user.findUnique({ where: { id: order.userId } });
-              if (user) {
-                await prisma.user.update({
-                  where: { id: user.id },
-                  data: { balance: { increment: order.totalNum } }
-                });
-                invalidateAdminStatsCache();
-                
-                const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
-                await prisma.transaction.create({
-                  data: {
-                    id: `#TRX-${Math.floor(1000 + Math.random() * 9000)}`,
-                    userId: user.id,
-                    type: 'HOÀN TIỀN',
-                    amount: `+${fmt(order.totalNum)} ₫`,
-                    balance: `${fmt(user.balance + order.totalNum)} ₫`,
-                    desc: `Hoàn tiền đơn ${order.id} (Nhà cung cấp hủy)`,
-                    typeClass: 'text-green-400 bg-green-400/10 border-green-400/30'
-                  }
-                });
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error(`[CRON] Failed to sync order ${order.id}:`, err);
-      }
-    }
-  } catch (err) {
-    console.error('[CRON] Sync error:', err);
-  }
-});
-}
-
-
 app.post('/api/admin/send-email', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { email, to, subject, message, badge, ctaLabel, ctaUrl } = req.body;
@@ -5935,8 +6578,11 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
     let user: any = null;
     if (token) {
       try {
-        const decoded: any = jwt.verify(token, JWT_SECRET);
-        user = await prisma.user.findUnique({ where: { id: decoded.userId || decoded.id } });
+        // Token chờ xác thực email / 2FA không phải phiên đăng nhập.
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (isSessionTokenClaims(decoded)) {
+          user = await prisma.user.findUnique({ where: { id: decoded.id } });
+        }
       } catch (err) {}
     }
 
@@ -5983,10 +6629,6 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
 
     const groq = new Groq({ apiKey: apiKey });
 
-    // Fetch services to feed AI context
-    const services = await prisma.serverService.findMany({ select: { platform: true } });
-    const platforms = Array.from(new Set(services.map((s: any) => s.platform))).join(', ');
-
     const tools = [
       {
         type: "function",
@@ -5998,7 +6640,7 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
             properties: {
               subject: {
                 type: "string",
-                description: 'Chủ đề hỗ trợ. Chỉ được chọn 1 trong 4: "Hỗ trợ kỹ thuật", "Tư vấn dịch vụ", "Thanh toán & Hóa đơn", "Khác".',
+                description: 'Chủ đề hỗ trợ. Chỉ được chọn 1 trong 4: "Hỗ trợ kỹ thuật", "Tư vấn khóa học", "Thanh toán & Hóa đơn", "Khác".',
               },
               message: {
                 type: "string",
@@ -6011,7 +6653,7 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
       }
     ];
 
-    const systemInstruction = `Bạn là Oanh - Trợ lý AI của hệ thống TQMEDIA. Các dịch vụ hiện có: ${platforms}. Nhiệm vụ của bạn: 1. Trả lời các câu hỏi của khách hàng một cách thân thiện, RẤT NGẮN GỌN, đi thẳng vào vấn đề và tuyệt đối KHÔNG nói lan man. 2. NẾU khách hàng muốn chuyển đến trang dịch vụ nào đó, hãy trả lời và chèn thêm cú pháp: [REDIRECT:/duong-dan] vào cuối. Dưới đây là danh sách đường dẫn (ưu tiên chèn theo bảng này): \n${AI_URL_CONTEXT}\n 3. CHỈ GỌI TOOL 'create_support_ticket' KHI VÀ CHỈ KHI khách hàng ĐÒI GẶP ADMIN, HOẶC YÊU CẦU 'GỬI ĐƠN HỖ TRỢ', HOẶC CÓ LỖI NẠP TIỀN/LỖI ĐƠN HÀNG MÀ BẠN KHÔNG THỂ GIẢI QUYẾT. Khi gọi tool này, BẠN HÃY TỰ ĐỘNG SUY LUẬN CHỦ ĐỀ VÀ NỘI DUNG TỪ TIN NHẮN CỦA KHÁCH. ĐỐI VỚI PHẦN NỘI DUNG (MESSAGE), HÃY TÓM TẮT LẠI YÊU CẦU BẰNG TIẾNG VIỆT CHUẨN MỰC VÀ TỰ ĐỘNG SỬA CÁC LỖI CHÍNH TẢ CỦA KHÁCH NẾU CÓ (ví dụ khách gõ "gắc CTv" thì sửa thành "gặp KTV"). TUYỆT ĐỐI KHÔNG HỎI LẠI KHÁCH HÀNG KIỂU "Chủ đề hỗ trợ là gì?". Tuyệt đối KHÔNG tự ý gọi tool tạo đơn hỗ trợ nếu khách chỉ đang hỏi thông thường hoặc nhờ dẫn link. 4. TUYỆT ĐỐI KHÔNG TRẢ LỜI CÁC CÂU HỎI NGOÀI LUỒNG (ví dụ: 1+1 bằng mấy, em ăn cơm chưa, đau bụng quá, v.v...). Hãy lịch sự từ chối và yêu cầu khách hàng chỉ hỏi về dịch vụ của hệ thống.`;
+    const systemInstruction = `Bạn là Oanh - Trợ lý AI của TQ Academy, nền tảng bán khóa học và học trực tuyến. Nhiệm vụ của bạn: 1. Trả lời các câu hỏi của khách hàng một cách thân thiện, RẤT NGẮN GỌN, đi thẳng vào vấn đề và tuyệt đối KHÔNG nói lan man. 2. NẾU khách hàng muốn chuyển đến trang nào đó, hãy trả lời và chèn thêm cú pháp: [REDIRECT:/duong-dan] vào cuối. Dưới đây là danh sách đường dẫn (ưu tiên chèn theo bảng này): \n${AI_URL_CONTEXT}\n 3. CHỈ GỌI TOOL 'create_support_ticket' KHI VÀ CHỈ KHI khách hàng ĐÒI GẶP ADMIN, HOẶC YÊU CẦU 'GỬI ĐƠN HỖ TRỢ', HOẶC CÓ LỖI GHI DANH/LỖI THANH TOÁN HỌC PHÍ MÀ BẠN KHÔNG THỂ GIẢI QUYẾT. Khi gọi tool này, BẠN HÃY TỰ ĐỘNG SUY LUẬN CHỦ ĐỀ VÀ NỘI DUNG TỪ TIN NHẮN CỦA KHÁCH. ĐỐI VỚI PHẦN NỘI DUNG (MESSAGE), HÃY TÓM TẮT LẠI YÊU CẦU BẰNG TIẾNG VIỆT CHUẨN MỰC VÀ TỰ ĐỘNG SỬA CÁC LỖI CHÍNH TẢ CỦA KHÁCH NẾU CÓ (ví dụ khách gõ "gặp admn" thì sửa thành "gặp admin"). TUYỆT ĐỐI KHÔNG HỎI LẠI KHÁCH HÀNG KIỂU "Chủ đề hỗ trợ là gì?". Tuyệt đối KHÔNG tự ý gọi tool tạo đơn hỗ trợ nếu khách chỉ đang hỏi thông thường hoặc nhờ dẫn link. 4. TUYỆT ĐỐI KHÔNG TRẢ LỜI CÁC CÂU HỎI NGOÀI LUỒNG (ví dụ: 1+1 bằng mấy, em ăn cơm chưa, đau bụng quá, v.v...). Hãy lịch sự từ chối và yêu cầu khách hàng chỉ hỏi về khóa học và việc học trên hệ thống.`;
 
     const messages = [
       { role: 'system', content: systemInstruction },
@@ -6126,7 +6768,7 @@ app.post('/api/chat/request-live-chat', authenticateToken, async (req: Request, 
     if (message) {
       msgStr += `\n📝 Nội dung: ${message}`;
     }
-    msgStr += `\n⚠️ Cần gặp Kỹ thuật viên ngay!`;
+    msgStr += `\n⚠️ Cần hỗ trợ viên ngay!`;
     sendTelegramNotification(msgStr);
 
     res.json({ success: true });
@@ -6146,13 +6788,13 @@ app.post('/api/chat/end-session', authenticateToken, async (req: Request, res: R
     const updatedSession = await (prisma as any).chatSession.update({
       where: { id: session.id },
       data: { status: 'AI_MODE', technicianId: null },
-      include: { user: true }
+      include: { user: { select: { id: true, name: true, email: true } } }
     });
 
     const io = (global as any).io;
     if (io) {
       io.to('admin_room').emit('chat_session_updated', updatedSession);
-      io.emit('chat_status_changed_' + userId, { status: 'AI_MODE' });
+      io.to(userRoom(userId)).emit('chat_status_changed_' + userId, { status: 'AI_MODE' });
     }
 
     res.json({ success: true });
@@ -6161,7 +6803,7 @@ app.post('/api/chat/end-session', authenticateToken, async (req: Request, res: R
   }
 });
 
-app.get('/api/admin/chat-sessions', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.get('/api/admin/chat-sessions', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const sessions = await (prisma as any).chatSession.findMany({
       include: {
@@ -6176,7 +6818,7 @@ app.get('/api/admin/chat-sessions', authenticateToken, requireAdminOrTechnician,
   }
 });
 
-app.get('/api/admin/chat-sessions/:id/messages', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.get('/api/admin/chat-sessions/:id/messages', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const messages = await (prisma as any).chatMessage.findMany({
       where: { sessionId: req.params.id },
@@ -6188,7 +6830,7 @@ app.get('/api/admin/chat-sessions/:id/messages', authenticateToken, requireAdmin
   }
 });
 
-app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const technicianId = res.locals.userId;
     const session = await (prisma as any).chatSession.update({
@@ -6203,7 +6845,7 @@ app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdminOrT
     const io = (global as any).io;
     if (io) {
       io.to('admin_room').emit('chat_session_updated', session);
-      io.emit('chat_status_changed_' + session.userId, { status: 'LIVE_CHAT', technicianName: session.technician?.name });
+      io.to(userRoom(session.userId)).emit('chat_status_changed_' + session.userId, { status: 'LIVE_CHAT', technicianName: session.technician?.name });
     }
 
     res.json({ success: true, session });
@@ -6212,7 +6854,7 @@ app.post('/api/admin/chat-sessions/:id/join', authenticateToken, requireAdminOrT
   }
 });
 
-app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const technicianId = res.locals.userId;
     const { content } = req.body;
@@ -6236,7 +6878,7 @@ app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin
     const io = (global as any).io;
     if (io) {
       io.to('admin_room').emit('new_admin_message', payload);
-      io.emit('receive_message_' + session.userId, payload);
+      io.to(userRoom(session.userId)).emit('receive_message_' + session.userId, payload);
     }
 
     res.json(payload);
@@ -6245,7 +6887,7 @@ app.post('/api/admin/chat-sessions/:id/message', authenticateToken, requireAdmin
   }
 });
 
-app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
+app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   try {
     const sessionCheck = await (prisma as any).chatSession.findUnique({ where: { id: String(req.params.id) } });
     if (!sessionCheck) {
@@ -6255,49 +6897,16 @@ app.post('/api/admin/chat-sessions/:id/end', authenticateToken, requireAdminOrTe
     const session = await (prisma as any).chatSession.update({
       where: { id: String(req.params.id) },
       data: { status: 'AI_MODE', technicianId: null },
-      include: { user: true }
+      include: { user: { select: { id: true, name: true, email: true } } }
     });
 
     const io = (global as any).io;
     if (io) {
       io.to('admin_room').emit('chat_session_updated', session);
-      io.emit('chat_status_changed_' + session.userId, { status: 'AI_MODE' });
+      io.to(userRoom(session.userId)).emit('chat_status_changed_' + session.userId, { status: 'AI_MODE' });
     }
 
     res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
-
-app.post('/api/admin/chat-sessions/:id/messages/:msgId/cancel', authenticateToken, requireAdminOrTechnician, async (req: Request, res: Response) => {
-  try {
-    const { id, msgId } = req.params;
-    const msg = await (prisma as any).chatMessage.findUnique({
-      where: { id: msgId },
-      include: { session: true }
-    });
-
-    if (!msg || msg.sessionId !== id) {
-      return res.status(404).json({ error: 'Không tìm thấy tin nhắn' });
-    }
-
-    if (msg.content.startsWith('[INVOICE:')) {
-      const updatedMsg = await (prisma as any).chatMessage.update({
-        where: { id: msgId },
-        data: { content: msg.content.replace('[INVOICE:', '[INVOICE_CANCELLED:') },
-        include: { session: true }
-      });
-
-      const io = (global as any).io;
-      if (io) {
-        io.to('admin_room').emit('message_updated', updatedMsg);
-        io.emit('message_updated_' + msg.session?.userId, updatedMsg);
-      }
-      res.json({ success: true, updatedMsg });
-    } else {
-      res.status(400).json({ error: 'Tin nhắn này không phải mã QR thanh toán' });
-    }
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' });
   }
@@ -6311,113 +6920,8 @@ if (!process.env.VERCEL) {
 }
 
 // --- ENROLLMENTS APIs ---
-app.post('/api/enrollments/request', authenticateToken, async (req, res) => {
-  const { courseId, scheduleId, note } = req.body ?? {};
-  if (typeof courseId !== 'string' || !courseId.trim()) {
-    return res.status(400).json({ error: 'Vui l?ng ch?n kh?a h?c.' });
-  }
-
-  const userId: string = res.locals.userId;
-  try {
-    const course = await prisma.course.findUnique({
-      where: { id: courseId.trim() },
-      select: { id: true, title: true, status: true, schedules: { select: { id: true } } },
-    });
-    if (!course) return res.status(404).json({ error: 'Kh?ng t?m th?y kh?a h?c.' });
-
-    const where = { courseId_userId: { courseId: course.id, userId } };
-    const alreadyEnrolled = async () => {
-      const enrollment = await prisma.enrollment.findUnique({ where });
-      if (!enrollment) return false;
-      res.status(200).json({
-        success: true,
-        alreadyEnrolled: true,
-        enrollment,
-        message: 'B?n ?? ghi danh kh?a h?c n?y r?i.',
-      });
-      return true;
-    };
-    if (await alreadyEnrolled()) return;
-    if (course.status !== 'active') {
-      return res.status(404).json({ error: 'Kh?ng t?m th?y kh?a h?c.' });
-    }
-    const selectedScheduleId = typeof scheduleId === 'string' ? scheduleId.trim() : null;
-    if (scheduleId !== undefined && (!selectedScheduleId || !course.schedules.some((schedule) => schedule.id === selectedScheduleId))) {
-      return res.status(400).json({ error: 'Ca h?c kh?ng h?p l? cho kh?a h?c n?y.' });
-    }
-    if (note !== undefined && (typeof note !== 'string' || note.trim().length > 1000)) {
-      return res.status(400).json({ error: 'Ghi ch? ph?i l? v?n b?n t?i ?a 1.000 k? t?.' });
-    }
-
-    const student = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true },
-    });
-    if (!student) return res.status(404).json({ error: 'Kh?ng t?m th?y h?c vi?n.' });
-
-    const cleanNote = typeof note === 'string' ? note.trim() : '';
-    const message = '??ng k? l?p h?c th?nh c?ng! B?n ?? c? th? v?o h?c v? xem l?ch l?p.';
-    const enrollment = await prisma.$transaction(async (tx) => {
-      await ensureStudentProfile(tx, userId);
-      const created = await tx.enrollment.create({
-        data: {
-          courseId: course.id,
-          userId,
-          completedCurriculumIndexes: '[]',
-          registeredScheduleId: selectedScheduleId,
-          registeredScheduleIds: JSON.stringify(selectedScheduleId ? [selectedScheduleId] : []),
-          history: JSON.stringify([{
-            time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-            action: cleanNote ? 'T? ghi danh kh?a h?c. Ghi ch?: ' + cleanNote : 'T? ghi danh kh?a h?c.',
-          }]),
-        },
-      });
-      await tx.notification.create({
-        data: {
-          type: ENROLLMENT_NOTIFICATION_TYPE,
-          title: '??ng k? l?p h?c th?nh c?ng',
-          content: course.title + ' ? ' + message,
-          recipients: { create: { userId } },
-        },
-      });
-      return created;
-    }).catch(async (err: unknown) => {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && await alreadyEnrolled()) {
-        return null;
-      }
-      throw err;
-    });
-    if (!enrollment) return;
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    notificationsCache.clear();
-    publicCoursesCache.clear();
-
-    if (isSmtpConfigured()) {
-      try {
-        const title = '??ng k? l?p h?c th?nh c?ng';
-        await sendAcademicEmail({
-          toEmail: student.email,
-          subject: '[TQ ACADEMY] X?c nh?n ghi danh kh?a h?c',
-          html: buildAcademicEmailHtml(
-            title,
-            ['B?n ?? ghi danh kh?a h?c <strong>' + escapeHtml(course.title) + '</strong>.', message],
-            'M? kh?a h?c c?a t?i',
-            getPublicSiteOrigin() + '/dashboard/my-courses'
-          ),
-          type: ENROLLMENT_NOTIFICATION_TYPE,
-          courseId: course.id,
-        });
-      } catch {
-        console.error('Kh?ng th? ho?n t?t x?c nh?n email ghi danh kh?a h?c.');
-      }
-    }
-
-    return res.status(201).json({ success: true, alreadyEnrolled: false, enrollment, message });
-  } catch (err) {
-    console.error('POST /api/enrollments/request error:', err);
-    return res.status(500).json({ error: 'Kh?ng th? ??ng k? l?p h?c.' });
-  }
+app.post('/api/enrollments/request', authenticateToken, (_req, res) => {
+  res.status(403).json(orderRequired);
 });
 
 app.get('/api/enrollments', authenticateToken, (req, res, next) => {
@@ -6433,7 +6937,15 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       const courseId = getQueryString(req.query.courseId);
       const filteredUserId = getQueryString(req.query.userId);
       const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'updatedAt', 'totalAmount', 'totalImportAmount'] as const, 'createdAt');
-      const where: any = role === 'INSTRUCTOR' ? { course: { instructorId: userId } } : {};
+      const scope = role === 'INSTRUCTOR' ? await instructorScope(userId) : null;
+      const where: Prisma.EnrollmentWhereInput = {};
+      if (scope) {
+        const rows = await prisma.enrollment.findMany({
+          where: { courseId: { in: [...scope.courseIds] } },
+          select: { id: true, courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+        });
+        where.id = { in: rows.filter(scope.sees).map((row) => row.id) };
+      }
       if (q) {
         const search = searchContains(q);
         where.OR = [
@@ -6445,62 +6957,66 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       if (courseId && courseId !== 'ALL') where.courseId = courseId;
       if (filteredUserId && filteredUserId !== 'ALL') where.userId = filteredUserId;
 
-      const findArgs: any = {
+      const findArgs = {
         where,
-        include: { course: { include: { schedules: true } }, user: { select: { id: true, name: true, email: true } } },
+        include: {
+          course: { include: { schedules: true } },
+          user: { select: { id: true, name: true, email: true, studentCode: true } },
+          sessionCompletions: verifiedSessionCompletions,
+        },
         orderBy: { [sort.field]: sort.direction },
         ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
-      };
+      } satisfies Prisma.EnrollmentFindManyArgs;
       const [all, total] = pagination.enabled
         ? await Promise.all([
-            (prisma as any).enrollment.findMany(findArgs),
-            (prisma as any).enrollment.count({ where }),
+            prisma.enrollment.findMany(findArgs),
+            prisma.enrollment.count({ where }),
           ])
-        : [await (prisma as any).enrollment.findMany(findArgs), 0];
-      const mapped = all.map((e: any) => {
-        let completed = [];
-        let schedules = [];
-        let hist = [];
-        try { if (e.completedCurriculumIndexes) completed = JSON.parse(e.completedCurriculumIndexes); } catch(err){}
-        try { if (e.registeredScheduleIds) schedules = JSON.parse(e.registeredScheduleIds); } catch(err){}
-        try { if (e.history) hist = JSON.parse(e.history); } catch(err){}
+        : [await prisma.enrollment.findMany(findArgs), 0] as const;
+      const mapped = all.map(({ sessionCompletions, ...e }) => {
+        const completed = readEnrollmentArray(e.completedCurriculumIndexes);
         return {
           ...e,
+          course: scope ? { ...e.course, schedules: e.course.schedules.filter((schedule) => scope.taught.has(schedule.id)) } : e.course,
           completedCurriculumIndexes: completed,
-          registeredSchedules: schedules,
-          history: hist,
+          legacySelfCheckedIndexes: completed,
+          registeredSchedules: readEnrollmentArray(e.registeredScheduleIds),
+          history: readEnrollmentArray(e.history),
           userName: e.user?.name,
           userEmail: e.user?.email,
+          studentCode: e.user?.studentCode ?? null,
           courseTitle: e.course?.title,
-          courseCurriculum: e.course?.curriculum ? JSON.parse(e.course.curriculum) : []
+          courseCurriculum: readEnrollmentArray(e.course.curriculum),
+          ...verifiedProgress(sessionCompletions, e.course, enrollmentProgressSchedule(e, e.course.schedules)),
         };
       });
       res.json(pagination.enabled ? pageResponse(mapped, pagination, total) : mapped);
     } else {
       const userEnrolls = await prisma.enrollment.findMany({
         where: { userId },
-        include: { course: { include: { schedules: { where: { isPublished: true } } } } },
+        include: {
+          course: { include: { schedules: true } },
+          user: { select: { studentCode: true } },
+          sessionCompletions: verifiedSessionCompletions,
+        },
         orderBy: { createdAt: 'desc' }
       });
-      const mappedUserEnrolls = userEnrolls.map((e) => {
+      const mappedUserEnrolls = userEnrolls.map(({ user, sessionCompletions, ...e }) => {
         const assigned = new Set(parseScheduleIds(e));
-        let completed = [];
-        let schedules = [];
-        let hist = [];
-        try { if (e.completedCurriculumIndexes) completed = JSON.parse(e.completedCurriculumIndexes); } catch(err){}
-        try { if (e.registeredScheduleIds) schedules = JSON.parse(e.registeredScheduleIds); } catch(err){}
-        try { if (e.history) hist = JSON.parse(e.history); } catch(err){}
+        const completed = readEnrollmentArray(e.completedCurriculumIndexes);
         return {
           ...e,
+          studentCode: user.studentCode,
           course: {
-            ...e.course,
-            schedules: e.course.schedules.map((schedule) => ({
-              ...schedule, meetLink: assigned.has(schedule.id) ? schedule.meetLink : '',
-            })),
+            ...withoutInternalCourseFields(e.course),
+            schedules: e.course.schedules.filter((schedule) => schedule.isPublished)
+              .map((schedule) => studentScheduleView(schedule, assigned)),
           },
           completedCurriculumIndexes: completed,
-          registeredSchedules: schedules,
-          history: hist
+          legacySelfCheckedIndexes: completed,
+          registeredSchedules: readEnrollmentArray(e.registeredScheduleIds),
+          history: readEnrollmentArray(e.history),
+          ...verifiedProgress(sessionCompletions, e.course, enrollmentProgressSchedule(e, e.course.schedules)),
         };
       });
       res.json(mappedUserEnrolls);
@@ -6515,6 +7031,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       const { email, courseId } = req.body;
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) return res.status(404).json({ error: 'Không tìm thấy user với email này' });
+      if (!isEnrollmentStudentRole(user.role)) {
+        return res.status(403).json({ error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' });
+      }
 
       const course = await (prisma as any).course.findUnique({ where: { id: courseId } });
       if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học' });
@@ -6563,7 +7082,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
         where: { id: courseId, instructorId: res.locals.userId },
         select: { id: true },
       });
-      if (!ownedCourse) {
+      const scope = await instructorScope(res.locals.userId);
+      const target = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+      if (!ownedCourse || (target && parseScheduleIds(target).some((id) => scope.foreign.has(id)))) {
         return res.status(403).json({ error: 'Không có quyền xóa học viên khỏi khóa học này' });
       }
     }
@@ -6579,222 +7100,984 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
   }
 });
 
-// --- AGENCY CONFIG APIs ---
+// --- ĐẶT MUA KHÓA HỌC (bảng Order, platform = 'COURSE') ---
+const COURSE_ORDER_PLATFORM = 'COURSE';
+const COURSE_ORDER_STATUSES = new Set(['pending', 'completed', 'cancelled']);
+const ORDER_NOT_PENDING = { code: 'ORDER_NOT_PENDING', error: 'Đơn đặt mua đã được xử lý.' };
+const ALREADY_ENROLLED = { code: 'ALREADY_ENROLLED', error: 'Học viên đã được ghi danh khóa học này.' };
+type CourseOrderRow = Prisma.OrderGetPayload<object>;
 
-app.get('/api/user/agency-upgrade-config', authenticateToken, async (req, res) => {
+function courseOrderData(order: { customData: string | null }): Record<string, any> {
   try {
-    const userId = res.locals.userId;
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    
-    const config = await prisma.agencyUpgradeConfig.findMany({ orderBy: { level: 'asc' } });
-    res.json({ success: true, config, currentLevel: user.agencyLevel, balance: user.balance });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
+    const data = JSON.parse(order.customData || '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
   }
-});
+}
 
-app.post('/api/user/upgrade-agency', authenticateToken, async (req, res) => {
-  try {
-    const { targetLevel } = req.body;
-    const userId = res.locals.userId;
-    
-    await (prisma as any).$transaction(async (tx) => {
-       const user = await tx.user.findUnique({ where: { id: userId } });
-       if (!user) throw new Error('User not found');
-       if (user.agencyLevel >= targetLevel) throw new Error('Không thể hạ cấp hoặc mua lại cấp độ hiện tại');
-       
-       const cfg = await tx.agencyUpgradeConfig.findUnique({ where: { level: targetLevel } });
-       if (!cfg) throw new Error('Cấp độ không tồn tại');
-       
-       if (cfg.price > 0 && user.balance < cfg.price) throw new Error('Số dư không đủ');
-       
-       await tx.user.update({
-         where: { id: userId },
-         data: {
-           balance: user.balance - cfg.price,
-           agencyLevel: targetLevel
-         }
-       });
-       
-       const fmt = (val) => new Intl.NumberFormat('vi-VN').format(val);
-       await tx.transaction.create({
-         data: {
-           id: `#UPG-${Date.now()}`,
-           userId: userId,
-           type: 'TRỪ TIỀN',
-           amount: `-${fmt(cfg.price)} đ`,
-           balance: `${fmt(user.balance - cfg.price)} đ`,
-           desc: `Nâng cấp Đại lý cấp ${targetLevel}`,
-           typeClass: 'text-red-400 bg-red-400/10 border-red-400/30'
-         }
-       });
-    });
-    
-    invalidateAdminStatsCache();
-    res.json({ success: true });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
+// Chỉ trả các trường được liệt kê: đơn đặt mua không bao giờ chứa link họp.
+function courseOrderView(order: CourseOrderRow) {
+  const data = courseOrderData(order);
+  return {
+    id: order.id,
+    courseId: order.target,
+    courseTitle: order.service,
+    deliveryMode: data.deliveryMode ?? null,
+    scheduleId: data.scheduleId ?? null,
+    scheduleName: data.scheduleName ?? null,
+    note: data.note ?? '',
+    status: order.status,
+    unitPrice: order.unitPrice,
+    totalNum: order.totalNum,
+    total: order.total,
+    approvedAt: data.approvedAt ?? null,
+    rejectedAt: data.rejectedAt ?? null,
+    rejectReason: data.rejectReason ?? null,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+  };
+}
+
+async function findPendingCourseOrder(tx: Prisma.TransactionClient, id: string) {
+  const order = await tx.order.findFirst({ where: { id, platform: COURSE_ORDER_PLATFORM } });
+  if (!order) throw new AcademicHttpError(404, 'Không tìm thấy đơn đặt mua.');
+  if (order.status !== 'pending') throw new AcademicHttpError(409, ORDER_NOT_PENDING.error, { code: ORDER_NOT_PENDING.code });
+  return order;
+}
+
+// Chuyển trạng thái chỉ khi đơn còn pending, để hủy / duyệt / từ chối đồng thời không đè nhau.
+async function closeCourseOrder(
+  tx: Prisma.TransactionClient, order: CourseOrderRow, status: 'completed' | 'cancelled', extra: Record<string, unknown>,
+) {
+  const changed = await tx.order.updateMany({
+    where: { id: order.id, status: 'pending' },
+    data: { status, customData: JSON.stringify({ ...courseOrderData(order), ...extra }) },
+  });
+  if (!changed.count) throw new AcademicHttpError(409, ORDER_NOT_PENDING.error, { code: ORDER_NOT_PENDING.code });
+  return tx.order.findUniqueOrThrow({ where: { id: order.id } });
+}
+
+// Cấp quyền cho một đơn pending. Gọi trong scheduleTransaction; webhook thanh toán sau này dùng lại được.
+async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: string, approvedBy: string) {
+  const order = await findPendingCourseOrder(tx, orderId);
+  const data = courseOrderData(order);
+  const student = await tx.user.findUnique({ where: { id: order.userId }, select: { email: true, role: true } });
+  if (!student || !isEnrollmentStudentRole(student.role)) {
+    throw new AcademicHttpError(403, 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.');
   }
-});
+  const course = await tx.course.findUnique({ where: { id: order.target } });
+  if (!course) throw new AcademicHttpError(404, 'Khóa học của đơn này không còn tồn tại.');
+  const existing = await tx.enrollment.findUnique({
+    where: { courseId_userId: { courseId: course.id, userId: order.userId } },
+  });
+  if (existing) throw new AcademicHttpError(409, ALREADY_ENROLLED.error, { code: ALREADY_ENROLLED.code });
 
-app.get('/api/admin/agency-upgrade-config', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const config = await (prisma as any).agencyUpgradeConfig.findMany();
-    res.json({ success: true, config });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
+  const scheduleId: string | null = data.scheduleId || null;
+  if (scheduleId && course.deliveryMode === 'SELF_PACED') {
+    throw new AcademicHttpError(409, 'Khóa học tự học không xếp lớp học phần.', { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
   }
-});
-
-app.put('/api/admin/agency-upgrade-config', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { configs } = req.body;
-    for (const cfg of configs) {
-      await (prisma as any).agencyUpgradeConfig.upsert({
-        where: { level: cfg.level },
-        update: { price: cfg.price },
-        create: { level: cfg.level, price: cfg.price }
-      });
+  if (scheduleId) {
+    const schedule = await tx.schedule.findFirst({ where: { id: scheduleId, courseId: course.id } });
+    if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status)) {
+      throw new AcademicHttpError(409, 'Lớp đã chọn không còn mở hoặc chưa công bố.', { code: 'CLASS_UNAVAILABLE' });
     }
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
+    if (await isClassFull(tx, schedule)) throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
   }
-});
 
-app.get('/api/admin/agency-invite-links', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const approvedAt = new Date();
+  const enrollment = await tx.enrollment.create({
+    data: {
+      courseId: course.id,
+      userId: order.userId,
+      completedCurriculumIndexes: '[]',
+      registeredScheduleId: scheduleId,
+      registeredScheduleIds: JSON.stringify(scheduleId ? [scheduleId] : []),
+      totalAmount: order.totalNum,
+      history: JSON.stringify([{
+        time: approvedAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+        action: 'Duyệt đơn đặt mua ' + order.id + (data.note ? '. Ghi chú: ' + data.note : '.'),
+      }]),
+    },
+  });
+  const students = parseInt(course.students, 10);
+  await tx.course.update({ where: { id: course.id }, data: { students: String((Number.isNaN(students) ? 0 : students) + 1) } });
+  await tx.notification.create({
+    data: {
+      type: ENROLLMENT_NOTIFICATION_TYPE,
+      title: 'Đơn đặt mua khóa học đã được duyệt',
+      content: course.title + ' · Bạn đã có thể vào học và xem lịch lớp.',
+      recipients: { create: { userId: order.userId } },
+    },
+  });
+  const approved = await closeCourseOrder(tx, order, 'completed', { approvedBy, approvedAt: approvedAt.toISOString() });
+  return { order: approved, enrollment, course, email: student.email };
+}
+
+app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, async (req, res) => {
   try {
-    const links = await (prisma as any).agencyInviteLink.findMany({ orderBy: { createdAt: 'desc' } });
-    res.json({ success: true, links });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
+    const { courseId, scheduleId, note } = req.body ?? {};
+    if (typeof courseId !== 'string' || !courseId.trim()) return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
+    if (scheduleId !== undefined && scheduleId !== null && typeof scheduleId !== 'string') {
+      return res.status(400).json({ error: 'Ca học không hợp lệ cho khóa học này.' });
+    }
+    if (note !== undefined && note !== null && (typeof note !== 'string' || note.trim().length > 1000)) {
+      return res.status(400).json({ error: 'Ghi chú phải là văn bản tối đa 1.000 ký tự.' });
+    }
+    const userId: string = res.locals.userId;
+    const selectedScheduleId = academicText(scheduleId) || null;
 
-app.post('/api/admin/agency-invite-links', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { level, usageLeft, email } = req.body;
-    const code = Math.random().toString(36).substring(2, 10).toUpperCase();
-    await (prisma as any).agencyInviteLink.create({
-      data: { code, level, usageLeft, email }
-    });
-    res.json({ success: true, code });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.delete('/api/admin/agency-invite-links/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    await (prisma as any).agencyInviteLink.delete({ where: { id: String(req.params.id) } });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-
-// --- AGENCY DISCOUNTS APIs ---
-app.get('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const discounts = await (prisma as any).agencyDiscount.findMany();
-    const services = await prisma.serverService.findMany({ select: { id: true, name: true, platform: true } });
-    const resources = await (prisma as any).resource.findMany({ select: { id: true, name: true, variants: { select: { id: true, name: true } } } });
-    const courses = await (prisma as any).course.findMany({ select: { id: true, title: true } });
-
-    const enriched = discounts.map((d: any) => {
-      let itemName = d.itemId;
-      if (d.itemId === 'ALL') {
-         itemName = 'Tất cả sản phẩm';
-      } else if (d.itemType === 'SERVICE') {
-         const s = services.find((x: any) => x.id === d.itemId);
-         if (s) itemName = `[${(s.platform || 'Khác').toUpperCase()}] - ${s.name}`;
-      } else if (d.itemType === 'RESOURCE') {
-         const r = resources.find((x: any) => x.id === d.itemId);
-         if (r) {
-           itemName = r.name;
-         } else {
-           // Maybe it's a variant?
-           for (const res of resources) {
-             if (res.variants) {
-               const v = res.variants.find((v: any) => v.id === d.itemId);
-               if (v) { itemName = res.name + ' - ' + (v.name || 'Variant'); break; }
-             }
-           }
-         }
-      } else if (d.itemType === 'COURSE') {
-         const c = courses.find((x: any) => x.id === d.itemId);
-         if (c) itemName = c.title;
+    const result = await scheduleTransaction(async (tx) => {
+      const course = await tx.course.findUnique({ where: { id: courseId.trim() }, include: { schedules: true } });
+      if (!course || course.status !== 'active') throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: course.id, userId } } });
+      if (enrolled) throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
+      const pending = await tx.order.findFirst({
+        where: { userId, platform: COURSE_ORDER_PLATFORM, target: course.id, status: 'pending' },
+      });
+      if (pending) {
+        throw new AcademicHttpError(409, 'Bạn đã có đơn đang chờ duyệt cho khóa học này.',
+          { code: 'ORDER_PENDING', order: courseOrderView(pending) });
       }
-      return { ...d, itemName };
+      if (selectedScheduleId && course.deliveryMode === 'SELF_PACED') {
+        throw new AcademicHttpError(400, 'Khóa học tự học không chọn lớp học phần.', { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+      }
+      const schedule = selectedScheduleId ? course.schedules.find((item) => item.id === selectedScheduleId) : null;
+      if (selectedScheduleId && (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status))) {
+        throw new AcademicHttpError(400, 'Ca học không hợp lệ hoặc chưa mở đăng ký.', { code: 'CLASS_UNAVAILABLE' });
+      }
+      if (schedule && await isClassFull(tx, schedule)) {
+        throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
+      }
+      // Giá luôn lấy từ server; mọi giá client gửi đều bị bỏ qua.
+      const price = effectiveCoursePrice(course);
+      const order = await tx.order.create({
+        data: {
+          id: 'ORD-C-' + crypto.randomUUID(),
+          userId,
+          platform: COURSE_ORDER_PLATFORM,
+          service: course.title,
+          target: course.id,
+          status: 'pending',
+          total: price.toLocaleString('vi-VN') + ' ₫',
+          totalNum: price,
+          unitPrice: price,
+          quantity: 1,
+          customData: JSON.stringify({
+            kind: 'COURSE_PURCHASE', courseId: course.id, courseTitle: course.title, deliveryMode: course.deliveryMode,
+            scheduleId: schedule?.id ?? null, scheduleName: schedule?.name ?? null, note: academicText(note),
+            approvedBy: null, approvedAt: null, rejectedBy: null, rejectedAt: null, rejectReason: null,
+          }),
+        },
+      });
+      return { order, student: await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }) };
     });
 
-    res.json({ success: true, discounts: enriched });
+    sendTelegramNotification(`<b>[ĐẶT MUA KHÓA HỌC]</b>\n👤 Học viên: ${result.student?.name} (${result.student?.email})\n📘 Khóa học: ${result.order.service}\n💰 Số tiền: ${result.order.total}\n🧾 Mã đơn: ${result.order.id}`);
+    res.status(201).json({ success: true, order: courseOrderView(result.order) });
   } catch (err) {
-    res.status(500).json({ error: 'Lỗi' });
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/course-orders error:', err);
+    res.status(500).json({ error: 'Không thể tạo đơn đặt mua.' });
   }
 });
 
-app.put('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+app.get('/api/course-orders/mine', authenticateToken, async (_req, res) => {
   try {
-    const { agencyLevel, itemType, itemId, discountPercent } = req.body;
-    
-    // Check if it exists to update, else create
-    const existing = await (prisma as any).agencyDiscount.findFirst({
-      where: { agencyLevel, itemType, itemId }
+    const orders = await prisma.order.findMany({
+      where: { userId: res.locals.userId, platform: COURSE_ORDER_PLATFORM },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    
-    if (existing) {
-      await (prisma as any).agencyDiscount.update({
-        where: { id: existing.id },
-        data: { discountPercent }
-      });
-    } else {
-      await (prisma as any).agencyDiscount.create({
-        data: { agencyLevel, itemType, itemId, discountPercent }
-      });
-    }
-    
-    res.json({ success: true });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(orders.map(courseOrderView));
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi' });
+    console.error('GET /api/course-orders/mine error:', err);
+    res.status(500).json({ error: 'Không thể tải đơn đặt mua.' });
   }
 });
 
-app.delete('/api/admin/agency-discounts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { agencyLevel, itemType, itemId } = req.body;
-    
-    const existing = await (prisma as any).agencyDiscount.findFirst({
-      where: { agencyLevel, itemType, itemId }
-    });
-    
-    if (existing) {
-      await (prisma as any).agencyDiscount.delete({
-        where: { id: existing.id }
-      });
-    }
-    
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Lỗi' });
-  }
-});
-
-app.put('/api/admin/users/:id/agency-level', authenticateToken, requireAdmin, async (req, res) => {
+app.post('/api/course-orders/:id/cancel', authenticateToken, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const { agencyLevel } = req.body;
-    await prisma.user.update({
-      where: { id },
-      data: { agencyLevel: Number(agencyLevel) }
+    const order = await scheduleTransaction(async (tx) => {
+      // Đơn của người khác trả 404 như đơn không tồn tại.
+      const owned = await tx.order.findFirst({ where: { id, userId: res.locals.userId, platform: COURSE_ORDER_PLATFORM } });
+      if (!owned) throw new AcademicHttpError(404, 'Không tìm thấy đơn đặt mua.');
+      return closeCourseOrder(tx, owned, 'cancelled', {});
     });
-    res.json({ success: true });
+    res.json({ success: true, order: courseOrderView(order) });
   } catch (err) {
-    res.status(500).json({ error: 'Lỗi cập nhật cấp bậc đại lý' });
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/course-orders/:id/cancel error:', err);
+    res.status(500).json({ error: 'Không thể hủy đơn đặt mua.' });
+  }
+});
+
+app.get('/api/admin/course-orders', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    if (status && status !== 'ALL' && !COURSE_ORDER_STATUSES.has(status)) {
+      return res.status(400).json({ error: 'Trạng thái đơn không hợp lệ.' });
+    }
+    const pagination = parsePagination(req.query);
+    const where: Prisma.OrderWhereInput = { platform: COURSE_ORDER_PLATFORM, ...(status && status !== 'ALL' ? { status } : {}) };
+    const [orders, total] = await Promise.all([
+      prisma.order.findMany({
+        where,
+        include: { user: { select: { id: true, name: true, email: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.order.count({ where }) : 0,
+    ]);
+    const courses = await prisma.course.findMany({
+      where: { id: { in: orders.map((order) => order.target) } },
+      select: {
+        id: true, title: true, deliveryMode: true, status: true,
+        schedules: { select: { id: true, name: true, code: true, days: true, time: true, status: true, maxStudents: true } },
+      },
+    });
+    const items = orders.map(({ user, ...order }) => {
+      const data = courseOrderData(order);
+      const found = courses.find((course) => course.id === order.target);
+      return {
+        ...courseOrderView(order),
+        approvedBy: data.approvedBy ?? null,
+        rejectedBy: data.rejectedBy ?? null,
+        user,
+        course: found ? { id: found.id, title: found.title, deliveryMode: found.deliveryMode, status: found.status } : null,
+        schedule: found?.schedules.find((schedule) => schedule.id === data.scheduleId) ?? null,
+      };
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(pagination.enabled ? pageResponse(items, pagination, total) : items);
+  } catch (err) {
+    console.error('GET /api/admin/course-orders error:', err);
+    res.status(500).json({ error: 'Không thể tải đơn đặt mua.' });
+  }
+});
+
+app.post('/api/admin/course-orders/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    // retryUnique: nếu quyền được cấp đồng thời ở nơi khác, lần thử lại trả 409 thay vì 500.
+    const { order, enrollment, course, email } = await scheduleTransaction(
+      (tx) => approveCourseOrderInTx(tx, id, res.locals.userId), true);
+    invalidateAdminStatsCache();
+    academicStudentsCache.clear();
+    notificationsCache.clear();
+    publicCoursesCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'COURSE_ORDER_APPROVED',
+      entityType: 'Order',
+      entityId: order.id,
+      metadata: { courseId: course.id, userId: order.userId },
+      ipAddress: req.ip,
+    });
+
+    if (isSmtpConfigured()) {
+      try {
+        await sendAcademicEmail({
+          toEmail: email,
+          subject: '[TQ ACADEMY] Đơn đặt mua khóa học đã được duyệt',
+          html: buildAcademicEmailHtml(
+            'Đơn đặt mua đã được duyệt',
+            ['Bạn đã được cấp quyền học khóa <strong>' + escapeHtml(course.title) + '</strong>.'],
+            'Mở khóa học của tôi',
+            getPublicSiteOrigin() + '/dashboard/my-courses'
+          ),
+          type: ENROLLMENT_NOTIFICATION_TYPE,
+          courseId: course.id,
+        });
+      } catch {
+        console.error('Không thể hoàn tất email duyệt đơn khóa học.');
+      }
+    }
+    res.json({ success: true, order: courseOrderView(order), enrollment });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/admin/course-orders/:id/approve error:', err);
+    res.status(500).json({ error: 'Không thể duyệt đơn đặt mua.' });
+  }
+});
+
+app.post('/api/admin/course-orders/:id/reject', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const reason = req.body?.reason;
+    if (reason !== undefined && reason !== null && (typeof reason !== 'string' || reason.trim().length > 500)) {
+      return res.status(400).json({ error: 'Lý do từ chối phải là văn bản tối đa 500 ký tự.' });
+    }
+    const rejectReason = academicText(reason);
+    const order = await scheduleTransaction(async (tx) => {
+      const pending = await findPendingCourseOrder(tx, id);
+      const rejected = await closeCourseOrder(tx, pending, 'cancelled', {
+        rejectedBy: res.locals.userId, rejectedAt: new Date().toISOString(), rejectReason,
+      });
+      await tx.notification.create({
+        data: {
+          type: ENROLLMENT_NOTIFICATION_TYPE,
+          title: 'Đơn đặt mua khóa học bị từ chối',
+          content: pending.service + (rejectReason ? ' · Lý do: ' + rejectReason : ''),
+          recipients: { create: { userId: pending.userId } },
+        },
+      });
+      return rejected;
+    });
+    notificationsCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'COURSE_ORDER_REJECTED',
+      entityType: 'Order',
+      entityId: order.id,
+      metadata: { rejectReason },
+      ipAddress: req.ip,
+    });
+    res.json({ success: true, order: courseOrderView(order) });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/admin/course-orders/:id/reject error:', err);
+    res.status(500).json({ error: 'Không thể từ chối đơn đặt mua.' });
+  }
+});
+
+// ============================================================================
+// GIỎ HÀNG SERVER, CHECKOUT ĐƠN KHÓA HỌC & THANH TOÁN PAYOS (BƯỚC 3)
+// ============================================================================
+
+const generatePayosOrderCode = () => {
+  // Số nguyên dương <= 2_147_483_647 (tương thích INTEGER 32-bit trên PostgreSQL & payOS).
+  const base = Math.floor(Date.now() / 1000) % 1_000_000;
+  const rand = crypto.randomInt(100, 999);
+  return base * 1000 + rand;
+};
+
+async function nextUniqueOrderCode(tx: Prisma.TransactionClient): Promise<number> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = generatePayosOrderCode();
+    const exists = await tx.courseOrder.findUnique({ where: { orderCode: candidate }, select: { id: true } });
+    if (!exists) return candidate;
+  }
+  return crypto.randomInt(100_000_000, 2_000_000_000);
+}
+
+const checkoutOrderInclude = {
+  items: true,
+  payments: {
+    select: {
+      id: true,
+      provider: true,
+      providerTxnId: true,
+      amountVnd: true,
+      status: true,
+      paidAt: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'desc' as const },
+  },
+} satisfies Prisma.CourseOrderInclude;
+
+app.get('/api/cart', authenticateToken, requireStudentEnrollment, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const [cartRows, enrollments] = await Promise.all([
+      prisma.cartItem.findMany({
+        where: { userId },
+        include: {
+          course: { include: { schedules: true } },
+          schedule: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+    ]);
+    const enrolledIds = new Set(enrollments.map((e) => e.courseId));
+    const items = cartRows
+      .filter((row) => row.course.status === 'active')
+      .map((row) => {
+        const effectivePriceVnd = Math.max(0, Math.round(effectiveCoursePrice(row.course)));
+        const openClassOptions = row.course.deliveryMode === 'SELF_PACED'
+          ? []
+          : row.course.schedules
+              .filter((s) => s.isPublished && activeClassStatus(s.status) && s.status !== 'FULL')
+              .map((s) => ({
+                id: s.id,
+                name: s.name,
+                code: s.code,
+                days: s.days,
+                time: s.time,
+                maxStudents: s.maxStudents,
+                status: s.status,
+              }));
+        return {
+          id: row.id,
+          courseId: row.courseId,
+          courseTitle: row.course.title,
+          thumbnail: row.course.thumbnail,
+          instructor: row.course.instructor,
+          deliveryMode: row.course.deliveryMode,
+          originalPriceVnd: Math.max(0, Math.round(row.course.originalPrice)),
+          effectivePriceVnd,
+          scheduleId: row.scheduleId,
+          scheduleName: row.schedule?.name ?? null,
+          alreadyEnrolled: enrolledIds.has(row.courseId),
+          openSchedules: openClassOptions,
+        };
+      });
+    const subtotalVnd = items
+      .filter((item) => !item.alreadyEnrolled)
+      .reduce((sum, item) => sum + item.effectivePriceVnd, 0);
+    res.json({ items, subtotalVnd, payosEnabled: isPayosConfigured() });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/cart/items', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = academicText(req.body?.courseId);
+    const scheduleId = academicText(req.body?.scheduleId) || null;
+    if (!courseId) return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
+
+    const saved = await scheduleTransaction(async (tx) => {
+      const course = await tx.course.findUnique({ where: { id: courseId }, include: { schedules: true } });
+      if (!course || course.status !== 'active') throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+      if (enrolled) throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
+      if (scheduleId && course.deliveryMode === 'SELF_PACED') {
+        throw new AcademicHttpError(400, 'Khóa học tự học không chọn lớp học phần.', { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+      }
+      if (scheduleId) {
+        const schedule = course.schedules.find((s) => s.id === scheduleId);
+        if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status)) {
+          throw new AcademicHttpError(400, 'Lớp học phần không hợp lệ hoặc chưa mở đăng ký.', { code: 'CLASS_UNAVAILABLE' });
+        }
+        if (await isClassFull(tx, schedule)) {
+          throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
+        }
+      }
+      return tx.cartItem.upsert({
+        where: { userId_courseId: { userId, courseId } },
+        create: { userId, courseId, scheduleId },
+        update: { scheduleId },
+      });
+    });
+    res.status(201).json({ success: true, item: saved });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.delete('/api/cart/items/:courseId', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = String(req.params.courseId);
+    await prisma.cartItem.deleteMany({ where: { userId, courseId } });
+    res.json({ success: true });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// Cấp quyền nguyên tử + chống lặp cho CourseOrder (dùng chung cho Webhook payOS và Admin đối soát).
+async function fulfillCourseOrderInTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    orderId: string;
+    provider: string;
+    providerTxnId: string;
+    amountVnd: number;
+    rawPayload: string;
+    actorNote: string;
+  }
+) {
+  const existingPayment = await tx.payment.findUnique({
+    where: { provider_providerTxnId: { provider: input.provider, providerTxnId: input.providerTxnId } },
+  });
+  const order = await tx.courseOrder.findUnique({
+    where: { id: input.orderId },
+    include: { items: true },
+  });
+  if (!order) throw new AcademicHttpError(404, 'Không tìm thấy đơn khóa học.');
+
+  if (existingPayment || order.status === 'PAID') {
+    const current = await tx.courseOrder.findUniqueOrThrow({ where: { id: order.id }, include: checkoutOrderInclude });
+    return { order: current, duplicate: true, needsReview: current.status === 'NEEDS_REVIEW' };
+  }
+
+  const paidAt = new Date();
+  if (input.amountVnd < order.totalVnd) {
+    await tx.payment.create({
+      data: {
+        orderId: order.id,
+        provider: input.provider,
+        providerTxnId: input.providerTxnId,
+        amountVnd: input.amountVnd,
+        status: 'FAILED',
+        rawPayload: input.rawPayload.slice(0, 8000),
+        paidAt,
+      },
+    });
+    const flagged = await tx.courseOrder.update({
+      where: { id: order.id },
+      data: { status: 'NEEDS_REVIEW' },
+      include: checkoutOrderInclude,
+    });
+    return { order: flagged, duplicate: false, needsReview: true };
+  }
+
+  await tx.payment.create({
+    data: {
+      orderId: order.id,
+      provider: input.provider,
+      providerTxnId: input.providerTxnId,
+      amountVnd: input.amountVnd,
+      status: 'SUCCEEDED',
+      rawPayload: input.rawPayload.slice(0, 8000),
+      paidAt,
+    },
+  });
+
+  let needsSeatReview = false;
+  for (const item of order.items) {
+    const existingEnr = await tx.enrollment.findUnique({
+      where: { courseId_userId: { courseId: item.courseId, userId: order.userId } },
+    });
+    if (existingEnr) {
+      await tx.courseOrderItem.update({ where: { id: item.id }, data: { enrollmentId: existingEnr.id } });
+      continue;
+    }
+
+    let assignedScheduleId: string | null = item.scheduleId ?? null;
+    if (assignedScheduleId) {
+      const schedule = await tx.schedule.findFirst({ where: { id: assignedScheduleId, courseId: item.courseId } });
+      if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status) || await isClassFull(tx, schedule)) {
+        // Học viên đã thanh toán: vẫn cấp quyền khóa học ngay và gắn cờ để học vụ xếp lớp bù.
+        assignedScheduleId = null;
+        needsSeatReview = true;
+      }
+    }
+
+    const enrollment = await tx.enrollment.create({
+      data: {
+        courseId: item.courseId,
+        userId: order.userId,
+        completedCurriculumIndexes: '[]',
+        registeredScheduleId: assignedScheduleId,
+        registeredScheduleIds: JSON.stringify(assignedScheduleId ? [assignedScheduleId] : []),
+        totalAmount: item.unitPriceVnd,
+        history: JSON.stringify([{
+          time: paidAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+          action: `${input.actorNote} (đơn #${order.orderCode})`,
+        }]),
+      },
+    });
+    await tx.courseOrderItem.update({ where: { id: item.id }, data: { enrollmentId: enrollment.id } });
+
+    const course = await tx.course.findUnique({ where: { id: item.courseId }, select: { students: true } });
+    if (course) {
+      const n = parseInt(course.students, 10);
+      await tx.course.update({
+        where: { id: item.courseId },
+        data: { students: String((Number.isNaN(n) ? 0 : n) + 1) },
+      });
+    }
+  }
+
+  if (order.voucherCode && order.discountVnd > 0) {
+    const voucher = await tx.voucher.findUnique({ where: { code: order.voucherCode } });
+    if (voucher) {
+      const redeemed = await tx.voucherRedemption.findUnique({ where: { orderId: order.id } });
+      if (!redeemed) {
+        await tx.voucherRedemption.create({
+          data: { voucherId: voucher.id, userId: order.userId, orderId: order.id, discountVnd: order.discountVnd },
+        });
+        await tx.voucher.update({ where: { id: voucher.id }, data: { usedCount: { increment: 1 } } });
+      }
+    }
+  }
+
+  const nextStatus = needsSeatReview ? 'NEEDS_REVIEW' : 'PAID';
+  const finalOrder = await tx.courseOrder.update({
+    where: { id: order.id },
+    data: { status: nextStatus, paidAt },
+    include: checkoutOrderInclude,
+  });
+
+  await tx.notification.create({
+    data: {
+      type: ENROLLMENT_NOTIFICATION_TYPE,
+      title: needsSeatReview ? 'Thanh toán thành công · Đang xếp lớp' : 'Thanh toán thành công · Đã cấp quyền học',
+      content: `Đơn #${order.orderCode} (${order.items.map((i) => i.courseTitle).join(', ')}) đã kích hoạt quyền học.`,
+      recipients: { create: { userId: order.userId } },
+    },
+  });
+
+  return { order: finalOrder, duplicate: false, needsReview: needsSeatReview };
+}
+
+app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const rawHeaderKey = req.headers['idempotency-key'];
+    const idempotencyKey = academicText(typeof rawHeaderKey === 'string' ? rawHeaderKey : req.body?.idempotencyKey) || null;
+    if (idempotencyKey && idempotencyKey.length > 120) {
+      return res.status(400).json({ error: 'Idempotency-Key không hợp lệ.' });
+    }
+
+    if (idempotencyKey) {
+      const replay = await prisma.courseOrder.findUnique({
+        where: { idempotencyKey },
+        include: checkoutOrderInclude,
+      });
+      if (replay) {
+        if (replay.userId !== userId) return res.status(409).json({ error: 'Khóa chống lặp đã được sử dụng.' });
+        return res.status(200).json({ success: true, replayed: true, order: replay });
+      }
+    }
+
+    const voucherCode = academicText(req.body?.voucherCode).toUpperCase() || null;
+    const note = academicText(req.body?.note);
+    if (note.length > 1000) return res.status(400).json({ error: 'Ghi chú tối đa 1.000 ký tự.' });
+    const siteOrigin = getPublicSiteOrigin();
+    const rawReturnUrl = academicText(req.body?.returnUrl);
+    const rawCancelUrl = academicText(req.body?.cancelUrl);
+
+    const created = await scheduleTransaction(async (tx) => {
+      const requestedItems: { courseId: string; scheduleId: string | null }[] = [];
+      if (Array.isArray(req.body?.items) && req.body.items.length > 0) {
+        const seen = new Set<string>();
+        for (const raw of req.body.items) {
+          const cid = academicText(raw?.courseId);
+          if (!cid || seen.has(cid)) continue;
+          seen.add(cid);
+          requestedItems.push({ courseId: cid, scheduleId: academicText(raw?.scheduleId) || null });
+        }
+      } else {
+        const cartItems = await tx.cartItem.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
+        for (const ci of cartItems) requestedItems.push({ courseId: ci.courseId, scheduleId: ci.scheduleId ?? null });
+      }
+      if (requestedItems.length === 0) {
+        throw new AcademicHttpError(400, 'Giỏ hàng đang trống. Vui lòng chọn ít nhất một khóa học.');
+      }
+
+      const resolvedItems: {
+        courseId: string;
+        scheduleId: string | null;
+        courseTitle: string;
+        scheduleName: string | null;
+        deliveryMode: string;
+        unitPriceVnd: number;
+      }[] = [];
+
+      for (const reqItem of requestedItems) {
+        const course = await tx.course.findUnique({ where: { id: reqItem.courseId }, include: { schedules: true } });
+        if (!course || course.status !== 'active') {
+          throw new AcademicHttpError(404, 'Một khóa học trong giỏ không còn tồn tại hoặc đã đóng.');
+        }
+        const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: course.id, userId } } });
+        if (enrolled) {
+          throw new AcademicHttpError(409, `Bạn đã ghi danh khóa học "${course.title}" rồi.`, { code: ALREADY_ENROLLED.code });
+        }
+        if (reqItem.scheduleId && course.deliveryMode === 'SELF_PACED') {
+          throw new AcademicHttpError(400, `Khóa tự học "${course.title}" không chọn lớp học phần.`, { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+        }
+        let scheduleName: string | null = null;
+        if (reqItem.scheduleId) {
+          const schedule = course.schedules.find((s) => s.id === reqItem.scheduleId);
+          if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status)) {
+            throw new AcademicHttpError(400, `Lớp học đã chọn cho "${course.title}" không còn mở đăng ký.`, { code: 'CLASS_UNAVAILABLE' });
+          }
+          if (await isClassFull(tx, schedule)) {
+            throw new AcademicHttpError(409, `Lớp "${schedule.name}" đã đủ sĩ số.`, { code: CLASS_FULL.code });
+          }
+          scheduleName = schedule.name;
+        }
+        resolvedItems.push({
+          courseId: course.id,
+          scheduleId: reqItem.scheduleId,
+          courseTitle: course.title,
+          scheduleName,
+          deliveryMode: course.deliveryMode,
+          unitPriceVnd: Math.max(0, Math.round(effectiveCoursePrice(course))),
+        });
+      }
+
+      const subtotalVnd = resolvedItems.reduce((sum, item) => sum + item.unitPriceVnd, 0);
+      let discountVnd = 0;
+      let appliedVoucherCode: string | null = null;
+      if (voucherCode) {
+        const voucher = await tx.voucher.findUnique({ where: { code: voucherCode } });
+        const checked = evaluateVoucher(voucher, subtotalVnd, 'COURSES', resolvedItems[0]?.courseId);
+        if ('error' in checked) throw new AcademicHttpError(400, checked.error);
+        discountVnd = Math.min(subtotalVnd, Math.max(0, Math.round(checked.discountAmount)));
+        appliedVoucherCode = voucher!.code;
+      }
+      const totalVnd = Math.max(0, subtotalVnd - discountVnd);
+      const orderCode = await nextUniqueOrderCode(tx);
+      const paymentMethod = totalVnd > 0 && isPayosConfigured() ? 'PAYOS' : 'MANUAL';
+
+      const order = await tx.courseOrder.create({
+        data: {
+          orderCode,
+          userId,
+          status: 'PENDING',
+          paymentMethod,
+          subtotalVnd,
+          discountVnd,
+          totalVnd,
+          voucherCode: appliedVoucherCode,
+          idempotencyKey,
+          note,
+          items: { create: resolvedItems },
+        },
+        include: checkoutOrderInclude,
+      });
+
+      await tx.cartItem.deleteMany({
+        where: { userId, courseId: { in: resolvedItems.map((i) => i.courseId) } },
+      });
+
+      const student = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+      return { order, student };
+    });
+
+    let order = created.order;
+    if (order.paymentMethod === 'PAYOS' && order.totalVnd > 0) {
+      const defaultReturn = new URL('/checkout/result', siteOrigin);
+      defaultReturn.searchParams.set('orderId', order.id);
+      const defaultCancel = new URL('/checkout/result', siteOrigin);
+      defaultCancel.searchParams.set('orderId', order.id);
+      defaultCancel.searchParams.set('cancelled', '1');
+      const returnUrl = normalizeHttpUrl(rawReturnUrl) || defaultReturn.toString();
+      const cancelUrl = normalizeHttpUrl(rawCancelUrl) || defaultCancel.toString();
+      try {
+        const link = await createPayosPaymentLink({
+          orderCode: order.orderCode,
+          amount: order.totalVnd,
+          description: `TQ${order.orderCode}`,
+          returnUrl,
+          cancelUrl,
+          buyerName: created.student?.name,
+          buyerEmail: created.student?.email,
+          items: order.items.map((item) => ({ name: item.courseTitle.slice(0, 80), quantity: 1, price: item.unitPriceVnd })),
+        });
+        order = await prisma.courseOrder.update({
+          where: { id: order.id },
+          data: { checkoutUrl: link.checkoutUrl, qrCode: link.qrCode, paymentLinkId: link.paymentLinkId },
+          include: checkoutOrderInclude,
+        });
+      } catch (payErr: any) {
+        console.error('payOS createPaymentLink failed:', payErr?.message || payErr);
+        order = await prisma.courseOrder.update({
+          where: { id: order.id },
+          data: { paymentMethod: 'MANUAL' },
+          include: checkoutOrderInclude,
+        });
+        return res.status(502).json({
+          error: 'Không tạo được liên kết thanh toán payOS. Đơn đã được lưu để thử lại hoặc hỗ trợ duyệt.',
+          order,
+        });
+      }
+    }
+
+    res.status(201).json({ success: true, order });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/checkout/orders/mine', authenticateToken, async (_req, res) => {
+  try {
+    const orders = await prisma.courseOrder.findMany({
+      where: { userId: res.locals.userId },
+      include: checkoutOrderInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(orders);
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/checkout/orders/:id', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const dbUser = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
+    const order = await prisma.courseOrder.findUnique({ where: { id }, include: checkoutOrderInclude });
+    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    if (order.userId !== res.locals.userId && dbUser?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Bạn không có quyền xem đơn hàng này.' });
+    }
+    res.json(order);
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/checkout/orders/:id/cancel', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const dbUser = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
+    const order = await prisma.courseOrder.findUnique({ where: { id } });
+    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    if (order.userId !== res.locals.userId && dbUser?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Bạn không có quyền hủy đơn hàng này.' });
+    }
+    if (order.status !== 'PENDING') {
+      return res.status(409).json({ error: 'Chỉ có thể hủy đơn đang chờ thanh toán.', code: 'ORDER_NOT_PENDING' });
+    }
+    const updated = await prisma.courseOrder.update({
+      where: { id },
+      data: { status: 'CANCELLED', cancelledAt: new Date() },
+      include: checkoutOrderInclude,
+    });
+    res.json({ success: true, order: updated });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// Webhook payOS: xác minh chữ ký HMAC-SHA256, chống lặp theo (provider, providerTxnId), cấp quyền nguyên tử.
+app.post('/api/webhooks/payos', async (req, res) => {
+  try {
+    if (!isPayosConfigured()) {
+      return res.status(503).json({ error: 'Thanh toán payOS chưa được cấu hình.' });
+    }
+    const data = req.body?.data;
+    const signature = req.body?.signature;
+    if (!verifyPayosSignature(data, signature)) {
+      return res.status(401).json({ error: 'Chữ ký webhook payOS không hợp lệ.', code: 'INVALID_SIGNATURE' });
+    }
+    const code = String((data as Record<string, unknown>).code ?? '');
+    if (code !== '00') {
+      return res.json({ received: true, ignored: true, code });
+    }
+    const orderCode = Number((data as Record<string, unknown>).orderCode);
+    const amountVnd = Math.round(Number((data as Record<string, unknown>).amount ?? 0));
+    const providerTxnId = String(
+      (data as Record<string, unknown>).reference ||
+      (data as Record<string, unknown>).paymentLinkId ||
+      `PAYOS-${orderCode}`
+    );
+    if (!Number.isInteger(orderCode) || orderCode <= 0) {
+      return res.json({ received: true, ignored: true });
+    }
+    const existingOrder = await prisma.courseOrder.findUnique({ where: { orderCode }, select: { id: true } });
+    if (!existingOrder) {
+      return res.json({ received: true, ignored: true, reason: 'ORDER_NOT_FOUND' });
+    }
+
+    const result = await scheduleTransaction((tx) =>
+      fulfillCourseOrderInTx(tx, {
+        orderId: existingOrder.id,
+        provider: 'PAYOS',
+        providerTxnId,
+        amountVnd,
+        rawPayload: JSON.stringify(req.body ?? {}),
+        actorNote: 'Thanh toán tự động qua payOS',
+      }), true);
+
+    notificationsCache.clear();
+    res.json({
+      received: true,
+      duplicate: result.duplicate,
+      status: result.order.status,
+      orderId: result.order.id,
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/admin/checkout/orders', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    const where: Prisma.CourseOrderWhereInput = {};
+    if (status && status !== 'ALL') where.status = status;
+    const [orders, paidAgg] = await Promise.all([
+      prisma.courseOrder.findMany({
+        where,
+        include: {
+          ...checkoutOrderInclude,
+          user: { select: { id: true, name: true, email: true, studentCode: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.payment.aggregate({
+        where: { status: 'SUCCEEDED' },
+        _sum: { amountVnd: true },
+        _count: true,
+      }),
+    ]);
+    res.json({
+      items: orders,
+      summary: {
+        totalRevenueVnd: paidAgg._sum.amountVnd ?? 0,
+        succeededPayments: paidAgg._count,
+      },
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/checkout/orders/:id/reconcile', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const manualConfirm = Boolean(req.body?.manualConfirm);
+    const order = await prisma.courseOrder.findUnique({ where: { id }, include: checkoutOrderInclude });
+    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    if (order.status === 'PAID') return res.json({ success: true, duplicate: true, order });
+    if (order.status === 'CANCELLED') {
+      return res.status(409).json({ error: 'Đơn hàng đã bị hủy, không thể đối soát cấp quyền.' });
+    }
+
+    let provider = 'MANUAL';
+    let providerTxnId = `MANUAL-${order.orderCode}-${res.locals.userId}`;
+    let amountVnd = order.totalVnd;
+    let rawPayload = JSON.stringify({ reconciledBy: res.locals.userId, manualConfirm: true });
+
+    if (!manualConfirm && order.paymentMethod === 'PAYOS' && isPayosConfigured()) {
+      const statusRes = await getPayosPaymentStatus(order.orderCode);
+      if (statusRes.status !== 'PAID') {
+        return res.status(409).json({
+          error: `Giao dịch trên payOS hiện có trạng thái "${statusRes.status}", chưa thanh toán đủ.`,
+          payosStatus: statusRes.status,
+        });
+      }
+      provider = 'PAYOS';
+      providerTxnId = statusRes.providerTxnId;
+      amountVnd = Math.round(statusRes.amountPaid);
+      rawPayload = JSON.stringify(statusRes.raw);
+    } else if (!manualConfirm) {
+      return res.status(400).json({ error: 'Chưa bật payOS. Truyền manualConfirm=true để xác nhận đối soát thủ công.' });
+    }
+
+    const result = await scheduleTransaction((tx) =>
+      fulfillCourseOrderInTx(tx, {
+        orderId: order.id,
+        provider,
+        providerTxnId,
+        amountVnd,
+        rawPayload,
+        actorNote: provider === 'PAYOS' ? 'Đối soát thanh toán payOS' : 'Admin xác nhận đối soát đơn hàng',
+      }), true);
+
+    notificationsCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'CHECKOUT_ORDER_RECONCILED',
+      entityType: 'CourseOrder',
+      entityId: order.id,
+      metadata: { orderCode: order.orderCode, provider, amountVnd, manualConfirm, duplicate: result.duplicate },
+      ipAddress: req.ip,
+    });
+    res.json({ success: true, duplicate: result.duplicate, order: result.order });
+  } catch (error) {
+    academicError(res, error);
   }
 });
 
@@ -6820,32 +8103,10 @@ app.put('/api/admin/referrals/:id', authenticateToken, requireAdmin, async (req,
     const reward = await prisma.referralReward.findUnique({ where: { id: String(req.params.id) } });
     if (!reward) return res.status(404).json({ error: 'Không tìm thấy phần thưởng' });
 
-    await prisma.$transaction(async (tx) => {
-      await tx.referralReward.update({
-        where: { id: String(req.params.id) },
-        data: { status, reason: reason || reward.reason }
-      });
-
-      if (status === 'COMPLETED' && reward.status !== 'COMPLETED') {
-        const user = await tx.user.findUnique({ where: { id: reward.referrerId } });
-        if (user) {
-          await tx.user.update({
-            where: { id: user.id },
-            data: { balance: user.balance + reward.amount }
-          });
-          await tx.transaction.create({
-            data: {
-              id: `#TRX-${Date.now()}`,
-              userId: user.id,
-              type: 'CỘNG TIỀN',
-              amount: `+${new Intl.NumberFormat('vi-VN').format(reward.amount)} ₫`,
-              balance: `${new Intl.NumberFormat('vi-VN').format(user.balance + reward.amount)} ₫`,
-              desc: `Nhận thưởng giới thiệu: ${reward.reason || 'Cộng tiền tự động'}`,
-              typeClass: 'text-green-500'
-            }
-          });
-        }
-      }
+    // Hoa hồng được chi trả ngoài hệ thống; ở đây chỉ ghi nhận trạng thái duyệt.
+    await prisma.referralReward.update({
+      where: { id: reward.id },
+      data: { status, reason: reason || reward.reason }
     });
 
     invalidateAdminStatsCache();
@@ -6895,6 +8156,49 @@ const normalizeHttpUrl = (value: unknown): string | null => {
   }
 };
 
+// Tài liệu STUDENT gắn khóa/lớp: chỉ admin, giảng viên phụ trách hoặc học viên đúng khóa/lớp. Tài liệu chung: mọi tài khoản.
+async function documentAccess(locals: { userRole?: string; userId?: string }) {
+  const { userId } = locals;
+  const dbUser = userId ? await prisma.user.findUnique({ where: { id: userId }, select: { role: true } }) : null;
+  const userRole = effectiveRole(dbUser?.role);
+  const courseIds = new Set<string>();
+  const studentScheduleIds = new Set<string>();
+  let scope: Awaited<ReturnType<typeof instructorScope>> | null = null;
+  if (userId && userRole !== 'ADMIN') {
+    const [enrolled, taughtScope] = await Promise.all([
+      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true } }),
+      userRole === 'INSTRUCTOR' ? instructorScope(userId) : Promise.resolve(null),
+    ]);
+    scope = taughtScope;
+    for (const row of enrolled) {
+      courseIds.add(row.courseId);
+      for (const sid of parseScheduleIds(row)) studentScheduleIds.add(sid);
+    }
+    if (scope) {
+      for (const id of scope.courseIds) courseIds.add(id);
+    }
+  }
+  return (doc: { accessLevel: string; courseId: string | null; scheduleId?: string | null; lesson?: { courseId: string } | null }) => {
+    if (doc.accessLevel !== 'STUDENT') return true;
+    if (!userId || !dbUser) return false;
+    if (userRole === 'ADMIN') return true;
+    const courseId = doc.courseId || doc.lesson?.courseId;
+    if (doc.scheduleId) {
+      if (studentScheduleIds.has(doc.scheduleId)) return true;
+      if (scope) {
+        if (scope.taught.has(doc.scheduleId)) return true;
+        if (courseId && scope.owned.has(courseId) && !scope.foreign.has(doc.scheduleId)) return true;
+      }
+      return false;
+    }
+    return !courseId || courseIds.has(courseId);
+  };
+}
+const documentCourseInclude = {
+  lesson: { select: { courseId: true } },
+  schedule: { select: { id: true, name: true, code: true } },
+};
+
 app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
   try {
     const isLoggedIn = Boolean(res.locals.userId);
@@ -6902,6 +8206,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
     const pagination = parsePagination(req.query);
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const courseId = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
+    const scheduleId = typeof req.query.scheduleId === 'string' ? req.query.scheduleId.trim() : '';
     const q = getQueryString(req.query.q);
     const status = getQueryString(req.query.status);
     const accessLevel = getQueryString(req.query.accessLevel);
@@ -6913,6 +8218,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
           pageSize: pagination.pageSize,
           category: category && category !== 'ALL' ? category : '',
           courseId: courseId && courseId !== 'ALL' ? courseId : '',
+          scheduleId: scheduleId && scheduleId !== 'ALL' ? scheduleId : '',
           q,
           status: status && status !== 'ALL' ? status : '',
           accessLevel: accessLevel && accessLevel !== 'ALL' ? accessLevel : '',
@@ -6932,6 +8238,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
     const where: any = {};
     if (category && category !== 'ALL') where.category = category;
     if (courseId && courseId !== 'ALL') where.courseId = courseId;
+    if (scheduleId && scheduleId !== 'ALL') where.scheduleId = scheduleId;
     if (status && status !== 'ALL') where.status = status;
     if (accessLevel && accessLevel !== 'ALL') where.accessLevel = accessLevel;
     if (q) {
@@ -6946,6 +8253,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
 
     const findArgs: any = {
       where,
+      include: documentCourseInclude,
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -6956,10 +8264,13 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
         ])
       : [await (prisma as any).studyDocument.findMany(findArgs), 0];
 
-    const items = docs.map((doc: any) => {
-        const locked = doc.accessLevel === 'STUDENT' && !isLoggedIn;
+    const canRead = await documentAccess(res.locals);
+    const items = docs.map(({ lesson, schedule, ...doc }: any) => {
+        const locked = !canRead({ ...doc, lesson });
         return {
           ...doc,
+          scheduleName: schedule?.name ?? null,
+          scheduleCode: schedule?.code ?? null,
           locked,
           fileUrl: locked ? '' : doc.fileUrl,
         };
@@ -6981,7 +8292,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
 
 app.post('/api/documents', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
-    const { title, category, courseId, description, fileUrl, fileType, accessLevel } = req.body;
+    const { title, category, courseId, scheduleId, description, fileUrl, fileType, accessLevel } = req.body;
     const normalizedTitle = String(title ?? '').trim();
     const normalizedDescription = description == null ? '' : String(description).trim();
     const normalizedUrl = normalizeHttpUrl(fileUrl);
@@ -7018,10 +8329,31 @@ app.post('/api/documents', authenticateToken, requireAdminOrInstructor, async (r
       select: { id: true, name: true, role: true },
     });
 
+    let resolvedCourseId = courseId && String(courseId).trim() ? String(courseId).trim() : null;
+    const resolvedScheduleId = scheduleId && String(scheduleId).trim() ? String(scheduleId).trim() : null;
+    if (resolvedScheduleId) {
+      const targetSchedule = await prisma.schedule.findUnique({
+        where: { id: resolvedScheduleId },
+        include: { course: { select: { id: true, title: true, instructorId: true } } },
+      });
+      if (!targetSchedule) {
+        return res.status(400).json({ error: 'Lớp học phần không tồn tại.' });
+      }
+      if (resolvedCourseId && resolvedCourseId !== targetSchedule.courseId) {
+        return res.status(400).json({ error: 'Lớp học phần không thuộc khóa học đã chọn.' });
+      }
+      if (isForeignClass(res.locals, targetSchedule)) {
+        return res.status(403).json({ error: 'Bạn chỉ có thể đăng tài liệu cho lớp học mình phụ trách.' });
+      }
+      resolvedCourseId = targetSchedule.courseId;
+    } else if (resolvedCourseId && await isForeignCourseId(res.locals, resolvedCourseId)) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể đăng tài liệu cho khóa học mình phụ trách.' });
+    }
+
     let courseTitle: string | null = null;
-    if (courseId && String(courseId).trim()) {
+    if (resolvedCourseId) {
       const course = await prisma.course.findUnique({
-        where: { id: String(courseId).trim() },
+        where: { id: resolvedCourseId },
         select: { title: true },
       });
       if (course) courseTitle = course.title;
@@ -7031,7 +8363,8 @@ app.post('/api/documents', authenticateToken, requireAdminOrInstructor, async (r
       data: {
         title: normalizedTitle,
         category: normalizedCategory,
-        courseId: courseId && String(courseId).trim() ? String(courseId).trim() : null,
+        courseId: resolvedCourseId,
+        scheduleId: resolvedScheduleId,
         courseTitle,
         description: normalizedDescription,
         fileUrl: normalizedUrl,
@@ -7060,7 +8393,7 @@ app.put('/api/documents/:id', authenticateToken, requireAdminOrInstructor, async
       return res.status(403).json({ error: 'Bạn chỉ có thể chỉnh sửa tài liệu do mình đăng.' });
     }
 
-    const { title, category, courseId, description, fileUrl, fileType, accessLevel } = req.body;
+    const { title, category, courseId, scheduleId, description, fileUrl, fileType, accessLevel } = req.body;
     const normalizedTitle = title !== undefined ? String(title ?? '').trim() : existing.title;
     const normalizedDescription = description !== undefined ? String(description ?? '').trim() : existing.description;
     const normalizedUrl = fileUrl !== undefined ? normalizeHttpUrl(fileUrl) : existing.fileUrl;
@@ -7089,11 +8422,33 @@ app.put('/api/documents/:id', authenticateToken, requireAdminOrInstructor, async
       return res.status(400).json({ error: 'Mức truy cập chỉ có thể là PUBLIC hoặc STUDENT.' });
     }
 
+    let nextCourseId: string | null = courseId !== undefined ? (String(courseId || '').trim() || null) : existing.courseId;
+    const nextScheduleId: string | null = scheduleId !== undefined
+      ? (String(scheduleId || '').trim() || null)
+      : (courseId !== undefined && nextCourseId !== existing.courseId ? null : existing.scheduleId ?? null);
+
+    if (nextScheduleId) {
+      const targetSchedule = await prisma.schedule.findUnique({
+        where: { id: nextScheduleId },
+        include: { course: { select: { id: true, title: true, instructorId: true } } },
+      });
+      if (!targetSchedule) return res.status(400).json({ error: 'Lớp học phần không tồn tại.' });
+      if (nextCourseId && nextCourseId !== targetSchedule.courseId) {
+        return res.status(400).json({ error: 'Lớp học phần không thuộc khóa học đã chọn.' });
+      }
+      if (isForeignClass(res.locals, targetSchedule)) {
+        return res.status(403).json({ error: 'Bạn chỉ có thể quản lý tài liệu của lớp học mình phụ trách.' });
+      }
+      nextCourseId = targetSchedule.courseId;
+    } else if (nextCourseId && await isForeignCourseId(res.locals, nextCourseId)) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể quản lý tài liệu của khóa học mình phụ trách.' });
+    }
+
     let courseTitle: string | null = existing.courseTitle;
-    if (courseId !== undefined) {
-      if (courseId && String(courseId).trim()) {
+    if (nextCourseId !== existing.courseId) {
+      if (nextCourseId) {
         const course = await prisma.course.findUnique({
-          where: { id: String(courseId).trim() },
+          where: { id: nextCourseId },
           select: { title: true },
         });
         courseTitle = course ? course.title : null;
@@ -7107,7 +8462,8 @@ app.put('/api/documents/:id', authenticateToken, requireAdminOrInstructor, async
       data: {
         title: normalizedTitle,
         category: normalizedCategory,
-        courseId: courseId !== undefined ? (String(courseId).trim() || null) : existing.courseId,
+        courseId: nextCourseId,
+        scheduleId: nextScheduleId,
         courseTitle,
         description: normalizedDescription,
         fileUrl: normalizedUrl,
@@ -7146,10 +8502,12 @@ app.delete('/api/documents/:id', authenticateToken, requireAdminOrInstructor, as
 app.post('/api/documents/:id/download', optionalAuthenticateToken, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const doc = await (prisma as any).studyDocument.findUnique({ where: { id } });
+    const doc = await prisma.studyDocument.findUnique({ where: { id }, include: documentCourseInclude });
     if (!doc) return res.status(404).json({ error: 'Không tìm thấy tài liệu.' });
-    if (doc.accessLevel === 'STUDENT' && !res.locals.userId) {
-      return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản học viên để mở tài liệu này.' });
+    if (!(await documentAccess(res.locals))(doc)) {
+      return res.locals.userId
+        ? res.status(403).json({ error: 'Tài liệu này chỉ dành cho học viên đã ghi danh khóa học.' })
+        : res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản học viên để mở tài liệu này.' });
     }
 
     const updated = await (prisma as any).studyDocument.update({
@@ -7325,7 +8683,7 @@ async function runDailyScheduleReminders(daysAhead = 1) {
 
   for (const course of courses) {
     const schedulesById = new Map(course.schedules.map((schedule) => [schedule.id, schedule]));
-    const resolvedTomorrowSessions = buildWeeklyTimetableSessions(course.schedules, targetWeek, new Map())
+    const resolvedTomorrowSessions = buildTimetableSessions(course.schedules, targetWeek, new Map())
       .filter((session) => session.date === targetIso && !session.isCancelled)
       .map((session) => ({ ...session, sched: schedulesById.get(session.scheduleId)! }));
 
@@ -7411,8 +8769,14 @@ if (!process.env.VERCEL) {
 // Endpoint cho Vercel Cron Jobs (chạy 08:00 giờ VN = 01:00 UTC hàng ngày, nhắc lịch học trước 1 ngày)
 app.get('/api/cron/remind-schedules', async (req, res) => {
   try {
+    // Chưa cấu hình CRON_SECRET thì đóng endpoint, không chạy gửi mail cho khách lạ.
     const cronSecret = process.env.CRON_SECRET?.trim();
-    if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) {
+    if (!cronSecret) {
+      return res.status(503).json({ error: 'Cron is not configured' });
+    }
+    // So sánh hai digest cùng độ dài để thời gian phản hồi không lộ token.
+    const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
+    if (!crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest(`Bearer ${cronSecret}`))) {
       return res.status(401).json({ error: 'Unauthorized cron request' });
     }
     const result = await runDailyScheduleReminders(1);
@@ -7423,12 +8787,1184 @@ app.get('/api/cron/remind-schedules', async (req, res) => {
   }
 });
 
+// ============================================================================
+// NOTIFICATION OUTBOX BỀN VỮNG & CRON NHẮC DEADLINE BÀI TẬP (BƯỚC 4)
+// ============================================================================
+function verifyCronAuthorization(req: Request, res: Response): boolean {
+  const cronSecret = process.env.CRON_SECRET?.trim() || '';
+  if (!cronSecret) {
+    res.status(503).json({ error: 'CRON_SECRET is not configured' });
+    return false;
+  }
+  const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
+  if (!crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest(`Bearer ${cronSecret}`))) {
+    res.status(401).json({ error: 'Unauthorized cron request' });
+    return false;
+  }
+  return true;
+}
+
+async function enqueueNotificationOutbox(
+  tx: Prisma.TransactionClient,
+  event: {
+    dedupeKey: string;
+    eventType: string;
+    recipientId?: string | null;
+    toEmail?: string | null;
+    subject?: string;
+    title?: string;
+    content?: string;
+    htmlBody?: string;
+    courseId?: string | null;
+    maxAttempts?: number;
+  }
+): Promise<{ created: boolean; id: string }> {
+  const existing = await tx.notificationOutbox.findUnique({
+    where: { dedupeKey: event.dedupeKey },
+    select: { id: true },
+  });
+  if (existing) return { created: false, id: existing.id };
+  const row = await tx.notificationOutbox.create({
+    data: {
+      dedupeKey: event.dedupeKey,
+      eventType: event.eventType,
+      recipientId: event.recipientId ?? null,
+      toEmail: event.toEmail ?? null,
+      subject: event.subject ?? '',
+      title: event.title ?? '',
+      content: event.content ?? '',
+      htmlBody: event.htmlBody ?? '',
+      courseId: event.courseId ?? null,
+      maxAttempts: event.maxAttempts ?? 3,
+      status: 'PENDING',
+    },
+    select: { id: true },
+  });
+  return { created: true, id: row.id };
+}
+
+async function processNotificationOutbox(limit = 30) {
+  const now = new Date();
+  const dueRows = await prisma.notificationOutbox.findMany({
+    where: {
+      status: 'PENDING',
+      nextRetryAt: { lte: now },
+    },
+    orderBy: { createdAt: 'asc' },
+    take: Math.min(100, Math.max(1, limit)),
+  });
+
+  let sent = 0;
+  let failed = 0;
+  let retried = 0;
+
+  for (const row of dueRows) {
+    const nextAttempt = row.attempts + 1;
+    let deliveryOk = true;
+    let errMessage: string | null = null;
+
+    if (row.toEmail && row.toEmail.includes('@')) {
+      const html = row.htmlBody || buildTqAcademyEmailHtml({
+        badge: 'Thông báo học vụ · TQ Academy',
+        title: row.title || row.subject || 'Thông báo từ TQ Academy',
+        paragraphs: formatTextParagraphs(row.content || row.title || ''),
+        ctaLabel: 'Mở cổng học tập',
+        ctaUrl: `${getPublicSiteOrigin()}/dashboard/notifications`,
+      });
+      const mailResult = await sendAcademicEmail({
+        toEmail: row.toEmail,
+        subject: row.subject || row.title || 'Thông báo từ TQ Academy',
+        html,
+        type: row.eventType,
+        courseId: row.courseId,
+      });
+      if (mailResult === 'FAILED') {
+        deliveryOk = false;
+        errMessage = 'Gửi email thất bại, sẽ thử lại theo lịch backoff.';
+      }
+    }
+
+    if (deliveryOk) {
+      await prisma.notificationOutbox.update({
+        where: { id: row.id },
+        data: { status: 'SENT', attempts: nextAttempt, sentAt: new Date(), lastError: null },
+      });
+      sent += 1;
+    } else {
+      const exhausted = nextAttempt >= row.maxAttempts;
+      const backoffMs = Math.min(60, Math.pow(2, nextAttempt)) * 60_000;
+      await prisma.notificationOutbox.update({
+        where: { id: row.id },
+        data: {
+          status: exhausted ? 'FAILED' : 'PENDING',
+          attempts: nextAttempt,
+          lastError: errMessage,
+          nextRetryAt: new Date(Date.now() + backoffMs),
+        },
+      });
+      if (exhausted) failed += 1;
+      else retried += 1;
+    }
+  }
+
+  return { scanned: dueRows.length, sent, retried, failed };
+}
+
+async function runAssignmentDeadlineReminders() {
+  const now = new Date();
+  const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const assignments = await prisma.classAssignment.findMany({
+    where: {
+      isPublished: true,
+      dueAt: { gt: now, lte: in24h },
+      schedule: { status: { notIn: ['CANCELLED', 'COMPLETED'] } },
+    },
+    include: {
+      schedule: { include: { course: { select: { id: true, title: true } } } },
+      submissions: { select: { userId: true } },
+    },
+  });
+
+  let enqueued = 0;
+  let skippedSubmitted = 0;
+  let skippedDuplicate = 0;
+
+  for (const asg of assignments) {
+    const hoursLeft = (asg.dueAt.getTime() - now.getTime()) / (60 * 60 * 1000);
+    const windowKey = hoursLeft <= 3 ? '3H' : '24H';
+    const submittedUsers = new Set(asg.submissions.map((s) => s.userId));
+    const enrollments = await prisma.enrollment.findMany({
+      where: { courseId: asg.courseId },
+      include: { user: { select: { id: true, name: true, email: true } } },
+    });
+    const targets = enrollments.filter((e) => parseScheduleIds(e).includes(asg.scheduleId));
+
+    for (const enr of targets) {
+      if (submittedUsers.has(enr.user.id)) {
+        skippedSubmitted += 1;
+        continue;
+      }
+      const dedupeKey = `deadline:${asg.id}:${enr.user.id}:${windowKey}`;
+      const label = windowKey === '3H' ? 'còn dưới 3 giờ' : 'sắp đến hạn trong 24 giờ';
+      const title = `Nhắc hạn nộp bài tập (${windowKey === '3H' ? 'Gấp' : '24h'})`;
+      const content = `${asg.title} · Lớp ${asg.schedule.code || asg.schedule.name} (${asg.schedule.course.title}) ${label}.`;
+
+      const queued = await scheduleTransaction(async (tx) => {
+        const res = await enqueueNotificationOutbox(tx, {
+          dedupeKey,
+          eventType: 'DEADLINE_REMINDER',
+          recipientId: enr.user.id,
+          toEmail: enr.user.email,
+          subject: `[TQ Academy] ${title}: ${asg.title}`,
+          title,
+          content,
+          courseId: asg.courseId,
+        });
+        if (res.created) {
+          await tx.notification.create({
+            data: {
+              type: 'DEADLINE_REMINDER',
+              title,
+              content,
+              recipients: { create: { userId: enr.user.id } },
+            },
+          });
+        }
+        return res;
+      });
+
+      if (queued.created) enqueued += 1;
+      else skippedDuplicate += 1;
+    }
+  }
+
+  notificationsCache.clear();
+  const dispatched = await processNotificationOutbox(50);
+  return {
+    assignmentsChecked: assignments.length,
+    enqueued,
+    skippedSubmitted,
+    skippedDuplicate,
+    dispatched,
+  };
+}
+
+const handleProcessOutboxCron = async (req: Request, res: Response) => {
+  try {
+    if (!verifyCronAuthorization(req, res)) return;
+    const result = await processNotificationOutbox(50);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('Cron process-outbox error:', err);
+    res.status(500).json({ error: 'Outbox processing failed' });
+  }
+};
+app.get('/api/cron/process-outbox', handleProcessOutboxCron);
+app.post('/api/cron/process-outbox', handleProcessOutboxCron);
+
+const handleDeadlineReminderCron = async (req: Request, res: Response) => {
+  try {
+    if (!verifyCronAuthorization(req, res)) return;
+    const result = await runAssignmentDeadlineReminders();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('Cron remind-deadlines error:', err);
+    res.status(500).json({ error: 'Deadline reminder failed' });
+  }
+};
+app.get('/api/cron/remind-deadlines', handleDeadlineReminderCron);
+app.post('/api/cron/remind-deadlines', handleDeadlineReminderCron);
+
+app.get('/api/admin/outbox', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    const where: Prisma.NotificationOutboxWhereInput = status && status !== 'ALL' ? { status } : {};
+    const items = await prisma.notificationOutbox.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({ items });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/outbox/process', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const result = await processNotificationOutbox(50);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+// ============================================================================
+// THI THỬ TRẮC NGHIỆM ĐẾM GIỜ, ĐÁNH GIÁ KHÓA HỌC & HỎI ĐÁP (BƯỚC 5)
+// ============================================================================
+
+app.get('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = getQueryString(req.query.courseId);
+    const where: Prisma.ExamWhereInput = {};
+    if (courseId && courseId !== 'ALL') where.courseId = courseId;
+    if (res.locals.userRole === 'INSTRUCTOR') {
+      const scope = await instructorScope(res.locals.userId);
+      where.courseId = courseId && courseId !== 'ALL'
+        ? (scope.courseIds.has(courseId) ? courseId : '__none__')
+        : { in: [...scope.courseIds] };
+    }
+    const exams = await prisma.exam.findMany({
+      where,
+      include: {
+        course: { select: { id: true, title: true } },
+        _count: { select: { questions: true, attempts: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(exams);
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = academicText(req.body?.courseId);
+    const title = academicText(req.body?.title);
+    const description = academicText(req.body?.description) || null;
+    const durationMinutes = Number(req.body?.durationMinutes ?? 30);
+    const maxAttempts = Number(req.body?.maxAttempts ?? 1);
+    const passingScore = Number(req.body?.passingScore ?? 5);
+    const status = req.body?.status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
+
+    if (!courseId || !title || title.length > 250) {
+      return res.status(400).json({ error: 'Vui lòng chọn khóa học và nhập tên đề thi (tối đa 250 ký tự).' });
+    }
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 360) {
+      return res.status(400).json({ error: 'Thời lượng thi phải từ 1 đến 360 phút.' });
+    }
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
+      return res.status(400).json({ error: 'Số lần làm tối đa phải từ 1 đến 20.' });
+    }
+    if (!Number.isFinite(passingScore) || passingScore < 0) {
+      return res.status(400).json({ error: 'Điểm đạt không hợp lệ.' });
+    }
+    await assertCourseManageAccess(courseId, res.locals);
+    const exam = await prisma.exam.create({
+      data: { courseId, title, description, durationMinutes, maxAttempts, passingScore, status },
+    });
+    res.status(201).json({ success: true, exam });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const examId = String(req.params.id);
+    const exam = await prisma.exam.findUnique({ where: { id: examId } });
+    if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
+    await assertCourseManageAccess(exam.courseId, res.locals);
+
+    const prompt = academicText(req.body?.prompt);
+    const explanation = academicText(req.body?.explanation) || null;
+    const points = Number(req.body?.points ?? 1);
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    if (!prompt || prompt.length > 2000) return res.status(400).json({ error: 'Vui lòng nhập nội dung câu hỏi.' });
+    if (!Number.isFinite(points) || points <= 0 || points > 100) return res.status(400).json({ error: 'Điểm câu hỏi không hợp lệ.' });
+
+    const options = rawOptions
+      .map((opt: any, idx: number) => ({
+        content: academicText(opt?.content),
+        isCorrect: Boolean(opt?.isCorrect),
+        orderNo: idx + 1,
+      }))
+      .filter((opt: { content: string }) => opt.content.length > 0);
+    if (options.length < 2) return res.status(400).json({ error: 'Câu hỏi trắc nghiệm cần ít nhất 2 lựa chọn.' });
+    if (options.filter((o: { isCorrect: boolean }) => o.isCorrect).length !== 1) {
+      return res.status(400).json({ error: 'Câu hỏi trắc nghiệm phải có đúng 1 đáp án đúng.' });
+    }
+
+    const created = await scheduleTransaction(async (tx) => {
+      const last = await tx.examQuestion.findFirst({
+        where: { examId },
+        orderBy: { orderNo: 'desc' },
+        select: { orderNo: true },
+      });
+      const orderNo = (last?.orderNo ?? 0) + 1;
+      const question = await tx.question.create({
+        data: {
+          bankKey: `Q-${crypto.randomUUID()}`,
+          type: 'SINGLE_CHOICE',
+          prompt,
+          explanation,
+          status: 'PUBLISHED',
+          options: { create: options },
+        },
+        include: { options: { orderBy: { orderNo: 'asc' } } },
+      });
+      const link = await tx.examQuestion.create({
+        data: { examId, questionId: question.id, orderNo, points },
+      });
+      return { link, question };
+    });
+    res.status(201).json({ success: true, ...created });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/my/exams', authenticateToken, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const enrollments = await prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } });
+    const courseIds = enrollments.map((e) => e.courseId);
+    if (!courseIds.length) return res.json([]);
+
+    const exams = await prisma.exam.findMany({
+      where: { courseId: { in: courseIds }, status: 'PUBLISHED' },
+      include: {
+        course: { select: { id: true, title: true } },
+        questions: { select: { points: true } },
+        attempts: { where: { userId }, orderBy: { attemptNo: 'desc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const items = exams.map((exam) => {
+      const totalPoints = exam.questions.reduce((sum, q) => sum + q.points, 0);
+      const activeAttempt = exam.attempts.find((a) => a.status === 'IN_PROGRESS') || null;
+      const submitted = exam.attempts.filter((a) => a.status === 'SUBMITTED');
+      const bestScore = submitted.length ? Math.max(...submitted.map((a) => a.score ?? 0)) : null;
+      return {
+        id: exam.id,
+        courseId: exam.courseId,
+        courseTitle: exam.course.title,
+        title: exam.title,
+        description: exam.description,
+        durationMinutes: exam.durationMinutes,
+        maxAttempts: exam.maxAttempts,
+        passingScore: exam.passingScore,
+        questionCount: exam.questions.length,
+        totalPoints,
+        attemptsUsed: exam.attempts.length,
+        activeAttemptId: activeAttempt?.id ?? null,
+        bestScore,
+        passed: submitted.some((a) => a.passed === true),
+        attempts: exam.attempts.map((a) => ({
+          id: a.id,
+          attemptNo: a.attemptNo,
+          status: a.status,
+          score: a.score,
+          passed: a.passed,
+          startedAt: a.startedAt,
+          submittedAt: a.submittedAt,
+        })),
+      };
+    });
+    res.json(items);
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+async function shapeExamAttemptForStudent(attemptId: string) {
+  const attempt = await prisma.examAttempt.findUniqueOrThrow({
+    where: { id: attemptId },
+    include: {
+      exam: {
+        include: {
+          course: { select: { id: true, title: true } },
+          questions: {
+            orderBy: { orderNo: 'asc' },
+            include: { question: { include: { options: { orderBy: { orderNo: 'asc' } } } } },
+          },
+        },
+      },
+      answers: true,
+    },
+  });
+  const reveal = attempt.status === 'SUBMITTED';
+  const answerByQ = new Map(attempt.answers.map((a) => [a.questionId, a]));
+  const expiresAt = new Date(attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000);
+  const totalPoints = attempt.exam.questions.reduce((s, q) => s + q.points, 0);
+  return {
+    id: attempt.id,
+    examId: attempt.examId,
+    attemptNo: attempt.attemptNo,
+    status: attempt.status,
+    startedAt: attempt.startedAt,
+    expiresAt,
+    submittedAt: attempt.submittedAt,
+    score: attempt.score,
+    totalPoints,
+    passingScore: attempt.exam.passingScore,
+    passed: attempt.passed,
+    exam: {
+      id: attempt.exam.id,
+      title: attempt.exam.title,
+      description: attempt.exam.description,
+      courseId: attempt.exam.courseId,
+      courseTitle: attempt.exam.course.title,
+      durationMinutes: attempt.exam.durationMinutes,
+    },
+    questions: attempt.exam.questions.map((eq) => {
+      const ans = answerByQ.get(eq.questionId) || null;
+      return {
+        questionId: eq.questionId,
+        orderNo: eq.orderNo,
+        points: eq.points,
+        type: eq.question.type,
+        prompt: eq.question.prompt,
+        explanation: reveal ? eq.question.explanation : null,
+        selectedOptionId: ans?.selectedOptionId ?? null,
+        textAnswer: ans?.textAnswer ?? null,
+        isCorrect: reveal ? (ans?.isCorrect ?? false) : null,
+        earnedScore: reveal ? (ans?.score ?? 0) : null,
+        options: eq.question.options.map((opt) => ({
+          id: opt.id,
+          orderNo: opt.orderNo,
+          content: opt.content,
+          ...(reveal ? { isCorrect: opt.isCorrect } : {}),
+        })),
+      };
+    }),
+  };
+}
+
+app.post('/api/exams/:id/attempts', authenticateToken, async (req, res) => {
+  try {
+    const examId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const attemptId = await scheduleTransaction(async (tx) => {
+      const exam = await tx.exam.findUnique({ where: { id: examId }, include: { questions: { select: { questionId: true } } } });
+      if (!exam || exam.status !== 'PUBLISHED') throw new AcademicHttpError(404, 'Không tìm thấy đề thi đang mở.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Bạn cần ghi danh khóa học để làm bài thi thử này.');
+      if (exam.questions.length === 0) throw new AcademicHttpError(400, 'Đề thi chưa có câu hỏi.');
+
+      const existing = await tx.examAttempt.findMany({
+        where: { examId, userId },
+        orderBy: { attemptNo: 'desc' },
+      });
+      const inProgress = existing.find((a) => a.status === 'IN_PROGRESS');
+      if (inProgress) return inProgress.id;
+      if (existing.length >= exam.maxAttempts) {
+        throw new AcademicHttpError(409, 'Bạn đã dùng hết số lượt làm bài cho đề thi này.', { code: 'MAX_ATTEMPTS_REACHED' });
+      }
+      const created = await tx.examAttempt.create({
+        data: { examId, userId, attemptNo: existing.length + 1, status: 'IN_PROGRESS' },
+      });
+      return created.id;
+    });
+    res.status(201).json({ success: true, attempt: await shapeExamAttemptForStudent(attemptId) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/exam-attempts/:id', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const attempt = await prisma.examAttempt.findUnique({ where: { id }, select: { id: true, userId: true } });
+    if (!attempt) return res.status(404).json({ error: 'Không tìm thấy lượt thi.' });
+    if (attempt.userId !== res.locals.userId) return res.status(403).json({ error: 'Không có quyền xem lượt thi này.' });
+    res.json({ attempt: await shapeExamAttemptForStudent(id) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.put('/api/exam-attempts/:id/answers', authenticateToken, async (req, res) => {
+  try {
+    const attemptId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+
+    await scheduleTransaction(async (tx) => {
+      const attempt = await tx.examAttempt.findUnique({
+        where: { id: attemptId },
+        include: { exam: { include: { questions: { include: { question: { include: { options: true } } } } } } },
+      });
+      if (!attempt) throw new AcademicHttpError(404, 'Không tìm thấy lượt thi.');
+      if (attempt.userId !== userId) throw new AcademicHttpError(403, 'Không có quyền thao tác lượt thi này.');
+      if (attempt.status !== 'IN_PROGRESS') throw new AcademicHttpError(409, 'Lượt thi đã nộp, không thể sửa đáp án.');
+      const deadline = attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000 + 30_000;
+      if (Date.now() > deadline) {
+        throw new AcademicHttpError(409, 'Đã hết thời gian làm bài.', { code: 'EXAM_TIME_EXPIRED' });
+      }
+
+      const validQuestions = new Map(attempt.exam.questions.map((eq) => [eq.questionId, eq.question]));
+      for (const item of rawAnswers) {
+        const qid = academicText(item?.questionId);
+        const question = validQuestions.get(qid);
+        if (!question) continue;
+        const optionId = academicText(item?.selectedOptionId) || null;
+        if (optionId && !question.options.some((o) => o.id === optionId)) {
+          throw new AcademicHttpError(400, 'Lựa chọn không thuộc câu hỏi tương ứng.');
+        }
+        const textAnswer = item?.textAnswer !== undefined && item?.textAnswer !== null ? String(item.textAnswer).slice(0, 4000) : null;
+        await tx.attemptAnswer.upsert({
+          where: { attemptId_questionId: { attemptId, questionId: qid } },
+          create: { attemptId, questionId: qid, selectedOptionId: optionId, textAnswer },
+          update: { selectedOptionId: optionId, textAnswer, answeredAt: new Date() },
+        });
+      }
+    });
+    res.json({ success: true });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/exam-attempts/:id/submit', authenticateToken, async (req, res) => {
+  try {
+    const attemptId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+
+    const outcome = await scheduleTransaction(async (tx) => {
+      const attempt = await tx.examAttempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          exam: { include: { questions: { include: { question: { include: { options: true } } } } } },
+          answers: true,
+        },
+      });
+      if (!attempt) throw new AcademicHttpError(404, 'Không tìm thấy lượt thi.');
+      if (attempt.userId !== userId) throw new AcademicHttpError(403, 'Không có quyền nộp lượt thi này.');
+      if (attempt.status === 'SUBMITTED') return { duplicate: true };
+
+      const validQuestions = new Map(attempt.exam.questions.map((eq) => [eq.questionId, eq.question]));
+      const deadline = attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000 + 30_000;
+      // Chỉ lưu thêm đáp án mới gửi kèm nếu chưa quá hạn; quá hạn vẫn chấm dựa trên đáp án đã lưu trước đó.
+      if (Date.now() <= deadline) {
+        for (const item of rawAnswers) {
+          const qid = academicText(item?.questionId);
+          const question = validQuestions.get(qid);
+          if (!question) continue;
+          const optionId = academicText(item?.selectedOptionId) || null;
+          if (optionId && !question.options.some((o) => o.id === optionId)) continue;
+          const textAnswer = item?.textAnswer !== undefined && item?.textAnswer !== null ? String(item.textAnswer).slice(0, 4000) : null;
+          await tx.attemptAnswer.upsert({
+            where: { attemptId_questionId: { attemptId, questionId: qid } },
+            create: { attemptId, questionId: qid, selectedOptionId: optionId, textAnswer },
+            update: { selectedOptionId: optionId, textAnswer, answeredAt: new Date() },
+          });
+        }
+      }
+
+      const savedAnswers = await tx.attemptAnswer.findMany({ where: { attemptId } });
+      const answerByQ = new Map(savedAnswers.map((a) => [a.questionId, a]));
+      let totalScore = 0;
+
+      for (const eq of attempt.exam.questions) {
+        const ans = answerByQ.get(eq.questionId);
+        if (!ans) continue;
+        const correctOpt = eq.question.options.find((o) => o.isCorrect);
+        const isCorrect = Boolean(correctOpt && ans.selectedOptionId === correctOpt.id);
+        const earned = isCorrect ? eq.points : 0;
+        totalScore += earned;
+        await tx.attemptAnswer.update({
+          where: { id: ans.id },
+          data: { isCorrect, score: earned },
+        });
+      }
+
+      const finalScore = Number(totalScore.toFixed(2));
+      const passed = finalScore >= attempt.exam.passingScore;
+      await tx.examAttempt.update({
+        where: { id: attemptId },
+        data: { status: 'SUBMITTED', submittedAt: new Date(), score: finalScore, passed },
+      });
+      return { duplicate: false };
+    }, true);
+
+    res.json({ success: true, duplicate: outcome.duplicate, attempt: await shapeExamAttemptForStudent(attemptId) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+// --- ĐÁNH GIÁ KHÓA HỌC (COURSE REVIEW) ---
+async function recalculateCourseRating(tx: Prisma.TransactionClient, courseId: string) {
+  const agg = await tx.courseReview.aggregate({
+    where: { courseId, status: 'APPROVED' },
+    _avg: { rating: true },
+    _count: true,
+  });
+  const avg = agg._count > 0 && agg._avg.rating ? Number(agg._avg.rating.toFixed(1)) : 5.0;
+  await tx.course.update({ where: { id: courseId }, data: { rating: avg } });
+  return { averageRating: avg, reviewCount: agg._count };
+}
+
+app.get('/api/courses/:id/reviews', async (req, res) => {
+  try {
+    const courseId = String(req.params.id);
+    const [reviews, agg] = await Promise.all([
+      prisma.courseReview.findMany({
+        where: { courseId, status: 'APPROVED' },
+        include: { user: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.courseReview.aggregate({
+        where: { courseId, status: 'APPROVED' },
+        _avg: { rating: true },
+        _count: true,
+      }),
+    ]);
+    res.json({
+      items: reviews.map((r) => ({
+        id: r.id,
+        courseId: r.courseId,
+        userId: r.userId,
+        authorName: r.user.name,
+        rating: r.rating,
+        comment: r.comment,
+        createdAt: r.createdAt,
+      })),
+      averageRating: agg._count > 0 && agg._avg.rating ? Number(agg._avg.rating.toFixed(1)) : null,
+      reviewCount: agg._count,
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/courses/:id/reviews', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const rating = Number(req.body?.rating);
+    const comment = academicText(req.body?.comment);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Số sao đánh giá phải là số nguyên từ 1 đến 5.' });
+    }
+    if (comment.length > 1000) return res.status(400).json({ error: 'Nhận xét tối đa 1.000 ký tự.' });
+
+    const result = await scheduleTransaction(async (tx) => {
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Chỉ học viên đã ghi danh khóa học mới có thể đánh giá.');
+      const review = await tx.courseReview.upsert({
+        where: { courseId_userId: { courseId, userId } },
+        create: { courseId, userId, rating, comment, status: 'APPROVED' },
+        update: { rating, comment },
+      });
+      const stats = await recalculateCourseRating(tx, courseId);
+      return { review, stats };
+    });
+    publicCoursesCache.clear();
+    res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.patch('/api/admin/reviews/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const status = req.body?.status === 'HIDDEN' ? 'HIDDEN' : req.body?.status === 'APPROVED' ? 'APPROVED' : '';
+    if (!status) return res.status(400).json({ error: 'Trạng thái phải là APPROVED hoặc HIDDEN.' });
+    const result = await scheduleTransaction(async (tx) => {
+      const existing = await tx.courseReview.findUnique({ where: { id } });
+      if (!existing) throw new AcademicHttpError(404, 'Không tìm thấy đánh giá.');
+      const review = await tx.courseReview.update({ where: { id }, data: { status } });
+      const stats = await recalculateCourseRating(tx, existing.courseId);
+      return { review, stats };
+    });
+    publicCoursesCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'REVIEW_MODERATED',
+      entityType: 'CourseReview',
+      entityId: id,
+      metadata: { status },
+      ipAddress: req.ip,
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+// --- HỎI ĐÁP HỌC TẬP THEO KHÓA / BÀI HỌC (DISCUSSION) ---
+app.get('/api/discussions', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = getQueryString(req.query.courseId);
+    const lessonId = getQueryString(req.query.lessonId);
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    const role = effectiveRole(dbUser?.role);
+
+    let allowedCourseIds: string[] | null = null;
+    if (courseId && courseId !== 'ALL') {
+      const access = await resolveCourseLearnerAccess(courseId, userId);
+      if (!access || !access.canLearn) {
+        return res.status(403).json({ error: 'Bạn không có quyền xem hỏi đáp của khóa học này.' });
+      }
+      allowedCourseIds = [courseId];
+    } else if (role !== 'ADMIN') {
+      const [enrs, scope] = await Promise.all([
+        prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+        role === 'INSTRUCTOR' ? instructorScope(userId) : Promise.resolve(null),
+      ]);
+      const set = new Set<string>(enrs.map((e) => e.courseId));
+      if (scope) for (const id of scope.courseIds) set.add(id);
+      allowedCourseIds = [...set];
+      if (!allowedCourseIds.length) return res.json([]);
+    }
+
+    const where: Prisma.DiscussionWhereInput = {};
+    if (allowedCourseIds) where.courseId = { in: allowedCourseIds };
+    if (lessonId && lessonId !== 'ALL') where.lessonId = lessonId;
+
+    const list = await prisma.discussion.findMany({
+      where,
+      include: {
+        course: { select: { id: true, title: true } },
+        lesson: { select: { id: true, title: true, orderNo: true } },
+        author: { select: { id: true, name: true, role: true } },
+        posts: {
+          include: { author: { select: { id: true, name: true, role: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json(list);
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/discussions', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = academicText(req.body?.courseId);
+    const lessonId = academicText(req.body?.lessonId) || null;
+    const title = academicText(req.body?.title);
+    const content = academicText(req.body?.content);
+    if (!courseId || !title || !content) {
+      return res.status(400).json({ error: 'Vui lòng chọn khóa học, nhập tiêu đề và nội dung câu hỏi.' });
+    }
+    if (title.length > 250 || content.length > 3000) {
+      return res.status(400).json({ error: 'Tiêu đề tối đa 250 ký tự, nội dung tối đa 3.000 ký tự.' });
+    }
+    const access = await resolveCourseLearnerAccess(courseId, userId);
+    if (!access || !access.canLearn) {
+      return res.status(403).json({ error: 'Bạn cần ghi danh hoặc phụ trách khóa học để đặt câu hỏi.' });
+    }
+    if (lessonId) {
+      const lesson = await prisma.lesson.findFirst({ where: { id: lessonId, courseId }, select: { id: true } });
+      if (!lesson) return res.status(400).json({ error: 'Bài học không thuộc khóa học đã chọn.' });
+    }
+    const created = await prisma.discussion.create({
+      data: { courseId, lessonId, authorId: userId, title, content },
+      include: {
+        course: { select: { id: true, title: true } },
+        lesson: { select: { id: true, title: true, orderNo: true } },
+        author: { select: { id: true, name: true, role: true } },
+        posts: true,
+      },
+    });
+    res.status(201).json({ success: true, discussion: created });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/discussions/:id/posts', authenticateToken, async (req, res) => {
+  try {
+    const discussionId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const content = academicText(req.body?.content);
+    if (!content || content.length > 3000) {
+      return res.status(400).json({ error: 'Nội dung trả lời không được rỗng và tối đa 3.000 ký tự.' });
+    }
+    const discussion = await prisma.discussion.findUnique({ where: { id: discussionId } });
+    if (!discussion) return res.status(404).json({ error: 'Không tìm thấy chủ đề hỏi đáp.' });
+    const access = await resolveCourseLearnerAccess(discussion.courseId, userId);
+    if (!access || !access.canLearn) {
+      return res.status(403).json({ error: 'Bạn không có quyền trả lời chủ đề này.' });
+    }
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true } });
+    const isInstructorReply = dbUser?.role === 'ADMIN' || dbUser?.role === 'INSTRUCTOR';
+
+    const post = await scheduleTransaction(async (tx) => {
+      const created = await tx.discussionPost.create({
+        data: { discussionId, authorId: userId, content, isInstructorReply },
+        include: { author: { select: { id: true, name: true, role: true } } },
+      });
+      if (discussion.authorId !== userId) {
+        await tx.notification.create({
+          data: {
+            type: 'DISCUSSION_REPLY',
+            title: isInstructorReply ? 'Giảng viên đã trả lời câu hỏi của bạn' : 'Có phản hồi mới trong hỏi đáp',
+            content: `${discussion.title} · ${dbUser?.name || 'Thành viên'}: ${content.slice(0, 120)}`,
+            recipients: { create: { userId: discussion.authorId } },
+          },
+        });
+      }
+      return created;
+    });
+    notificationsCache.clear();
+    res.status(201).json({ success: true, post });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.patch('/api/discussions/:id/resolve', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const discussion = await prisma.discussion.findUnique({ where: { id } });
+    if (!discussion) return res.status(404).json({ error: 'Không tìm thấy chủ đề hỏi đáp.' });
+    const access = await resolveCourseLearnerAccess(discussion.courseId, userId);
+    if (!access || (!access.canManage && discussion.authorId !== userId)) {
+      return res.status(403).json({ error: 'Chỉ người hỏi hoặc giảng viên/admin phụ trách mới đánh dấu đã giải quyết.' });
+    }
+    const isResolved = typeof req.body?.isResolved === 'boolean' ? req.body.isResolved : !discussion.isResolved;
+    const updated = await prisma.discussion.update({ where: { id }, data: { isResolved } });
+    res.json({ success: true, discussion: updated });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+// ============================================================================
+// DANH MỤC KHÓA HỌC, QUẢN TRỊ DOANH THU, KIỂM DUYỆT ĐÁNH GIÁ & NHẬT KÝ (BƯỚC 6)
+// ============================================================================
+
+app.get('/api/categories', async (_req, res) => {
+  try {
+    const categories = await prisma.courseCategory.findMany({
+      where: { isActive: true },
+      orderBy: [{ orderNo: 'asc' }, { name: 'asc' }],
+      include: {
+        _count: { select: { courses: { where: { status: 'active' } } } },
+      },
+    });
+    res.json({
+      items: categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        orderNo: c.orderNo,
+        activeCourseCount: c._count.courses,
+      })),
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/admin/categories', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const categories = await prisma.courseCategory.findMany({
+      orderBy: [{ orderNo: 'asc' }, { createdAt: 'desc' }],
+      include: { _count: { select: { courses: true } } },
+    });
+    res.json({
+      items: categories.map((c) => ({
+        ...c,
+        courseCount: c._count.courses,
+      })),
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/categories', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const name = academicText(req.body?.name);
+    if (!name || name.length > 120) {
+      return res.status(400).json({ error: 'Tên danh mục không được rỗng và tối đa 120 ký tự.' });
+    }
+    const slug = slugifyVietnamese(academicText(req.body?.slug) || name);
+    if (!slug) return res.status(400).json({ error: 'Slug danh mục không hợp lệ.' });
+    const description = academicText(req.body?.description) || null;
+    const orderNo = Number.isInteger(Number(req.body?.orderNo)) ? Number(req.body.orderNo) : 0;
+    const isActive = req.body?.isActive !== false;
+
+    const existing = await prisma.courseCategory.findUnique({ where: { slug }, select: { id: true } });
+    if (existing) return res.status(409).json({ error: 'Slug danh mục đã tồn tại.', code: 'DUPLICATE_SLUG' });
+
+    const created = await prisma.courseCategory.create({
+      data: { name, slug, description, orderNo, isActive },
+    });
+    publicCoursesCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'CATEGORY_CREATED',
+      entityType: 'CourseCategory',
+      entityId: created.id,
+      metadata: { name, slug },
+      ipAddress: req.ip,
+    });
+    res.status(201).json({ success: true, category: created });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.put('/api/admin/categories/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.courseCategory.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy danh mục.' });
+
+    const name = req.body?.name !== undefined ? academicText(req.body.name) : existing.name;
+    if (!name || name.length > 120) {
+      return res.status(400).json({ error: 'Tên danh mục không được rỗng và tối đa 120 ký tự.' });
+    }
+    const slug = req.body?.slug !== undefined ? slugifyVietnamese(academicText(req.body.slug) || name) : existing.slug;
+    if (!slug) return res.status(400).json({ error: 'Slug danh mục không hợp lệ.' });
+    if (slug !== existing.slug) {
+      const clash = await prisma.courseCategory.findUnique({ where: { slug }, select: { id: true } });
+      if (clash && clash.id !== id) return res.status(409).json({ error: 'Slug danh mục đã tồn tại.', code: 'DUPLICATE_SLUG' });
+    }
+    const description = req.body?.description !== undefined ? (academicText(req.body.description) || null) : existing.description;
+    const orderNo = req.body?.orderNo !== undefined && Number.isInteger(Number(req.body.orderNo)) ? Number(req.body.orderNo) : existing.orderNo;
+    const isActive = typeof req.body?.isActive === 'boolean' ? req.body.isActive : existing.isActive;
+
+    const updated = await prisma.courseCategory.update({
+      where: { id },
+      data: { name, slug, description, orderNo, isActive },
+    });
+    publicCoursesCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'CATEGORY_UPDATED',
+      entityType: 'CourseCategory',
+      entityId: id,
+      metadata: { name, slug, isActive },
+      ipAddress: req.ip,
+    });
+    res.json({ success: true, category: updated });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.delete('/api/admin/categories/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.courseCategory.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy danh mục.' });
+    await prisma.courseCategory.delete({ where: { id } });
+    publicCoursesCache.clear();
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'CATEGORY_DELETED',
+      entityType: 'CourseCategory',
+      entityId: id,
+      metadata: { name: existing.name },
+      ipAddress: req.ip,
+    });
+    res.json({ success: true });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/admin/reviews', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    const courseId = getQueryString(req.query.courseId);
+    const where: Prisma.CourseReviewWhereInput = {};
+    if (status && status !== 'ALL') where.status = status;
+    if (courseId && courseId !== 'ALL') where.courseId = courseId;
+
+    const reviews = await prisma.courseReview.findMany({
+      where,
+      include: {
+        course: { select: { id: true, title: true } },
+        user: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    res.json({
+      items: reviews.map((r) => ({
+        id: r.id,
+        courseId: r.courseId,
+        courseTitle: r.course.title,
+        userId: r.userId,
+        authorName: r.user.name,
+        authorEmail: r.user.email,
+        rating: r.rating,
+        comment: r.comment,
+        status: r.status,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      })),
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/admin/analytics/revenue', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const [orders, payments, outboxCounts] = await Promise.all([
+      prisma.courseOrder.findMany({
+        include: { items: { select: { courseId: true, courseTitle: true, unitPriceVnd: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.payment.findMany({
+        where: { status: 'SUCCEEDED' },
+        select: { amountVnd: true, paidAt: true, createdAt: true, provider: true },
+      }),
+      prisma.notificationOutbox.groupBy({
+        by: ['status'],
+        _count: true,
+      }),
+    ]);
+
+    const statusCounts: Record<string, number> = {};
+    const courseMap = new Map<string, { courseId: string; courseTitle: string; ordersCount: number; revenueVnd: number }>();
+    let totalOrderPaidVnd = 0;
+    let totalDiscountVnd = 0;
+
+    for (const o of orders) {
+      statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+      if (o.status === 'PAID') {
+        totalOrderPaidVnd += o.totalVnd;
+        totalDiscountVnd += o.discountVnd;
+        for (const item of o.items) {
+          const prev = courseMap.get(item.courseId) || {
+            courseId: item.courseId,
+            courseTitle: item.courseTitle,
+            ordersCount: 0,
+            revenueVnd: 0,
+          };
+          prev.ordersCount += 1;
+          prev.revenueVnd += item.unitPriceVnd;
+          courseMap.set(item.courseId, prev);
+        }
+      }
+    }
+
+    const totalPaymentRevenueVnd = payments.reduce((sum, p) => sum + p.amountVnd, 0);
+    const dailyMap = new Map<string, number>();
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    for (const p of payments) {
+      const dt = p.paidAt || p.createdAt;
+      if (dt < cutoff) continue;
+      const day = dt.toISOString().slice(0, 10);
+      dailyMap.set(day, (dailyMap.get(day) || 0) + p.amountVnd);
+    }
+
+    res.json({
+      summary: {
+        totalRevenueVnd: totalPaymentRevenueVnd || totalOrderPaidVnd,
+        totalDiscountVnd,
+        succeededPayments: payments.length,
+        totalOrders: orders.length,
+        statusCounts,
+        outboxCounts: Object.fromEntries(outboxCounts.map((row) => [row.status, row._count])),
+      },
+      topCourses: [...courseMap.values()].sort((a, b) => b.revenueVnd - a.revenueVnd).slice(0, 10),
+      dailyRevenue: [...dailyMap.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, revenueVnd]) => ({ date, revenueVnd })),
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/admin/activity-logs', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const action = getQueryString(req.query.action);
+    const entityType = getQueryString(req.query.entityType);
+    const where: Prisma.ActivityLogWhereInput = {};
+    if (action && action !== 'ALL') where.action = action;
+    if (entityType && entityType !== 'ALL') where.entityType = entityType;
+
+    const logs = await prisma.activityLog.findMany({
+      where,
+      include: { actor: { select: { id: true, name: true, email: true, role: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({
+      items: logs.map((l) => {
+        let parsedMeta: unknown = null;
+        if (l.metadata) {
+          try { parsedMeta = JSON.parse(l.metadata); } catch { parsedMeta = l.metadata; }
+        }
+        return {
+          id: l.id,
+          action: l.action,
+          entityType: l.entityType,
+          entityId: l.entityId,
+          metadata: parsedMeta,
+          ipAddress: l.ipAddress,
+          createdAt: l.createdAt,
+          actor: l.actor,
+        };
+      }),
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
 // --- 1. VIDEO RECORDING BUỔI HỌC ---
 app.get('/api/recordings', authenticateToken, async (req, res) => {
   try {
     const courseIdFilter = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
-    const userRole = res.locals.userRole;
     const userId = res.locals.userId;
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!dbUser) return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' });
+    const userRole = effectiveRole(dbUser.role);
 
     const where: any = {};
     if (courseIdFilter && courseIdFilter !== 'ALL') {
@@ -7449,6 +9985,13 @@ app.get('/api/recordings', authenticateToken, async (req, res) => {
       } else {
         where.courseId = { in: enrolledIds };
       }
+    } else if (userRole === 'INSTRUCTOR') {
+      const scope = await instructorScope(userId);
+      where.OR = [
+        { scheduleId: null, courseId: { in: [...scope.courseIds] } },
+        { scheduleId: { in: [...scope.taught] } },
+        { courseId: { in: [...scope.owned] }, scheduleId: { notIn: [...scope.foreign] } },
+      ];
     }
 
     const recordings = await (prisma as any).sessionRecording.findMany({
@@ -7484,9 +10027,18 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
 
     const course = await prisma.course.findUnique({
       where: { id: String(courseId).trim() },
-      include: { enrollments: { include: { user: { select: { email: true } } } } },
+      include: { enrollments: { include: { user: { select: { email: true } } } }, schedules: { select: { id: true, teacherId: true } } },
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+    const cleanScheduleId = scheduleId ? String(scheduleId).trim() : '';
+    const targetClass = course.schedules.find((s) => s.id === cleanScheduleId);
+    if (targetClass ? isForeignClass(res.locals, { teacherId: targetClass.teacherId, course })
+      : isForeignInstructor(res.locals, course.instructorId)) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể đăng video cho lớp hoặc khóa học mình phụ trách.' });
+    }
+    if (cleanScheduleId && !course.schedules.some((s) => s.id === cleanScheduleId)) {
+      return res.status(400).json({ error: 'Ca học không thuộc khóa học đã chọn.' });
+    }
 
     const author = await prisma.user.findUnique({
       where: { id: res.locals.userId },
@@ -7497,7 +10049,7 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
       data: {
         courseId: course.id,
         courseTitle: course.title,
-        scheduleId: scheduleId && String(scheduleId).trim() ? String(scheduleId).trim() : null,
+        scheduleId: cleanScheduleId || null,
         title: cleanTitle,
         sessionDate: cleanDate,
         videoUrl: cleanVideoUrl,
@@ -7510,7 +10062,11 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
 
     let emailSummary: any = null;
     if (notifyEmail !== false) {
-      const studentEmails = course.enrollments.map((e) => e.user?.email).filter(Boolean) as string[];
+      // Giảng viên chỉ dạy lớp (không phụ trách khóa) thì chỉ báo cho học viên lớp đó.
+      const classOnly = res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId;
+      const studentEmails = course.enrollments
+        .filter((e) => !classOnly || parseScheduleIds(e).includes(cleanScheduleId))
+        .map((e) => e.user?.email).filter(Boolean) as string[];
       if (studentEmails.length > 0) {
         const subject = `[Video buổi học mới] ${course.title} — ${cleanTitle}`;
         const html = buildAcademicEmailHtml(
@@ -7545,6 +10101,9 @@ app.put('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, asyn
     if (res.locals.userRole !== 'ADMIN' && existing.instructorId !== res.locals.userId) {
       return res.status(403).json({ error: 'Bạn chỉ có thể chỉnh sửa video do mình đăng.' });
     }
+    if (await isForeignTarget(res.locals, existing.courseId, existing.scheduleId)) {
+      return res.status(403).json({ error: 'Bạn không còn phụ trách lớp hoặc khóa học của video này.' });
+    }
 
     const { title, sessionDate, videoUrl, duration, summary } = req.body;
     const cleanUrl = videoUrl !== undefined ? normalizeHttpUrl(videoUrl) : existing.videoUrl;
@@ -7577,6 +10136,9 @@ app.delete('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, a
     if (res.locals.userRole !== 'ADMIN' && existing.instructorId !== res.locals.userId) {
       return res.status(403).json({ error: 'Bạn chỉ có thể xóa video do mình đăng.' });
     }
+    if (await isForeignTarget(res.locals, existing.courseId, existing.scheduleId)) {
+      return res.status(403).json({ error: 'Bạn không còn phụ trách lớp hoặc khóa học của video này.' });
+    }
     await (prisma as any).sessionRecording.delete({ where: { id } });
     res.json({ success: true });
   } catch (err) {
@@ -7588,8 +10150,10 @@ app.delete('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, a
 // --- 2. HỌC VIÊN XIN VẮNG MẶT & GIẢNG VIÊN XÁC NHẬN ---
 app.get('/api/absence-requests', authenticateToken, async (req, res) => {
   try {
-    const userRole = res.locals.userRole;
     const userId = res.locals.userId;
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!dbUser) return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' });
+    const userRole = effectiveRole(dbUser.role);
     const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
     const courseIdFilter = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
 
@@ -7602,16 +10166,12 @@ app.get('/api/absence-requests', authenticateToken, async (req, res) => {
     }
 
     if (userRole === 'INSTRUCTOR') {
-      const myCourses = await prisma.course.findMany({
-        where: { OR: [{ instructorId: userId }, { instructorId: null }] },
-        select: { id: true },
-      });
-      const allowedIds = myCourses.map((c) => c.id);
-      if (where.courseId) {
-        if (!allowedIds.includes(where.courseId)) return res.json([]);
-      } else if (allowedIds.length > 0) {
-        where.courseId = { in: allowedIds };
-      }
+      const scope = await instructorScope(userId);
+      where.OR = [
+        { scheduleId: { in: [...scope.taught] } },
+        { courseId: { in: [...scope.owned] }, scheduleId: null },
+        { courseId: { in: [...scope.owned] }, scheduleId: { notIn: [...scope.foreign] } },
+      ];
     } else if (userRole !== 'ADMIN') {
       where.userId = userId;
     }
@@ -7655,9 +10215,18 @@ app.post('/api/absence-requests', authenticateToken, async (req, res) => {
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy lớp học.' });
 
+    const enrollment = await prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId: course.id, userId: student.id } },
+    });
+    if (!enrollment) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này.' });
+    // Không gửi scheduleId mà chỉ học một lớp của khóa thì gắn lớp đó để đúng giảng viên nhận đơn.
+    const ownClasses = course.schedules.filter((s) => parseScheduleIds(enrollment).includes(s.id));
     const matchedSchedule = scheduleId
       ? course.schedules.find((s) => s.id === String(scheduleId).trim())
-      : null;
+      : ownClasses.length === 1 ? ownClasses[0] : null;
+    if (scheduleId && (!matchedSchedule || !parseScheduleIds(enrollment).includes(matchedSchedule.id))) {
+      return res.status(403).json({ error: 'Bạn không thuộc ca học này.' });
+    }
 
     const created = await (prisma as any).absenceRequest.create({
       data: {
@@ -7675,9 +10244,10 @@ app.post('/api/absence-requests', authenticateToken, async (req, res) => {
     });
 
     // Báo Gmail cho giảng viên phụ trách nếu có email
-    if (course.instructorId) {
+    const teacherId = matchedSchedule?.teacherId ?? course.instructorId;
+    if (teacherId) {
       const instructor = await prisma.user.findUnique({
-        where: { id: course.instructorId },
+        where: { id: teacherId },
         select: { email: true },
       });
       if (instructor?.email) {
@@ -7724,6 +10294,9 @@ app.patch('/api/absence-requests/:id/review', authenticateToken, requireAdminOrI
 
     const existing = await (prisma as any).absenceRequest.findUnique({ where: { id } });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy đơn xin vắng.' });
+    if (await isForeignTarget(res.locals, existing.courseId, existing.scheduleId)) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể duyệt đơn của lớp mình phụ trách.' });
+    }
 
     const reviewer = await prisma.user.findUnique({
       where: { id: res.locals.userId },
@@ -7805,9 +10378,7 @@ app.get('/api/academic/my-schedule', authenticateToken, async (req, res) => {
         instructor: enr.course.instructor,
         thumbnail: enr.course.thumbnail,
         assignedSchedules,
-        allCourseSchedules: enr.course.schedules.map((schedule) => ({
-          ...schedule, meetLink: assignedIds.includes(schedule.id) ? schedule.meetLink : '',
-        })),
+        allCourseSchedules: enr.course.schedules.map((schedule) => studentScheduleView(schedule, new Set(assignedIds))),
       };
     });
 
@@ -7821,20 +10392,31 @@ app.get('/api/academic/my-schedule', authenticateToken, async (req, res) => {
 app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
     const limit = parseLimit(req.query.limit, 200, 500);
-    const payload = await academicStudentsCache.getOrLoad(String(limit), async () => {
+    const instructorId = res.locals.userRole === 'INSTRUCTOR' ? String(res.locals.userId) : null;
+    const payload = await academicStudentsCache.getOrLoad(`${instructorId || 'admin'}:${limit}`, async () => {
+      const scope = instructorId ? await instructorScope(instructorId) : null;
+      const visible = scope ? (await prisma.enrollment.findMany({
+        where: { courseId: { in: [...scope.courseIds] } },
+        select: { id: true, userId: true, courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+      })).filter(scope.sees) : [];
+      const classes = instructorId ? { where: taughtClassWhere(instructorId) } : true;
       const [rawStudents, courses, enrollments] = await Promise.all([
         prisma.user.findMany({
-          where: { role: { notIn: ['ADMIN', 'INSTRUCTOR'] } },
-          select: { id: true, name: true, email: true, role: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
+          where: {
+            role: { notIn: ['ADMIN', 'INSTRUCTOR'] },
+            ...(scope ? { id: { in: visible.map((row) => row.userId) } } : {}),
+          },
+          select: { id: true, name: true, email: true, role: true, studentCode: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: limit,
         }),
         prisma.course.findMany({
-          where: { status: 'active' },
-          include: { schedules: true },
+          where: { status: 'active', ...(scope ? { id: { in: [...scope.courseIds] } } : {}) },
+          include: { schedules: classes },
           orderBy: { createdAt: 'desc' },
         }),
         prisma.enrollment.findMany({
+          where: scope ? { id: { in: visible.map((row) => row.id) } } : {},
           select: {
             id: true,
             userId: true,
@@ -7842,8 +10424,8 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
             registeredScheduleId: true,
             registeredScheduleIds: true,
             updatedAt: true,
-            user: { select: { name: true, email: true, studentProfile: { select: { studentCode: true } } } },
-            course: { select: { title: true, schedules: true } },
+            user: { select: { name: true, email: true, studentCode: true, studentProfile: { select: { studentCode: true } } } },
+            course: { select: { title: true, schedules: classes } },
           },
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
           take: limit,
@@ -7856,7 +10438,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
       }));
 
       const mappedEnrollments = enrollments.map((enr) => {
-        const assignedIds = parseScheduleIds(enr);
+        const assignedIds = parseScheduleIds(enr).filter((id) => !scope || scope.taught.has(id));
         return {
           id: enr.id,
           userId: enr.userId,
@@ -7871,7 +10453,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
         };
       });
 
-      return { students, courses, enrollments: mappedEnrollments };
+      return { students: students.map((s) => ({ ...s, role: effectiveRole(s.role) })), courses, enrollments: mappedEnrollments };
     });
     res.set('Cache-Control', 'private, no-store');
     res.json(payload);
@@ -7889,25 +10471,37 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
     }
 
     const [student, course, actor] = await Promise.all([
-      prisma.user.findUnique({ where: { id: String(userId) }, select: { id: true, name: true, email: true } }),
+      prisma.user.findUnique({ where: { id: String(userId) }, select: { id: true, name: true, email: true, role: true } }),
       prisma.course.findUnique({ where: { id: String(courseId) }, include: { schedules: true } }),
       prisma.user.findUnique({ where: { id: res.locals.userId }, select: { name: true } }),
     ]);
 
     if (!student) return res.status(404).json({ error: 'Không tìm thấy học viên.' });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId) {
-      return res.status(403).json({ error: 'Bạn chỉ có quyền xếp lịch cho khóa học mình phụ trách.' });
-    }
+    const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
+    const forbidden = { error: 'Bạn chỉ có quyền xếp lịch cho lớp và học viên mình phụ trách.' };
+    if (scope && !scope.courseIds.has(course.id)) return res.status(403).json(forbidden);
 
     const validScheduleIdSet = new Set(course.schedules.map((s) => s.id));
     const cleanScheduleIds = Array.isArray(scheduleIds)
       ? scheduleIds.map(String).filter((id) => validScheduleIdSet.has(id))
       : [];
-
-    const existing = await prisma.enrollment.findUnique({
-      where: { courseId_userId: { courseId: course.id, userId: student.id } },
-    });
+    if (scope) {
+      const current = await prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId: course.id, userId: student.id } },
+      });
+      if (!current) {
+        return res.status(403).json({
+          code: 'ADMIN_APPROVAL_REQUIRED',
+          error: 'Chỉ quản trị viên được cấp quyền học viên mới vào khóa học.',
+        });
+      }
+      if (!scope.sees(current)) return res.status(403).json(forbidden);
+      // Lớp của giảng viên khác: không được thêm, và phần học viên đã có thì giữ nguyên.
+      const kept = current ? parseScheduleIds(current).filter((id) => scope.foreign.has(id)) : [];
+      if (cleanScheduleIds.some((id) => scope.foreign.has(id) && !kept.includes(id))) return res.status(403).json(forbidden);
+      cleanScheduleIds.push(...kept.filter((id) => !cleanScheduleIds.includes(id)));
+    }
 
     const assignedSchedules = course.schedules.filter((s) => cleanScheduleIds.includes(s.id));
     const scheduleDesc =
@@ -7915,46 +10509,74 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
         ? assignedSchedules.map((s) => `${s.name} (${s.days || 'Lịch học'} · ${s.time})`).join(', ')
         : 'Chưa xếp ca cụ thể';
 
-    let historyArr: any[] = [];
-    if (existing?.history) {
-      try {
-        historyArr = JSON.parse(existing.history);
-      } catch {}
-    }
-    historyArr.unshift({
-      time: new Date().toLocaleString('vi-VN'),
-      action: `${actor?.name || 'Giảng viên'} xếp lớp/ca: ${scheduleDesc}`,
-    });
+    const result = await scheduleTransaction(async (tx) => {
+      const existing = await tx.enrollment.findUnique({
+        where: { courseId_userId: { courseId: course.id, userId: student.id } },
+      });
+      if (!existing && res.locals.userRole !== 'ADMIN') {
+        return {
+          status: 403,
+          body: {
+            code: 'ADMIN_APPROVAL_REQUIRED',
+            error: 'Chỉ quản trị viên được cấp quyền học viên mới vào khóa học.',
+          },
+        };
+      }
+      if (!existing && !isEnrollmentStudentRole(student.role)) {
+        return { status: 403, body: { error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' } };
+      }
+      // Chỉ kiểm sĩ số các lớp học viên chưa ở trong đó.
+      const currentIds = new Set(existing ? parseScheduleIds(existing) : []);
+      for (const schedule of assignedSchedules) {
+        if (!currentIds.has(schedule.id) && await isClassFull(tx, schedule)) return { status: 409, body: CLASS_FULL };
+      }
 
-    const enrollment = existing
-      ? await prisma.enrollment.update({
-          where: { id: existing.id },
-          data: {
-            registeredScheduleId: cleanScheduleIds[0] || null,
-            registeredScheduleIds: JSON.stringify(cleanScheduleIds),
-            history: JSON.stringify(historyArr.slice(0, 30)),
-          },
-        })
-      : await prisma.$transaction(async (tx) => {
-      await ensureStudentProfile(tx, student.id);
-      return tx.enrollment.create({
-          data: {
-            courseId: course.id,
-            userId: student.id,
-            completedCurriculumIndexes: '[]',
-            registeredScheduleId: cleanScheduleIds[0] || null,
-            registeredScheduleIds: JSON.stringify(cleanScheduleIds),
-            history: JSON.stringify(historyArr),
-          },
-        });
-    });
+      let historyArr: any[] = [];
+      if (existing?.history) {
+        try {
+          historyArr = JSON.parse(existing.history);
+        } catch {}
+      }
+      historyArr.unshift({
+        time: new Date().toLocaleString('vi-VN'),
+        action: `${actor?.name || 'Giảng viên'} xếp lớp/ca: ${scheduleDesc}`,
+      });
+
+      if (!existing) {
+        await ensureStudentProfile(tx, student.id);
+      }
+
+      const enrollment = existing
+        ? await tx.enrollment.update({
+            where: { id: existing.id },
+            data: {
+              registeredScheduleId: cleanScheduleIds[0] || null,
+              registeredScheduleIds: JSON.stringify(cleanScheduleIds),
+              history: JSON.stringify(historyArr.slice(0, 30)),
+            },
+          })
+        : await tx.enrollment.create({
+            data: {
+              courseId: course.id,
+              userId: student.id,
+              completedCurriculumIndexes: '[]',
+              registeredScheduleId: cleanScheduleIds[0] || null,
+              registeredScheduleIds: JSON.stringify(cleanScheduleIds),
+              history: JSON.stringify(historyArr),
+            },
+          });
+
+      return { enrollment };
+    }, true);
+    if (!('enrollment' in result)) return res.status(result.status).json(result.body);
+    const { enrollment } = result;
 
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
     let emailSummary: any = null;
     const publishedSchedules = assignedSchedules.filter((schedule) => schedule.isPublished);
     if (notifyEmail !== false && student.email && publishedSchedules.length) {
-      const publishedDescription = publishedSchedules.map((schedule) => `${schedule.name} (${schedule.days} ? ${schedule.time})`).join(', ');
+      const publishedDescription = publishedSchedules.map((schedule) => `${schedule.name} (${schedule.days} · ${schedule.time})`).join(', ');
       const siteOrigin = getPublicSiteOrigin();
       const subject = `[Xếp lịch học] ${course.title} — ${assignedSchedules[0]?.code ? `${assignedSchedules[0].code} · ` : ''}${assignedSchedules[0]?.name || 'Cập nhật ca học'}`;
       const primary = assignedSchedules[0];
@@ -7979,7 +10601,10 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       emailSummary = await sendBulkAcademicEmails([student.email], subject, html, 'SCHEDULE_ASSIGNED', course.id);
     }
 
-    res.json({ enrollment, assignedSchedules, emailSummary });
+    res.json({
+      enrollment, emailSummary,
+      assignedSchedules: scope ? assignedSchedules.filter((schedule) => scope.taught.has(schedule.id)) : assignedSchedules,
+    });
   } catch (err) {
     console.error('POST /api/academic/assign-student error:', err);
     res.status(500).json({ error: 'Không thể xếp lớp/ca cho học viên.' });
@@ -7997,13 +10622,30 @@ app.post('/api/academic/send-announcement', authenticateToken, requireAdminOrIns
       return res.status(400).json({ error: 'Vui lòng nhập tiêu đề và nội dung thông báo.' });
     }
 
+    const targetId = String(courseId || '').trim();
+    const targetCourse = targetId && targetId !== 'ALL'
+      ? await prisma.course.findUnique({
+          where: { id: targetId },
+          include: { enrollments: { include: { user: { select: { email: true } } } } },
+        })
+      : null;
+    if (res.locals.userRole === 'INSTRUCTOR' && isForeignInstructor(res.locals, targetCourse?.instructorId)) {
+      return res.status(403).json({ error: 'Giảng viên chỉ có thể gửi thông báo cho khóa học mình phụ trách.' });
+    }
+    if (targetId && targetId !== 'ALL' && !targetCourse) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
+
     const notification = await (prisma as any).notification.create({
       data: {
         title: cleanTitle.slice(0, 200),
         content: cleanContent.slice(0, 4000),
         type: 'ADMIN_INFO',
+        // Thông báo theo khóa chỉ hiện cho học viên của khóa; kèm người gửi để khóa trống không thành công khai.
+        ...(targetCourse
+          ? { recipients: { create: [...new Set([res.locals.userId, ...targetCourse.enrollments.map((e) => e.userId)])].map((userId) => ({ userId })) } }
+          : {}),
       },
     });
+    notificationsCache.clear();
 
     let emailSummary = { total: 0, sent: 0, failed: 0, skipped: 0, smtpConfigured: isSmtpConfigured(), reason: undefined as string | undefined };
 
@@ -8011,15 +10653,9 @@ app.post('/api/academic/send-announcement', authenticateToken, requireAdminOrIns
       let recipientEmails: string[] = [];
       let courseTitle = 'Toàn trung tâm';
 
-      if (courseId && String(courseId).trim() && String(courseId).trim() !== 'ALL') {
-        const course = await prisma.course.findUnique({
-          where: { id: String(courseId).trim() },
-          include: { enrollments: { include: { user: { select: { email: true } } } } },
-        });
-        if (course) {
-          courseTitle = course.title;
-          recipientEmails = course.enrollments.map((e) => e.user?.email).filter(Boolean) as string[];
-        }
+      if (targetCourse) {
+        courseTitle = targetCourse.title;
+        recipientEmails = targetCourse.enrollments.map((e) => e.user?.email).filter(Boolean) as string[];
       } else {
         const users = await prisma.user.findMany({
           where: { role: { not: 'ADMIN' } },
@@ -8045,7 +10681,7 @@ app.post('/api/academic/send-announcement', authenticateToken, requireAdminOrIns
         subject,
         html,
         'ANNOUNCEMENT',
-        courseId && String(courseId) !== 'ALL' ? String(courseId) : null
+        targetCourse?.id ?? null
       );
     }
 
@@ -8069,9 +10705,15 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
       },
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-
-    const targetSchedule = scheduleId ? course.schedules.find((schedule) => schedule.id === String(scheduleId)) : course.schedules[0];
-    if (scheduleId && !targetSchedule) return res.status(404).json({ error: 'Kh?ng t?m th?y l?p h?c ph?n ?? c?ng b?.' });
+    const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
+    const allowed = course.schedules.filter((schedule) => !scope || scope.taught.has(schedule.id));
+    const targetSchedule = scheduleId ? allowed.find((schedule) => schedule.id === String(scheduleId)) : allowed[0];
+    // Gửi cả khóa (không có lớp đích) chỉ dành cho giảng viên khóa khi không có lớp của người khác.
+    if (scope && !targetSchedule && (!scope.owned.has(course.id) || course.schedules.some((schedule) => scope.foreign.has(schedule.id)) ||
+        (scheduleId && scope.foreign.has(String(scheduleId))))) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể nhắc lịch cho lớp mình phụ trách.' });
+    }
+    if (scheduleId && !targetSchedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần đã công bố.' });
     const targetEnrollments = targetSchedule
       ? course.enrollments.filter((enrollment) => parseScheduleIds(enrollment).includes(targetSchedule.id))
       : course.enrollments;
@@ -8086,7 +10728,7 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
           ? `Ca học: <strong>${escapeHtml(targetSchedule.name)}</strong> (${escapeHtml(targetSchedule.days || '')} · ${escapeHtml(targetSchedule.time)})`
           : '',
         sessionDate ? `Ngày học: <strong>${escapeHtml(String(sessionDate))}</strong>` : '',
-        `Giảng viên: <strong>${escapeHtml(course.instructor)}</strong>`,
+        `Giảng viên: <strong>${escapeHtml(targetSchedule?.instructorName || course.instructor)}</strong>`,
         'Nếu bạn cần xin nghỉ buổi này, hãy gửi đơn xin vắng mặt trên hệ thống để giảng viên xác nhận trước giờ học.',
       ],
       targetSchedule?.meetLink ? 'Vào phòng học Google Meet' : 'Xem Lịch học trên Cổng Học viên',
@@ -8109,6 +10751,7 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
 app.get('/api/academic/email-logs', authenticateToken, requireAdminOrInstructor, async (_req, res) => {
   try {
     const logs = await (prisma as any).emailLog.findMany({
+      where: res.locals.userRole === 'INSTRUCTOR' ? { courseId: { in: await ownedCourseIds(res.locals.userId) } } : {},
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -8126,4 +10769,5 @@ app.get('/api/academic/email-logs', authenticateToken, requireAdminOrInstructor,
   }
 });
 
+export { httpServer, io };
 export default app;

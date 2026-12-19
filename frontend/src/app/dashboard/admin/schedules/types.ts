@@ -37,6 +37,7 @@ export interface AdminScheduleItem {
   time: string
   room: string
   meetLink: string
+  teacherId?: string | null
   instructorName: string
   effectiveInstructor: string
   maxStudents: number
@@ -177,6 +178,7 @@ export interface ScheduleFormState {
   time: string
   room: string
   meetLink: string
+  teacherId: string
   instructorName: string
   maxStudents: number
   status: ScheduleStatus
