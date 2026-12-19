@@ -9515,6 +9515,40 @@ async function recalculateCourseRating(tx: Prisma.TransactionClient, courseId: s
   return { averageRating: avg, reviewCount: agg._count };
 }
 
+app.get('/api/public/reviews', async (req, res) => {
+  try {
+    const rawLimit = Number.parseInt(String(req.query.limit || '6'), 10);
+    const take = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 12) : 6;
+    const reviews = await prisma.courseReview.findMany({
+      where: {
+        status: 'APPROVED',
+        comment: { not: '' },
+        course: { status: 'active' },
+      },
+      include: {
+        user: { select: { name: true } },
+        course: { select: { id: true, title: true } },
+      },
+      orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
+      take,
+    });
+    res.setHeader('Cache-Control', PUBLIC_CDN_CACHE_CONTROL);
+    res.json({
+      items: reviews.map((r) => ({
+        id: r.id,
+        courseId: r.course.id,
+        courseTitle: r.course.title,
+        authorName: r.user.name,
+        rating: r.rating,
+        comment: r.comment,
+        createdAt: r.createdAt,
+      })),
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
 app.get('/api/courses/:id/reviews', async (req, res) => {
   try {
     const courseId = String(req.params.id);

@@ -185,8 +185,18 @@ try {
   assert.equal(adminRevs.status, 200);
   assert.ok(adminRevs.json.items.some((r: any) => r.id === reviewId && r.status === 'APPROVED'));
 
+  const pubRevsBefore = await call('/api/public/reviews?limit=6', 'GET');
+  assert.equal(pubRevsBefore.status, 200);
+  const foundPubRev = pubRevsBefore.json.items.find((r: any) => r.id === reviewId);
+  assert.ok(foundPubRev, 'Approved review appears in /api/public/reviews');
+  assert.equal('userId' in foundPubRev, false, 'Public review must not expose userId');
+
   const hideRev = await call(`/api/admin/reviews/${reviewId}`, 'PATCH', token(admin), { status: 'HIDDEN' });
   assert.equal(hideRev.status, 200);
+
+  const pubRevsAfter = await call('/api/public/reviews?limit=6', 'GET');
+  assert.equal(pubRevsAfter.status, 200);
+  assert.equal(pubRevsAfter.json.items.some((r: any) => r.id === reviewId), false, 'Hidden review excluded from /api/public/reviews');
 
   // 5. ActivityLog audit trail check + RBAC
   const studentLogsDenied = await call('/api/admin/activity-logs', 'GET', token(student));
