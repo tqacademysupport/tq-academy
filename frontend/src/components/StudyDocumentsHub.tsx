@@ -284,6 +284,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
         if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer')
         return
       }
+      if (res.status === 401 || res.status === 403) {
+        const data = await res.json().catch(() => ({}))
+        alert(data.error || 'Bạn không có quyền mở tài liệu này.')
+        refresh()
+        return
+      }
     } catch {
       // Fallback to direct open
     }
@@ -602,7 +608,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                       </td>
                       <td className="px-5 py-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          {doc.locked ? (
+                          {doc.locked && user ? (
+                            <span className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-dashed border-[#D5CCBC] dark:border-white/15 text-[#6E6A63] dark:text-slate-400 text-xs font-semibold">
+                              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">lock</span>
+                              Chỉ dành cho học viên đã ghi danh
+                            </span>
+                          ) : doc.locked ? (
                             <Link
                               href="/login?redirect=/documents"
                               className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-[#D5CCBC] dark:border-white/15 bg-white dark:bg-transparent text-[#102A4C] dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#9A7320] text-xs font-semibold transition-colors no-underline"
@@ -724,7 +735,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 </div>
 
                 {/* Editorial Footer Bar */}
-                <div className="px-5 py-3.5 bg-slate-50/80 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/10 flex items-center justify-between gap-3">
+                <div className="px-5 py-3.5 bg-slate-50/80 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="min-w-0 text-xs text-slate-500 dark:text-slate-400 truncate">
                     <span>GV. </span>
                     <strong className="font-semibold text-[#0F2942] dark:text-slate-200">
@@ -735,8 +746,13 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {doc.locked ? (
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    {doc.locked && user ? (
+                      <span className="inline-flex items-center gap-1 min-h-8 px-3 py-1 rounded-lg border border-dashed border-slate-300 dark:border-white/15 text-slate-500 dark:text-slate-400 text-xs font-semibold">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[14px]">lock</span>
+                        Chỉ dành cho học viên đã ghi danh
+                      </span>
+                    ) : doc.locked ? (
                       <Link
                         href="/login?redirect=/documents"
                         className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D1522] text-[#102A4C] dark:text-slate-200 hover:border-[#102A4C] hover:bg-slate-100 text-xs font-semibold transition-colors no-underline"
@@ -908,7 +924,9 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
                   >
                     <option value="PUBLIC">Đọc tự do (ai cũng xem được)</option>
-                    <option value="STUDENT">Nội bộ học viên (cần đăng nhập)</option>
+                    <option value="STUDENT">
+                      {formCourseId ? 'Nội bộ học viên (đã ghi danh khóa)' : 'Nội bộ học viên (cần đăng nhập)'}
+                    </option>
                   </select>
                 </div>
               </div>

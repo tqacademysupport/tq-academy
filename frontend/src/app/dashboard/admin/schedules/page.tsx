@@ -647,16 +647,38 @@ function AdminSchedulesContent() {
       const data = await res.json().catch(() => ({}))
 
       if (res.status === 409 && data?.requiresForce) {
-        const affectedCount = Number(data.enrolledCount || schedule.enrolledCount || 0)
+        const affectedCount = Number(data.enrolledCount ?? schedule.enrolledCount ?? 0)
+        const attendanceCount = Number(data.attendanceCount ?? 0)
+        const submissionCount = Number(data.submissionCount ?? 0)
+        const records = [
+          attendanceCount > 0 ? `${attendanceCount} lượt điểm danh` : '',
+          submissionCount > 0 ? `${submissionCount} bài nộp` : '',
+        ]
+          .filter(Boolean)
+          .join(', ')
+        const consequences = [
+          affectedCount > 0
+            ? `Gỡ lịch học khỏi thời khóa biểu của <strong>${affectedCount}</strong> học viên.`
+            : '',
+          records ? `Xóa vĩnh viễn <strong>${records}</strong> của lớp.` : '',
+        ]
+          .filter(Boolean)
+          .join('<br />')
         const confirmForce = await MySwal.fire({
           icon: 'warning',
-          title: `Lớp đang có ${affectedCount} học viên đăng ký`,
+          title:
+            affectedCount > 0
+              ? `Lớp đang có ${affectedCount} học viên đăng ký`
+              : 'Lớp đang có dữ liệu học tập',
           html: `<p class="text-sm leading-relaxed">${
-            data.error ||
-            `Xóa lớp này sẽ gỡ lịch học khỏi thời khóa biểu của <strong>${affectedCount}</strong> học viên.`
+            consequences || data.error || 'Lớp này còn dữ liệu liên quan.'
           }</p><p class="text-xs mt-2 opacity-80">Hành động này không thể hoàn tác. Bạn vẫn muốn xóa bắt buộc?</p>`,
           showCancelButton: true,
-          confirmButtonText: `Xóa bắt buộc (gỡ khỏi ${affectedCount} học viên)`,
+          confirmButtonText: records
+            ? 'Xóa bắt buộc (mất dữ liệu lớp)'
+            : affectedCount > 0
+              ? `Xóa bắt buộc (gỡ khỏi ${affectedCount} học viên)`
+              : 'Xóa bắt buộc',
           cancelButtonText: 'Giữ lại lớp',
           confirmButtonColor: '#dc2626',
         })
@@ -678,10 +700,17 @@ function AdminSchedulesContent() {
 
         invalidateScheduleRelatedCaches()
         await triggerFullRefresh()
+        const removedCount = Number(forceData?.removedFromEnrollments ?? affectedCount)
         await MySwal.fire({
           icon: 'success',
           title: 'Đã xóa lớp học phần',
-          text: `Đã gỡ lịch khỏi ${forceData?.removedFromEnrollments ?? affectedCount} ghi danh học viên.`,
+          text:
+            [
+              removedCount > 0 ? `Đã gỡ lịch khỏi ${removedCount} ghi danh học viên.` : '',
+              records ? `Đã xóa ${records}.` : '',
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined,
           timer: 2000,
           showConfirmButton: false,
         })
