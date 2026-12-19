@@ -18,6 +18,8 @@ const p02Migration = join(backend, 'prisma', 'migrations', '20261219120000_class
 const step2Migration = join(backend, 'prisma', 'migrations', '20261219163000_lessons_class_docs_grading', 'migration.sql');
 const step3Migration = join(backend, 'prisma', 'migrations', '20261219170000_cart_course_orders_payos', 'migration.sql');
 const step4Migration = join(backend, 'prisma', 'migrations', '20261219173000_notifications_read_outbox', 'migration.sql');
+const step5Migration = join(backend, 'prisma', 'migrations', '20261219180000_reviews_discussions', 'migration.sql');
+const step6Migration = join(backend, 'prisma', 'migrations', '20261219183000_course_categories', 'migration.sql');
 const directory = await mkdtemp(join(tmpdir(), 'tq-schedule-http-'));
 const database = join(directory, 'schedule.db');
 const mockMail = process.argv.includes('--mock-mail');
@@ -50,7 +52,11 @@ try {
     '        target.executescript(pathlib.Path(sys.argv[8]).read_text(encoding="utf-8-sig"))',
     '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("NotificationOutbox",)).fetchone():',
     '        target.executescript(pathlib.Path(sys.argv[9]).read_text(encoding="utf-8-sig"))',
-  ].join('\n'), resolve(source), database, migration, academicMigration, completionMigration, p02Migration, step2Migration, step3Migration, step4Migration], { stdio: 'inherit' });
+    '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("CourseReview",)).fetchone():',
+    '        target.executescript(pathlib.Path(sys.argv[10]).read_text(encoding="utf-8-sig"))',
+    '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("CourseCategory",)).fetchone():',
+    '        target.executescript(pathlib.Path(sys.argv[11]).read_text(encoding="utf-8-sig"))',
+  ].join('\n'), resolve(source), database, migration, academicMigration, completionMigration, p02Migration, step2Migration, step3Migration, step4Migration, step5Migration, step6Migration], { stdio: 'inherit' });
 
   process.env.VERCEL = '1';
   process.env.NODE_ENV = 'test';

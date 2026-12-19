@@ -12,7 +12,7 @@ import jwt from 'jsonwebtoken';
 // Chạy từ backend/: npm run test:p02  (TQ_SCHEDULE_TEST_SOURCE=<đường dẫn dev.db nguồn, chỉ đọc>)
 const backend = fileURLToPath(new URL('../', import.meta.url));
 const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'dev.db');
-const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103500_academic_portal_v2', '20261210110000_session_completion', '20261219120000_class_teacher_delivery_mode', '20261219163000_lessons_class_docs_grading', '20261219170000_cart_course_orders_payos', '20261219173000_notifications_read_outbox']
+const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103500_academic_portal_v2', '20261210110000_session_completion', '20261219120000_class_teacher_delivery_mode', '20261219163000_lessons_class_docs_grading', '20261219170000_cart_course_orders_payos', '20261219173000_notifications_read_outbox', '20261219180000_reviews_discussions', '20261219183000_course_categories']
   .map((name) => join(backend, 'prisma', 'migrations', name, 'migration.sql'));
 const directory = await mkdtemp(join(tmpdir(), 'tq-p02-'));
 const database = join(directory, 'p02.db');
@@ -36,6 +36,8 @@ try {
     'if not has("Chapter"): target.executescript(pathlib.Path(sys.argv[7]).read_text(encoding="utf-8-sig"))',
     'if not has("CourseOrder"): target.executescript(pathlib.Path(sys.argv[8]).read_text(encoding="utf-8-sig"))',
     'if not has("NotificationOutbox"): target.executescript(pathlib.Path(sys.argv[9]).read_text(encoding="utf-8-sig"))',
+    'if not has("CourseReview"): target.executescript(pathlib.Path(sys.argv[10]).read_text(encoding="utf-8-sig"))',
+    'if not has("CourseCategory"): target.executescript(pathlib.Path(sys.argv[11]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
   ].join('\n'), resolve(source), database, ...migrations], { stdio: 'inherit' });
 
