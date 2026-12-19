@@ -19,6 +19,7 @@ export default function CartPage() {
   const cart = useCart()
   const myOrders = useMyCourseOrders(user)
   const [submitting, setSubmitting] = useState(false)
+  const [voucherCode, setVoucherCode] = useState('')
   const [results, setResults] = useState<{ id: string; title: string; ok: boolean; text: string }[]>([])
   const canOrder = !user || canSelfEnroll(user.role)
 
@@ -34,7 +35,7 @@ export default function CartPage() {
     setSubmitting(true)
     setResults([])
     for (const { id, course } of orderable) {
-      const result = await createCourseOrder({ courseId: id })
+      const result = await createCourseOrder({ courseId: id, voucherCode })
       if (result.ok) cart.remove(id)
       setResults((prev) => [...prev, {
         id,
@@ -119,8 +120,21 @@ export default function CartPage() {
               <p className="tqs-muted">Tạm tính (giá niêm yết)</p>
               <span className="tqs-price">{formatVnd(total)}</span>
               <p className="tqs-muted">
-                Website chưa thu tiền trực tuyến. Bạn gửi yêu cầu đặt mua, quản trị viên duyệt rồi cấp quyền học.
+                Sau khi gửi đơn đặt mua, bạn có thể quét QR thanh toán tự động (SePay/payOS) hoặc chờ quản trị viên duyệt cấp quyền học.
               </p>
+              {user && canOrder && (
+                <label className="tqs-label">
+                  Mã giảm giá (nếu có)
+                  <input
+                    type="text"
+                    className="tqs-field"
+                    value={voucherCode}
+                    onChange={(e) => setVoucherCode(e.target.value)}
+                    disabled={submitting}
+                    placeholder="Ví dụ: TQ20OFF"
+                  />
+                </label>
+              )}
               {!user && !isRoleLoading ? (
                 <Link href="/login?redirect=/cart" className="tqs-btn">Gửi yêu cầu đặt mua</Link>
               ) : canOrder ? (
