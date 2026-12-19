@@ -158,19 +158,19 @@ export default function CourseLearnPage() {
               </span>
             )}
           </div>
-          <h1 className="text-lg sm:text-xl font-bold text-[#1B2124] dark:text-white break-words">
+          <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white break-words">
             {data?.course.title || 'Phòng học bài giảng'}
           </h1>
         </div>
         {data && (
           <div className="w-full sm:w-56 shrink-0 space-y-1">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#4D595E] dark:text-slate-300">
+            <div className="flex items-center justify-between text-xs font-semibold text-on-surface-variant dark:text-slate-300">
               <span>Tiến độ bài giảng video</span>
-              <span className="tabular-nums text-[#146B34] dark:text-emerald-300">
+              <span className="tabular-nums text-primary dark:text-primary">
                 {data.stats.completedLessons}/{data.stats.totalLessons} ({data.stats.percent}%)
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-[#EBF2F5] dark:bg-white/10 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-surface-container dark:bg-white/10 overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#099F69] transition-all"
                 style={{ width: `${data.stats.percent}%` }}
@@ -185,15 +185,15 @@ export default function CourseLearnPage() {
       ) : error ? (
         <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 p-6 text-center space-y-2">
           <p className="text-sm font-bold text-rose-800 dark:text-rose-200">{error}</p>
-          <Link href={ROUTES.my_courses} className="inline-flex rounded-xl bg-[#146B34] px-4 py-2 text-xs font-semibold text-white">
+          <Link href={ROUTES.my_courses} className="inline-flex rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white">
             Quay lại Khóa học của tôi
           </Link>
         </div>
       ) : allLessons.length === 0 ? (
         <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-2">
-          <span className="material-symbols-outlined text-4xl text-[#77878F]">play_lesson</span>
-          <p className="text-sm font-bold text-[#1B2124] dark:text-white">Khóa học chưa có bài giảng video nào được xuất bản</p>
-          <p className="text-xs text-[#77878F] dark:text-slate-400">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant">play_lesson</span>
+          <p className="text-sm font-bold text-on-surface dark:text-white">Khóa học chưa có bài giảng video nào được xuất bản</p>
+          <p className="text-xs text-on-surface-variant dark:text-slate-400">
             Bạn có thể xem lịch buổi học trực tuyến ở mục Lịch học của tôi hoặc video ghi hình ở mục Video buổi học.
           </p>
         </div>
@@ -234,11 +234,11 @@ export default function CourseLearnPage() {
                 <div className="p-4 sm:p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h2 className="text-base sm:text-lg font-bold text-[#1B2124] dark:text-white break-words">
+                      <h2 className="text-base sm:text-lg font-bold text-on-surface dark:text-white break-words">
                         Bài {activeLesson.orderNo}: {activeLesson.title}
                       </h2>
                       {activeLesson.durationMinutes ? (
-                        <p className="text-xs text-[#77878F] dark:text-slate-400 mt-0.5">
+                        <p className="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">
                           Thời lượng dự kiến: {activeLesson.durationMinutes} phút
                         </p>
                       ) : null}
@@ -249,8 +249,8 @@ export default function CourseLearnPage() {
                       onClick={() => void toggleCompleted(activeLesson, activeLesson.myProgress.status !== 'COMPLETED')}
                       className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors shrink-0 disabled:opacity-50 ${
                         activeLesson.myProgress.status === 'COMPLETED'
-                          ? 'border border-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 text-[#146B34] dark:text-emerald-300'
-                          : 'bg-[#146B34] hover:bg-[#0F5428] text-white'
+                          ? 'border border-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 text-primary dark:text-primary'
+                          : 'bg-primary hover:bg-primary/90 text-white'
                       }`}
                     >
                       <span className="material-symbols-outlined text-[16px]">
@@ -261,20 +261,20 @@ export default function CourseLearnPage() {
                   </div>
 
                   {activeLesson.summary && (
-                    <p className="text-xs sm:text-sm font-medium text-[#4D595E] dark:text-slate-300">
+                    <p className="text-xs sm:text-sm font-medium text-on-surface-variant dark:text-slate-300">
                       {activeLesson.summary}
                     </p>
                   )}
 
                   {activeLesson.content && (
-                    <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-4 text-xs sm:text-sm text-[#1B2124] dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                    <div className="rounded-xl border border-outline-variant dark:border-white/10 bg-surface-container-low dark:bg-white/[0.03] p-4 text-xs sm:text-sm text-on-surface dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
                       {activeLesson.content}
                     </div>
                   )}
 
                   {activeLesson.studyDocuments && activeLesson.studyDocuments.length > 0 && (
                     <div className="space-y-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#77878F]">Tài liệu bài học</h3>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Tài liệu bài học</h3>
                       <div className="flex flex-wrap gap-2">
                         {activeLesson.studyDocuments.map((doc) => (
                           <a
@@ -282,7 +282,7 @@ export default function CourseLearnPage() {
                             href={doc.fileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#3385F0] hover:bg-[#EAF3FD] dark:hover:bg-[#143560]/50"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#3385F0] hover:bg-[#EAF3FD] dark:hover:bg-[#143560]/50"
                           >
                             <span className="material-symbols-outlined text-[15px]">description</span>
                             {doc.title}
@@ -292,12 +292,12 @@ export default function CourseLearnPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between pt-3 border-t border-[#EBF2F5] dark:border-white/10">
+                  <div className="flex items-center justify-between pt-3 border-t border-outline-variant dark:border-white/10">
                     <button
                       type="button"
                       disabled={activeIndex <= 0}
                       onClick={() => activeIndex > 0 && setActiveLessonId(allLessons[activeIndex - 1].id)}
-                      className="rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#4D595E] dark:text-slate-300 disabled:opacity-40"
+                      className="rounded-lg border border-outline-variant dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-on-surface-variant dark:text-slate-300 disabled:opacity-40"
                     >
                       ← Bài trước
                     </button>
@@ -305,7 +305,7 @@ export default function CourseLearnPage() {
                       type="button"
                       disabled={activeIndex < 0 || activeIndex >= allLessons.length - 1}
                       onClick={() => activeIndex < allLessons.length - 1 && setActiveLessonId(allLessons[activeIndex + 1].id)}
-                      className="rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#4D595E] dark:text-slate-300 disabled:opacity-40"
+                      className="rounded-lg border border-outline-variant dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-on-surface-variant dark:text-slate-300 disabled:opacity-40"
                     >
                       Bài tiếp →
                     </button>
@@ -317,11 +317,11 @@ export default function CourseLearnPage() {
 
           {/* Chapter & Lesson List */}
           <aside className="min-w-0 rounded-xl border border-outline-variant bg-surface p-4 space-y-4">
-            <h2 className="text-sm font-bold text-[#1B2124] dark:text-white">Nội dung khóa học</h2>
+            <h2 className="text-sm font-bold text-on-surface dark:text-white">Nội dung khóa học</h2>
             <div className="space-y-4">
               {data?.chapters.map((chapter) => (
                 <div key={chapter.id} className="space-y-1.5">
-                  <div className="text-xs font-bold text-[#4D595E] dark:text-slate-300">
+                  <div className="text-xs font-bold text-on-surface-variant dark:text-slate-300">
                     Chương {chapter.orderNo}: {chapter.title}
                   </div>
                   <div className="space-y-1">
@@ -335,8 +335,8 @@ export default function CourseLearnPage() {
                           onClick={() => setActiveLessonId(lesson.id)}
                           className={`w-full text-left flex items-start gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
                             active
-                              ? 'bg-[#E6F5F0] dark:bg-emerald-950/60 font-bold text-[#146B34] dark:text-emerald-300'
-                              : 'hover:bg-[#F4F8FB] dark:hover:bg-white/5 text-[#1B2124] dark:text-slate-200'
+                              ? 'bg-primary-container dark:bg-primary/20 font-bold text-primary dark:text-primary'
+                              : 'hover:bg-surface-container-low dark:hover:bg-white/5 text-on-surface dark:text-slate-200'
                           }`}
                         >
                           <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">
@@ -354,7 +354,7 @@ export default function CourseLearnPage() {
 
               {data && data.ungroupedLessons.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-bold text-[#4D595E] dark:text-slate-300">Bài học khác</div>
+                  <div className="text-xs font-bold text-on-surface-variant dark:text-slate-300">Bài học khác</div>
                   <div className="space-y-1">
                     {data.ungroupedLessons.map((lesson) => {
                       const active = lesson.id === activeLessonId
@@ -366,8 +366,8 @@ export default function CourseLearnPage() {
                           onClick={() => setActiveLessonId(lesson.id)}
                           className={`w-full text-left flex items-start gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
                             active
-                              ? 'bg-[#E6F5F0] dark:bg-emerald-950/60 font-bold text-[#146B34] dark:text-emerald-300'
-                              : 'hover:bg-[#F4F8FB] dark:hover:bg-white/5 text-[#1B2124] dark:text-slate-200'
+                              ? 'bg-primary-container dark:bg-primary/20 font-bold text-primary dark:text-primary'
+                              : 'hover:bg-surface-container-low dark:hover:bg-white/5 text-on-surface dark:text-slate-200'
                           }`}
                         >
                           <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">

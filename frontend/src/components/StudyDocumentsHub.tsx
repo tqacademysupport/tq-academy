@@ -103,8 +103,8 @@ function getCategoryVisual(category: string, fileType: string): CategoryVisual {
       : 'menu_book'
   return {
     icon: fallbackIcon,
-    accentBar: 'bg-[#102A4C]',
-    iconBox: 'bg-[#F1F5F9] text-[#102A4C] border-[#CBD5E1] dark:bg-[#162234] dark:text-[#93C5FD] dark:border-white/15',
+    accentBar: 'bg-primary',
+    iconBox: 'bg-[#F1F5F9] text-on-surface border-[#CBD5E1] dark:bg-[#162234] dark:text-[#93C5FD] dark:border-white/15',
     codeLabel: category || 'Giáo trình',
   }
 }
@@ -316,12 +316,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
     <div className="space-y-6">
       {/* Compact Dashboard Header (the public page renders its own heading) */}
       {mode === 'dashboard' && (
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-xl border border-outline-variant dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-bold text-on-surface dark:text-white">
               Thư viện Học liệu Lớp học
             </h1>
-            <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">
+            <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400">
               Toàn bộ giáo trình, slide thuyết giảng và bài tập thực hành dành cho học viên chính thức.
             </p>
           </div>
@@ -330,7 +330,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               type="button"
               onClick={openCreateModal}
               style={{ color: '#FFFFFF' }}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#102A4C] hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
             >
               <span className="material-symbols-outlined text-[17px]">upload_file</span>
               Đăng tài liệu mới
@@ -481,8 +481,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 style={active ? { color: '#FFFFFF' } : undefined}
                 className={`shrink-0 px-3 py-1.5 rounded-lg text-xs transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-[#102A4C] text-white font-semibold shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-[#102A4C] dark:hover:text-white font-medium'
+                    ? 'bg-primary text-white font-semibold shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-primary dark:hover:text-white font-medium'
                 }`}
               >
                 {cat.label}
@@ -501,7 +501,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 setSelectedCourseId(e.target.value)
                 setPage(1)
               }}
-              className="h-9 min-w-0 max-w-[200px] px-3 rounded-lg bg-slate-50 dark:bg-[#0D1522] border border-slate-200 dark:border-white/15 text-xs font-medium text-[#0F2942] dark:text-slate-100 focus:border-[#102A4C] focus:bg-white focus:outline-none"
+              className="h-9 min-w-0 max-w-[200px] px-3 rounded-lg bg-slate-50 dark:bg-[#0D1522] border border-slate-200 dark:border-white/15 text-xs font-medium text-[#0F2942] dark:text-slate-100 focus:border-primary focus:bg-white focus:outline-none"
             >
               <option value="ALL">Tất cả học phần</option>
               {courses.map((c) => (
@@ -525,7 +525,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 setPage(1)
               }}
               placeholder="Tìm giáo trình, bài tập..."
-              className="h-9 w-full pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-[#0D1522] border border-slate-200 dark:border-white/15 text-xs text-[#0F2942] dark:text-slate-100 placeholder:text-slate-400 focus:border-[#102A4C] focus:bg-white focus:outline-none"
+              className="h-9 w-full pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-[#0D1522] border border-slate-200 dark:border-white/15 text-xs text-[#0F2942] dark:text-slate-100 placeholder:text-slate-400 focus:border-primary focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -542,8 +542,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               title="Dạng thẻ học liệu"
               className={`h-7 w-8 inline-flex items-center justify-center rounded-md transition-colors ${
                 viewMode === 'grid'
-                  ? 'bg-white dark:bg-[#1A2639] text-[#102A4C] dark:text-white shadow-2xs'
-                  : 'text-slate-500 hover:text-[#102A4C] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#1A2639] text-on-surface dark:text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-primary dark:hover:text-white'
               }`}
             >
               <span className="material-symbols-outlined text-[17px]">grid_view</span>
@@ -555,8 +555,8 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               title="Dạng bảng mục lục"
               className={`h-7 w-8 inline-flex items-center justify-center rounded-md transition-colors ${
                 viewMode === 'list'
-                  ? 'bg-white dark:bg-[#1A2639] text-[#102A4C] dark:text-white shadow-2xs'
-                  : 'text-slate-500 hover:text-[#102A4C] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#1A2639] text-on-surface dark:text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-primary dark:hover:text-white'
               }`}
             >
               <span className="material-symbols-outlined text-[17px]">view_list</span>
@@ -603,7 +603,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
             <span className="material-symbols-outlined text-2xl">folder_open</span>
           </span>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-[#102A4C] dark:text-white">
+            <h3 className="text-sm font-bold text-on-surface dark:text-white">
               {hasFilters ? 'Không tìm thấy học liệu phù hợp' : 'Chưa có học liệu nào được đăng'}
             </h3>
             {hasFilters && (
@@ -621,7 +621,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 setSearchQuery('')
                 setPage(1)
               }}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-[#D6CEBF] text-xs font-semibold text-[#102A4C] dark:text-white hover:border-[#B88E2F]"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-[#D6CEBF] text-xs font-semibold text-on-surface dark:text-white hover:border-[#B88E2F]"
             >
               Xóa bộ lọc
             </button>
@@ -631,7 +631,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 type="button"
                 onClick={openCreateModal}
                 style={{ color: '#FFFFFF' }}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#102A4C] hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
               >
                 <span className="material-symbols-outlined text-[16px]">upload_file</span>
                 Đăng học liệu đầu tiên
@@ -680,7 +680,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                             </span>
                           </span>
                           <div className="min-w-0">
-                            <div className="font-bold text-[#102A4C] dark:text-white leading-snug">
+                            <div className="font-bold text-on-surface dark:text-white leading-snug">
                               {doc.title}
                             </div>
                             {doc.description && (
@@ -725,7 +725,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                           ) : doc.locked ? (
                             <Link
                               href="/login?redirect=/documents"
-                              className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-[#D5CCBC] dark:border-white/15 bg-white dark:bg-transparent text-[#102A4C] dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#9A7320] text-xs font-semibold transition-colors no-underline"
+                              className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-[#D5CCBC] dark:border-white/15 bg-white dark:bg-transparent text-on-surface dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#9A7320] text-xs font-semibold transition-colors no-underline"
                             >
                               <span className="material-symbols-outlined text-[14px]">lock_open</span>
                               Đăng nhập
@@ -735,7 +735,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                               type="button"
                               onClick={() => handleOpenDocument(doc)}
                               style={{ color: '#FFFFFF' }}
-                              className="inline-flex items-center gap-1 h-8 px-3.5 rounded-md bg-[#102A4C] hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
+                              className="inline-flex items-center gap-1 h-8 px-3.5 rounded-md bg-primary hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
                             >
                               Mở tài liệu
                               <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
@@ -789,7 +789,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
             return (
               <article
                 key={doc.id}
-                className="group relative overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-[#102A4C]/35 hover:shadow-[0_14px_28px_-8px_rgba(15,41,66,0.1)]"
+                className="group relative overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-[0_14px_28px_-8px_rgba(15,41,66,0.1)]"
               >
                 {/* Top Category Spine Accent */}
                 <div className={`h-[3px] w-full ${visual.accentBar}`} />
@@ -809,7 +809,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     </div>
 
                     {doc.accessLevel === 'STUDENT' ? (
-                      <span className="inline-flex items-center gap-1 shrink-0 rounded-md border border-slate-200 dark:border-white/15 bg-slate-100 dark:bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-[#102A4C] dark:text-slate-200">
+                      <span className="inline-flex items-center gap-1 shrink-0 rounded-md border border-slate-200 dark:border-white/15 bg-slate-100 dark:bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-on-surface dark:text-slate-200">
                         <span className="material-symbols-outlined text-[12px]">lock</span>
                         Học viên
                       </span>
@@ -823,7 +823,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   {/* Course Eyebrow + Document Title + Summary */}
                   <div className="space-y-1.5">
                     {displayCourse && (
-                      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#19864C] dark:text-emerald-300">
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#19864C] dark:text-primary">
                         <span className="material-symbols-outlined text-[14px] shrink-0">school</span>
                         <span className="truncate">{displayCourse}</span>
                       </div>
@@ -862,7 +862,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     ) : doc.locked ? (
                       <Link
                         href="/login?redirect=/documents"
-                        className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D1522] text-[#102A4C] dark:text-slate-200 hover:border-[#102A4C] hover:bg-slate-100 text-xs font-semibold transition-colors no-underline"
+                        className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D1522] text-on-surface dark:text-slate-200 hover:border-primary hover:bg-slate-100 text-xs font-semibold transition-colors no-underline"
                       >
                         <span className="material-symbols-outlined text-[14px]">lock_open</span>
                         Đăng nhập
@@ -872,7 +872,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                         type="button"
                         onClick={() => handleOpenDocument(doc)}
                         style={{ color: '#FFFFFF' }}
-                        className="inline-flex items-center gap-1 h-8 px-3.5 rounded-lg bg-[#102A4C] hover:bg-[#163863] text-white text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 h-8 px-3.5 rounded-lg bg-primary hover:bg-[#163863] text-white text-xs font-semibold transition-colors"
                       >
                         Mở tài liệu
                         <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
@@ -923,12 +923,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           onClick={() => setIsModalOpen(false)}
         >
           <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#111822] border border-[#DBE6EB] dark:border-white/10 p-6 space-y-5 shadow-2xl"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#111822] border border-outline-variant dark:border-white/10 p-6 space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-[#102A4C] dark:text-white">
+                <h2 className="text-lg font-bold text-on-surface dark:text-white">
                   {editingDoc ? 'Cập nhật tài liệu học tập' : 'Đăng tài liệu cho học viên'}
                 </h2>
                 <p className="text-xs text-[#64748B] mt-0.5">
@@ -959,7 +959,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="Ví dụ: Giáo trình thực hành buổi 1 — Thiết lập chiến dịch cơ bản"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                   required
                 />
               </div>
@@ -972,7 +972,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                   >
                     {CATEGORIES.filter((c) => c.value !== 'Tất cả').map((cat) => (
                       <option key={cat.value} value={cat.value}>
@@ -989,7 +989,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formFileType}
                     onChange={(e) => setFormFileType(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                   >
                     {FILE_TYPES.map((ft) => (
                       <option key={ft.value} value={ft.value}>
@@ -1011,7 +1011,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                       setFormCourseId(e.target.value)
                       setFormScheduleId('')
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                   >
                     <option value="">Tài liệu chung toàn trung tâm</option>
                     {formCourseId && !publishCourses.some((c) => c.id === formCourseId) && (
@@ -1034,7 +1034,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   <select
                     value={formAccessLevel}
                     onChange={(e) => setFormAccessLevel(e.target.value as 'PUBLIC' | 'STUDENT')}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                   >
                     <option value="PUBLIC">Đọc tự do (ai cũng xem được)</option>
                     <option value="STUDENT">
@@ -1060,7 +1060,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     <select
                       value={formScheduleId}
                       onChange={(e) => setFormScheduleId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                     >
                       <option value="">Tất cả lớp trong khóa học</option>
                       {classList.map((s) => (
@@ -1082,7 +1082,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   value={formFileUrl}
                   onChange={(e) => setFormFileUrl(e.target.value)}
                   placeholder="https://drive.google.com/file/d/..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                   required
                 />
               </div>
@@ -1096,7 +1096,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Ghi chú ngắn giúp học viên biết tài liệu này dùng cho buổi học nào..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-outline-variant dark:border-white/15 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
                 />
               </div>
 
@@ -1112,7 +1112,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                   type="submit"
                   disabled={isSaving}
                   style={{ color: '#FFFFFF' }}
-                  className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-xs font-bold transition-colors disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-[#183B68] text-white text-xs font-bold transition-colors disabled:opacity-50"
                 >
                   {isSaving ? 'Đang lưu...' : editingDoc ? 'Lưu thay đổi' : 'Đăng tài liệu'}
                 </button>

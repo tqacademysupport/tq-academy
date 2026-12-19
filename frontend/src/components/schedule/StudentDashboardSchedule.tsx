@@ -24,7 +24,7 @@ import {
 const timeZone = 'Asia/Ho_Chi_Minh'
 const weekdayHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus-visible:outline-emerald-300'
-const accent = 'text-[#0872b6] dark:text-emerald-300'
+const accent = 'text-[#0872b6] dark:text-primary'
 const action = 'inline-flex min-h-10 items-center rounded-md px-3 text-[13px] font-semibold hover:bg-surface-container'
 const panel = 'min-w-0 rounded-xl border border-outline-variant bg-surface'
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -141,7 +141,7 @@ function Icon({ children }: { children: string }) {
 function MeetLink({ href }: { href: string }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      className={`${focus} inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-[#146B34] px-4 text-sm font-semibold !text-white hover:bg-[#10562A] dark:bg-[#176C39]`}>
+      className={`${focus} inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold !text-white hover:bg-[#10562A] dark:bg-[#176C39]`}>
       <Icon>videocam</Icon> Vào Meet
     </a>
   )
@@ -292,15 +292,15 @@ function MonthCalendar({
           const isSelected = selected === date
           const isToday = today === date
           let stateClass = 'bg-surface hover:bg-surface-container'
-          if (isSelected) stateClass = 'bg-[#146B34] font-bold !text-white'
-          else if (hasSession) stateClass = 'bg-[#EDF7EF] font-semibold text-[#146B34] hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900'
+          if (isSelected) stateClass = 'bg-primary font-bold !text-white'
+          else if (hasSession) stateClass = 'bg-[#EDF7EF] font-semibold text-primary hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900'
           else if (hasDeadline) stateClass = 'bg-amber-50 font-semibold text-amber-900 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900'
           return (
             <button key={date} type="button" onClick={() => select(date)}
               aria-current={isToday ? 'date' : undefined} aria-pressed={isSelected}
               aria-label={`${readableDate(date)}${hasSession ? ', có buổi học' : ''}${hasDeadline ? ', có hạn nộp' : ''}`}
               className={`${stateClass} relative flex h-10 w-full min-w-0 cursor-pointer items-center justify-center pb-1 text-sm tabular-nums focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${isSelected ? 'focus-visible:outline-white' : 'focus-visible:outline-emerald-700 dark:focus-visible:outline-emerald-300'} min-[380px]:h-[42px]`}>
-              <span className={`grid size-6 max-w-full place-items-center rounded-full ${isToday ? `font-bold ring-1 ring-inset ${isSelected ? 'ring-white' : `${accent} ring-[#146B34] dark:ring-emerald-300`}` : ''}`}>{i + 1}</span>
+              <span className={`grid size-6 max-w-full place-items-center rounded-full ${isToday ? `font-bold ring-1 ring-inset ${isSelected ? 'ring-white' : `${accent} ring-primary dark:ring-emerald-300`}` : ''}`}>{i + 1}</span>
               <span className="absolute bottom-0.5 flex gap-1" aria-hidden="true">
                 {hasSession && <span className={`size-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-[#178044] dark:bg-emerald-300'}`} />}
                 {hasDeadline && <span className={`size-1.5 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-600 dark:bg-amber-300'}`} />}

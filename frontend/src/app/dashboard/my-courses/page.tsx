@@ -27,7 +27,7 @@ function CourseProgress({ progress }: { progress?: VerifiedProgress }) {
 
   return (
     <div className="space-y-1.5">
-      <p className="text-xs font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">{label}</p>
+      <p className="text-xs font-bold text-primary dark:text-primary tabular-nums">{label}</p>
       <div
         role="progressbar"
         aria-label="Tiến độ học tập"
@@ -35,7 +35,7 @@ function CourseProgress({ progress }: { progress?: VerifiedProgress }) {
         aria-valuetext={label}
         className="h-1.5 overflow-hidden rounded-full bg-surface-variant/50"
       >
-        <div className="h-full rounded-full bg-[#146B34]" style={{ width: `${progressPercent ?? 0}%` }} />
+        <div className="h-full rounded-full bg-primary" style={{ width: `${progressPercent ?? 0}%` }} />
       </div>
       <p className="text-xs text-on-surface-variant">Tiến độ do giảng viên cập nhật</p>
     </div>
@@ -166,18 +166,18 @@ export default function MyCoursesPage() {
       <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-bold text-on-surface dark:text-white">
               Lớp học của tôi
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/60 px-3 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 dark:border-emerald-700/40 bg-primary-container dark:bg-primary/20 px-3 py-0.5 font-mono text-xs font-bold text-primary dark:text-primary">
               Mã học viên: {effectiveStudentCode}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400 mt-1">
             Thông tin mã lớp, ngày khai giảng, khung giờ học và lộ trình của các khóa bạn đang theo học.
           </p>
         </div>
-        <p className="text-xs text-[#4D595E] dark:text-slate-400 max-w-sm leading-relaxed sm:text-right">
+        <p className="text-xs text-on-surface-variant dark:text-slate-400 max-w-sm leading-relaxed sm:text-right">
           Giờ học chưa phù hợp? Vui lòng liên hệ <strong>giảng viên</strong> hoặc <strong>bộ phận học vụ</strong> để được hỗ trợ chuyển lớp.
         </p>
       </div>
@@ -193,7 +193,7 @@ export default function MyCoursesPage() {
           </p>
           <Link
             href="/dashboard/courses"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-6 py-2.5 text-sm font-bold text-white no-underline"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-6 py-2.5 text-sm font-bold text-white no-underline"
           >
             Khám phá Khóa học
           </Link>
@@ -245,7 +245,7 @@ export default function MyCoursesPage() {
               return (
                 <div
                   key={course.id}
-                  className="bg-surface p-4 sm:p-5 rounded-xl border border-outline-variant/60 flex flex-col gap-4 hover:border-[#146B34]/50 transition-colors"
+                  className="bg-surface p-4 sm:p-5 rounded-xl border border-outline-variant/60 flex flex-col gap-4 hover:border-primary/50 transition-colors"
                 >
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5">
                     <div className="w-full sm:w-40 aspect-video rounded-xl overflow-hidden shrink-0">
@@ -253,7 +253,7 @@ export default function MyCoursesPage() {
                     </div>
                     <div className="flex-1 w-full min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/60 px-2 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+                        <span className="rounded border border-primary/25 dark:border-emerald-700/40 bg-primary-container dark:bg-primary/20 px-2 py-0.5 font-mono text-[11px] font-bold text-primary dark:text-primary">
                           {classCode ? `Mã lớp: ${classCode}` : 'Đang chờ xếp lớp'}
                         </span>
                         <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-surface-variant">
@@ -267,7 +267,7 @@ export default function MyCoursesPage() {
                       {/* Key Class Details Strip */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
                         <div className="rounded-lg border border-outline-variant/60 bg-surface-container/35 px-3 py-1.5 flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[15px] text-[#146B34] dark:text-emerald-300">
+                          <span className="material-symbols-outlined text-[15px] text-primary dark:text-primary">
                             event
                           </span>
                           <span>
@@ -278,7 +278,7 @@ export default function MyCoursesPage() {
                           </span>
                         </div>
                         <div className="rounded-lg border border-outline-variant/60 bg-surface-container/35 px-3 py-1.5 flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[15px] text-[#146B34] dark:text-emerald-300">
+                          <span className="material-symbols-outlined text-[15px] text-primary dark:text-primary">
                             schedule
                           </span>
                           <span className="truncate">
@@ -293,14 +293,14 @@ export default function MyCoursesPage() {
                     <div className="flex sm:flex-col gap-2 w-full sm:w-auto shrink-0">
                       <Link
                         href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-[#0872b6] hover:bg-[#065d95] text-white text-xs sm:text-sm font-bold transition-colors text-center no-underline"
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-primary hover:bg-[#065d95] text-white text-xs sm:text-sm font-bold transition-colors text-center no-underline"
                       >
                         Vào học bài
                       </Link>
                       <button
                         type="button"
                         onClick={() => toggleExpand(course.id)}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-[#146B34] hover:bg-[#0F5428] text-white text-xs sm:text-sm font-bold transition-colors text-center"
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold transition-colors text-center"
                       >
                         Chi tiết lớp
                       </button>
@@ -319,7 +319,7 @@ export default function MyCoursesPage() {
                         <button
                           type="button"
                           onClick={() => handleOpenMeet(classMeetLink)}
-                          className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-[#146B34]/35 bg-[#E6F5F0] dark:bg-emerald-950/40 text-[#146B34] dark:text-emerald-300 text-xs font-bold hover:brightness-95 transition-colors text-center"
+                          className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-primary/35 bg-primary-container dark:bg-primary/15 text-primary dark:text-primary text-xs font-bold hover:brightness-95 transition-colors text-center"
                         >
                           Vào Meet
                         </button>
@@ -349,7 +349,7 @@ export default function MyCoursesPage() {
                         {demoState === 'idle' && (
                           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center cursor-pointer bg-black/40 hover:bg-black/20 transition-colors" onClick={handlePlayDemo}>
                             <img src={course.thumbnail} alt="Thumbnail" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover opacity-50" />
-                            <div className="w-16 h-16 rounded-full bg-[#146B34] flex items-center justify-center text-white z-10">
+                            <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-white z-10">
                               <span className="material-symbols-outlined text-4xl">play_arrow</span>
                             </div>
                             <span className="z-10 mt-3 font-bold text-white tracking-wider text-xs">XEM DEMO (15 GIÂY)</span>
@@ -392,7 +392,7 @@ export default function MyCoursesPage() {
                   <div className="space-y-3">
                     <h2 className="text-xl font-bold text-on-surface">{course.title}</h2>
                     <p className="text-sm text-on-surface-variant">
-                      Giảng viên: <span className="font-semibold text-[#146B34] dark:text-emerald-300">{classTeacher}</span> · {deliveryModeLabel(course.deliveryMode)}
+                      Giảng viên: <span className="font-semibold text-primary dark:text-primary">{classTeacher}</span> · {deliveryModeLabel(course.deliveryMode)}
                     </p>
 
                     <CourseProgress progress={progress} />
@@ -408,7 +408,7 @@ export default function MyCoursesPage() {
                               className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-outline-variant/30 p-1.5 last:border-b-0"
                             >
                               <span className="text-xs font-medium text-on-surface sm:text-sm">{lesson}</span>
-                              <span className={`inline-flex items-center gap-1 text-xs ${isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-on-surface-variant'}`}>
+                              <span className={`inline-flex items-center gap-1 text-xs ${isVerified ? 'text-emerald-700 dark:text-primary' : 'text-on-surface-variant'}`}>
                                 <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                                   {isVerified ? 'check_circle' : 'pending'}
                                 </span>
@@ -449,7 +449,7 @@ export default function MyCoursesPage() {
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
                     <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
                       <dt className="text-[11px] font-semibold text-on-surface-variant">Mã học viên</dt>
-                      <dd className="mt-1 font-mono text-sm font-bold text-[#146B34] dark:text-emerald-300">
+                      <dd className="mt-1 font-mono text-sm font-bold text-primary dark:text-primary">
                         {effectiveStudentCode}
                       </dd>
                     </div>
@@ -478,7 +478,7 @@ export default function MyCoursesPage() {
                       <button
                         type="button"
                         onClick={() => handleOpenMeet(classMeetLink)}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2.5 text-sm font-bold text-white transition-colors"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary/90 px-5 py-2.5 text-sm font-bold text-white transition-colors"
                       >
                         <span className="material-symbols-outlined text-[18px]">videocam</span>
                         Tham gia phòng học Google Meet
@@ -489,14 +489,14 @@ export default function MyCoursesPage() {
                   {/* Concise guidance for unsuitable schedule */}
                   <div className="mt-auto pt-4 border-t border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-2 text-xs text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#146B34] dark:text-emerald-300 text-[18px] mt-0.5 shrink-0">info</span>
+                      <span className="material-symbols-outlined text-primary dark:text-primary text-[18px] mt-0.5 shrink-0">info</span>
                       <p className="leading-relaxed">
                         Nếu khung giờ học hiện tại chưa phù hợp, vui lòng liên hệ <strong>giảng viên</strong> hoặc <strong>bộ phận học vụ</strong> kèm mã học viên <strong>{effectiveStudentCode}</strong> để được hỗ trợ chuyển lớp.
                       </p>
                     </div>
                     <Link
                       href="/contact"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:border-[#146B34] hover:text-[#146B34] transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors whitespace-nowrap shrink-0"
                     >
                       Liên hệ học vụ
                     </Link>
@@ -553,7 +553,7 @@ export default function MyCoursesPage() {
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 placeholder="Chia sẻ trải nghiệm học tập, giảng viên và tài liệu..."
-                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 p-3 text-sm text-on-surface focus:outline-none focus:border-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 p-3 text-sm text-on-surface focus:outline-none focus:border-primary"
               />
             </label>
             <div className="flex justify-end gap-2">
@@ -568,7 +568,7 @@ export default function MyCoursesPage() {
               <button
                 type="submit"
                 disabled={reviewSaving}
-                className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 {reviewSaving ? 'Đang gửi…' : 'Gửi đánh giá'}
               </button>

@@ -89,7 +89,7 @@ interface ActivityLogRow {
 }
 
 const ORDER_STATUS_META: Record<string, { label: string; cls: string }> = {
-  PAID: { label: 'Đã thanh toán', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  PAID: { label: 'Đã thanh toán', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-primary' },
   PENDING: { label: 'Chờ thanh toán', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
   NEEDS_REVIEW: { label: 'Cần đối soát', cls: 'bg-orange-500/15 text-orange-700 dark:text-orange-300' },
   CANCELLED: { label: 'Đã hủy', cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
@@ -360,7 +360,7 @@ export default function AdminOperationsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="rounded-xl border border-outline-variant bg-surface p-4">
                 <p className="text-xs text-on-surface-variant">Tổng doanh thu đã thu</p>
-                <p className="mt-1 text-xl font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">
+                <p className="mt-1 text-xl font-bold text-primary dark:text-primary tabular-nums">
                   {formatVnd(analytics.summary.totalRevenueVnd)}
                 </p>
               </div>
@@ -446,7 +446,7 @@ export default function AdminOperationsPage() {
                             type="button"
                             disabled={Boolean(busyId)}
                             onClick={() => void reconcileOrder(order, true)}
-                            className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
+                            className="rounded-xl bg-primary hover:bg-primary/90 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
                           >
                             {busyId === order.id ? 'Đang xử lý…' : 'Đối soát thủ công'}
                           </button>
@@ -507,7 +507,7 @@ export default function AdminOperationsPage() {
             <button
               type="submit"
               disabled={busyId === 'new-cat'}
-              className="w-full rounded-xl bg-[#146B34] hover:bg-[#0F5428] py-2.5 text-xs font-bold text-white disabled:opacity-50"
+              className="w-full rounded-xl bg-primary hover:bg-primary/90 py-2.5 text-xs font-bold text-white disabled:opacity-50"
             >
               {busyId === 'new-cat' ? 'Đang tạo…' : 'Tạo danh mục'}
             </button>
@@ -525,7 +525,7 @@ export default function AdminOperationsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <strong className="text-sm text-on-surface">{cat.name}</strong>
                         <span className="font-mono text-[11px] text-on-surface-variant">/{cat.slug}</span>
-                        <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${cat.isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/15 text-slate-600'}`}>
+                        <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${cat.isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-primary' : 'bg-slate-500/15 text-slate-600'}`}>
                           {cat.isActive ? 'Đang hiện' : 'Đang ẩn'}
                         </span>
                       </div>
@@ -567,7 +567,7 @@ export default function AdminOperationsPage() {
                   <div className="space-y-1 text-xs text-on-surface-variant min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-amber-600 dark:text-amber-400 font-bold">{'★'.repeat(rev.rating)} ({rev.rating}/5)</span>
-                      <span className={`rounded px-2 py-0.5 font-bold ${rev.status === 'APPROVED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/15 text-slate-600'}`}>
+                      <span className={`rounded px-2 py-0.5 font-bold ${rev.status === 'APPROVED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-primary' : 'bg-slate-500/15 text-slate-600'}`}>
                         {rev.status === 'APPROVED' ? 'Đang hiển thị' : 'Đã ẩn'}
                       </span>
                       <span>{new Date(rev.createdAt).toLocaleString('vi-VN')}</span>
@@ -598,7 +598,7 @@ export default function AdminOperationsPage() {
                 type="button"
                 disabled={busyId === 'process-outbox'}
                 onClick={() => void processOutboxNow()}
-                className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-xl bg-primary hover:bg-primary/90 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
               >
                 {busyId === 'process-outbox' ? 'Đang gửi…' : 'Chạy hàng đợi ngay'}
               </button>

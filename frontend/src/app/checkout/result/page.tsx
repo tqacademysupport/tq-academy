@@ -99,20 +99,20 @@ function CheckoutResultContent() {
   return (
     <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-10 space-y-6">
       {loading ? (
-        <div className="h-56 rounded-2xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-56 rounded-2xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
       ) : error || !order ? (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-[#111822] p-8 text-center space-y-3">
-          <h1 className="text-lg font-bold text-[#1B2124] dark:text-white">{error || 'Không tìm thấy đơn hàng'}</h1>
-          <Link href={ROUTES.orders} className="inline-flex rounded-xl bg-[#146B34] px-4 py-2 text-xs font-bold text-white">
+          <h1 className="text-lg font-bold text-[#182033] dark:text-white">{error || 'Không tìm thấy đơn hàng'}</h1>
+          <Link href={ROUTES.orders} className="inline-flex rounded-xl bg-[#086fb5] px-4 py-2 text-xs font-bold text-white">
             Xem lịch sử đơn hàng
           </Link>
         </div>
       ) : (
-        <div className="rounded-2xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-6 space-y-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EBF2F5] dark:border-white/10 pb-4">
+        <div className="rounded-2xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#111822] p-6 space-y-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4eaf2] dark:border-white/10 pb-4">
             <div>
-              <p className="text-xs font-semibold text-[#77878F]">Mã đơn hàng #{order.orderCode}</p>
-              <h1 className="text-xl font-bold text-[#1B2124] dark:text-white mt-0.5">
+              <p className="text-xs font-semibold text-[#5f6b7e]">Mã đơn hàng #{order.orderCode}</p>
+              <h1 className="text-xl font-bold text-[#182033] dark:text-white mt-0.5">
                 Kết quả đặt mua khóa học
               </h1>
             </div>
@@ -125,23 +125,23 @@ function CheckoutResultContent() {
             {order.items.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] px-4 py-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e4eaf2] dark:border-white/10 bg-[#f7f9fc] dark:bg-white/[0.03] px-4 py-3 text-sm"
               >
                 <div className="min-w-0">
-                  <div className="font-bold text-[#1B2124] dark:text-white">{item.courseTitle}</div>
+                  <div className="font-bold text-[#182033] dark:text-white">{item.courseTitle}</div>
                   {item.scheduleName && (
-                    <div className="text-xs text-[#77878F]">Lớp đã chọn: {item.scheduleName}</div>
+                    <div className="text-xs text-[#5f6b7e]">Lớp đã chọn: {item.scheduleName}</div>
                   )}
                 </div>
-                <span className="font-bold tabular-nums text-[#1B2124] dark:text-white">
+                <span className="font-bold tabular-nums text-[#182033] dark:text-white">
                   {formatVnd(item.unitPriceVnd)}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-4 space-y-1.5 text-sm">
-            <div className="flex justify-between text-[#4D595E] dark:text-slate-400">
+          <div className="rounded-xl border border-[#e4eaf2] dark:border-white/10 p-4 space-y-1.5 text-sm">
+            <div className="flex justify-between text-[#5f6b7e] dark:text-slate-400">
               <span>Tạm tính</span>
               <span className="tabular-nums">{formatVnd(order.subtotalVnd)}</span>
             </div>
@@ -151,7 +151,7 @@ function CheckoutResultContent() {
                 <span className="tabular-nums">-{formatVnd(order.discountVnd)}</span>
               </div>
             )}
-            <div className="flex justify-between pt-2 border-t border-[#EBF2F5] dark:border-white/10 font-bold text-base text-[#1B2124] dark:text-white">
+            <div className="flex justify-between pt-2 border-t border-[#e4eaf2] dark:border-white/10 font-bold text-base text-[#182033] dark:text-white">
               <span>Tổng thanh toán</span>
               <span className="tabular-nums">{formatVnd(order.totalVnd)}</span>
             </div>
@@ -161,7 +161,7 @@ function CheckoutResultContent() {
             {order.status === 'PENDING' && order.checkoutUrl && (
               <a
                 href={order.checkoutUrl}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0872b6] hover:bg-[#065d95] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#086fb5] hover:bg-[#065a94] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
               >
                 Tiếp tục thanh toán payOS
               </a>
@@ -171,7 +171,7 @@ function CheckoutResultContent() {
                 <button
                   type="button"
                   onClick={() => void loadOrder()}
-                  className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2.5 text-xs font-semibold text-[#1B2124] dark:text-white"
+                  className="rounded-xl border border-[#e4eaf2] dark:border-white/15 px-4 py-2.5 text-xs font-semibold text-[#182033] dark:text-white"
                 >
                   Kiểm tra lại trạng thái
                 </button>
@@ -189,13 +189,13 @@ function CheckoutResultContent() {
               <>
                 <Link
                   href={ROUTES.my_courses}
-                  className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
+                  className="rounded-xl bg-[#086fb5] hover:bg-[#065a94] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
                 >
                   Vào Khóa học của tôi
                 </Link>
                 <Link
                   href={ROUTES.schedule}
-                  className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#1B2124] dark:text-white"
+                  className="rounded-xl border border-[#e4eaf2] dark:border-white/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#182033] dark:text-white"
                 >
                   Xem lịch học
                 </Link>
@@ -203,7 +203,7 @@ function CheckoutResultContent() {
             )}
             <Link
               href={ROUTES.orders}
-              className="ml-auto text-xs font-semibold text-[#3385F0] hover:underline"
+              className="ml-auto text-xs font-semibold text-[#086fb5] hover:underline"
             >
               Lịch sử đơn hàng →
             </Link>
@@ -216,7 +216,7 @@ function CheckoutResultContent() {
 
 export default function CheckoutResultPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F8FB] dark:bg-[#0B111A]">
+    <div className="min-h-screen flex flex-col bg-[#f7f9fc] dark:bg-[#0B111A]">
       <TopNavbar />
       <Suspense fallback={<div className="flex-1" />}>
         <CheckoutResultContent />

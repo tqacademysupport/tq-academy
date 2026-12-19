@@ -132,7 +132,7 @@ export default function QuestionsPage() {
       <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="academy-page-title text-on-surface">Hỏi đáp học tập</h1>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-0.5">
+          <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400 mt-0.5">
             Trao đổi bài học và giải đáp thắc mắc trực tiếp với giảng viên theo từng khóa học.
           </p>
         </div>
@@ -140,7 +140,7 @@ export default function QuestionsPage() {
           <select
             value={courseFilter}
             onChange={(e) => setCourseFilter(e.target.value)}
-            className="w-full sm:w-auto max-w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs font-semibold text-[#1B2124] dark:text-white"
+            className="w-full sm:w-auto max-w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs font-semibold text-on-surface dark:text-white"
           >
             <option value="ALL">Tất cả khóa học của tôi</option>
             {accessibleCourses.map((c) => (
@@ -158,12 +158,12 @@ export default function QuestionsPage() {
 
       {accessibleCourses.length > 0 && (
         <form onSubmit={handleAsk} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
-          <h2 className="text-sm font-bold text-[#1B2124] dark:text-white">Đặt câu hỏi mới</h2>
+          <h2 className="text-sm font-bold text-on-surface dark:text-white">Đặt câu hỏi mới</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <select
               value={askCourseId}
               onChange={(e) => setAskCourseId(e.target.value)}
-              className="rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+              className="rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
             >
               {accessibleCourses.map((c) => (
                 <option key={c.id} value={c.id}>{c.title}</option>
@@ -175,7 +175,7 @@ export default function QuestionsPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Tiêu đề câu hỏi *"
-              className="rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+              className="rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
             />
           </div>
           <textarea
@@ -184,10 +184,10 @@ export default function QuestionsPage() {
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Mô tả chi tiết phần bạn đang vướng mắc..."
-            className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+            className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
           />
           <div className="flex justify-end">
-            <button type="submit" disabled={busy} className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+            <button type="submit" disabled={busy} className="rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
               Gửi câu hỏi
             </button>
           </div>
@@ -197,7 +197,7 @@ export default function QuestionsPage() {
       {loading ? (
         <div className="h-36 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center text-xs text-[#77878F]">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center text-xs text-on-surface-variant">
           Chưa có câu hỏi thảo luận nào.
         </div>
       ) : (
@@ -209,20 +209,20 @@ export default function QuestionsPage() {
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-semibold text-[#3385F0]">{item.course.title}</span>
                     {item.isResolved && (
-                      <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
+                      <span className="rounded-full bg-emerald-100 dark:bg-primary/20 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-primary">
                         Đã giải quyết
                       </span>
                     )}
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white mt-0.5">{item.title}</h3>
-                  <p className="text-xs text-[#4D595E] dark:text-slate-300 mt-1 whitespace-pre-wrap">{item.content}</p>
-                  <p className="text-[11px] text-[#77878F] mt-1">Hỏi bởi {item.author.name}</p>
+                  <h3 className="text-sm sm:text-base font-bold text-on-surface dark:text-white mt-0.5">{item.title}</h3>
+                  <p className="text-xs text-on-surface-variant dark:text-slate-300 mt-1 whitespace-pre-wrap">{item.content}</p>
+                  <p className="text-[11px] text-on-surface-variant mt-1">Hỏi bởi {item.author.name}</p>
                 </div>
                 {(item.author.id === user?.id || role === 'ADMIN' || role === 'INSTRUCTOR') && (
                   <button
                     type="button"
                     onClick={() => void toggleResolve(item)}
-                    className="rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1 text-xs font-semibold text-[#4D595E] dark:text-slate-300"
+                    className="rounded-lg border border-outline-variant dark:border-white/15 px-3 py-1 text-xs font-semibold text-on-surface-variant dark:text-slate-300"
                   >
                     {item.isResolved ? 'Mở lại' : 'Đánh dấu đã giải quyết'}
                   </button>
@@ -230,18 +230,18 @@ export default function QuestionsPage() {
               </div>
 
               {item.posts.length > 0 && (
-                <div className="space-y-2 border-t border-[#EBF2F5] dark:border-white/10 pt-3">
+                <div className="space-y-2 border-t border-outline-variant dark:border-white/10 pt-3">
                   {item.posts.map((post) => (
-                    <div key={post.id} className="rounded-lg bg-[#F4F8FB] dark:bg-white/[0.04] px-3.5 py-2.5 text-xs space-y-1">
+                    <div key={post.id} className="rounded-lg bg-surface-container-low dark:bg-white/[0.04] px-3.5 py-2.5 text-xs space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#1B2124] dark:text-white">{post.author.name}</span>
+                        <span className="font-bold text-on-surface dark:text-white">{post.author.name}</span>
                         {post.isInstructorReply && (
-                          <span className="rounded-full bg-[#146B34] px-2 py-0.5 text-[10px] font-bold text-white">
+                          <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">
                             Giảng viên
                           </span>
                         )}
                       </div>
-                      <p className="text-[#4D595E] dark:text-slate-300 whitespace-pre-wrap">{post.content}</p>
+                      <p className="text-on-surface-variant dark:text-slate-300 whitespace-pre-wrap">{post.content}</p>
                     </div>
                   ))}
                 </div>
@@ -253,13 +253,13 @@ export default function QuestionsPage() {
                   value={replyDrafts[item.id] || ''}
                   onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
                   placeholder="Viết phản hồi..."
-                  className="flex-1 min-w-0 rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white"
+                  className="flex-1 min-w-0 rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white"
                 />
                 <button
                   type="button"
                   disabled={busy || !(replyDrafts[item.id] || '').trim()}
                   onClick={() => void handleReply(item.id)}
-                  className="rounded-lg bg-[#0872b6] hover:bg-[#065d95] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                  className="rounded-lg bg-primary hover:bg-[#065d95] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-40"
                 >
                   Trả lời
                 </button>

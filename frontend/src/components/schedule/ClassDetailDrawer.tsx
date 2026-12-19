@@ -629,7 +629,7 @@ export default function ClassDetailDrawer({
           <div className="flex items-start justify-between gap-3 border-b border-outline-variant px-5 py-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-md border border-[#146B34]/30 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
+                <span className="rounded-md border border-primary/30 dark:border-emerald-500/40 bg-primary-container dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-primary dark:text-primary">
                   {current.code || 'LHP'}
                 </span>
                 <span
@@ -700,7 +700,7 @@ export default function ClassDetailDrawer({
                   href={current.meetLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#146B34] dark:text-emerald-300 hover:underline"
+                  className="inline-flex items-center gap-1 font-semibold text-primary dark:text-primary hover:underline"
                 >
                   <span className="material-symbols-outlined text-[15px]">videocam</span>
                   Phòng Meet
@@ -720,7 +720,7 @@ export default function ClassDetailDrawer({
                 <button
                   type="button"
                   onClick={() => onPublishSingle(current)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                  className="inline-flex items-center gap-1 rounded-lg bg-primary hover:bg-primary/90 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
                 >
                   <span className="material-symbols-outlined text-[15px]">publish</span>
                   Công bố lịch
@@ -761,7 +761,7 @@ export default function ClassDetailDrawer({
                   onClick={() => setActiveTab(tab.id)}
                   className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
                     active
-                      ? 'border-[#146B34] text-[#146B34] dark:border-emerald-400 dark:text-emerald-300'
+                      ? 'border-primary text-primary dark:border-emerald-400 dark:text-primary'
                       : 'border-transparent text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
@@ -770,7 +770,7 @@ export default function ClassDetailDrawer({
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                       active
-                        ? 'bg-[#E6F5F0] text-[#146B34] dark:bg-emerald-950/60 dark:text-emerald-300'
+                        ? 'bg-primary-container text-primary dark:bg-primary/20 dark:text-primary'
                         : 'bg-surface-container text-on-surface-variant'
                     }`}
                   >
@@ -787,7 +787,7 @@ export default function ClassDetailDrawer({
               <div
                 className={`flex items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
                   drawerToast.tone === 'success'
-                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-primary/10 text-emerald-800 dark:text-emerald-200'
                     : 'border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
                 }`}
               >
@@ -805,9 +805,9 @@ export default function ClassDetailDrawer({
             {/* ==================== TAB 1: LỊCH HỌC ==================== */}
             {activeTab === 'schedule' && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/55 dark:bg-emerald-950/20 p-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-primary/25 dark:border-emerald-800/40 bg-primary-container/55 dark:bg-emerald-950/20 p-4">
                   <div className="space-y-0.5">
-                    <h3 className="text-sm font-bold text-[#146B34] dark:text-emerald-300">
+                    <h3 className="text-sm font-bold text-primary dark:text-primary">
                       Lộ trình buổi học cả khóa
                     </h3>
                     <p className="text-xs text-on-surface-variant">
@@ -821,7 +821,7 @@ export default function ClassDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setPlanModalOpen(true)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white transition-colors shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white transition-colors shrink-0"
                   >
                     <span className="material-symbols-outlined text-[17px]">event_repeat</span>
                     Lập lịch cả khóa
@@ -863,7 +863,7 @@ export default function ClassDetailDrawer({
                     <button
                       type="button"
                       onClick={() => setPlanModalOpen(true)}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white"
                     >
                       <span className="material-symbols-outlined text-[16px]">event_repeat</span>
                       Lập lịch cả khóa ngay
@@ -885,7 +885,7 @@ export default function ClassDetailDrawer({
                           className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 hover:bg-surface-container/30"
                         >
                           <div className="flex items-start gap-3 min-w-0">
-                            <span className="rounded-lg bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-1 text-[11px] font-bold text-[#146B34] dark:text-emerald-300 tabular-nums shrink-0">
+                            <span className="rounded-lg bg-primary-container dark:bg-emerald-950/50 px-2 py-1 text-[11px] font-bold text-primary dark:text-primary tabular-nums shrink-0">
                               Buổi {sess.sessionNumber || idx + 1}
                             </span>
                             <div className="min-w-0">
@@ -914,7 +914,7 @@ export default function ClassDetailDrawer({
                               href={sess.meetLink}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-[11px] font-semibold text-[#146B34] dark:text-emerald-300 hover:bg-surface-container shrink-0 self-start sm:self-center"
+                              className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-[11px] font-semibold text-primary dark:text-primary hover:bg-surface-container shrink-0 self-start sm:self-center"
                             >
                               <span className="material-symbols-outlined text-[14px]">videocam</span>
                               Meet
@@ -946,7 +946,7 @@ export default function ClassDetailDrawer({
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
                       showAddStudents
                         ? 'border border-outline-variant bg-surface text-on-surface hover:bg-surface-container'
-                        : 'bg-[#146B34] hover:bg-[#0F5428] text-white'
+                        : 'bg-primary hover:bg-primary/90 text-white'
                     }`}
                   >
                     <span className="material-symbols-outlined text-[16px]">
@@ -961,7 +961,7 @@ export default function ClassDetailDrawer({
                 {assignResult && (
                   <div className="rounded-xl border border-outline-variant bg-surface-container/50 p-3.5 text-xs space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="font-bold text-emerald-700 dark:text-primary">
                         Đã xếp thành công {assignResult.assignedCount} học viên
                       </span>
                       <button
@@ -996,7 +996,7 @@ export default function ClassDetailDrawer({
 
                 {/* Collapsible Add Students Box */}
                 {showAddStudents && (
-                  <div className="rounded-xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/35 dark:bg-emerald-950/15 p-3.5 space-y-3">
+                  <div className="rounded-xl border border-primary/25 dark:border-emerald-800/40 bg-primary-container/35 dark:bg-emerald-950/15 p-3.5 space-y-3">
                     <div className="flex flex-col sm:flex-row gap-2">
                       <div className="relative flex-1">
                         <span className="material-symbols-outlined text-[17px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">
@@ -1007,7 +1007,7 @@ export default function ClassDetailDrawer({
                           value={searchAdd}
                           onChange={(e) => setSearchAdd(e.target.value)}
                           placeholder="Tìm theo tên, mã học viên (HV-xxxx), email..."
-                          className="w-full rounded-xl border border-outline-variant bg-surface pl-9 pr-3 py-2 text-xs text-on-surface focus:border-[#146B34]"
+                          className="w-full rounded-xl border border-outline-variant bg-surface pl-9 pr-3 py-2 text-xs text-on-surface focus:border-primary"
                         />
                       </div>
                       {filteredAvailable.length > 0 && (
@@ -1041,7 +1041,7 @@ export default function ClassDetailDrawer({
                               key={uid || st.email}
                               className={`flex items-center gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
                                 checked
-                                  ? 'bg-[#E6F5F0]/60 dark:bg-emerald-950/30'
+                                  ? 'bg-primary-container/60 dark:bg-primary/10'
                                   : 'hover:bg-surface-container/40'
                               }`}
                             >
@@ -1049,7 +1049,7 @@ export default function ClassDetailDrawer({
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => toggleSelect(uid)}
-                                className="rounded border-outline-variant text-[#146B34] focus:ring-[#146B34]"
+                                className="rounded border-outline-variant text-primary focus:ring-primary"
                               />
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1079,7 +1079,7 @@ export default function ClassDetailDrawer({
                           type="checkbox"
                           checked={notifyEmail}
                           onChange={(e) => setNotifyEmail(e.target.checked)}
-                          className="rounded border-outline-variant text-[#146B34]"
+                          className="rounded border-outline-variant text-primary"
                         />
                         Gửi email thông báo cho học viên mới xếp
                       </label>
@@ -1087,7 +1087,7 @@ export default function ClassDetailDrawer({
                         type="button"
                         disabled={selectedIds.size === 0 || assigning}
                         onClick={handleAssignStudents}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
                       >
                         {assigning ? 'Đang xếp...' : `Xếp vào lớp (${selectedIds.size})`}
                       </button>
@@ -1158,7 +1158,7 @@ export default function ClassDetailDrawer({
                             <button
                               type="button"
                               onClick={() => openTransferModal(st)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#146B34]/30 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/40 px-2.5 py-1.5 text-xs font-semibold text-[#146B34] dark:text-emerald-300 hover:bg-[#d5efe6] dark:hover:bg-emerald-950/60"
+                              className="inline-flex items-center gap-1 rounded-lg border border-primary/30 dark:border-emerald-500/40 bg-primary-container dark:bg-primary/15 px-2.5 py-1.5 text-xs font-semibold text-primary dark:text-primary hover:bg-[#d5efe6] dark:hover:bg-emerald-950/60"
                             >
                               <span className="material-symbols-outlined text-[15px]">
                                 swap_horiz
@@ -1207,7 +1207,7 @@ export default function ClassDetailDrawer({
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
                       showCreateAssignment
                         ? 'border border-outline-variant bg-surface text-on-surface hover:bg-surface-container'
-                        : 'bg-[#146B34] hover:bg-[#0F5428] text-white'
+                        : 'bg-primary hover:bg-primary/90 text-white'
                     }`}
                   >
                     <span className="material-symbols-outlined text-[16px]">
@@ -1221,13 +1221,13 @@ export default function ClassDetailDrawer({
                 {showCreateAssignment && (
                   <form
                     onSubmit={handleCreateAssignment}
-                    className="rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/35 dark:bg-emerald-950/15 p-4 space-y-3"
+                    className="rounded-2xl border border-primary/25 dark:border-emerald-800/40 bg-primary-container/35 dark:bg-emerald-950/15 p-4 space-y-3"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#146B34]/25 bg-white dark:bg-[#111822] px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-white dark:bg-[#111822] px-3 py-2 text-xs">
                       <span className="font-semibold text-on-surface-variant">
                         Mã lớp nhận bài (tự động khóa đúng lớp hiện tại):
                       </span>
-                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-[#146B34] dark:text-emerald-300">
+                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-primary dark:text-primary">
                         <span className="size-1.5 rounded-full bg-[#099F69]" />
                         {current.code || current.name} · {current.course?.title || ''}
                       </span>
@@ -1249,7 +1249,7 @@ export default function ClassDetailDrawer({
                         value={asgTitle}
                         onChange={(e) => setAsgTitle(e.target.value)}
                         placeholder="VD: Thực hành thiết lập chiến dịch chuyển đổi Buổi 3"
-                        className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34]"
+                        className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary"
                       />
                     </div>
 
@@ -1262,7 +1262,7 @@ export default function ClassDetailDrawer({
                         value={asgDescription}
                         onChange={(e) => setAsgDescription(e.target.value)}
                         placeholder="Mô tả yêu cầu bài làm, tiêu chí chấm điểm và cách nộp..."
-                        className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34]"
+                        className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary"
                       />
                     </div>
 
@@ -1276,7 +1276,7 @@ export default function ClassDetailDrawer({
                           value={asgAttachmentUrl}
                           onChange={(e) => setAsgAttachmentUrl(e.target.value)}
                           placeholder="https://drive.google.com/..."
-                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface focus:border-[#146B34]"
+                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface focus:border-primary"
                         />
                       </div>
 
@@ -1287,7 +1287,7 @@ export default function ClassDetailDrawer({
                         <select
                           value={asgSessionId}
                           onChange={(e) => setAsgSessionId(e.target.value)}
-                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface focus:border-[#146B34]"
+                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface focus:border-primary"
                         >
                           <option value="">-- Không gắn buổi cụ thể --</option>
                           {sessions.map((s, idx) =>
@@ -1310,7 +1310,7 @@ export default function ClassDetailDrawer({
                           required
                           value={asgDueDate}
                           onChange={(e) => setAsgDueDate(e.target.value)}
-                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs tabular-nums text-on-surface focus:border-[#146B34]"
+                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs tabular-nums text-on-surface focus:border-primary"
                         />
                       </div>
 
@@ -1322,7 +1322,7 @@ export default function ClassDetailDrawer({
                           type="time"
                           value={asgDueTime}
                           onChange={(e) => setAsgDueTime(e.target.value)}
-                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs tabular-nums text-on-surface focus:border-[#146B34]"
+                          className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs tabular-nums text-on-surface focus:border-primary"
                         />
                       </div>
                     </div>
@@ -1333,14 +1333,14 @@ export default function ClassDetailDrawer({
                           type="checkbox"
                           checked={asgAllowLate}
                           onChange={(e) => setAsgAllowLate(e.target.checked)}
-                          className="rounded border-outline-variant text-[#146B34]"
+                          className="rounded border-outline-variant text-primary"
                         />
                         Cho phép học viên nộp muộn (gắn nhãn Nộp muộn)
                       </label>
                       <button
                         type="submit"
                         disabled={asgSaving}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
                       >
                         <span className="material-symbols-outlined text-[16px]">send</span>
                         {asgSaving
@@ -1501,7 +1501,7 @@ export default function ClassDetailDrawer({
                           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="rounded bg-[#E6F5F0] dark:bg-emerald-950/50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
+                                <span className="rounded bg-primary-container dark:bg-emerald-950/50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary dark:text-primary">
                                   {current.code || 'LHP'}
                                 </span>
                                 {asg.sessionNumber && (
@@ -1525,7 +1525,7 @@ export default function ClassDetailDrawer({
                                   </span>
                                   Hạn nộp: {formatDateTimeVi(asg.dueAt)}
                                 </span>
-                                <span className="inline-flex items-center gap-1 font-semibold text-[#146B34] dark:text-emerald-300">
+                                <span className="inline-flex items-center gap-1 font-semibold text-primary dark:text-primary">
                                   <span className="material-symbols-outlined text-[14px]">
                                     fact_check
                                   </span>
@@ -1604,7 +1604,7 @@ export default function ClassDetailDrawer({
                                 type="button"
                                 disabled={updatingDueId === asg.id}
                                 onClick={() => void handleUpdateDueDate(asg)}
-                                className="rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+                                className="rounded-lg bg-primary hover:bg-primary/90 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
                               >
                                 {updatingDueId === asg.id ? 'Đang lưu...' : 'Lưu hạn nộp'}
                               </button>
@@ -1682,7 +1682,7 @@ export default function ClassDetailDrawer({
                   value={transferTargetId}
                   onChange={(e) => setTransferTargetId(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs text-on-surface focus:border-[#146B34]"
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs text-on-surface focus:border-primary"
                 >
                   <option value="">-- Chọn mã lớp muốn chuyển tới --</option>
                   {coursePeerSchedules.map((sc) => (
@@ -1705,7 +1705,7 @@ export default function ClassDetailDrawer({
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 placeholder="VD: Học viên đổi lịch làm việc sang buổi tối"
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface focus:border-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs text-on-surface focus:border-primary"
               />
             </div>
 
@@ -1714,7 +1714,7 @@ export default function ClassDetailDrawer({
                 type="checkbox"
                 checked={transferNotify}
                 onChange={(e) => setTransferNotify(e.target.checked)}
-                className="rounded border-outline-variant text-[#146B34]"
+                className="rounded border-outline-variant text-primary"
               />
               Gửi email thông báo lịch lớp mới cho học viên
             </label>
@@ -1731,7 +1731,7 @@ export default function ClassDetailDrawer({
               <button
                 type="submit"
                 disabled={transferring || !transferTargetId || coursePeerSchedules.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 {transferring ? 'Đang chuyển...' : 'Xác nhận chuyển lớp'}
               </button>

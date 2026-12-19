@@ -42,7 +42,6 @@ const nextConfig: NextConfig = {
 
     return [
       ...legacyToAcademy,
-      { source: '/dashboard/orders', destination: '/dashboard/my-courses', permanent: false },
       { source: '/dashboard/my-resources', destination: '/dashboard/my-courses', permanent: false },
       ...[
         '/dashboard/deposit',

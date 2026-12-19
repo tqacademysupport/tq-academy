@@ -160,7 +160,7 @@ export default function InstructorGradingPage() {
           <h1 className="academy-page-title text-on-surface">
             Chấm bài &amp; Sổ điểm lớp
           </h1>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">
+          <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400">
             Chọn lớp phụ trách để xem bài nộp của học viên, nhập điểm và gửi nhận xét trực tiếp.
           </p>
         </div>
@@ -171,7 +171,7 @@ export default function InstructorGradingPage() {
             onChange={(e) => setSelectedScheduleId(e.target.value)}
             disabled={loadingSchedules || schedules.length === 0}
             aria-label="Chọn lớp học phần"
-            className="w-full sm:w-72 max-w-full min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[#1B2124] dark:text-white"
+            className="w-full sm:w-72 max-w-full min-w-0 rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-on-surface dark:text-white"
           >
             {schedules.length === 0 ? (
               <option value="">Chưa có lớp học phần nào</option>
@@ -195,30 +195,30 @@ export default function InstructorGradingPage() {
       {loadingSchedules || loadingBook ? (
         <div className="h-48 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : !gradebook ? (
-        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center text-sm text-[#77878F]">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center text-sm text-on-surface-variant">
           Chọn một lớp học để mở sổ điểm.
         </div>
       ) : gradebook.assignments.length === 0 ? (
         <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-1">
-          <p className="text-sm font-bold text-[#1B2124] dark:text-white">Lớp này chưa có bài tập nào</p>
-          <p className="text-xs text-[#77878F] dark:text-slate-400">
+          <p className="text-sm font-bold text-on-surface dark:text-white">Lớp này chưa có bài tập nào</p>
+          <p className="text-xs text-on-surface-variant dark:text-slate-400">
             Hãy tạo bài tập trong mục Quản lý Ca học để học viên nộp bài và chấm điểm tại đây.
           </p>
         </div>
       ) : (
         <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#DBE6EB] dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#1B2124] dark:text-white">
+          <div className="px-5 py-3.5 border-b border-outline-variant dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-on-surface dark:text-white">
               {gradebook.schedule.code ? `${gradebook.schedule.code} · ` : ''}{gradebook.schedule.name} ({gradebook.schedule.courseTitle})
             </span>
-            <span className="text-[#77878F] dark:text-slate-400">
+            <span className="text-on-surface-variant dark:text-slate-400">
               {gradebook.students.length} học viên · {gradebook.assignments.length} bài tập
             </span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
-              <thead className="bg-[#F4F8FB] dark:bg-white/[0.04] text-[#4D595E] dark:text-slate-300 border-b border-[#DBE6EB] dark:border-white/10">
+              <thead className="bg-surface-container-low dark:bg-white/[0.04] text-on-surface-variant dark:text-slate-300 border-b border-outline-variant dark:border-white/10">
                 <tr>
                   <th className="px-4 py-3 font-bold">Học viên</th>
                   {gradebook.assignments.map((asg) => (
@@ -229,19 +229,19 @@ export default function InstructorGradingPage() {
                   <th className="px-4 py-3 font-bold text-right">TB (thang 10)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EBF2F5] dark:divide-white/10">
+              <tbody className="divide-y divide-outline-variant dark:divide-white/10">
                 {gradebook.students.length === 0 ? (
                   <tr>
-                    <td colSpan={gradebook.assignments.length + 2} className="px-4 py-8 text-center text-xs text-[#77878F]">
+                    <td colSpan={gradebook.assignments.length + 2} className="px-4 py-8 text-center text-xs text-on-surface-variant">
                       Lớp chưa có học viên được xếp.
                     </td>
                   </tr>
                 ) : (
                   gradebook.students.map((student) => (
-                    <tr key={student.id} className="hover:bg-[#FAFCFE] dark:hover:bg-white/[0.02]">
+                    <tr key={student.id} className="hover:bg-surface-container-low dark:hover:bg-white/[0.02]">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[#1B2124] dark:text-white">{student.name}</div>
-                        <div className="text-[11px] text-[#77878F] dark:text-slate-400">
+                        <div className="font-semibold text-on-surface dark:text-white">{student.name}</div>
+                        <div className="text-[11px] text-on-surface-variant dark:text-slate-400">
                           {student.studentCode ? `${student.studentCode} · ` : ''}{student.email}
                         </div>
                       </td>
@@ -256,21 +256,21 @@ export default function InstructorGradingPage() {
                                 onClick={() => openGrading(student, asgTitle, cell)}
                                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
                                   isGraded
-                                    ? 'border-emerald-300 dark:border-emerald-700/50 bg-emerald-50 dark:bg-emerald-950/50 text-[#146B34] dark:text-emerald-300 hover:brightness-95'
+                                    ? 'border-emerald-300 dark:border-emerald-700/50 bg-emerald-50 dark:bg-emerald-950/50 text-primary dark:text-primary hover:brightness-95'
                                     : 'border-amber-300 dark:border-amber-600/40 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:brightness-95'
                                 }`}
                               >
                                 {isGraded ? (cell.grade || 'Đã chấm') : 'Chấm bài'}
                               </button>
                             ) : (
-                              <span className="text-xs text-[#77878F] dark:text-slate-500">
+                              <span className="text-xs text-on-surface-variant dark:text-slate-500">
                                 {cell.status === 'OVERDUE' ? 'Quá hạn' : 'Chưa nộp'}
                               </span>
                             )}
                           </td>
                         )
                       })}
-                      <td className="px-4 py-3 text-right font-bold tabular-nums text-[#1B2124] dark:text-white">
+                      <td className="px-4 py-3 text-right font-bold tabular-nums text-on-surface dark:text-white">
                         {student.averageScore10 !== null ? student.averageScore10.toFixed(2) : '—'}
                       </td>
                     </tr>
@@ -292,15 +292,15 @@ export default function InstructorGradingPage() {
         >
           <div className="fixed inset-0" onClick={() => setTarget(null)} aria-hidden="true" />
           <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-outline-variant bg-surface p-5 space-y-4 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-outline-variant dark:border-white/10 pb-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-primary dark:text-primary">
                   Chấm bài tập
                 </p>
-                <h2 className="text-base font-bold text-[#1B2124] dark:text-white break-words">
+                <h2 className="text-base font-bold text-on-surface dark:text-white break-words">
                   {target.assignmentTitle}
                 </h2>
-                <p className="text-xs text-[#77878F] dark:text-slate-400">
+                <p className="text-xs text-on-surface-variant dark:text-slate-400">
                   Học viên: {target.studentName}{target.studentCode ? ` (${target.studentCode})` : ''}
                 </p>
               </div>
@@ -308,18 +308,18 @@ export default function InstructorGradingPage() {
                 type="button"
                 onClick={() => setTarget(null)}
                 aria-label="Đóng"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DBE6EB] dark:border-white/15 text-[#4D595E] dark:text-slate-300"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-outline-variant dark:border-white/15 text-on-surface-variant dark:text-slate-300"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
             </div>
 
-            <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-3.5 space-y-2 text-xs">
-              <div className="font-bold text-[#1B2124] dark:text-white">Nội dung học viên đã nộp</div>
+            <div className="rounded-xl border border-outline-variant dark:border-white/10 bg-surface-container-low dark:bg-white/[0.03] p-3.5 space-y-2 text-xs">
+              <div className="font-bold text-on-surface dark:text-white">Nội dung học viên đã nộp</div>
               {target.cell.contentText ? (
-                <p className="whitespace-pre-wrap text-[#4D595E] dark:text-slate-300">{target.cell.contentText}</p>
+                <p className="whitespace-pre-wrap text-on-surface-variant dark:text-slate-300">{target.cell.contentText}</p>
               ) : (
-                <p className="italic text-[#77878F]">Không có văn bản đính kèm.</p>
+                <p className="italic text-on-surface-variant">Không có văn bản đính kèm.</p>
               )}
               {target.cell.submissionUrl && (
                 <a
@@ -343,7 +343,7 @@ export default function InstructorGradingPage() {
             <form onSubmit={handleSaveGrade} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#1B2124] dark:text-slate-200 mb-1">
+                  <label className="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1">
                     Điểm số *
                   </label>
                   <input
@@ -354,11 +354,11 @@ export default function InstructorGradingPage() {
                     value={score}
                     onChange={(e) => setScore(e.target.value)}
                     placeholder="8.5"
-                    className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-sm text-[#1B2124] dark:text-white"
+                    className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-sm text-on-surface dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#1B2124] dark:text-slate-200 mb-1">
+                  <label className="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1">
                     Thang điểm tối đa
                   </label>
                   <input
@@ -368,13 +368,13 @@ export default function InstructorGradingPage() {
                     required
                     value={maxScore}
                     onChange={(e) => setMaxScore(e.target.value)}
-                    className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-sm text-[#1B2124] dark:text-white"
+                    className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-sm text-on-surface dark:text-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1B2124] dark:text-slate-200 mb-1">
+                <label className="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1">
                   Nhận xét gửi học viên
                 </label>
                 <textarea
@@ -382,22 +382,22 @@ export default function InstructorGradingPage() {
                   value={feedback}
                   onChange={(e) => setFeedback(e.target.value)}
                   placeholder="Ghi nhận điểm mạnh và góp ý cần cải thiện..."
-                  className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+                  className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => setTarget(null)}
-                  className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2 text-xs font-semibold text-[#4D595E] dark:text-slate-300"
+                  className="rounded-xl border border-outline-variant dark:border-white/15 px-4 py-2 text-xs font-semibold text-on-surface-variant dark:text-slate-300"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  className="rounded-xl bg-primary hover:bg-primary/90 px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
                   {saving ? 'Đang lưu...' : 'Lưu điểm & Gửi thông báo'}
                 </button>

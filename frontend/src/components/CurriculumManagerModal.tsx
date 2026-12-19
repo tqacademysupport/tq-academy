@@ -166,13 +166,13 @@ export default function CurriculumManagerModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[1px]" role="dialog" aria-modal="true">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] shadow-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 px-5 py-4">
+      <div className="relative z-10 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#111822] shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-outline-variant dark:border-white/10 px-5 py-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-primary dark:text-primary">
               Chương &amp; Bài giảng video
             </p>
-            <h2 className="text-base sm:text-lg font-bold text-[#1B2124] dark:text-white truncate">
+            <h2 className="text-base sm:text-lg font-bold text-on-surface dark:text-white truncate">
               {courseTitle}
             </h2>
           </div>
@@ -180,7 +180,7 @@ export default function CurriculumManagerModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DBE6EB] dark:border-white/15 text-[#4D595E] dark:text-slate-300"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-outline-variant dark:border-white/15 text-on-surface-variant dark:text-slate-300"
           >
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
@@ -194,20 +194,20 @@ export default function CurriculumManagerModal({
           )}
 
           {/* Add Chapter */}
-          <form onSubmit={addChapter} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-4 space-y-2.5">
-            <div className="text-xs font-bold text-[#1B2124] dark:text-white">Thêm chương mới</div>
+          <form onSubmit={addChapter} className="rounded-xl border border-outline-variant dark:border-white/10 bg-surface-container-low dark:bg-white/[0.03] p-4 space-y-2.5">
+            <div className="text-xs font-bold text-on-surface dark:text-white">Thêm chương mới</div>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 value={chapterTitle}
                 onChange={(e) => setChapterTitle(e.target.value)}
                 placeholder="VD: Chương 1: Tổng quan & cài đặt tài khoản"
-                className="flex-1 rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+                className="flex-1 rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
               />
               <button
                 type="submit"
                 disabled={busy || !chapterTitle.trim()}
-                className="rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-lg bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 + Thêm chương
               </button>
@@ -215,13 +215,13 @@ export default function CurriculumManagerModal({
           </form>
 
           {/* Add Lesson */}
-          <form onSubmit={addLesson} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-4 space-y-3">
-            <div className="text-xs font-bold text-[#1B2124] dark:text-white">Thêm bài học mới</div>
+          <form onSubmit={addLesson} className="rounded-xl border border-outline-variant dark:border-white/10 bg-surface-container-low dark:bg-white/[0.03] p-4 space-y-3">
+            <div className="text-xs font-bold text-on-surface dark:text-white">Thêm bài học mới</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <select
                 value={lessonChapterId}
                 onChange={(e) => setLessonChapterId(e.target.value)}
-                className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-[#1B2124] dark:text-white"
+                className="rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-on-surface dark:text-white"
               >
                 <option value="">Không gắn chương</option>
                 {chapters.map((ch) => (
@@ -234,14 +234,14 @@ export default function CurriculumManagerModal({
                 value={lessonTitle}
                 onChange={(e) => setLessonTitle(e.target.value)}
                 placeholder="Tiêu đề bài học *"
-                className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-[#1B2124] dark:text-white"
+                className="rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-on-surface dark:text-white"
               />
               <input
                 type="url"
                 value={lessonVideoUrl}
                 onChange={(e) => setLessonVideoUrl(e.target.value)}
                 placeholder="Link video (YouTube, Google Drive, MP4...)"
-                className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-[#1B2124] dark:text-white"
+                className="rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-on-surface dark:text-white"
               />
               <input
                 type="number"
@@ -249,7 +249,7 @@ export default function CurriculumManagerModal({
                 value={lessonDuration}
                 onChange={(e) => setLessonDuration(e.target.value)}
                 placeholder="Thời lượng (phút)"
-                className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-[#1B2124] dark:text-white"
+                className="rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-on-surface dark:text-white"
               />
             </div>
             <input
@@ -257,10 +257,10 @@ export default function CurriculumManagerModal({
               value={lessonSummary}
               onChange={(e) => setLessonSummary(e.target.value)}
               placeholder="Tóm tắt ngắn bài học (tùy chọn)"
-              className="w-full rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-[#1B2124] dark:text-white"
+              className="w-full rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs text-on-surface dark:text-white"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#4D595E] dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface-variant dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={lessonPreview}
@@ -271,7 +271,7 @@ export default function CurriculumManagerModal({
               <button
                 type="submit"
                 disabled={busy || !lessonTitle.trim()}
-                className="rounded-lg bg-[#0872b6] hover:bg-[#065d95] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-lg bg-primary hover:bg-[#065d95] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 + Thêm bài học
               </button>
@@ -280,15 +280,15 @@ export default function CurriculumManagerModal({
 
           {/* Existing Tree */}
           {loading ? (
-            <div className="h-28 rounded-xl bg-[#F4F8FB] dark:bg-white/5 animate-pulse" />
+            <div className="h-28 rounded-xl bg-surface-container-low dark:bg-white/5 animate-pulse" />
           ) : chapters.length === 0 && ungrouped.length === 0 ? (
-            <p className="text-center text-xs text-[#77878F] py-4">Chưa có chương hay bài học nào cho khóa này.</p>
+            <p className="text-center text-xs text-on-surface-variant py-4">Chưa có chương hay bài học nào cho khóa này.</p>
           ) : (
             <div className="space-y-3">
               {chapters.map((ch) => (
-                <div key={ch.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 bg-[#F4F8FB] dark:bg-white/[0.04] px-4 py-2.5">
-                    <span className="text-xs sm:text-sm font-bold text-[#1B2124] dark:text-white">
+                <div key={ch.id} className="rounded-xl border border-outline-variant dark:border-white/10 overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 bg-surface-container-low dark:bg-white/[0.04] px-4 py-2.5">
+                    <span className="text-xs sm:text-sm font-bold text-on-surface dark:text-white">
                       Chương {ch.orderNo}: {ch.title} ({ch.lessons.length} bài)
                     </span>
                     <button
@@ -299,23 +299,23 @@ export default function CurriculumManagerModal({
                       Xóa chương
                     </button>
                   </div>
-                  <div className="divide-y divide-[#EBF2F5] dark:divide-white/10">
+                  <div className="divide-y divide-outline-variant dark:divide-white/10">
                     {ch.lessons.length === 0 ? (
-                      <div className="px-4 py-3 text-xs text-[#77878F]">Chưa có bài học trong chương này.</div>
+                      <div className="px-4 py-3 text-xs text-on-surface-variant">Chưa có bài học trong chương này.</div>
                     ) : (
                       ch.lessons.map((l) => (
                         <div key={l.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
                           <div className="min-w-0">
-                            <span className="font-semibold text-[#1B2124] dark:text-white">
+                            <span className="font-semibold text-on-surface dark:text-white">
                               Bài {l.orderNo}: {l.title}
                             </span>
                             {l.isPreview && (
-                              <span className="ml-2 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[10px] font-bold text-[#146B34] dark:text-emerald-300">
+                              <span className="ml-2 rounded-full bg-emerald-100 dark:bg-primary/20 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-primary">
                                 Học thử
                               </span>
                             )}
                             {l.durationMinutes ? (
-                              <span className="ml-2 text-[#77878F]">{l.durationMinutes} phút</span>
+                              <span className="ml-2 text-on-surface-variant">{l.durationMinutes} phút</span>
                             ) : null}
                           </div>
                           <button
@@ -333,14 +333,14 @@ export default function CurriculumManagerModal({
               ))}
 
               {ungrouped.length > 0 && (
-                <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 overflow-hidden">
-                  <div className="bg-[#F4F8FB] dark:bg-white/[0.04] px-4 py-2.5 text-xs font-bold text-[#1B2124] dark:text-white">
+                <div className="rounded-xl border border-outline-variant dark:border-white/10 overflow-hidden">
+                  <div className="bg-surface-container-low dark:bg-white/[0.04] px-4 py-2.5 text-xs font-bold text-on-surface dark:text-white">
                     Bài học chưa phân chương ({ungrouped.length})
                   </div>
-                  <div className="divide-y divide-[#EBF2F5] dark:divide-white/10">
+                  <div className="divide-y divide-outline-variant dark:divide-white/10">
                     {ungrouped.map((l) => (
                       <div key={l.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
-                        <span className="font-semibold text-[#1B2124] dark:text-white">
+                        <span className="font-semibold text-on-surface dark:text-white">
                           Bài {l.orderNo}: {l.title}
                         </span>
                         <button

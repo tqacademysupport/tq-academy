@@ -610,7 +610,7 @@ function InstructorScheduleWorkspaceInner() {
             <button
               type="button"
               onClick={() => setBatchCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>
               Tạo lớp học phần
@@ -627,7 +627,7 @@ function InstructorScheduleWorkspaceInner() {
           <button
             type="button"
             onClick={() => openPublishModalForScope(undefined, undefined)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#146B34]/35 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/40 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#146B34] dark:text-emerald-300 hover:bg-[#d5efe6] dark:hover:bg-emerald-950/60 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/35 dark:border-emerald-500/40 bg-primary-container dark:bg-primary/15 px-3.5 py-2 text-xs sm:text-sm font-semibold text-primary dark:text-primary hover:bg-[#d5efe6] dark:hover:bg-emerald-950/60 transition-colors"
           >
             <span className="material-symbols-outlined text-[18px]">publish</span>
             Công bố lịch
@@ -668,7 +668,7 @@ function InstructorScheduleWorkspaceInner() {
                 setSemesterFilter(e.target.value)
                 setScheduleFilter('ALL')
               }}
-              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
             >
               <option value="ALL">Tất cả đợt khai giảng</option>
               {semesters.map((sem) => (
@@ -689,7 +689,7 @@ function InstructorScheduleWorkspaceInner() {
                 setCourseFilter(e.target.value)
                 setScheduleFilter('ALL')
               }}
-              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
             >
               <option value="ALL">Tất cả khóa học</option>
               {courses.map((c) => (
@@ -707,7 +707,7 @@ function InstructorScheduleWorkspaceInner() {
             <select
               value={scheduleFilter}
               onChange={(e) => setScheduleFilter(e.target.value)}
-              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
             >
               <option value="ALL">Tất cả lớp học phần</option>
               {scheduleFilterOptions.map((sc) => (
@@ -727,7 +727,7 @@ function InstructorScheduleWorkspaceInner() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as PublishFilterValue)}
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               >
                 {PUBLISH_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -786,7 +786,7 @@ function InstructorScheduleWorkspaceInner() {
             onClick={() => setActiveTab(tab.id)}
             className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === tab.id
-                ? 'border-[#146B34] text-[#146B34] dark:border-emerald-400 dark:text-emerald-300'
+                ? 'border-primary text-primary dark:border-emerald-400 dark:text-primary'
                 : 'border-transparent text-on-surface-variant hover:text-on-surface'
             }`}
           >
@@ -798,7 +798,7 @@ function InstructorScheduleWorkspaceInner() {
                   tab.highlight
                     ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                     : activeTab === tab.id
-                      ? 'bg-[#E6F5F0] text-[#146B34] dark:bg-emerald-950/60 dark:text-emerald-300'
+                      ? 'bg-primary-container text-primary dark:bg-primary/20 dark:text-primary'
                       : 'bg-surface-container text-on-surface-variant'
                 }`}
               >
@@ -861,7 +861,7 @@ function InstructorScheduleWorkspaceInner() {
                   <button
                     type="button"
                     onClick={() => setBatchCreateOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-semibold text-white"
                   >
                     <span className="material-symbols-outlined text-[16px]">add</span>
                     Tạo lớp học phần
@@ -934,7 +934,7 @@ function InstructorScheduleWorkspaceInner() {
                           }`}
                         >
                           <td className="px-4 py-3.5 align-top">
-                            <div className="inline-flex items-center rounded-md border border-[#146B34]/30 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
+                            <div className="inline-flex items-center rounded-md border border-primary/30 dark:border-emerald-500/40 bg-primary-container dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-primary dark:text-primary">
                               {item.code || '—'}
                             </div>
                             <div className="mt-1 text-xs font-semibold text-on-surface">
@@ -972,7 +972,7 @@ function InstructorScheduleWorkspaceInner() {
                               </div>
                             )}
                             {sessionCount > 0 && (
-                              <div className="text-[11px] font-medium text-[#146B34] dark:text-emerald-300 mt-0.5 tabular-nums">
+                              <div className="text-[11px] font-medium text-primary dark:text-primary mt-0.5 tabular-nums">
                                 {sessionCount} buổi
                               </div>
                             )}
@@ -1057,7 +1057,7 @@ function InstructorScheduleWorkspaceInner() {
                                     )
                                   }
                                   title="Công bố lớp này"
-                                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100"
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-primary/10 text-emerald-700 dark:text-primary hover:bg-emerald-100"
                                 >
                                   <span className="material-symbols-outlined text-[16px]">
                                     publish
@@ -1093,7 +1093,7 @@ function InstructorScheduleWorkspaceInner() {
               <button
                 type="button"
                 onClick={() => setWeekStart(getMondayOfWeekIso(todayVn))}
-                className="rounded-xl border border-[#146B34]/30 bg-[#E6F5F0] dark:bg-emerald-950/50 px-3 py-1.5 text-xs font-bold text-[#146B34] dark:text-emerald-300 hover:brightness-95"
+                className="rounded-xl border border-primary/30 bg-primary-container dark:bg-emerald-950/50 px-3 py-1.5 text-xs font-bold text-primary dark:text-primary hover:brightness-95"
               >
                 Hôm nay
               </button>
@@ -1149,14 +1149,14 @@ function InstructorScheduleWorkspaceInner() {
                       key={day.date}
                       className={`flex min-h-[220px] flex-col rounded-2xl border overflow-hidden ${
                         isToday
-                          ? 'border-[#146B34] ring-1 ring-[#146B34]/30 bg-surface'
+                          ? 'border-primary ring-1 ring-primary/30 bg-surface'
                           : 'border-outline-variant bg-surface'
                       }`}
                     >
                       <div
                         className={`flex items-center justify-between gap-1 px-3 py-2.5 border-b ${
                           isToday
-                            ? 'bg-[#E6F5F0] dark:bg-emerald-950/50 border-[#146B34]/25 text-[#146B34] dark:text-emerald-300'
+                            ? 'bg-primary-container dark:bg-emerald-950/50 border-primary/25 text-primary dark:text-primary'
                             : 'bg-surface-container/60 border-outline-variant text-on-surface'
                         }`}
                       >
@@ -1181,7 +1181,7 @@ function InstructorScheduleWorkspaceInner() {
                           <button
                             type="button"
                             onClick={() => openQuickAddSession({ date: day.date })}
-                            className="group flex flex-1 min-h-[140px] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-outline-variant/80 bg-surface-container/20 px-2 py-4 text-center text-[11px] text-on-surface-variant/75 hover:border-[#146B34]/60 hover:bg-[#E6F5F0]/35 hover:text-[#146B34] transition-colors"
+                            className="group flex flex-1 min-h-[140px] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-outline-variant/80 bg-surface-container/20 px-2 py-4 text-center text-[11px] text-on-surface-variant/75 hover:border-primary/60 hover:bg-primary-container/35 hover:text-primary transition-colors"
                           >
                             <span className="material-symbols-outlined text-[18px] opacity-70 group-hover:opacity-100">
                               add_circle
@@ -1216,10 +1216,10 @@ function InstructorScheduleWorkspaceInner() {
                                         setSelectedSession(sess)
                                       }
                                     }}
-                                    className={`w-full cursor-pointer rounded-xl border p-2.5 text-left transition-all hover:shadow-md hover:border-[#146B34]/60 focus:outline-none focus:ring-2 focus:ring-[#146B34]/50 ${badge.cardAccentClass}`}
+                                    className={`w-full cursor-pointer rounded-xl border p-2.5 text-left transition-all hover:shadow-md hover:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/50 ${badge.cardAccentClass}`}
                                   >
                                     <div className="flex items-center justify-between gap-1">
-                                      <span className="font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300 truncate">
+                                      <span className="font-mono text-[11px] font-bold text-primary dark:text-primary truncate">
                                         {getSessionCode(sess)}
                                       </span>
                                       {badge.label && (
@@ -1267,7 +1267,7 @@ function InstructorScheduleWorkspaceInner() {
                             <button
                               type="button"
                               onClick={() => openQuickAddSession({ date: day.date })}
-                              className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-outline-variant bg-surface-container/25 px-2 py-1.5 text-[11px] font-semibold text-on-surface-variant hover:border-[#146B34]/60 hover:text-[#146B34] transition-colors"
+                              className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-outline-variant bg-surface-container/25 px-2 py-1.5 text-[11px] font-semibold text-on-surface-variant hover:border-primary/60 hover:text-primary transition-colors"
                             >
                               <span className="material-symbols-outlined text-[14px]">add</span>
                               <span>Thêm buổi</span>
@@ -1311,7 +1311,7 @@ function InstructorScheduleWorkspaceInner() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 space-y-1.5">
-                  <div className="font-bold text-emerald-800 dark:text-emerald-300">
+                  <div className="font-bold text-emerald-800 dark:text-primary">
                     Xếp thành công ({batchResult.response.assignedCount})
                   </div>
                   {batchResult.response.assigned?.length > 0 ? (
@@ -1323,7 +1323,7 @@ function InstructorScheduleWorkspaceInner() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-emerald-700/80 dark:text-emerald-300/80">
+                    <p className="text-emerald-700/80 dark:text-primary/80">
                       Không có học viên nào được xếp thêm.
                     </p>
                   )}
@@ -1381,7 +1381,7 @@ function InstructorScheduleWorkspaceInner() {
                           )
                         }
                         onChange={handleToggleAllWaiting}
-                        className="rounded border-outline-variant text-[#146B34] focus:ring-[#146B34]"
+                        className="rounded border-outline-variant text-primary focus:ring-primary"
                       />
                       Chọn tất cả ({selectedWaitingRows.length}/{waitingStudentsList.length})
                     </label>
@@ -1398,7 +1398,7 @@ function InstructorScheduleWorkspaceInner() {
                     value={waitingSearch}
                     onChange={(e) => setWaitingSearch(e.target.value)}
                     placeholder="Tìm học viên theo tên, mã HV (HV-xxxx) hoặc email..."
-                    className="w-full rounded-xl border border-outline-variant bg-surface pl-9 pr-3 py-2 text-xs text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                    className="w-full rounded-xl border border-outline-variant bg-surface pl-9 pr-3 py-2 text-xs text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                   />
                 </div>
 
@@ -1439,7 +1439,7 @@ function InstructorScheduleWorkspaceInner() {
                       }}
                       className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         waitingStatusFilter === pill.value
-                          ? 'border-[#146B34] bg-[#E6F5F0] text-[#146B34] dark:bg-emerald-950/50 dark:text-emerald-300'
+                          ? 'border-primary bg-primary-container text-primary dark:bg-emerald-950/50 dark:text-primary'
                           : 'border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
@@ -1500,9 +1500,9 @@ function InstructorScheduleWorkspaceInner() {
                         onDragEnd={handleRowDragEnd}
                         className={`flex items-start gap-3 px-4 py-3 transition-colors select-none cursor-grab active:cursor-grabbing ${
                           isDragging
-                            ? 'opacity-50 bg-[#E6F5F0]/60 dark:bg-emerald-950/40'
+                            ? 'opacity-50 bg-primary-container/60 dark:bg-primary/15'
                             : checked
-                              ? 'bg-[#E6F5F0]/45 dark:bg-emerald-950/25'
+                              ? 'bg-primary-container/45 dark:bg-emerald-950/25'
                               : 'hover:bg-surface-container/35'
                         }`}
                       >
@@ -1518,7 +1518,7 @@ function InstructorScheduleWorkspaceInner() {
                             aria-label={`Chọn ${row.name}`}
                             checked={checked}
                             onChange={() => toggleWaitingKey(rowKey)}
-                            className="rounded border-outline-variant text-[#146B34] focus:ring-[#146B34]"
+                            className="rounded border-outline-variant text-primary focus:ring-primary"
                           />
                         </div>
 
@@ -1533,7 +1533,7 @@ function InstructorScheduleWorkspaceInner() {
                             <span
                               className={`ml-auto rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                                 row.assignmentStatus === 'ASSIGNED'
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-primary/15 dark:text-primary'
                                   : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300'
                               }`}
                             >
@@ -1555,7 +1555,7 @@ function InstructorScheduleWorkspaceInner() {
                               {row.courseTitle}
                             </span>
                             {row.assignedSchedules?.length > 0 && (
-                              <span className="text-[#146B34] dark:text-emerald-300 font-mono font-bold">
+                              <span className="text-primary dark:text-primary font-mono font-bold">
                                 ({row.assignedSchedules.map((s) => s.code || s.name).join(', ')})
                               </span>
                             )}
@@ -1588,7 +1588,7 @@ function InstructorScheduleWorkspaceInner() {
                     type="checkbox"
                     checked={batchNotifyEmail}
                     onChange={(e) => setBatchNotifyEmail(e.target.checked)}
-                    className="rounded border-outline-variant text-[#146B34]"
+                    className="rounded border-outline-variant text-primary"
                   />
                   Gửi email
                 </label>
@@ -1607,7 +1607,7 @@ function InstructorScheduleWorkspaceInner() {
                     <button
                       type="button"
                       onClick={() => setBatchCreateOpen(true)}
-                      className="mt-1 inline-flex items-center gap-1 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3.5 py-2 text-xs font-bold text-white"
+                      className="mt-1 inline-flex items-center gap-1 rounded-xl bg-primary hover:bg-primary/90 px-3.5 py-2 text-xs font-bold text-white"
                     >
                       <span className="material-symbols-outlined text-[15px]">add</span>
                       Tạo lớp học phần
@@ -1646,16 +1646,16 @@ function InstructorScheduleWorkspaceInner() {
                         onDrop={(e) => handleClassDrop(e, sc)}
                         className={`rounded-2xl border p-4 transition-all space-y-2.5 ${
                           isOver
-                            ? 'border-2 border-[#146B34] bg-[#E6F5F0]/75 dark:bg-emerald-950/50 shadow-md scale-[1.01]'
+                            ? 'border-2 border-primary bg-primary-container/75 dark:bg-emerald-950/50 shadow-md scale-[1.01]'
                             : draggedUserIds.length > 0 && matchingCourseDrag
-                              ? 'border-dashed border-[#146B34]/60 bg-surface'
+                              ? 'border-dashed border-primary/60 bg-surface'
                               : 'border-outline-variant bg-surface'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded-md border border-[#146B34]/30 dark:border-emerald-500/40 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
+                              <span className="rounded-md border border-primary/30 dark:border-emerald-500/40 bg-primary-container dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-primary dark:text-primary">
                                 {sc.code || 'LHP'}
                               </span>
                               <span
@@ -1721,7 +1721,7 @@ function InstructorScheduleWorkspaceInner() {
                                 selectedToAssign.map((r) => r.userId)
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3 py-1.5 text-xs font-bold text-white transition-colors disabled:opacity-45 whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-xl bg-primary hover:bg-primary/90 px-3 py-1.5 text-xs font-bold text-white transition-colors disabled:opacity-45 whitespace-nowrap"
                           >
                             <span className="material-symbols-outlined text-[15px]">
                               person_add

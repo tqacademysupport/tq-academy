@@ -71,7 +71,7 @@ const Modal = ({
         <button
           onClick={onClose}
           aria-label="Đóng hộp thoại"
-          className="absolute top-3.5 right-3.5 size-9 inline-flex items-center justify-center text-[#4D595E] dark:text-slate-300 hover:bg-[#EBF2F5] dark:hover:bg-white/10 rounded-full transition-colors"
+          className="absolute top-3.5 right-3.5 size-9 inline-flex items-center justify-center text-on-surface-variant dark:text-slate-300 hover:bg-surface-container dark:hover:bg-white/10 rounded-full transition-colors"
         >
           <span className="material-symbols-outlined text-[20px]">close</span>
         </button>
@@ -275,7 +275,7 @@ export default function SupportsPage() {
                 </tr>
               ) : tickets.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-10 text-[#4D595E] dark:text-slate-400">
+                  <td colSpan={6} className="text-center py-10 text-on-surface-variant dark:text-slate-400">
                     Chưa có yêu cầu hỗ trợ mới. Bạn có thể bấm <strong>Soạn &amp; Kiểm tra Email</strong> để gửi thư học vụ.
                   </td>
                 </tr>
@@ -286,21 +286,21 @@ export default function SupportsPage() {
                     className="hover:bg-[#F7FAFC] dark:hover:bg-white/[0.03] transition-colors"
                   >
                     <td className="px-4 py-3.5">
-                      <div className="font-semibold text-[#1B2124] dark:text-white">{ticket.name}</div>
-                      <div className="text-xs text-[#4D595E] dark:text-slate-400">{ticket.email}</div>
+                      <div className="font-semibold text-on-surface dark:text-white">{ticket.name}</div>
+                      <div className="text-xs text-on-surface-variant dark:text-slate-400">{ticket.email}</div>
                     </td>
-                    <td className="px-4 py-3.5 text-[#1B2124] dark:text-slate-200">
+                    <td className="px-4 py-3.5 text-on-surface dark:text-slate-200">
                       {ticket.phone || '—'}
                     </td>
-                    <td className="px-4 py-3.5 text-[#1B2124] dark:text-slate-200 font-medium">
+                    <td className="px-4 py-3.5 text-on-surface dark:text-slate-200 font-medium">
                       {ticket.subject}
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-[#4D595E] dark:text-slate-400">
+                    <td className="px-4 py-3.5 text-xs text-on-surface-variant dark:text-slate-400">
                       {new Date(ticket.createdAt).toLocaleString('vi-VN')}
                     </td>
                     <td className="px-4 py-3.5">
                       {ticket.status === 'resolved' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs rounded-full font-semibold">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-primary text-xs rounded-full font-semibold">
                           Đã phản hồi
                         </span>
                       ) : (
@@ -331,7 +331,7 @@ export default function SupportsPage() {
           </table>
         </div>
         {!ticketsError && (
-          <div className="border-t border-[#DBE6EB] dark:border-white/10">
+          <div className="border-t border-outline-variant dark:border-white/10">
             <PaginationControls result={ticketPage} onPageChange={setPage} busy={loading} />
           </div>
         )}
@@ -341,54 +341,54 @@ export default function SupportsPage() {
       <Modal isOpen={!!selectedTicket} onClose={() => setSelectedTicket(null)} wide>
         {selectedTicket && (
           <div className="space-y-4">
-            <div className="border-b border-[#DBE6EB] dark:border-white/10 pb-3">
-              <h2 className="text-lg font-bold text-[#1B2124] dark:text-white">
+            <div className="border-b border-outline-variant dark:border-white/10 pb-3">
+              <h2 className="text-lg font-bold text-on-surface dark:text-white">
                 Chi tiết yêu cầu hỗ trợ
               </h2>
-              <p className="text-xs text-[#4D595E] dark:text-slate-400">
+              <p className="text-xs text-on-surface-variant dark:text-slate-400">
                 Phản hồi sẽ được đóng gói tự động trong khung Email chuẩn của TQ Academy và gửi tới {selectedTicket.email}.
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#F7FAFC] dark:bg-[#16202C] p-4 border border-[#DBE6EB] dark:border-white/10 space-y-3">
+            <div className="rounded-xl bg-[#F7FAFC] dark:bg-[#16202C] p-4 border border-outline-variant dark:border-white/10 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                 <div>
-                  <div className="text-[#4D595E] dark:text-slate-400">Người gửi</div>
-                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5">
+                  <div className="text-on-surface-variant dark:text-slate-400">Người gửi</div>
+                  <div className="font-bold text-on-surface dark:text-white mt-0.5">
                     {selectedTicket.name}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#4D595E] dark:text-slate-400">Email</div>
-                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5 break-all">
+                  <div className="text-on-surface-variant dark:text-slate-400">Email</div>
+                  <div className="font-bold text-on-surface dark:text-white mt-0.5 break-all">
                     {selectedTicket.email}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#4D595E] dark:text-slate-400">Điện thoại</div>
-                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5">
+                  <div className="text-on-surface-variant dark:text-slate-400">Điện thoại</div>
+                  <div className="font-bold text-on-surface dark:text-white mt-0.5">
                     {selectedTicket.phone || 'Không cung cấp'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#4D595E] dark:text-slate-400">Chủ đề</div>
-                  <div className="font-bold text-[#1B2124] dark:text-white mt-0.5">
+                  <div className="text-on-surface-variant dark:text-slate-400">Chủ đề</div>
+                  <div className="font-bold text-on-surface dark:text-white mt-0.5">
                     {selectedTicket.subject}
                   </div>
                 </div>
               </div>
-              <div className="rounded-lg bg-white dark:bg-[#111822] p-3 text-xs sm:text-sm text-[#1B2124] dark:text-slate-200 border border-[#DBE6EB] dark:border-white/10 whitespace-pre-wrap">
+              <div className="rounded-lg bg-white dark:bg-[#111822] p-3 text-xs sm:text-sm text-on-surface dark:text-slate-200 border border-outline-variant dark:border-white/10 whitespace-pre-wrap">
                 {selectedTicket.message}
               </div>
             </div>
 
             {selectedTicket.status === 'resolved' ? (
               <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4 border border-emerald-200 dark:border-emerald-500/25 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                <div className="flex items-center gap-1.5 text-emerald-700 dark:text-primary text-xs font-bold">
                   <span className="material-symbols-outlined text-[17px]">check_circle</span>
                   Nội dung đã phản hồi qua Email
                 </div>
-                <div className="text-sm text-[#1B2124] dark:text-slate-200 whitespace-pre-wrap">
+                <div className="text-sm text-on-surface dark:text-slate-200 whitespace-pre-wrap">
                   {selectedTicket.replyMessage}
                 </div>
               </div>
@@ -396,7 +396,7 @@ export default function SupportsPage() {
               <form onSubmit={handleReply} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-[#1B2124] dark:text-white">
+                    <label className="text-xs font-bold text-on-surface dark:text-white">
                       Nội dung phản hồi tới học viên *
                     </label>
                     <button
@@ -413,13 +413,13 @@ export default function SupportsPage() {
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Nhập hướng dẫn hoặc giải đáp chi tiết cho học viên..."
-                    className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                    className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
                   />
                   <div className="flex justify-end gap-2.5 pt-1">
                     <button
                       type="button"
                       onClick={() => setSelectedTicket(null)}
-                      className="px-4 py-2 rounded-lg text-xs font-semibold text-[#4D595E] dark:text-slate-300 hover:bg-[#EBF2F5] dark:hover:bg-white/10"
+                      className="px-4 py-2 rounded-lg text-xs font-semibold text-on-surface-variant dark:text-slate-300 hover:bg-surface-container dark:hover:bg-white/10"
                     >
                       Đóng
                     </button>
@@ -463,15 +463,15 @@ export default function SupportsPage() {
       {/* Direct Email Composer + Live Institutional Preview Modal */}
       <Modal isOpen={isComposingEmail} onClose={() => setIsComposingEmail(false)} wide>
         <div className="space-y-4">
-          <div className="border-b border-[#DBE6EB] dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="border-b border-outline-variant dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-bold text-[#1B2124] dark:text-white flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#102A4C] dark:text-[#7DB1F5] text-[22px]">
+              <h2 className="text-lg font-bold text-on-surface dark:text-white flex items-center gap-2">
+                <span className="material-symbols-outlined text-on-surface dark:text-[#7DB1F5] text-[22px]">
                   mark_email_read
                 </span>
                 Soạn Email Học vụ &amp; Xem trước Trực tiếp
               </h2>
-              <p className="text-xs text-[#4D595E] dark:text-slate-400">
+              <p className="text-xs text-on-surface-variant dark:text-slate-400">
                 Chọn mẫu soạn nhanh bên dưới hoặc tùy chỉnh nội dung — thư gửi tới Gmail sẽ hiển thị đúng theo khung bên phải.
               </p>
             </div>
@@ -479,7 +479,7 @@ export default function SupportsPage() {
 
           {/* Preset Quick Pills */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#4D595E] dark:text-slate-400 mr-1">
+            <span className="text-xs font-semibold text-on-surface-variant dark:text-slate-400 mr-1">
               Mẫu soạn nhanh:
             </span>
             {EMAIL_PRESETS.map((preset) => (
@@ -497,7 +497,7 @@ export default function SupportsPage() {
                 className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                   newEmailData.subject === preset.subject
                     ? 'border-[#B88E2F] bg-[#FFF8EB] text-[#9A7320]'
-                    : 'border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] text-[#4D595E] dark:text-slate-300 hover:border-[#B88E2F]'
+                    : 'border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] text-on-surface-variant dark:text-slate-300 hover:border-[#B88E2F]'
                 }`}
               >
                 {preset.label}
@@ -509,7 +509,7 @@ export default function SupportsPage() {
             {/* Left Column: Inputs */}
             <div className="lg:col-span-5 space-y-3.5">
               <div>
-                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                <label className="block text-xs font-bold text-on-surface dark:text-white mb-1.5">
                   Email người nhận *
                 </label>
                 <input
@@ -518,18 +518,18 @@ export default function SupportsPage() {
                   value={newEmailData.to}
                   onChange={(e) => setNewEmailData({ ...newEmailData, to: e.target.value })}
                   placeholder="Ví dụ: hocvien@gmail.com"
-                  className="w-full h-11 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                <label className="block text-xs font-bold text-on-surface dark:text-white mb-1.5">
                   Nhãn phân loại góc phải
                 </label>
                 <select
                   value={selectedBadge}
                   onChange={(e) => setSelectedBadge(e.target.value)}
-                  className="w-full h-11 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
                 >
                   <option value="THÔNG BÁO HỌC VỤ">THÔNG BÁO HỌC VỤ</option>
                   <option value="XÁC THỰC HỆ THỐNG">XÁC THỰC HỆ THỐNG</option>
@@ -540,7 +540,7 @@ export default function SupportsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                <label className="block text-xs font-bold text-on-surface dark:text-white mb-1.5">
                   Tiêu đề Email (Subject) *
                 </label>
                 <input
@@ -549,12 +549,12 @@ export default function SupportsPage() {
                   value={newEmailData.subject}
                   onChange={(e) => setNewEmailData({ ...newEmailData, subject: e.target.value })}
                   placeholder="Nhập tiêu đề email..."
-                  className="w-full h-11 rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1B2124] dark:text-white mb-1.5">
+                <label className="block text-xs font-bold text-on-surface dark:text-white mb-1.5">
                   Nội dung thư *
                 </label>
                 <textarea
@@ -563,7 +563,7 @@ export default function SupportsPage() {
                   value={newEmailData.message}
                   onChange={(e) => setNewEmailData({ ...newEmailData, message: e.target.value })}
                   placeholder="Nhập nội dung thư (xuống 2 dòng để tách đoạn rõ ràng)..."
-                  className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
                 />
               </div>
 
@@ -571,7 +571,7 @@ export default function SupportsPage() {
                 <button
                   type="button"
                   onClick={() => setIsComposingEmail(false)}
-                  className="px-4 py-2.5 rounded-lg text-xs font-semibold text-[#4D595E] dark:text-slate-300 hover:bg-[#EBF2F5] dark:hover:bg-white/10"
+                  className="px-4 py-2.5 rounded-lg text-xs font-semibold text-on-surface-variant dark:text-slate-300 hover:bg-surface-container dark:hover:bg-white/10"
                 >
                   Hủy
                 </button>

@@ -177,7 +177,7 @@ export default function NotificationsPage() {
               <span
                 className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
                   smtpConfigured
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-primary'
                     : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 }`}
               >
@@ -254,7 +254,7 @@ export default function NotificationsPage() {
                     type="checkbox"
                     checked={sendEmail}
                     onChange={(e) => setSendEmail(e.target.checked)}
-                    className="rounded text-[#102A4C]"
+                    className="rounded text-on-surface"
                   />
                   Đồng thời gửi Email tới hộp thư học viên
                 </label>
@@ -392,7 +392,7 @@ export default function NotificationsPage() {
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {notifications.map((n, i) => (
               <div key={n.id || i} className={`py-4 flex items-start gap-4 ${!n.isRead ? 'bg-emerald-50/40 dark:bg-emerald-950/15 -mx-3 px-3 rounded-xl' : ''}`}>
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-primary flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-[20px]">
                     campaign
                   </span>
@@ -420,7 +420,7 @@ export default function NotificationsPage() {
                               invalidateClientCache('/api/notifications')
                             }
                           }}
-                          className="text-[11px] font-semibold text-[#146B34] dark:text-emerald-300 hover:underline"
+                          className="text-[11px] font-semibold text-primary dark:text-primary hover:underline"
                         >
                           Đã đọc
                         </button>
