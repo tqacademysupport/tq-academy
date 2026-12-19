@@ -5083,6 +5083,292 @@ app.put('/api/academic/lessons/:id/progress', authenticateToken, async (req, res
   }
 });
 
+// ==================== MOCK EXAMS (THI THỬ) ====================
+
+app.post('/api/admin/courses/:courseId/exams', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    await assertCanManageCourseLessons(courseId, res.locals);
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    if (!title || title.length > 200) throw new AcademicHttpError(400, 'Tiêu đề bài thi không hợp lệ (1–200 ký tự).');
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 2000) : null;
+    const durationMinutes = Number(req.body?.durationMinutes ?? 30);
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 300) {
+      throw new AcademicHttpError(400, 'Thời gian làm bài phải từ 1 đến 300 phút.');
+    }
+    const maxAttempts = Number(req.body?.maxAttempts ?? 3);
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
+      throw new AcademicHttpError(400, 'Số lần thi tối đa phải từ 1 đến 20.');
+    }
+    const passingScore = Number(req.body?.passingScore ?? 0);
+    if (!Number.isFinite(passingScore) || passingScore < 0) {
+      throw new AcademicHttpError(400, 'Điểm đạt không hợp lệ.');
+    }
+    const status = req.body?.status === undefined ? 'PUBLISHED' : String(req.body.status).toUpperCase();
+    if (status !== 'DRAFT' && status !== 'PUBLISHED') {
+      throw new AcademicHttpError(400, 'Trạng thái bài thi phải là DRAFT hoặc PUBLISHED.');
+    }
+
+    const rawQuestions = Array.isArray(req.body?.questions) ? req.body.questions : [];
+    const parsedQuestions = rawQuestions.map((q: any, idx: number) => {
+      const prompt = typeof q?.prompt === 'string' ? q.prompt.trim() : '';
+      if (!prompt || prompt.length > 2000) throw new AcademicHttpError(400, `Câu hỏi #${idx + 1} thiếu nội dung.`);
+      const points = Number(q?.points ?? 1);
+      if (!Number.isFinite(points) || points <= 0 || points > 100) {
+        throw new AcademicHttpError(400, `Điểm câu hỏi #${idx + 1} không hợp lệ.`);
+      }
+      const explanation = typeof q?.explanation === 'string' ? q.explanation.trim().slice(0, 2000) : null;
+      const rawOpts = Array.isArray(q?.options) ? q.options : [];
+      if (rawOpts.length < 2 || rawOpts.length > 8) {
+        throw new AcademicHttpError(400, `Câu hỏi #${idx + 1} phải có từ 2 đến 8 đáp án.`);
+      }
+      const options = rawOpts.map((o: any, oIdx: number) => {
+        const content = typeof o?.content === 'string' ? o.content.trim() : '';
+        if (!content || content.length > 1000) throw new AcademicHttpError(400, `Đáp án #${oIdx + 1} của câu #${idx + 1} bị trống.`);
+        return { content, isCorrect: Boolean(o?.isCorrect), orderNo: oIdx + 1 };
+      });
+      if (!options.some((o: { isCorrect: boolean }) => o.isCorrect)) {
+        throw new AcademicHttpError(400, `Câu hỏi #${idx + 1} phải có ít nhất 1 đáp án đúng.`);
+      }
+      return { prompt, points, explanation, orderNo: idx + 1, options };
+    });
+
+    const exam = await scheduleTransaction(async (tx) => {
+      const createdExam = await tx.exam.create({
+        data: { courseId, title, description, durationMinutes, maxAttempts, passingScore, status },
+      });
+      for (const q of parsedQuestions) {
+        const question = await tx.question.create({
+          data: {
+            bankKey: `exam-${createdExam.id}-q-${q.orderNo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: 'SINGLE_CHOICE',
+            prompt: q.prompt,
+            explanation: q.explanation,
+            status: 'PUBLISHED',
+            options: { create: q.options },
+          },
+        });
+        await tx.examQuestion.create({
+          data: { examId: createdExam.id, questionId: question.id, orderNo: q.orderNo, points: q.points },
+        });
+      }
+      return tx.exam.findUniqueOrThrow({
+        where: { id: createdExam.id },
+        include: { questions: { orderBy: { orderNo: 'asc' }, include: { question: { include: { options: { orderBy: { orderNo: 'asc' } } } } } } },
+      });
+    });
+
+    res.status(201).json({ success: true, exam });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/courses/:courseId/exams', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const userId = String(res.locals.userId || '');
+    const role = String(res.locals.userRole || '').toUpperCase();
+    const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true, instructorId: true } });
+    if (!course) throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+    const isManager = role === 'ADMIN' || course.instructorId === userId;
+    if (!isManager) {
+      const enrolled = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } }, select: { id: true } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Bạn chưa được cấp quyền học khóa này.');
+    }
+
+    const exams = await prisma.exam.findMany({
+      where: isManager ? { courseId } : { courseId, status: 'PUBLISHED' },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        _count: { select: { questions: true } },
+        attempts: isManager ? false : { where: { userId }, orderBy: { attemptNo: 'desc' } },
+      },
+    });
+
+    res.json({
+      exams: exams.map((e: any) => ({
+        id: e.id,
+        courseId: e.courseId,
+        title: e.title,
+        description: e.description ?? '',
+        durationMinutes: e.durationMinutes,
+        maxAttempts: e.maxAttempts,
+        passingScore: e.passingScore,
+        status: e.status,
+        questionCount: e._count.questions,
+        ...(isManager ? {} : {
+          attempts: (e.attempts || []).map((a: any) => ({
+            id: a.id, attemptNo: a.attemptNo, status: a.status, score: a.score, passed: a.passed, submittedAt: a.submittedAt,
+          })),
+          canAttempt: (e.attempts || []).length < e.maxAttempts,
+        }),
+      })),
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/academic/exams/:id', authenticateToken, async (req, res) => {
+  try {
+    const userId = String(res.locals.userId || '');
+    const role = String(res.locals.userRole || '').toUpperCase();
+    const exam = await prisma.exam.findUnique({
+      where: { id: String(req.params.id) },
+      include: {
+        course: { select: { id: true, title: true, instructorId: true } },
+        questions: {
+          orderBy: { orderNo: 'asc' },
+          include: { question: { include: { options: { orderBy: { orderNo: 'asc' } } } } },
+        },
+        attempts: { where: { userId }, orderBy: { attemptNo: 'desc' } },
+      },
+    });
+    if (!exam) throw new AcademicHttpError(404, 'Không tìm thấy bài thi.');
+    const isManager = role === 'ADMIN' || exam.course.instructorId === userId;
+    if (!isManager) {
+      if (exam.status !== 'PUBLISHED') throw new AcademicHttpError(404, 'Không tìm thấy bài thi.');
+      const enrolled = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } }, select: { id: true } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Bạn chưa được cấp quyền học khóa này.');
+    }
+
+    res.json({
+      exam: {
+        id: exam.id,
+        courseId: exam.courseId,
+        courseTitle: exam.course.title,
+        title: exam.title,
+        description: exam.description ?? '',
+        durationMinutes: exam.durationMinutes,
+        maxAttempts: exam.maxAttempts,
+        passingScore: exam.passingScore,
+        status: exam.status,
+        questions: exam.questions.map((eq) => ({
+          questionId: eq.questionId,
+          orderNo: eq.orderNo,
+          points: eq.points,
+          prompt: eq.question.prompt,
+          ...(isManager ? { explanation: eq.question.explanation ?? '' } : {}),
+          options: eq.question.options.map((o) => ({
+            id: o.id,
+            content: o.content,
+            orderNo: o.orderNo,
+            ...(isManager ? { isCorrect: o.isCorrect } : {}),
+          })),
+        })),
+      },
+      attempts: exam.attempts.map((a) => ({
+        id: a.id, attemptNo: a.attemptNo, status: a.status, score: a.score, passed: a.passed, submittedAt: a.submittedAt,
+      })),
+      canAttempt: exam.attempts.length < exam.maxAttempts,
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/academic/exams/:id/submit', authenticateToken, async (req, res) => {
+  try {
+    const userId = String(res.locals.userId || '');
+    const examId = String(req.params.id);
+    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+    const answerMap = new Map<string, string>();
+    for (const item of rawAnswers) {
+      if (item && typeof item.questionId === 'string' && typeof item.selectedOptionId === 'string') {
+        answerMap.set(item.questionId, item.selectedOptionId);
+      }
+    }
+
+    const result = await scheduleTransaction(async (tx) => {
+      const exam = await tx.exam.findUnique({
+        where: { id: examId },
+        include: {
+          questions: {
+            orderBy: { orderNo: 'asc' },
+            include: { question: { include: { options: { orderBy: { orderNo: 'asc' } } } } },
+          },
+        },
+      });
+      if (!exam || exam.status !== 'PUBLISHED') throw new AcademicHttpError(404, 'Không tìm thấy bài thi.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } }, select: { id: true } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Bạn chưa được cấp quyền học khóa này.');
+
+      const existingCount = await tx.examAttempt.count({ where: { examId: exam.id, userId } });
+      if (existingCount >= exam.maxAttempts) {
+        throw new AcademicHttpError(409, 'Bạn đã hết lượt làm bài thi này.');
+      }
+
+      let score = 0;
+      let maxScore = 0;
+      const review: Array<{
+        questionId: string;
+        selectedOptionId: string | null;
+        correctOptionId: string | null;
+        isCorrect: boolean;
+        pointsEarned: number;
+        maxPoints: number;
+        explanation: string;
+      }> = [];
+
+      const answerRows: Array<{
+        questionId: string;
+        selectedOptionId: string | null;
+        isCorrect: boolean;
+        score: number;
+      }> = [];
+
+      for (const eq of exam.questions) {
+        maxScore += eq.points;
+        const chosenId = answerMap.get(eq.questionId) ?? null;
+        const chosenOpt = chosenId ? eq.question.options.find((o) => o.id === chosenId) : undefined;
+        const correctOpt = eq.question.options.find((o) => o.isCorrect);
+        const isCorrect = Boolean(chosenOpt?.isCorrect);
+        const pointsEarned = isCorrect ? eq.points : 0;
+        score += pointsEarned;
+        answerRows.push({
+          questionId: eq.questionId,
+          selectedOptionId: chosenOpt ? chosenOpt.id : null,
+          isCorrect,
+          score: pointsEarned,
+        });
+        review.push({
+          questionId: eq.questionId,
+          selectedOptionId: chosenOpt ? chosenOpt.id : null,
+          correctOptionId: correctOpt?.id ?? null,
+          isCorrect,
+          pointsEarned,
+          maxPoints: eq.points,
+          explanation: eq.question.explanation ?? '',
+        });
+      }
+
+      const roundedScore = Math.round(score * 100) / 100;
+      const passed = roundedScore >= exam.passingScore;
+      const now = new Date();
+      const attempt = await tx.examAttempt.create({
+        data: {
+          examId: exam.id,
+          userId,
+          attemptNo: existingCount + 1,
+          status: 'SUBMITTED',
+          startedAt: now,
+          submittedAt: now,
+          score: roundedScore,
+          passed,
+          answers: { create: answerRows },
+        },
+      });
+
+      return { attempt, maxScore: Math.round(maxScore * 100) / 100, review };
+    });
+
+    res.status(201).json({ success: true, ...result });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
 async function getStudentAssignment(tx: Prisma.TransactionClient, id: string, userId: string) {
   const assignment = await tx.classAssignment.findUnique({ where: { id }, include: assignmentInclude });
   if (!assignment) throw new AcademicHttpError(404, 'Không tìm thấy bài tập.');
