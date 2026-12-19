@@ -53,10 +53,14 @@ export default function NotificationsPage() {
       if (!token) return
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [adminData, logsRes] = await Promise.all([
-        fetchNotifications({ token, force }),
+      const [myNotifsRes, logsRes] = await Promise.all([
+        fetch('/api/my/notifications?limit=50', { headers, cache: 'no-store' }),
         isStaff ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' }) : Promise.resolve(null),
       ])
+
+      const adminData = myNotifsRes.ok
+        ? (await myNotifsRes.json().catch(() => ({})))?.items
+        : await fetchNotifications({ token, force })
 
       let allNotifs: any[] = []
 
@@ -67,6 +71,7 @@ export default function NotificationsPage() {
             ...a,
             desc: a.title,
             type: a.type || 'ADMIN_INFO',
+            isRead: Boolean(a.isRead),
             dateObj: new Date(a.createdAt),
             time: new Intl.DateTimeFormat('vi-VN', {
               day: '2-digit',
@@ -347,9 +352,38 @@ export default function NotificationsPage() {
 
       {/* Notifications Feed */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-        <h2 className="text-base font-extrabold text-slate-900 dark:text-white mb-4">
-          Bảng tin thông báo
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Bảng tin thông báo
+            </h2>
+            {notifications.some((n) => !n.isRead) && (
+              <span className="rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                {notifications.filter((n) => !n.isRead).length} chưa đọc
+              </span>
+            )}
+          </div>
+          {notifications.some((n) => !n.isRead) && (
+            <button
+              type="button"
+              onClick={async () => {
+                const token = localStorage.getItem('tq_token')
+                if (!token) return
+                const res = await fetch('/api/my/notifications/read-all', {
+                  method: 'POST',
+                  headers: { Authorization: `Bearer ${token}` },
+                })
+                if (res.ok) {
+                  setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })))
+                  invalidateClientCache('/api/notifications')
+                }
+              }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[#3385F0] hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Đánh dấu tất cả đã đọc
+            </button>
+          )}
+        </div>
         {loading ? (
           <div className="py-12 text-center text-sm text-slate-500">Đang tải thông báo...</div>
         ) : notifications.length === 0 ? (
@@ -357,16 +391,41 @@ export default function NotificationsPage() {
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {notifications.map((n, i) => (
-              <div key={i} className="py-4 flex items-start gap-4">
+              <div key={n.id || i} className={`py-4 flex items-start gap-4 ${!n.isRead ? 'bg-emerald-50/40 dark:bg-emerald-950/15 -mx-3 px-3 rounded-xl' : ''}`}>
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-[20px]">
                     campaign
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">{n.desc || n.title}</h3>
-                    <span className="text-xs text-slate-400 shrink-0">{n.time}</span>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      {!n.isRead && <span className="inline-block size-2 rounded-full bg-rose-500 shrink-0" aria-label="Chưa đọc" />}
+                      <span>{n.desc || n.title}</span>
+                    </h3>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-slate-400">{n.time}</span>
+                      {!n.isRead && n.id && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const token = localStorage.getItem('tq_token')
+                            if (!token) return
+                            const res = await fetch(`/api/my/notifications/${encodeURIComponent(n.id)}/read`, {
+                              method: 'POST',
+                              headers: { Authorization: `Bearer ${token}` },
+                            })
+                            if (res.ok) {
+                              setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)))
+                              invalidateClientCache('/api/notifications')
+                            }
+                          }}
+                          className="text-[11px] font-semibold text-[#146B34] dark:text-emerald-300 hover:underline"
+                        >
+                          Đã đọc
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {n.content && (
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 whitespace-pre-line leading-relaxed">

@@ -22,6 +22,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -32,28 +33,82 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
       const token = localStorage.getItem('tq_token');
       if (!token) return;
 
-      const adminData = await fetchCachedNotifications({ token });
-      if (!adminData) return;
+      const res = await fetch('/api/my/notifications?limit=10', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        const adminData = await fetchCachedNotifications({ token });
+        if (!adminData) return;
+        const fallback = adminData.filter(isLearningNotice).slice(0, 10).map((a: any) => ({
+          ...a,
+          desc: a.title,
+          type: a.type || 'ADMIN_PROMO',
+          isRead: Boolean(a.isRead),
+          time: new Intl.DateTimeFormat('vi-VN', {
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+          }).format(new Date(a.createdAt))
+        }));
+        setNotifications(fallback);
+        return;
+      }
 
-      const allNotifs = adminData.filter(isLearningNotice).map((a: any) => ({
+      const payload = await res.json();
+      const rawItems = Array.isArray(payload?.items) ? payload.items : [];
+      const formatted = rawItems.filter(isLearningNotice).map((a: any) => ({
         ...a,
-        desc: a.title, // Map title to desc for display
+        desc: a.title,
         type: a.type || 'ADMIN_PROMO',
-        dateObj: new Date(a.createdAt),
+        isRead: Boolean(a.isRead),
         time: new Intl.DateTimeFormat('vi-VN', {
           day: '2-digit', month: '2-digit', year: 'numeric',
           hour: '2-digit', minute: '2-digit'
         }).format(new Date(a.createdAt))
       }));
-
-      // Sort descending by date
-      allNotifs.sort((a, b) => b.dateObj.getTime() - a.dateObj.getTime());
-
-      setNotifications(allNotifs.slice(0, 10)); // Show latest 10
+      setNotifications(formatted.slice(0, 10));
+      setUnreadCount(typeof payload?.unreadCount === 'number' ? payload.unreadCount : formatted.filter((n: any) => !n.isRead).length);
     } catch (err) {
       console.error(err);
     }
   };
+
+  const markNotificationRead = async (notificationId: string) => {
+    const token = localStorage.getItem('tq_token');
+    if (!token) return;
+    try {
+      const res = await fetch(`/api/my/notifications/${encodeURIComponent(notificationId)}/read`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setNotifications((prev) => prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n)));
+        if (typeof data?.unreadCount === 'number') setUnreadCount(data.unreadCount);
+        invalidateClientCache('/api/notifications');
+      }
+    } catch {}
+  };
+
+  const markAllRead = async () => {
+    const token = localStorage.getItem('tq_token');
+    if (!token) return;
+    try {
+      const res = await fetch('/api/my/notifications/read-all', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        setUnreadCount(0);
+        invalidateClientCache('/api/notifications');
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (user?.id) void loadNotifications();
+  }, [user?.id]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -126,12 +181,33 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             className="relative flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors"
           >
             <span className="material-symbols-outlined text-[20px] text-on-surface-variant">notifications</span>
+            {unreadCount > 0 && (
+              <span
+                aria-label={`${unreadCount} thông báo chưa đọc`}
+                className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
           {showNotifs && (
             <div className="fixed left-4 right-4 top-[72px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-surface border border-outline-variant/50 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.2)] overflow-hidden z-50">
-              <div className="px-5 py-4 border-b border-outline-variant/30 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-on-surface">Thông báo</h3>
-                <span className="text-[10px] font-bold bg-secondary/20 text-secondary px-2 py-0.5 rounded-full">{notifications.length} mới</span>
+              <div className="px-5 py-4 border-b border-outline-variant/30 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-on-surface">Thông báo</h3>
+                  <span className="text-[10px] font-bold bg-secondary/20 text-secondary px-2 py-0.5 rounded-full tabular-nums">
+                    {unreadCount} chưa đọc
+                  </span>
+                </div>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void markAllRead()}
+                    className="text-[11px] font-semibold text-[#3385F0] hover:underline"
+                  >
+                    Đọc tất cả
+                  </button>
+                )}
               </div>
               <div className="max-h-80 overflow-y-auto custom-scrollbar">
                 {notifications.length === 0 ? (
@@ -165,10 +241,11 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                     <div 
                       key={i} 
                       onClick={() => {
+                        if (!n.isRead && n.id) void markNotificationRead(n.id);
                         setShowNotifs(false);
                         router.push('/dashboard/notifications');
                       }}
-                      className="px-5 py-3.5 hover:bg-surface-variant/50 transition-colors cursor-pointer flex items-start gap-3 border-b border-outline-variant/20 last:border-0 relative"
+                      className={`px-5 py-3.5 hover:bg-surface-variant/50 transition-colors cursor-pointer flex items-start gap-3 border-b border-outline-variant/20 last:border-0 relative ${!n.isRead ? 'bg-primary/5' : ''}`}
                     >
                       {isAdmin && <span className={`absolute left-0 top-0 bottom-0 w-1 ${sideColor} rounded-r-md`}></span>}
                       <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
