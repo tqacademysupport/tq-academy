@@ -330,6 +330,17 @@ export default function ProfilePage() {
                 <h3 className="text-[15px] font-semibold text-on-surface mb-5">Thông tin tài khoản</h3>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-x-6 gap-y-4">
+                  {/* Mã học viên */}
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-on-surface/90 mb-1">Mã học viên</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={user?.studentCode || 'Chưa cấp (tự sinh khi được cấp hoặc mua khóa học)'}
+                      className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm font-mono text-on-surface-variant focus:outline-none"
+                    />
+                  </div>
+
                   {/* Họ tên */}
                   <div>
                     <label className="block text-sm font-medium text-on-surface/90 mb-1">Họ tên</label>
