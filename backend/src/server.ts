@@ -4793,13 +4793,25 @@ app.put('/api/admin/submissions/:id/grade', authenticateToken, requireAdminOrIns
           gradedAt,
         },
       });
+      const studentInfo = await tx.user.findUnique({ where: { id: submission.userId }, select: { email: true } });
+      const gradeContent = `${submission.assignment.title} · Điểm: ${gradeLabel}${feedback ? ` · ${feedback.slice(0, 120)}` : ''}`;
       await tx.notification.create({
         data: {
           type: 'ASSIGNMENT_GRADED',
           title: 'Bài tập đã có điểm',
-          content: `${submission.assignment.title} · Điểm: ${gradeLabel}${feedback ? ` · ${feedback.slice(0, 120)}` : ''}`,
+          content: gradeContent,
           recipients: { create: { userId: submission.userId } },
         },
+      });
+      await enqueueNotificationOutbox(tx, {
+        dedupeKey: `grade:${submission.id}:${gradedAt.getTime()}`,
+        eventType: 'ASSIGNMENT_GRADED',
+        recipientId: submission.userId,
+        toEmail: studentInfo?.email ?? null,
+        subject: `[TQ Academy] Kết quả chấm bài: ${submission.assignment.title}`,
+        title: 'Bài tập đã có điểm',
+        content: gradeContent,
+        courseId: submission.assignment.courseId,
       });
       return saved;
     });
@@ -5849,6 +5861,12 @@ app.get('/api/notifications', optionalAuthenticateToken, async (req, res) => {
       const [items, total] = await Promise.all([
         prisma.notification.findMany({
           where,
+          include: userId
+            ? {
+                recipients: { where: { userId }, select: { readAt: true } },
+                reads: { where: { userId }, select: { readAt: true } },
+              }
+            : undefined,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: pagination.skip,
           take: limit,
@@ -5856,11 +5874,137 @@ app.get('/api/notifications', optionalAuthenticateToken, async (req, res) => {
         hasPage ? prisma.notification.count({ where }) : 0,
       ]);
 
-      return hasPage ? pageResponse(items, pagination, total) : items;
+      const shaped = items.map((row: any) => {
+        const { recipients, reads, ...base } = row;
+        if (!userId) return base;
+        const readAt = reads?.[0]?.readAt ?? recipients?.[0]?.readAt ?? null;
+        return { ...base, readAt, isRead: Boolean(readAt) };
+      });
+
+      return hasPage ? pageResponse(shaped, pagination, total) : shaped;
     });
     res.json(notifications);
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// --- TRẠNG THÁI ĐÃ ĐỌC / CHƯA ĐỌC THÔNG BÁO (BƯỚC 4) ---
+function visibleNotificationsWhere(userId: string): Prisma.NotificationWhereInput {
+  const publicNotifications: Prisma.NotificationWhereInput = {
+    type: { not: ENROLLMENT_NOTIFICATION_TYPE },
+    recipients: { none: {} },
+  };
+  return { OR: [publicNotifications, { recipients: { some: { userId } } }] };
+}
+
+async function countUnreadNotifications(userId: string): Promise<number> {
+  return prisma.notification.count({
+    where: {
+      AND: [
+        visibleNotificationsWhere(userId),
+        { reads: { none: { userId } } },
+        { NOT: { recipients: { some: { userId, readAt: { not: null } } } } },
+      ],
+    },
+  });
+}
+
+app.get('/api/my/notifications', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const limit = parseLimit(req.query.limit, 50, 100);
+    const where = visibleNotificationsWhere(userId);
+    const [rows, total, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where,
+        include: {
+          recipients: { where: { userId }, select: { readAt: true } },
+          reads: { where: { userId }, select: { readAt: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+      }),
+      prisma.notification.count({ where }),
+      countUnreadNotifications(userId),
+    ]);
+    const items = rows.map(({ recipients, reads, ...base }) => {
+      const readAt = reads[0]?.readAt ?? recipients[0]?.readAt ?? null;
+      return { ...base, readAt, isRead: Boolean(readAt) };
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ items, unreadCount, total });
+  } catch (err) {
+    console.error('GET /api/my/notifications error:', err);
+    res.status(500).json({ error: 'Không tải được thông báo.' });
+  }
+});
+
+app.post('/api/my/notifications/:id/read', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const notificationId = String(req.params.id);
+    const found = await prisma.notification.findFirst({
+      where: { AND: [{ id: notificationId }, visibleNotificationsWhere(userId)] },
+      select: { id: true },
+    });
+    if (!found) return res.status(404).json({ error: 'Không tìm thấy thông báo.' });
+
+    const readAt = new Date();
+    await prisma.$transaction([
+      prisma.notificationRead.upsert({
+        where: { notificationId_userId: { notificationId, userId } },
+        create: { notificationId, userId, readAt },
+        update: { readAt },
+      }),
+      prisma.userNotification.updateMany({
+        where: { notificationId, userId, readAt: null },
+        data: { readAt },
+      }),
+    ]);
+    notificationsCache.clear();
+    const unreadCount = await countUnreadNotifications(userId);
+    res.json({ success: true, notificationId, readAt, unreadCount });
+  } catch (err) {
+    console.error('POST /api/my/notifications/:id/read error:', err);
+    res.status(500).json({ error: 'Không đánh dấu được thông báo đã đọc.' });
+  }
+});
+
+app.post('/api/my/notifications/read-all', authenticateToken, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const unread = await prisma.notification.findMany({
+      where: {
+        AND: [
+          visibleNotificationsWhere(userId),
+          { reads: { none: { userId } } },
+          { NOT: { recipients: { some: { userId, readAt: { not: null } } } } },
+        ],
+      },
+      select: { id: true },
+    });
+    const readAt = new Date();
+    if (unread.length > 0) {
+      await prisma.$transaction([
+        ...unread.map((n) =>
+          prisma.notificationRead.upsert({
+            where: { notificationId_userId: { notificationId: n.id, userId } },
+            create: { notificationId: n.id, userId, readAt },
+            update: { readAt },
+          })
+        ),
+        prisma.userNotification.updateMany({
+          where: { userId, readAt: null },
+          data: { readAt },
+        }),
+      ]);
+    }
+    notificationsCache.clear();
+    res.json({ success: true, markedCount: unread.length, unreadCount: 0 });
+  } catch (err) {
+    console.error('POST /api/my/notifications/read-all error:', err);
+    res.status(500).json({ error: 'Không thể đánh dấu tất cả thông báo đã đọc.' });
   }
 });
 
@@ -8494,6 +8638,258 @@ app.get('/api/cron/remind-schedules', async (req, res) => {
   } catch (err) {
     console.error('GET /api/cron/remind-schedules error:', err);
     res.status(500).json({ error: 'Cron reminder failed' });
+  }
+});
+
+// ============================================================================
+// NOTIFICATION OUTBOX BỀN VỮNG & CRON NHẮC DEADLINE BÀI TẬP (BƯỚC 4)
+// ============================================================================
+function verifyCronAuthorization(req: Request, res: Response): boolean {
+  const cronSecret = process.env.CRON_SECRET?.trim() || '';
+  if (!cronSecret) {
+    res.status(503).json({ error: 'CRON_SECRET is not configured' });
+    return false;
+  }
+  const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
+  if (!crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest(`Bearer ${cronSecret}`))) {
+    res.status(401).json({ error: 'Unauthorized cron request' });
+    return false;
+  }
+  return true;
+}
+
+async function enqueueNotificationOutbox(
+  tx: Prisma.TransactionClient,
+  event: {
+    dedupeKey: string;
+    eventType: string;
+    recipientId?: string | null;
+    toEmail?: string | null;
+    subject?: string;
+    title?: string;
+    content?: string;
+    htmlBody?: string;
+    courseId?: string | null;
+    maxAttempts?: number;
+  }
+): Promise<{ created: boolean; id: string }> {
+  const existing = await tx.notificationOutbox.findUnique({
+    where: { dedupeKey: event.dedupeKey },
+    select: { id: true },
+  });
+  if (existing) return { created: false, id: existing.id };
+  const row = await tx.notificationOutbox.create({
+    data: {
+      dedupeKey: event.dedupeKey,
+      eventType: event.eventType,
+      recipientId: event.recipientId ?? null,
+      toEmail: event.toEmail ?? null,
+      subject: event.subject ?? '',
+      title: event.title ?? '',
+      content: event.content ?? '',
+      htmlBody: event.htmlBody ?? '',
+      courseId: event.courseId ?? null,
+      maxAttempts: event.maxAttempts ?? 3,
+      status: 'PENDING',
+    },
+    select: { id: true },
+  });
+  return { created: true, id: row.id };
+}
+
+async function processNotificationOutbox(limit = 30) {
+  const now = new Date();
+  const dueRows = await prisma.notificationOutbox.findMany({
+    where: {
+      status: 'PENDING',
+      nextRetryAt: { lte: now },
+    },
+    orderBy: { createdAt: 'asc' },
+    take: Math.min(100, Math.max(1, limit)),
+  });
+
+  let sent = 0;
+  let failed = 0;
+  let retried = 0;
+
+  for (const row of dueRows) {
+    const nextAttempt = row.attempts + 1;
+    let deliveryOk = true;
+    let errMessage: string | null = null;
+
+    if (row.toEmail && row.toEmail.includes('@')) {
+      const html = row.htmlBody || buildTqAcademyEmailHtml({
+        badge: 'Thông báo học vụ · TQ Academy',
+        title: row.title || row.subject || 'Thông báo từ TQ Academy',
+        paragraphs: formatTextParagraphs(row.content || row.title || ''),
+        ctaLabel: 'Mở cổng học tập',
+        ctaUrl: `${getPublicSiteOrigin()}/dashboard/notifications`,
+      });
+      const mailResult = await sendAcademicEmail({
+        toEmail: row.toEmail,
+        subject: row.subject || row.title || 'Thông báo từ TQ Academy',
+        html,
+        type: row.eventType,
+        courseId: row.courseId,
+      });
+      if (mailResult === 'FAILED') {
+        deliveryOk = false;
+        errMessage = 'Gửi email thất bại, sẽ thử lại theo lịch backoff.';
+      }
+    }
+
+    if (deliveryOk) {
+      await prisma.notificationOutbox.update({
+        where: { id: row.id },
+        data: { status: 'SENT', attempts: nextAttempt, sentAt: new Date(), lastError: null },
+      });
+      sent += 1;
+    } else {
+      const exhausted = nextAttempt >= row.maxAttempts;
+      const backoffMs = Math.min(60, Math.pow(2, nextAttempt)) * 60_000;
+      await prisma.notificationOutbox.update({
+        where: { id: row.id },
+        data: {
+          status: exhausted ? 'FAILED' : 'PENDING',
+          attempts: nextAttempt,
+          lastError: errMessage,
+          nextRetryAt: new Date(Date.now() + backoffMs),
+        },
+      });
+      if (exhausted) failed += 1;
+      else retried += 1;
+    }
+  }
+
+  return { scanned: dueRows.length, sent, retried, failed };
+}
+
+async function runAssignmentDeadlineReminders() {
+  const now = new Date();
+  const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const assignments = await prisma.classAssignment.findMany({
+    where: {
+      isPublished: true,
+      dueAt: { gt: now, lte: in24h },
+      schedule: { status: { notIn: ['CANCELLED', 'COMPLETED'] } },
+    },
+    include: {
+      schedule: { include: { course: { select: { id: true, title: true } } } },
+      submissions: { select: { userId: true } },
+    },
+  });
+
+  let enqueued = 0;
+  let skippedSubmitted = 0;
+  let skippedDuplicate = 0;
+
+  for (const asg of assignments) {
+    const hoursLeft = (asg.dueAt.getTime() - now.getTime()) / (60 * 60 * 1000);
+    const windowKey = hoursLeft <= 3 ? '3H' : '24H';
+    const submittedUsers = new Set(asg.submissions.map((s) => s.userId));
+    const enrollments = await prisma.enrollment.findMany({
+      where: { courseId: asg.courseId },
+      include: { user: { select: { id: true, name: true, email: true } } },
+    });
+    const targets = enrollments.filter((e) => parseScheduleIds(e).includes(asg.scheduleId));
+
+    for (const enr of targets) {
+      if (submittedUsers.has(enr.user.id)) {
+        skippedSubmitted += 1;
+        continue;
+      }
+      const dedupeKey = `deadline:${asg.id}:${enr.user.id}:${windowKey}`;
+      const label = windowKey === '3H' ? 'còn dưới 3 giờ' : 'sắp đến hạn trong 24 giờ';
+      const title = `Nhắc hạn nộp bài tập (${windowKey === '3H' ? 'Gấp' : '24h'})`;
+      const content = `${asg.title} · Lớp ${asg.schedule.code || asg.schedule.name} (${asg.schedule.course.title}) ${label}.`;
+
+      const queued = await scheduleTransaction(async (tx) => {
+        const res = await enqueueNotificationOutbox(tx, {
+          dedupeKey,
+          eventType: 'DEADLINE_REMINDER',
+          recipientId: enr.user.id,
+          toEmail: enr.user.email,
+          subject: `[TQ Academy] ${title}: ${asg.title}`,
+          title,
+          content,
+          courseId: asg.courseId,
+        });
+        if (res.created) {
+          await tx.notification.create({
+            data: {
+              type: 'DEADLINE_REMINDER',
+              title,
+              content,
+              recipients: { create: { userId: enr.user.id } },
+            },
+          });
+        }
+        return res;
+      });
+
+      if (queued.created) enqueued += 1;
+      else skippedDuplicate += 1;
+    }
+  }
+
+  notificationsCache.clear();
+  const dispatched = await processNotificationOutbox(50);
+  return {
+    assignmentsChecked: assignments.length,
+    enqueued,
+    skippedSubmitted,
+    skippedDuplicate,
+    dispatched,
+  };
+}
+
+const handleProcessOutboxCron = async (req: Request, res: Response) => {
+  try {
+    if (!verifyCronAuthorization(req, res)) return;
+    const result = await processNotificationOutbox(50);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('Cron process-outbox error:', err);
+    res.status(500).json({ error: 'Outbox processing failed' });
+  }
+};
+app.get('/api/cron/process-outbox', handleProcessOutboxCron);
+app.post('/api/cron/process-outbox', handleProcessOutboxCron);
+
+const handleDeadlineReminderCron = async (req: Request, res: Response) => {
+  try {
+    if (!verifyCronAuthorization(req, res)) return;
+    const result = await runAssignmentDeadlineReminders();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('Cron remind-deadlines error:', err);
+    res.status(500).json({ error: 'Deadline reminder failed' });
+  }
+};
+app.get('/api/cron/remind-deadlines', handleDeadlineReminderCron);
+app.post('/api/cron/remind-deadlines', handleDeadlineReminderCron);
+
+app.get('/api/admin/outbox', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    const where: Prisma.NotificationOutboxWhereInput = status && status !== 'ALL' ? { status } : {};
+    const items = await prisma.notificationOutbox.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({ items });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/outbox/process', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const result = await processNotificationOutbox(50);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    academicError(res, err);
   }
 });
 

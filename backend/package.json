@@ -14,6 +14,7 @@
     "test:p03": "tsx scripts/p03-orders.test.ts",
     "test:step2": "tsx scripts/step2-lms.test.ts",
     "test:step3": "tsx scripts/step3-checkout-payos.test.ts",
+    "test:step4": "tsx scripts/step4-notifications-outbox.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",

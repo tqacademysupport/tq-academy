@@ -19,6 +19,7 @@ const migrations = [
   '20261219120000_class_teacher_delivery_mode',
   '20261219163000_lessons_class_docs_grading',
   '20261219170000_cart_course_orders_payos',
+  '20261219173000_notifications_read_outbox',
 ].map((name) => join(backend, 'prisma', 'migrations', name, 'migration.sql'));
 
 const directory = await mkdtemp(join(tmpdir(), 'tq-step2-'));
@@ -41,6 +42,7 @@ try {
     'if not any(c[1] == "teacherId" for c in target.execute("PRAGMA table_info(Schedule)")): target.executescript(pathlib.Path(sys.argv[6]).read_text(encoding="utf-8-sig"))',
     'if not has("Chapter"): target.executescript(pathlib.Path(sys.argv[7]).read_text(encoding="utf-8-sig"))',
     'if not has("CourseOrder"): target.executescript(pathlib.Path(sys.argv[8]).read_text(encoding="utf-8-sig"))',
+    'if not has("NotificationOutbox"): target.executescript(pathlib.Path(sys.argv[9]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
   ].join('\n'), resolve(source), database, ...migrations], { stdio: 'inherit' });
 
