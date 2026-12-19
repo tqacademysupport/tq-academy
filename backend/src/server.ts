@@ -1130,7 +1130,10 @@ app.post('/api/auth/verify-email', authenticatePendingEmailToken, async (req, re
 
 app.get('/api/auth/me', authenticateToken, async (_req, res) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: res.locals.userId } })
+    const user = await prisma.user.findUnique({
+      where: { id: res.locals.userId },
+      include: { studentProfile: { select: { studentCode: true } } },
+    })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
     
     let agencyDiscounts = [];
@@ -1140,7 +1143,7 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
       });
     }
     
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, balance: user.balance, createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, agencyLevel: user.agencyLevel, agencyDiscounts })
+    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, balance: user.balance, createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, agencyLevel: user.agencyLevel, agencyDiscounts, studentCode: user.studentProfile?.studentCode ?? null })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -1888,13 +1891,14 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
         { name: search },
         { email: search },
         { phone: search },
+        { studentProfile: { is: { studentCode: search } } },
       ];
     }
     if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
 
     const findArgs: any = {
       where,
-      select: { id: true, name: true, email: true, phone: true, role: true, balance: true, agencyLevel: true, createdAt: true },
+      select: { id: true, name: true, email: true, phone: true, role: true, balance: true, agencyLevel: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -1902,11 +1906,14 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
     const [foundUsers, total] = pagination.enabled
       ? await Promise.all([prisma.user.findMany(findArgs), prisma.user.count({ where })])
       : [await prisma.user.findMany(findArgs), 0];
-    let users = foundUsers;
-    
-    if (role === 'TECHNICIAN') {
-      users = users.map((u: any) => ({ ...u, balance: 0 }));
-    }
+    let users = foundUsers.map((u: any) => {
+      const { studentProfile, ...rest } = u;
+      return {
+        ...rest,
+        studentCode: studentProfile?.studentCode ?? null,
+        ...(role === 'TECHNICIAN' ? { balance: 0 } : {}),
+      };
+    });
     
     res.json(pagination.enabled ? pageResponse(users, pagination, total) : users);
   } catch (err) {
