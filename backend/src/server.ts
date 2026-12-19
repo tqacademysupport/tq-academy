@@ -28,7 +28,7 @@ import {
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
-import { createPayosPaymentLink, isPayosConfigured, payosConfigHandler, verifyPayosSignature } from './payments/payos.js';
+import { createPayosPaymentLink, isPayosConfigured, verifyPayosSignature } from './payments/payos.js';
 import { buildSepayQrInfo, extractSepayPaymentCode, isSepayConfigured, isSepayQrConfigured, verifySepayApiKey } from './payments/sepay.js';
 
 const otp = new OTP()
@@ -7391,6 +7391,55 @@ app.post('/api/admin/course-orders/:id/reject', authenticateToken, requireAdmin,
     if (err instanceof AcademicHttpError) return academicError(res, err);
     console.error('POST /api/admin/course-orders/:id/reject error:', err);
     res.status(500).json({ error: 'Không thể từ chối đơn đặt mua.' });
+  }
+});
+
+// Báo cáo doanh thu đơn mua khóa học cho Admin
+app.get('/api/admin/course-revenue', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const orders = await prisma.order.findMany({
+      where: { platform: COURSE_ORDER_PLATFORM },
+      select: { id: true, target: true, service: true, status: true, unitPrice: true, totalNum: true, customData: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    let totalRevenue = 0;
+    let monthRevenue = 0;
+    let totalDiscount = 0;
+    const byStatus = { pending: 0, completed: 0, cancelled: 0 };
+    const byChannel = { manual: 0, payos: 0, sepay: 0 };
+    const byCourseMap = new Map<string, { courseId: string; courseTitle: string; orders: number; revenue: number }>();
+
+    for (const order of orders) {
+      if (order.status === 'pending') byStatus.pending += 1;
+      else if (order.status === 'completed') byStatus.completed += 1;
+      else byStatus.cancelled += 1;
+
+      if (order.status !== 'completed') continue;
+      const data = courseOrderData(order);
+      const amount = Number(order.totalNum) || 0;
+      const discount = typeof data.discountAmount === 'number' ? data.discountAmount : 0;
+      totalRevenue += amount;
+      totalDiscount += discount;
+      if (order.createdAt >= monthStart) monthRevenue += amount;
+
+      if (data.approvedBy === 'PAYOS_WEBHOOK') byChannel.payos += amount;
+      else if (data.approvedBy === 'SEPAY_WEBHOOK') byChannel.sepay += amount;
+      else byChannel.manual += amount;
+
+      const cur = byCourseMap.get(order.target) ?? { courseId: order.target, courseTitle: order.service, orders: 0, revenue: 0 };
+      cur.orders += 1;
+      cur.revenue += amount;
+      byCourseMap.set(order.target, cur);
+    }
+
+    const byCourse = [...byCourseMap.values()].sort((a, b) => b.revenue - a.revenue);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ totalRevenue, monthRevenue, totalDiscount, byStatus, byChannel, byCourse });
+  } catch (err) {
+    console.error('GET /api/admin/course-revenue error:', err);
+    res.status(500).json({ error: 'Không thể tải báo cáo doanh thu khóa học.' });
   }
 });
 
