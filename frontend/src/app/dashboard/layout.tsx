@@ -28,17 +28,17 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="academy-dashboard-shell flex h-[100dvh] flex-col overflow-hidden bg-background text-on-background selection:bg-primary-container">
+    <div className="academy-dashboard-shell flex h-[100dvh] flex-col overflow-hidden bg-surface-container-low/40 dark:bg-background text-on-background selection:bg-primary-container">
       <DashboardNav menuOpen={isMobileSidebarOpen} onMenuClick={() => setIsMobileSidebarOpen(true)} />
-      <div className="mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 md:gap-[22px] md:px-6">
-        <Sidebar 
-          isCollapsed={isSidebarCollapsed} 
-          toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)} 
+      <div className="flex min-h-0 w-full flex-1 overflow-hidden">
+        <Sidebar
+          isCollapsed={isSidebarCollapsed}
+          toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           isMobileOpen={isMobileSidebarOpen}
           closeMobile={() => setIsMobileSidebarOpen(false)}
         />
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-6">
-          <div className="academy-dashboard-content min-w-0 flex flex-col gap-6 w-full flex-1">
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
+          <div className="academy-dashboard-content mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-6 pb-16">
             {children}
           </div>
         </main>

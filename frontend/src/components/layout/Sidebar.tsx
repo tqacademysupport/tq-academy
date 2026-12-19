@@ -57,7 +57,7 @@ export default function Sidebar({
           { title: 'Học vụ', items: MENU_STUDENT_ACADEMIC },
         ]
 
-  const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64 md:w-[221px]'
+  const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64 md:w-[240px]'
 
   return (
     <>
@@ -72,7 +72,7 @@ export default function Sidebar({
         id="dashboard-navigation"
         aria-label="Điều hướng cổng đào tạo"
         onKeyDown={event => { if (event.key === 'Escape' && isMobileOpen) closeMobile() }}
-        className={`flex flex-col h-[100dvh] py-4 gap-2 bg-surface fixed left-0 top-0 border-r border-outline-variant z-50 motion-safe:transition-transform duration-200 ease-in-out md:static md:z-auto md:my-4 md:h-auto md:max-h-[calc(100%-32px)] md:shrink-0 md:self-start md:rounded-[14px] md:border md:bg-[#f7f9f7] md:py-3 md:dark:bg-[#111822] ${sidebarWidth} ${
+        className={`flex flex-col h-[100dvh] py-4 gap-2 bg-surface fixed left-0 top-0 border-r border-outline-variant/70 z-50 motion-safe:transition-transform duration-200 ease-in-out md:static md:z-auto md:h-full md:shrink-0 md:py-4 ${sidebarWidth} ${
           isMobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full md:visible md:translate-x-0'
         }`}
       >
@@ -140,21 +140,19 @@ export default function Sidebar({
                       aria-label={isCollapsed ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
                       onClick={closeMobile}
-                      className={`grid min-h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-3 rounded-[7px] px-3 py-2 text-left text-[13px] transition-colors md:min-h-9 md:grid-cols-1 ${isCollapsed ? 'md:justify-items-center' : ''} ${active
-                        ? 'bg-[#eaf3fb] dark:bg-[#143560] font-semibold text-[#0872b6] dark:text-[#7DB1F5]'
-                        : 'font-medium text-[#4D595E] dark:text-slate-400 hover:bg-[#EBF2F5] dark:hover:bg-[#172130] hover:text-[#1B2124] dark:hover:text-white'}`}
+                      className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-left text-[13.5px] transition-colors ${isCollapsed ? 'md:justify-center md:px-0' : ''} ${active
+                        ? 'bg-primary/10 font-semibold text-primary'
+                        : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface'}`}
                     >
-                      <div className={`w-6 h-6 flex items-center justify-center justify-self-center shrink-0 ${isCollapsed ? '' : 'md:hidden'}`}>
-                        <span
-                          className="material-symbols-outlined text-[20px]"
-                          style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                        >
-                          {item.icon}
-                        </span>
-                      </div>
-                        <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>
-                          {item.label}
-                        </span>
+                      <span
+                        className="material-symbols-outlined text-[19px] shrink-0"
+                        style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                      >
+                        {item.icon}
+                      </span>
+                      <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>
+                        {item.label}
+                      </span>
                     </Link>
                   )
                 })}

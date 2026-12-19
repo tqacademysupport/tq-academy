@@ -336,28 +336,32 @@ export default function DashboardPage() {
               )}
             </div>
           ) : roleMeta.key === 'ADMIN' ? (
-            <div className="space-y-4 rounded-[14px] border border-outline-variant bg-surface p-4 sm:p-6">
-              <h2 className="text-lg font-semibold text-on-surface">
-                Công việc đào tạo
+            <div className="space-y-4 rounded-2xl border border-outline-variant/80 bg-surface p-5 sm:p-6">
+              <h2 className="text-base font-semibold text-on-surface">
+                Tác vụ đào tạo nhanh
               </h2>
-              <div className="divide-y divide-outline-variant border-y border-outline-variant">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
-                  { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp nội dung và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'play_lesson' },
-                  { title: 'Ghi danh và tiến độ', desc: 'Xem danh sách học viên và tiến độ của từng lớp.', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
-                  { title: 'Học viên và giảng viên', desc: 'Quản lý tài khoản và vai trò của từng thành viên.', href: ROUTES.users, icon: 'groups' },
-                  { title: 'Lịch học & Lớp học phần', desc: 'Tạo lớp, xếp học viên và công bố thời khóa biểu.', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
+                  { title: 'Khóa học & giáo trình', desc: 'Tạo khóa học, cập nhật nội dung và học phí.', href: ROUTES.admin_courses, icon: 'play_lesson' },
+                  { title: 'Lịch học & lớp học phần', desc: 'Tạo lớp, xếp học viên và công bố thời khóa biểu.', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
+                  { title: 'Ghi danh học viên', desc: 'Quản lý danh sách ghi danh và tiến độ lớp.', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
+                  { title: 'Thành viên', desc: 'Quản lý tài khoản học viên, giảng viên và phân quyền.', href: ROUTES.users, icon: 'groups' },
                 ].map((item) => (
                   <Link
                     key={item.title}
                     href={item.href}
-                    className="group grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 py-4 transition-colors hover:bg-surface-container/50"
+                    className="group flex items-start gap-3.5 rounded-xl border border-outline-variant/70 bg-background/60 p-4 transition-all hover:border-primary/40 hover:bg-surface hover:shadow-xs"
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-on-surface-variant">{item.icon}</span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-on-surface">{item.title}</span>
-                      <span className="mt-1 block text-sm leading-5 text-on-surface-variant">{item.desc}</span>
-                    </span>
-                    <span aria-hidden="true" className="px-1 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5">→</span>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">{item.title}</span>
+                        <span aria-hidden="true" className="text-xs text-on-surface-variant group-hover:translate-x-0.5 transition-transform">→</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{item.desc}</p>
+                    </div>
                   </Link>
                 ))}
               </div>
