@@ -8,6 +8,7 @@ import Image from 'next/image'
 import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole, UserRole } from '@/context/RoleContext'
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
+import GoogleSignInButton, { googleSignInEnabled } from '@/components/GoogleSignInButton'
 
 
 
@@ -42,6 +43,7 @@ const DICT = {
     err_invalid: 'Thông tin đăng nhập không hợp lệ.',
     err_exists: 'Email này đã tồn tại trong hệ thống.',
     err_incomplete: 'Vui lòng hoàn tất thông tin.',
+    err_google: 'Đăng nhập bằng Google không thành công.',
   },
   en: {
     title1: 'Learn by doing',
@@ -73,6 +75,7 @@ const DICT = {
     err_invalid: 'Invalid login credentials.',
     err_exists: 'This email already exists in the system.',
     err_incomplete: 'Please complete all fields.',
+    err_google: 'Google sign-in failed.',
   }
 }
 
@@ -134,6 +137,51 @@ export default function LoginPage() {
   const [submittingCredentials, setSubmittingCredentials] = useState(false)
 
 
+
+  // Dùng chung cho đăng nhập/đăng ký bằng mật khẩu và Google
+  const handleAuthResponse = async (data: any, allow2FA: boolean, fallbackError: string) => {
+    if (data.requireEmailVerification) {
+      setIsEmailVerification(true)
+      setTempToken(data.tempToken)
+      return
+    }
+
+    if (allow2FA && data.require2FA) {
+      setIs2FA(true)
+      setTempToken(data.tempToken)
+      return
+    }
+
+    if (data.success) {
+      localStorage.setItem('tq_token', data.token)
+      invalidateClientCache()
+      localStorage.removeItem('pending_invite_code')
+      setRole(data.user.role as UserRole)
+      await refreshUser()
+      router.push(getSafeRedirectTarget())
+    } else {
+      setErrorMsg(fallbackError)
+    }
+  }
+
+  const handleGoogleCredential = async (credential: string) => {
+    if (submittingCredentials) return
+    setErrorMsg('')
+    setSubmittingCredentials(true)
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential, inviteCode: inviteCode || undefined, ref: refCode || undefined })
+      })
+      const data = await res.json()
+      await handleAuthResponse(data, true, data.error || t.err_google)
+    } catch {
+      setErrorMsg('Lỗi kết nối máy chủ')
+    } finally {
+      setSubmittingCredentials(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -213,28 +261,7 @@ export default function LoginPage() {
       })
       const data = await res.json()
 
-      if (data.requireEmailVerification) {
-        setIsEmailVerification(true)
-        setTempToken(data.tempToken)
-        return
-      }
-
-      if (isLogin && data.require2FA) {
-        setIs2FA(true)
-        setTempToken(data.tempToken)
-        return
-      }
-
-        if (data.success) {
-          localStorage.setItem('tq_token', data.token)
-          invalidateClientCache()
-          localStorage.removeItem('pending_invite_code')
-          setRole(data.user.role as UserRole)
-          await refreshUser()
-          router.push(getSafeRedirectTarget())
-        } else {
-          setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
-        }
+      await handleAuthResponse(data, isLogin, authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
     } catch {
       setErrorMsg('Lỗi kết nối máy chủ')
     } finally {
@@ -518,6 +545,17 @@ export default function LoginPage() {
               </button>
             )}
           </form>
+
+          {googleSignInEnabled && !(isEmailVerification || is2FA) && (
+            <div className="mt-5 space-y-4">
+              <div className="flex items-center gap-3 text-xs text-[#5f6b7e] dark:text-slate-400">
+                <span className="h-px flex-1 bg-[#e5e8ee] dark:bg-white/10" />
+                {t.or}
+                <span className="h-px flex-1 bg-[#e5e8ee] dark:bg-white/10" />
+              </div>
+              <GoogleSignInButton onCredential={handleGoogleCredential} locale={lang} />
+            </div>
+          )}
         </div>
 
         <div className="text-center text-xs text-[#5f6b7e]">
