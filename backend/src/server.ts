@@ -1,3 +1,4 @@
+import { ensureStudentProfile } from './studentProfile.js';
 import dotenv from 'dotenv'
 dotenv.config()
 
@@ -26,6 +27,7 @@ import {
   getPublicSiteOrigin,
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
+import { createGoogleLogin } from './security/googleLogin.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 
 const otp = new OTP()
@@ -791,6 +793,51 @@ app.post('/api/auth/reset-password', verifyTurnstile, async (req: Request, res: 
   }
 });
 
+// Shared by password registration and Google sign-up.
+async function afterUserRegistered(newUser: { id: string; name: string; email: string; referredById: string | null }, ip: string) {
+  invalidateAdminStatsCache();
+  academicStudentsCache.clear();
+
+  // Process Referral Milestone Reward
+  if (newUser.referredById) {
+    const settings = await prisma.setting.findMany({
+      where: { key: { in: ['affiliate_enabled', 'affiliate_milestone_count', 'affiliate_milestone_reward'] } }
+    });
+    const sMap = settings.reduce((acc: any, s: any) => ({ ...acc, [s.key]: s.value }), {});
+    
+    if (sMap['affiliate_enabled'] !== 'false') {
+      const milestoneCount = parseInt(sMap['affiliate_milestone_count'] || '3');
+      const milestoneReward = parseInt(sMap['affiliate_milestone_reward'] || '50000');
+      
+      const totalValidReferrals = await prisma.user.count({ where: { referredById: newUser.referredById } });
+      
+      if (totalValidReferrals > 0 && totalValidReferrals % milestoneCount === 0) {
+        
+        // Send Telegram Notification for Affiliate Milestone
+        const referrer = await prisma.user.findUnique({ where: { id: newUser.referredById } });
+        if (referrer) {
+          sendTelegramNotification(`<b>[YÊU CẦU DUYỆT HOA HỒNG]</b>\n👤 Đại lý: ${referrer.name} (${referrer.email})\n🎁 Yêu cầu duyệt thưởng mốc ${totalValidReferrals} giới thiệu\n💰 Số tiền thưởng: ${milestoneReward.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👉 Vui lòng vào trang Quản trị -> Hoa hồng để duyệt.`);
+        }
+
+        await prisma.referralReward.create({
+          data: {
+            referrerId: newUser.referredById,
+            referredUserId: newUser.id,
+            amount: milestoneReward,
+            reason: `Thưởng mốc ${totalValidReferrals} lượt giới thiệu thành công`,
+            status: 'PENDING',
+            ipAddress: ip
+          }
+        });
+      }
+    }
+  }
+
+  
+  // Send Telegram Notification
+  sendTelegramNotification(`<b>[ĐĂNG KÝ MỚI]</b>\n👤 Tên: ${newUser.name}\n📧 Email: ${newUser.email}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
+}
+
 app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Response) => {
   try {
     const { name, email, password, ref } = req.body
@@ -816,47 +863,8 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
     const newUser = await prisma.user.create({
       data: createData
     })
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-
-    // Process Referral Milestone Reward
-    if (newUser.referredById) {
-      const settings = await prisma.setting.findMany({
-        where: { key: { in: ['affiliate_enabled', 'affiliate_milestone_count', 'affiliate_milestone_reward'] } }
-      });
-      const sMap = settings.reduce((acc: any, s: any) => ({ ...acc, [s.key]: s.value }), {});
-      
-      if (sMap['affiliate_enabled'] !== 'false') {
-        const milestoneCount = parseInt(sMap['affiliate_milestone_count'] || '3');
-        const milestoneReward = parseInt(sMap['affiliate_milestone_reward'] || '50000');
-        
-        const totalValidReferrals = await prisma.user.count({ where: { referredById: newUser.referredById } });
-        
-        if (totalValidReferrals > 0 && totalValidReferrals % milestoneCount === 0) {
-          
-          // Send Telegram Notification for Affiliate Milestone
-          const referrer = await prisma.user.findUnique({ where: { id: newUser.referredById } });
-          if (referrer) {
-            sendTelegramNotification(`<b>[YÊU CẦU DUYỆT HOA HỒNG]</b>\n👤 Đại lý: ${referrer.name} (${referrer.email})\n🎁 Yêu cầu duyệt thưởng mốc ${totalValidReferrals} giới thiệu\n💰 Số tiền thưởng: ${milestoneReward.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👉 Vui lòng vào trang Quản trị -> Hoa hồng để duyệt.`);
-          }
-
-          await prisma.referralReward.create({
-            data: {
-              referrerId: newUser.referredById,
-              referredUserId: newUser.id,
-              amount: milestoneReward,
-              reason: `Thưởng mốc ${totalValidReferrals} lượt giới thiệu thành công`,
-              status: 'PENDING',
-              ipAddress: Array.isArray(req.headers['x-forwarded-for']) ? req.headers['x-forwarded-for'][0] : req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Unknown'
-            }
-          });
-        }
-      }
-    }
-
-    
-    // Send Telegram Notification
-    sendTelegramNotification(`<b>[ĐĂNG KÝ MỚI]</b>\n👤 Tên: ${newUser.name}\n📧 Email: ${newUser.email}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
+    const ip = Array.isArray(req.headers['x-forwarded-for']) ? req.headers['x-forwarded-for'][0] : req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Unknown'
+    await afterUserRegistered(newUser, ip)
     
     try {
       await sendVerificationEmail(newUser.id, newUser.email, newUser.name)
@@ -916,6 +924,36 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
   } catch (err) {
     if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
+    res.status(500).json({ error: 'Lỗi server' })
+  }
+})
+
+// --- GOOGLE SIGN-IN ---
+const googleLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { error: 'Quá nhiều lần thử. Vui lòng thử lại sau 15 phút.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
+const googleLogin = createGoogleLogin({
+  prisma,
+  jwtSecret: JWT_SECRET,
+  getClientId: () => process.env.GOOGLE_CLIENT_ID?.trim() || '',
+  onUserCreated: afterUserRegistered,
+})
+
+// No Turnstile here: the Google ID token is the proof of a real sign-in.
+app.post('/api/auth/google', googleLimiter, async (req: Request, res: Response) => {
+  try {
+    const { credential, ref } = req.body || {}
+    const forwarded = req.headers['x-forwarded-for']
+    const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded) || req.socket.remoteAddress || 'Unknown'
+    const result = await googleLogin({ credential, ref, ip, device: req.headers['user-agent'] || 'Unknown Device' })
+    res.status(result.status).json(result.body)
+  } catch (err) {
+    console.error('Google Login Error:', err)
     res.status(500).json({ error: 'Lỗi server' })
   }
 })
@@ -1092,7 +1130,10 @@ app.post('/api/auth/verify-email', authenticatePendingEmailToken, async (req, re
 
 app.get('/api/auth/me', authenticateToken, async (_req, res) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: res.locals.userId } })
+    const user = await prisma.user.findUnique({
+      where: { id: res.locals.userId },
+      include: { studentProfile: { select: { studentCode: true } } },
+    })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
     
     let agencyDiscounts = [];
@@ -1102,7 +1143,7 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
       });
     }
     
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, balance: user.balance, createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, agencyLevel: user.agencyLevel, agencyDiscounts })
+    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, balance: user.balance, createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, agencyLevel: user.agencyLevel, agencyDiscounts, studentCode: user.studentProfile?.studentCode ?? null })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -1850,13 +1891,14 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
         { name: search },
         { email: search },
         { phone: search },
+        { studentProfile: { is: { studentCode: search } } },
       ];
     }
     if (roleFilter && roleFilter !== 'ALL') where.role = roleFilter;
 
     const findArgs: any = {
       where,
-      select: { id: true, name: true, email: true, phone: true, role: true, balance: true, agencyLevel: true, createdAt: true },
+      select: { id: true, name: true, email: true, phone: true, role: true, balance: true, agencyLevel: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -1864,11 +1906,14 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrTechnician, async (
     const [foundUsers, total] = pagination.enabled
       ? await Promise.all([prisma.user.findMany(findArgs), prisma.user.count({ where })])
       : [await prisma.user.findMany(findArgs), 0];
-    let users = foundUsers;
-    
-    if (role === 'TECHNICIAN') {
-      users = users.map((u: any) => ({ ...u, balance: 0 }));
-    }
+    let users = foundUsers.map((u: any) => {
+      const { studentProfile, ...rest } = u;
+      return {
+        ...rest,
+        studentCode: studentProfile?.studentCode ?? null,
+        ...(role === 'TECHNICIAN' ? { balance: 0 } : {}),
+      };
+    });
     
     res.json(pagination.enabled ? pageResponse(users, pagination, total) : users);
   } catch (err) {
@@ -4463,7 +4508,9 @@ app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
       action: `Đăng ký ${idsToSave.length} ca học`
     });
 
-    const updated = await prisma.enrollment.upsert({
+    const updated = await prisma.$transaction(async (tx) => {
+      await ensureStudentProfile(tx, userId);
+      return tx.enrollment.upsert({
       where: {
         courseId_userId: { courseId: cleanCourseId, userId }
       },
@@ -4480,6 +4527,7 @@ app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
         registeredScheduleIds: JSON.stringify(idsToSave),
         history: JSON.stringify(history)
       }
+    });
     });
     
     invalidateAdminStatsCache();
@@ -5446,6 +5494,7 @@ app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res:
       // Send Telegram Notification
       sendTelegramNotification(`<b>[MUA KHÓA HỌC]</b>\n👤 Người mua: ${user.name} (${user.email})\n📘 Khóa học: ${course.title}\n💰 Số tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
 
+      await ensureStudentProfile(tx, userId);
       await tx.enrollment.create({
         data: {
           courseId: id,
@@ -6309,6 +6358,7 @@ app.post('/api/enrollments/request', authenticateToken, async (req, res) => {
     const cleanNote = typeof note === 'string' ? note.trim() : '';
     const message = '??ng k? l?p h?c th?nh c?ng! B?n ?? c? th? v?o h?c v? xem l?ch l?p.';
     const enrollment = await prisma.$transaction(async (tx) => {
+      await ensureStudentProfile(tx, userId);
       const created = await tx.enrollment.create({
         data: {
           courseId: course.id,
@@ -6474,7 +6524,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       });
       if (existing) return res.status(400).json({ error: 'Học viên này đã được thêm vào khóa học rồi' });
 
-      const enrollment = await (prisma as any).enrollment.create({
+      const enrollment = await prisma.$transaction(async (tx) => {
+        await ensureStudentProfile(tx, user.id);
+        return tx.enrollment.create({
         data: {
           courseId,
           userId: user.id,
@@ -6482,6 +6534,7 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
           totalAmount: 0
         },
         include: { course: true, user: { select: { id: true, name: true, email: true } } }
+      });
       });
       invalidateAdminStatsCache();
       academicStudentsCache.clear();
@@ -7876,7 +7929,9 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             history: JSON.stringify(historyArr.slice(0, 30)),
           },
         })
-      : await prisma.enrollment.create({
+      : await prisma.$transaction(async (tx) => {
+      await ensureStudentProfile(tx, student.id);
+      return tx.enrollment.create({
           data: {
             courseId: course.id,
             userId: student.id,
@@ -7886,6 +7941,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             history: JSON.stringify(historyArr),
           },
         });
+    });
 
     invalidateAdminStatsCache();
     academicStudentsCache.clear();

@@ -30,7 +30,7 @@ export default function UsersManagementPage() {
   const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), q })
   const filterLegacyUsers = useCallback((items: any[]) => {
     const search = q.toLocaleLowerCase('vi')
-    return items.filter(user => [user.name, user.email, user.phone].some(
+    return items.filter(user => [user.name, user.email, user.phone, user.studentCode].some(
       value => String(value ?? '').toLocaleLowerCase('vi').includes(search),
     ))
   }, [q])
@@ -141,7 +141,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant/50">search</span>
             <input 
               type="text" 
-              placeholder="Tìm tên, email, SĐT..." 
+              placeholder="Tìm tên, email, SĐT, mã HV..." 
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
               className="w-full pl-10 pr-4 py-2.5 bg-surface-variant/30 border border-outline-variant/30 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-on-surface-variant/50 transition-colors"
@@ -175,6 +175,7 @@ const handleRoleChange = async (userId: string, newRole: string) => {
               <thead>
                 <tr className="text-on-surface-variant text-xs uppercase tracking-widest border-b border-outline-variant/30">
                   <th className="pb-4 pl-4 pr-4 font-semibold">Thành viên</th>
+                  <th className="pb-4 pr-4 font-semibold">Mã học viên</th>
                   <th className="pb-4 pr-4 font-semibold">Số điện thoại</th>
                   <th className="pb-4 pr-4 font-semibold">Vai trò</th>
                   {role !== 'TECHNICIAN' && <th className="pb-4 pr-4 font-semibold text-right">Hành động</th>}
@@ -193,6 +194,11 @@ const handleRoleChange = async (userId: string, newRole: string) => {
                           <p className="text-on-surface-variant text-xs font-mono mt-0.5">{user.email}</p>
                         </div>
                       </div>
+                    </td>
+                    <td className="py-4 pr-4">
+                      <span className="text-on-surface-variant text-xs font-mono">
+                        {user.studentCode || '-'}
+                      </span>
                     </td>
                     <td className="py-4 pr-4">
                       <span className="text-on-surface-variant text-sm font-medium">

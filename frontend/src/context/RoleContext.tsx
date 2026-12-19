@@ -13,6 +13,7 @@ interface UserData {
   role: UserRole
   agencyLevel: number
   phone?: string
+  studentCode?: string | null
   isTwoFactorEnabled?: boolean
   isEmailVerified?: boolean
   createdAt: string

@@ -67,3 +67,5 @@ pnpm-debug.log*
 Thumbs.db
 
 TQMEDIA_CONFIG_AND_DATABASE/
+
+.student-code-test/
