@@ -8,6 +8,8 @@ import Image from 'next/image'
 import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole, UserRole } from '@/context/RoleContext'
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
+import SurfaceLink from '@/components/SurfaceLink'
+import { getClientSiteSurface, isLmsPath, startSurfaceHandoff } from '@/lib/siteSurface'
 
 
 
@@ -92,9 +94,23 @@ export default function LoginPage() {
     return '/dashboard'
   }
 
+  const navigateAfterLogin = () => {
+    const target = getSafeRedirectTarget()
+    const currentSurface = getClientSiteSurface()
+    if (currentSurface === 'storefront' && isLmsPath(target)) {
+      void startSurfaceHandoff('lms', target)
+      return
+    }
+    if (currentSurface === 'lms' && !isLmsPath(target)) {
+      void startSurfaceHandoff('storefront', target)
+      return
+    }
+    router.push(target)
+  }
+
   useEffect(() => {
     if (user) {
-      router.push(getSafeRedirectTarget())
+      navigateAfterLogin()
     }
   }, [user, router])
 
@@ -159,7 +175,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          router.push(getSafeRedirectTarget())
+          navigateAfterLogin()
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
         }
@@ -183,7 +199,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          router.push(getSafeRedirectTarget())
+          navigateAfterLogin()
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
         }
@@ -231,7 +247,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          router.push(getSafeRedirectTarget())
+          navigateAfterLogin()
         } else {
           setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
         }
@@ -250,7 +266,7 @@ export default function LoginPage() {
       {/* Left Aurora Split Panel: Top-left Logo + Centered Pastel Illustration */}
       <aside className="hidden md:flex md:col-span-6 flex-col justify-between border-r border-[#e5e8ee] dark:border-white/10 bg-[#eef5fc] dark:bg-[#111822] p-8 lg:p-12">
         <div className="flex items-center justify-between">
-          <Link href="/" aria-label="TQ Academy, trang chủ" className="inline-flex items-center">
+          <SurfaceLink surface="storefront" href="/" aria-label="TQ Academy, trang chủ" className="inline-flex items-center">
             <Image
               src={settings?.ui_logo || '/tq-academy-header.svg'}
               alt="TQ Academy"
@@ -259,7 +275,7 @@ export default function LoginPage() {
               priority
               className="h-8 w-auto object-contain dark:rounded dark:bg-white dark:px-2 dark:py-1"
             />
-          </Link>
+          </SurfaceLink>
           <Link
             href="/academy"
             className="text-xs font-semibold text-[#5f6b7e] dark:text-slate-300 hover:text-[#0872b6] no-underline"

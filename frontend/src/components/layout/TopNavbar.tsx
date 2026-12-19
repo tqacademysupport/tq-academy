@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
+import SurfaceLink from '@/components/SurfaceLink'
 import '@/components/store/store.css'
 import '@/components/store/sample.css'
 
@@ -59,16 +60,22 @@ export default function TopNavbar() {
           </form>
           <nav className="reference-primary-nav" aria-label="Điều hướng chính">
             <Link href="/academy" aria-current={current('/academy')}>Khóa học</Link>
-            <Link href="/dashboard">Học tập</Link>
+            <SurfaceLink surface="lms" href="/dashboard">Cổng LMS</SurfaceLink>
           </nav>
           <div className="account-nav">
             <Link className="header-cart" href="/cart" aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {cart.ids.length > 0 && <span className="cart-count" aria-hidden="true">{cart.ids.length}</span>}
             </Link>
-            <Link href={user ? '/dashboard' : '/login'} className="button">
-              <span className="account-name">{user ? 'Vào học' : 'Đăng nhập'}</span>
-            </Link>
+            {user ? (
+              <SurfaceLink surface="lms" href="/dashboard" className="button">
+                <span className="account-name">Vào học</span>
+              </SurfaceLink>
+            ) : (
+              <Link href="/login" className="button">
+                <span className="account-name">Đăng nhập</span>
+              </Link>
+            )}
           </div>
         </div>
       </header>

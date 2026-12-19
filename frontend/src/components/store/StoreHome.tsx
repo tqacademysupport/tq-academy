@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
+import SurfaceLink from '@/components/SurfaceLink'
+import { isLmsPath } from '@/lib/siteSurface'
 import { formatVnd } from '@/components/store/CourseCard'
 import { groupByInstructor } from '@/components/store/Instructors'
 import { useCourses } from '@/hooks/useCourses'
@@ -37,9 +39,9 @@ const BENEFITS: [SampleIconName, string, string][] = [
 ]
 
 const FAQS = [
-  ['Tôi có thể học theo hình thức nào?', 'Lớp trực tuyến theo ca cố định, kèm video ghi hình và tài liệu. Hình thức cụ thể được ghi trên trang chi tiết từng khóa.'],
-  ['Đăng ký khóa học thế nào?', 'Bạn đăng nhập tài khoản học viên, mở khóa học và bấm Đặt mua khóa học. Quản trị viên duyệt đơn rồi cấp quyền học.'],
-  ['Tôi xem lịch học ở đâu?', 'Sau khi đăng nhập, mở mục Học tập để xem lịch học, video buổi học và tài liệu của lớp.'],
+  ['Tôi có thể học theo hình thức nào?', 'TQ Academy hỗ trợ đủ 3 hình thức: Tự học qua video theo chương, Lớp trực tuyến theo ca cố định cùng giảng viên, hoặc Kết hợp cả hai. Hình thức cụ thể được ghi rõ trên trang chi tiết từng khóa.'],
+  ['Đăng ký và thanh toán khóa học thế nào?', 'Bạn chọn khóa học, thêm vào giỏ hàng, chọn ca học (nếu là lớp trực tuyến) và thanh toán trực tuyến qua payOS hoặc gửi yêu cầu để học vụ hỗ trợ. Sau khi xác nhận, hệ thống tự động mở quyền học trên Cổng LMS.'],
+  ['Tôi vào học và xem lịch học ở đâu?', 'Bấm nút Vào học hoặc Cổng LMS (lms.tqacademy.click) để xem khóa học của tôi, lịch học, video buổi học, tài liệu lớp, bài tập và thi thử.'],
 ]
 
 export default function StoreHome() {
@@ -86,16 +88,23 @@ export default function StoreHome() {
           )}
 
           <nav className="shortcuts" aria-label="Khám phá TQ Academy">
-            {SHORTCUTS.map(([icon, label, href]) => (
-              <Link key={label} className="shortcut" href={href}>
-                <span className="shortcut-icon"><SampleIcon name={icon} /></span>
-                <strong>{label}</strong>
-              </Link>
-            ))}
+            {SHORTCUTS.map(([icon, label, href]) =>
+              isLmsPath(href) ? (
+                <SurfaceLink key={label} surface="lms" className="shortcut" href={href}>
+                  <span className="shortcut-icon"><SampleIcon name={icon} /></span>
+                  <strong>{label}</strong>
+                </SurfaceLink>
+              ) : (
+                <Link key={label} className="shortcut" href={href}>
+                  <span className="shortcut-icon"><SampleIcon name={icon} /></span>
+                  <strong>{label}</strong>
+                </Link>
+              )
+            )}
           </nav>
 
           {role === 'ADMIN' && (
-            <p><Link href="/dashboard/admin/settings" className="button secondary small">Sửa nội dung trang</Link></p>
+            <p><SurfaceLink surface="lms" href="/dashboard/admin/settings" className="button secondary small">Sửa nội dung trang</SurfaceLink></p>
           )}
 
           <section className="section" aria-busy={loading}>
@@ -218,8 +227,8 @@ export default function StoreHome() {
 
           <section className="reference-learning-cta">
             <h2>Bắt đầu hành trình học tập</h2>
-            <p>Kiến thức mới, kỹ năng mới — tiến bộ mỗi ngày cùng TQ Academy.</p>
-            <Link className="button secondary" href="/dashboard">Vào không gian học tập</Link>
+            <p>Kiến thức mới, kỹ năng mới — tiến bộ mỗi ngày cùng Cổng học tập LMS của TQ Academy.</p>
+            <SurfaceLink surface="lms" className="button secondary" href="/dashboard">Vào cổng học tập LMS</SurfaceLink>
           </section>
         </div>
       </main>

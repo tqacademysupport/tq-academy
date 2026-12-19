@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useState, useSyncExternalStore } from 'react'
 import { useRole } from '@/context/RoleContext'
+import SurfaceLink from '@/components/SurfaceLink'
+import { isLmsPath } from '@/lib/siteSurface'
 import '@/components/store/sample.css'
 
 // Màn hẹp: các nhóm liên kết thu gọn được; màn rộng luôn mở.
@@ -98,7 +100,13 @@ export default function Footer() {
                 {column.title}<span className="footer-chevron" aria-hidden="true" />
               </summary>
               <nav className="footer-links" aria-label={column.title}>
-                {column.links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
+                {column.links.map(([label, href]) =>
+                  isLmsPath(href) ? (
+                    <SurfaceLink key={href} surface="lms" href={href}>{label}</SurfaceLink>
+                  ) : (
+                    <Link key={href} href={href}>{label}</Link>
+                  )
+                )}
               </nav>
             </details>
           ))}

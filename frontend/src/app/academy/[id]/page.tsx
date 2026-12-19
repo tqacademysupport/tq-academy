@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
+import SurfaceLink from '@/components/SurfaceLink'
 import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
@@ -228,11 +229,11 @@ export default function CourseDetailPage() {
               {!isLoaded || isRoleLoading || myOrders.loading ? (
                 <p className="tqs-muted" role="status">Đang kiểm tra ghi danh…</p>
               ) : enrolled ? (
-                <Link href="/dashboard/my-courses" className="tqs-btn green">Vào lớp học</Link>
+                <SurfaceLink surface="lms" href="/dashboard/my-courses" className="tqs-btn green">Vào lớp học</SurfaceLink>
               ) : pending ? (
                 <>
                   <button type="button" className="tqs-btn" disabled>Đang chờ duyệt</button>
-                  <Link href={MY_ORDERS_HREF} className="tqs-btn secondary">Xem đơn đặt mua</Link>
+                  <SurfaceLink surface="lms" href={MY_ORDERS_HREF} className="tqs-btn secondary">Xem đơn đặt mua</SurfaceLink>
                 </>
               ) : !canOrder ? (
                 <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>

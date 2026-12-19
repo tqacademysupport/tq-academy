@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
+import SurfaceLink from '@/components/SurfaceLink'
 import { formatVnd } from '@/components/store/CourseCard'
 import { useCourses } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
@@ -202,7 +203,7 @@ export default function CartPage() {
             Giỏ hàng đang trống.
             <div className="tqs-actions">
               <Link href="/academy" className="tqs-btn green">Khám phá khóa học</Link>
-              {user && <Link href={ROUTES.orders} className="tqs-btn secondary">Xem đơn hàng của tôi</Link>}
+              {user && <SurfaceLink surface="lms" href={ROUTES.orders} className="tqs-btn secondary">Xem đơn hàng của tôi</SurfaceLink>}
             </div>
           </div>
         ) : (
@@ -221,9 +222,9 @@ export default function CartPage() {
                             <span className="tqs-muted" style={{ marginLeft: 8 }}>· {deliveryModeLabel(course.deliveryMode)}</span>
                           </p>
                           {purchasedCourseIds.has(id) ? (
-                            <Link href="/dashboard/my-courses" className="tqs-link">Đã ghi danh · Vào lớp ↗</Link>
+                            <SurfaceLink surface="lms" href="/dashboard/my-courses" className="tqs-link">Đã ghi danh · Vào lớp ↗</SurfaceLink>
                           ) : myOrders.pendingCourseIds.has(id) ? (
-                            <Link href={ROUTES.orders} className="tqs-link">Đang chờ duyệt · Xem đơn ↗</Link>
+                            <SurfaceLink surface="lms" href={ROUTES.orders} className="tqs-link">Đang chờ duyệt · Xem đơn ↗</SurfaceLink>
                           ) : classes.length > 0 ? (
                             <div style={{ marginTop: 8 }}>
                               <select
@@ -305,7 +306,7 @@ export default function CartPage() {
               ) : (
                 <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>
               )}
-              <Link href={ROUTES.orders} className="tqs-btn secondary">Xem đơn hàng của tôi</Link>
+              <SurfaceLink surface="lms" href={ROUTES.orders} className="tqs-btn secondary">Xem đơn hàng của tôi</SurfaceLink>
             </aside>
           </div>
         )}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import TopNavbar from '@/components/layout/TopNavbar';
 import Footer from '@/components/layout/Footer';
+import SurfaceLink from '@/components/SurfaceLink';
 import CourseCard from '@/components/store/CourseCard';
 import InstructorGrid, { groupByInstructor } from '@/components/store/Instructors';
 import { usePublicUiCms } from '@/hooks/usePublicUiCms';
@@ -196,7 +197,7 @@ export default function AcademyPage() {
             <p>Chọn lộ trình phù hợp và xem lịch học đang mở.</p>
           </div>
           {user && enrolledCount > 0 && (
-            <Link href="/dashboard/my-courses">Lớp của tôi ({enrolledCount}) ↗</Link>
+            <SurfaceLink surface="lms" href="/dashboard/my-courses">Lớp của tôi ({enrolledCount}) ↗</SurfaceLink>
           )}
         </div>
 
@@ -327,7 +328,7 @@ export default function AcademyPage() {
             <section>
               <div className="tqs-section-head">
                 <h3>Thông báo học vụ</h3>
-                <Link href="/dashboard/notifications">Xem tất cả</Link>
+                <SurfaceLink surface="lms" href="/dashboard/notifications">Xem tất cả</SurfaceLink>
               </div>
               {notices.length === 0 ? status('Chưa có thông báo mới.') : (
                 <ul className="tqs-rows">
@@ -346,14 +347,14 @@ export default function AcademyPage() {
             <section>
               <div className="tqs-section-head">
                 <h3>Bài viết học thuật</h3>
-                <Link href="/dashboard/blog">Mở thư viện</Link>
+                <SurfaceLink surface="lms" href="/dashboard/blog">Mở thư viện</SurfaceLink>
               </div>
               {posts.length === 0 ? status('Chưa có bài viết mới.') : (
                 <ul className="tqs-rows">
                   {posts.map((p) => (
                     <li key={p.id} className="tqs-row">
                       <div>
-                        <h3><Link href={`/dashboard/blog/${p.id}`}>{p.title}</Link></h3>
+                        <h3><SurfaceLink surface="lms" href={`/dashboard/blog/${p.id}`}>{p.title}</SurfaceLink></h3>
                         <p>{[p.category, new Date(p.createdAt).toLocaleDateString('vi-VN')].filter(Boolean).join(' · ')}</p>
                       </div>
                     </li>

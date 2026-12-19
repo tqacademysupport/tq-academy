@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { fetchPublicSettings, invalidateClientCache } from '@/lib/clientCache'
+import { getClientSiteSurface } from '@/lib/siteSurface'
 
 export type UserRole = 'GUEST' | 'HOC_VIEN' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
 
@@ -40,7 +41,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
     localStorage.removeItem('tq_token')
     setUser(null)
     setRole('GUEST')
-    window.location.href = '/login'
+    window.location.href = getClientSiteSurface() === 'storefront' ? '/' : '/login'
   }
 
   const fetchUser = async (silent = false) => {

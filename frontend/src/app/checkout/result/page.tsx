@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
+import SurfaceLink from '@/components/SurfaceLink'
 import { ROUTES } from '@/lib/constants'
 import { formatVnd } from '@/components/store/CourseCard'
 
@@ -103,9 +104,9 @@ function CheckoutResultContent() {
       ) : error || !order ? (
         <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-[#111822] p-8 text-center space-y-3">
           <h1 className="text-lg font-bold text-[#1B2124] dark:text-white">{error || 'Không tìm thấy đơn hàng'}</h1>
-          <Link href={ROUTES.orders} className="inline-flex rounded-xl bg-[#146B34] px-4 py-2 text-xs font-bold text-white">
+          <SurfaceLink surface="lms" href={ROUTES.orders} className="inline-flex rounded-xl bg-[#146B34] px-4 py-2 text-xs font-bold text-white">
             Xem lịch sử đơn hàng
-          </Link>
+          </SurfaceLink>
         </div>
       ) : (
         <div className="rounded-2xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-6 space-y-5 shadow-sm">
@@ -187,26 +188,29 @@ function CheckoutResultContent() {
             )}
             {(order.status === 'PAID' || order.status === 'NEEDS_REVIEW') && (
               <>
-                <Link
+                <SurfaceLink
+                  surface="lms"
                   href={ROUTES.my_courses}
                   className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
                 >
                   Vào Khóa học của tôi
-                </Link>
-                <Link
+                </SurfaceLink>
+                <SurfaceLink
+                  surface="lms"
                   href={ROUTES.schedule}
                   className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#1B2124] dark:text-white"
                 >
                   Xem lịch học
-                </Link>
+                </SurfaceLink>
               </>
             )}
-            <Link
+            <SurfaceLink
+              surface="lms"
               href={ROUTES.orders}
               className="ml-auto text-xs font-semibold text-[#3385F0] hover:underline"
             >
               Lịch sử đơn hàng →
-            </Link>
+            </SurfaceLink>
           </div>
         </div>
       )}
