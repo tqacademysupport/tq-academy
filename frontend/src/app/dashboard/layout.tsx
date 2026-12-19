@@ -28,17 +28,17 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="academy-dashboard-shell flex min-h-[100dvh] overflow-hidden bg-background text-on-background selection:bg-primary-container">
-      <Sidebar 
-        isCollapsed={isSidebarCollapsed} 
-        toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)} 
-        isMobileOpen={isMobileSidebarOpen}
-        closeMobile={() => setIsMobileSidebarOpen(false)}
-      />
-      <div className={`flex-1 min-w-0 flex flex-col h-[100dvh] overflow-hidden relative ${isSidebarCollapsed ? 'md:ml-[80px]' : 'md:ml-64'}`}>
-        <DashboardNav menuOpen={isMobileSidebarOpen} onMenuClick={() => setIsMobileSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:pt-8 relative flex flex-col">
-          <div className="academy-dashboard-content max-w-[1400px] mx-auto min-w-0 flex flex-col gap-6 w-full flex-1">
+    <div className="academy-dashboard-shell flex h-[100dvh] flex-col overflow-hidden bg-background text-on-background selection:bg-primary-container">
+      <DashboardNav menuOpen={isMobileSidebarOpen} onMenuClick={() => setIsMobileSidebarOpen(true)} />
+      <div className="mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 md:gap-[22px] md:px-6">
+        <Sidebar 
+          isCollapsed={isSidebarCollapsed} 
+          toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)} 
+          isMobileOpen={isMobileSidebarOpen}
+          closeMobile={() => setIsMobileSidebarOpen(false)}
+        />
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-6">
+          <div className="academy-dashboard-content min-w-0 flex flex-col gap-6 w-full flex-1">
             {children}
           </div>
         </main>

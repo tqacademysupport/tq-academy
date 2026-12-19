@@ -24,7 +24,7 @@ import {
 const timeZone = 'Asia/Ho_Chi_Minh'
 const weekdayHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus-visible:outline-emerald-300'
-const accent = 'text-[#146B34] dark:text-emerald-300'
+const accent = 'text-[#0872b6] dark:text-emerald-300'
 const action = 'inline-flex min-h-10 items-center rounded-md px-3 text-[13px] font-semibold hover:bg-surface-container'
 const panel = 'min-w-0 rounded-xl border border-outline-variant bg-surface'
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })

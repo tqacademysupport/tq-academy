@@ -1076,6 +1076,4 @@ html:not(.dark) .academy-dashboard-content [class~="bg-primary"],
 html:not(.dark) .academy-dashboard-content [class~="bg-[#19864C]"] { background-color:#d9480f; border-color:#d9480f; color:#fff; }
 html:not(.dark) .academy-dashboard-content [class~="text-[#19864C]"] { color:#0872b6; }
 html:not(.dark) .academy-dashboard-content [class~="border-[#19864C]"] { border-color:#0872b6; }
-html:not(.dark) .academy-dashboard-shell [data-promo] { background:#eaf3fb; border-color:#dbe9f6; }
-.academy-dashboard-shell [data-promo] a { background:#d9480f; color:#fff; }
 body:has(.academy-dashboard-shell) [class*="bg-[#1A8742]"] { background:#0872b6; }

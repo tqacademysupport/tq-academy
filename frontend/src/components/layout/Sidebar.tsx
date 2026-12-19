@@ -35,8 +35,6 @@ export default function Sidebar({
   const pathname = usePathname()
   const { role, user, logout } = useRole()
   const roleMeta = getAcademicRoleMeta(role)
-  const isStudentSchedule = roleMeta.key === 'STUDENT' && pathname === ROUTES.schedule
-
   const isActive = (href?: string) => {
     if (!href || href === '#') return false
     if (href === '/dashboard') return pathname === '/dashboard'
@@ -59,7 +57,7 @@ export default function Sidebar({
           { title: 'Học vụ', items: MENU_STUDENT_ACADEMIC },
         ]
 
-  const sidebarWidth = isCollapsed ? 'w-64 md:w-[80px]' : 'w-64'
+  const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64 md:w-[221px]'
 
   return (
     <>
@@ -74,13 +72,13 @@ export default function Sidebar({
         id="dashboard-navigation"
         aria-label="Điều hướng cổng đào tạo"
         onKeyDown={event => { if (event.key === 'Escape' && isMobileOpen) closeMobile() }}
-        className={`flex flex-col h-[100dvh] py-4 gap-2 bg-surface fixed left-0 border-r border-outline-variant z-50 motion-safe:transition-transform duration-200 ease-in-out ${sidebarWidth} ${
+        className={`flex flex-col h-[100dvh] py-4 gap-2 bg-surface fixed left-0 top-0 border-r border-outline-variant z-50 motion-safe:transition-transform duration-200 ease-in-out md:static md:z-auto md:my-4 md:h-auto md:max-h-[calc(100%-32px)] md:shrink-0 md:self-start md:rounded-[14px] md:border md:bg-[#f7f9f7] md:py-3 md:dark:bg-[#111822] ${sidebarWidth} ${
           isMobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full md:visible md:translate-x-0'
         }`}
       >
         {/* Brand + Collapse button */}
-        <div className={`px-4 mb-2 flex items-center justify-between ${isCollapsed ? 'md:justify-center' : ''}`}>
-          <Link href="/" className="flex items-center" aria-label="TQ Academy, trang chủ">
+        <div className={`px-4 mb-2 flex items-center justify-between md:-mb-2 md:justify-end ${isCollapsed ? 'md:hidden' : ''}`}>
+          <Link href="/" className="flex items-center md:hidden" aria-label="TQ Academy, trang chủ">
             {isCollapsed && (
               <div className="hidden size-9 items-center justify-center rounded-md border border-outline-variant bg-primary-container text-sm font-semibold text-on-primary-container md:flex">
                 TQ
@@ -123,11 +121,11 @@ export default function Sidebar({
         )}
 
         {/* Role-scoped Navigation */}
-        <div className="flex-1 overflow-y-auto px-2 flex flex-col gap-1 hide-scrollbar">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 flex flex-col gap-1 hide-scrollbar">
           {sections.map((section, sectionIdx) => (
             <div key={section.title} className={sectionIdx > 0 ? 'mt-5' : 'mt-1'}>
                 <div className={`mb-2 px-3 ${isCollapsed ? 'md:hidden' : ''}`}>
-                  <span className="text-xs font-medium text-on-surface-variant">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-on-surface-variant">
                     {section.title}
                   </span>
                 </div>
@@ -142,11 +140,11 @@ export default function Sidebar({
                       aria-label={isCollapsed ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
                       onClick={closeMobile}
-                      className={`grid min-h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-3 rounded-lg px-3.5 py-2 text-left text-[13.5px] transition-colors md:min-h-9 ${isCollapsed ? 'md:grid-cols-1 md:justify-items-center' : ''} ${active
-                        ? 'bg-[#EAF3FD] dark:bg-[#143560] font-bold text-[#3385F0] dark:text-[#7DB1F5]'
+                      className={`grid min-h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-3 rounded-[7px] px-3 py-2 text-left text-[13px] transition-colors md:min-h-9 md:grid-cols-1 ${isCollapsed ? 'md:justify-items-center' : ''} ${active
+                        ? 'bg-[#eaf3fb] dark:bg-[#143560] font-semibold text-[#0872b6] dark:text-[#7DB1F5]'
                         : 'font-medium text-[#4D595E] dark:text-slate-400 hover:bg-[#EBF2F5] dark:hover:bg-[#172130] hover:text-[#1B2124] dark:hover:text-white'}`}
                     >
-                      <div className="w-6 h-6 flex items-center justify-center justify-self-center shrink-0">
+                      <div className={`w-6 h-6 flex items-center justify-center justify-self-center shrink-0 ${isCollapsed ? '' : 'md:hidden'}`}>
                         <span
                           className="material-symbols-outlined text-[20px]"
                           style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
@@ -164,28 +162,6 @@ export default function Sidebar({
             </div>
           ))}
         </div>
-
-        {/* Aurora Bottom Mascot Academy Support Card */}
-        {!isCollapsed && !isStudentSchedule && (
-          <div data-promo className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
-            <p className="text-xs font-bold text-[#1B2124] dark:text-white">Lịch học &amp; Học liệu</p>
-            <img
-              src="/images/aurora/5.webp"
-              alt=""
-              className="mx-auto h-14 w-auto object-contain"
-            />
-            <p className="text-[11px] text-[#4D595E] dark:text-slate-300 leading-snug">
-              Nhắc ca học tự động qua Gmail &amp; lưu trữ video 24/7
-            </p>
-            <Link
-              href="/documents"
-              className="block w-full rounded-lg bg-[#1B2124] hover:bg-[#262D30] py-1.5 text-xs font-bold text-white no-underline transition-colors"
-              style={{ color: '#FFFFFF' }}
-            >
-              Mở Kho Tài Liệu
-            </Link>
-          </div>
-        )}
 
         {/* Footer Items */}
         <div className="mt-auto px-2 pt-3 pb-2 border-t border-outline-variant/30 flex flex-col gap-1">

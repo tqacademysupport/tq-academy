@@ -64,7 +64,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   }, [])
 
       return (
-        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 md:px-7">
+        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 md:px-[max(24px,calc((100vw-1272px)/2))]">
           <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
             {pathname !== '/dashboard' && (
               <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
@@ -74,6 +74,10 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             <button type="button" aria-label="Mở thanh điều hướng" aria-controls="dashboard-navigation" aria-expanded={menuOpen} onClick={onMenuClick} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
               <span className="material-symbols-outlined">menu</span>
             </button>
+
+            <Link href="/" aria-label="TQ Academy, trang chủ" className="hidden shrink-0 whitespace-nowrap text-xl font-extrabold tracking-tight md:block md:w-[199px]">
+              <span className="text-[#f05a28]">TQ</span> <span className="text-[#0872b6] dark:text-[#7DB1F5]">Academy</span>
+            </Link>
 
             {/* Aurora Pill Search Bar */}
             <form
