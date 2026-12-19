@@ -116,27 +116,132 @@ model Order {
   costPrice   Float    @default(0)
   profit      Float    @default(0)
   customData  String? // JSON string for custom fields like comments, reaction type
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  items       OrderItem[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([apiProvider, apiOrderId])
 }
 
+model OrderItem {
+  id             String   @id @default(uuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  courseId       String
+  classId        String?
+  unitPrice      Float    @default(0)
+  discountAmount Float    @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([orderId])
+  @@index([courseId])
+  @@index([classId])
+}
+
 model Transaction {
-  id        String   @id // Custom ID format like #TRX-1234
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  type      String // Cá»˜NG TIá»€N, TRá»ª TIá»€N, HOÃ€N TIá»€N
-  amount    String // e.g., "+5.000.000 â‚«"
-  balance   String // e.g., "5.000.000 â‚«"
-  desc      String
-  typeClass String // styling classes
-  createdAt DateTime @default(now())
+  id           String    @id // Custom ID format like #TRX-1234
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  type         String // Cá»˜NG TIá»€N, TRá»ª TIá»€N, HOÃ€N TIá»€N
+  amount       String // e.g., "+5.000.000 â‚«"
+  balance      String // e.g., "5.000.000 â‚«"
+  desc         String
+  typeClass    String // styling classes
+  provider     String? // PAYOS | SEPAY | MANUAL
+  externalTxId String?   @unique
+  orderId      String?
+  verifiedAt   DateTime?
+  createdAt    DateTime  @default(now())
 
   @@index([userId, createdAt])
   @@index([type, createdAt])
+  @@index([orderId])
+}
+
+model Assignment {
+  id            String       @id @default(uuid())
+  courseId      String
+  classId       String?
+  title         String
+  description   String?
+  attachmentUrl String?
+  dueAt         DateTime?
+  maxScore      Float        @default(10)
+  status        String       @default("PUBLISHED")
+  createdById   String?
+  submissions   Submission[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([courseId, dueAt])
+  @@index([classId, dueAt])
+}
+
+model Submission {
+  id           String     @id @default(uuid())
+  assignmentId String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId    String
+  content      String?
+  fileUrl      String?
+  status       String     @default("SUBMITTED") // SUBMITTED | GRADED | RETURNED
+  score        Float?
+  feedback     String?
+  gradedById   String?
+  gradedAt     DateTime?
+  submittedAt  DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId, submittedAt])
+  @@index([status])
+}
+
+model DiscussionThread {
+  id         String            @id @default(uuid())
+  courseId   String
+  classId    String?
+  lessonId   String?
+  authorId   String
+  title      String
+  content    String
+  isPinned   Boolean           @default(false)
+  isResolved Boolean           @default(false)
+  replies    DiscussionReply[]
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([courseId, createdAt])
+  @@index([classId, createdAt])
+  @@index([lessonId])
+}
+
+model DiscussionReply {
+  id        String           @id @default(uuid())
+  threadId  String
+  thread    DiscussionThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  authorId  String
+  content   String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([threadId, createdAt])
+}
+
+model CourseReview {
+  id        String   @id @default(uuid())
+  courseId  String
+  userId    String
+  rating    Int
+  comment   String?
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId, userId])
+  @@index([courseId, isVisible, createdAt])
 }
 
 model CourseCategory {
