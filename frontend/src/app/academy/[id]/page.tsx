@@ -55,7 +55,7 @@ export default function CourseDetailPage() {
   const students = course?.realStudentCount ?? 0
 
   return (
-    <div className="furniro-public min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <TopNavbar />
       <main className="tqs tqs-container flex-1">
         <p className="tqs-crumbs">

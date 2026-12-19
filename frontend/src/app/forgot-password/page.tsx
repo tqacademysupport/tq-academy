@@ -1,6 +1,7 @@
 "use client";
 import { useState } from 'react';
 import Link from 'next/link';
+import '@/components/store/store.css';
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile';
 
 export default function ForgotPasswordPage() {
@@ -47,7 +48,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
+    <div className="tqs-auth min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
       <div className="academy-auth-panel">
         <div className="text-center mb-8">
           <Link href="/" className="inline-block mb-4">

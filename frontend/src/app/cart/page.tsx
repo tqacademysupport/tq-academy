@@ -24,7 +24,7 @@ export default function CartPage() {
   )
 
   return (
-    <div className="furniro-public min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <TopNavbar />
       <main className="tqs tqs-container flex-1">
         <div className="tqs-section-head">

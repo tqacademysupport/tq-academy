@@ -6,8 +6,7 @@ import withReactContent from 'sweetalert2-react-content'
 
 const MySwal = withReactContent(Swal)
 
-const fieldClass =
-  'block w-full rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50/70 dark:bg-[#0D1522] px-4 text-sm text-[#0F2942] dark:text-white transition-colors placeholder:text-slate-400 focus:border-[#102A4C] focus:bg-white dark:focus:bg-[#131C2B] focus:outline-none'
+const fieldClass = 'tqs-field block w-full'
 
 export default function ContactForm() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -62,7 +61,7 @@ export default function ContactForm() {
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label htmlFor="name" className="mb-1.5 block text-xs font-bold text-[#0F2942] dark:text-slate-200">
+          <label htmlFor="name" className="mb-1.5 block text-xs font-bold">
             Họ và tên của bạn *
           </label>
           <input
@@ -71,12 +70,12 @@ export default function ContactForm() {
             name="name"
             required
             placeholder="Nguyễn Văn A"
-            className={`${fieldClass} h-11`}
+            className={`${fieldClass}`}
           />
         </div>
 
         <div>
-          <label htmlFor="phone" className="mb-1.5 block text-xs font-bold text-[#0F2942] dark:text-slate-200">
+          <label htmlFor="phone" className="mb-1.5 block text-xs font-bold">
             Số điện thoại
           </label>
           <input
@@ -84,14 +83,14 @@ export default function ContactForm() {
             id="phone"
             name="phone"
             placeholder="0912 345 678"
-            className={`${fieldClass} h-11`}
+            className={`${fieldClass}`}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label htmlFor="email" className="mb-1.5 block text-xs font-bold text-[#0F2942] dark:text-slate-200">
+          <label htmlFor="email" className="mb-1.5 block text-xs font-bold">
             Địa chỉ Email *
           </label>
           <input
@@ -100,18 +99,18 @@ export default function ContactForm() {
             name="email"
             required
             placeholder="hocvien@gmail.com"
-            className={`${fieldClass} h-11`}
+            className={`${fieldClass}`}
           />
         </div>
 
         <div>
-          <label htmlFor="subject" className="mb-1.5 block text-xs font-bold text-[#0F2942] dark:text-slate-200">
+          <label htmlFor="subject" className="mb-1.5 block text-xs font-bold">
             Chủ đề cần hỗ trợ
           </label>
           <select
             id="subject"
             name="subject"
-            className={`${fieldClass} h-11 cursor-pointer`}
+            className={`${fieldClass} cursor-pointer`}
           >
             <option value="Tư vấn lộ trình & xếp lớp">Tư vấn lộ trình &amp; xếp lớp</option>
             <option value="Lịch khai giảng & ca học Live">Lịch khai giảng &amp; ca học Live</option>
@@ -122,7 +121,7 @@ export default function ContactForm() {
       </div>
 
       <div>
-        <label htmlFor="message" className="mb-1.5 block text-xs font-bold text-[#0F2942] dark:text-slate-200">
+        <label htmlFor="message" className="mb-1.5 block text-xs font-bold">
           Nội dung lời nhắn *
         </label>
         <textarea
@@ -131,7 +130,7 @@ export default function ContactForm() {
           required
           rows={4}
           placeholder="Mình muốn hỏi về lịch học lớp thực chiến..."
-          className={`${fieldClass} py-3 resize-y`}
+          className={`${fieldClass} resize-y`}
         />
       </div>
 
@@ -139,8 +138,7 @@ export default function ContactForm() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="furniro-btn-gold h-11 w-full sm:w-52 px-6 text-sm font-semibold disabled:opacity-50"
-          style={{ color: '#FFFFFF' }}
+          className="tqs-btn green w-full sm:w-52 disabled:opacity-50"
         >
           <span>{isSubmitting ? 'Đang gửi...' : 'Gửi yêu cầu hỗ trợ'}</span>
           {!isSubmitting && (

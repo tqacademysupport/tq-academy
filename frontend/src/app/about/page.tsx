@@ -68,7 +68,7 @@ export default function AboutPage() {
   if (loading) return <div className="min-h-screen bg-background flex items-center justify-center">Loading...</div>;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col font-sans relative">
+    <div className="min-h-screen flex flex-col relative">
       <TopNavbar />
 
       {isAdmin && (
@@ -92,22 +92,21 @@ export default function AboutPage() {
         </div>
       )}
 
-      <main className={`flex-grow pt-24 pb-16 transition-all ${isEditing ? 'border-4 border-dashed border-primary/50' : ''}`}>
+      <main className={`tqs tqs-container flex-1 ${isEditing ? 'border-4 border-dashed border-primary/50' : ''}`}>
         
         {/* Hero Section */}
-        <section className="relative px-6 py-20 overflow-hidden text-center group">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-primary/10 rounded-full blur-[100px] pointer-events-none"></div>
+        <section className="tqs-hero !block text-center">
           
-          <div className="relative z-10 max-w-4xl mx-auto">
+          <div className="max-w-3xl mx-auto">
             <h1 
-              className={`text-4xl md:text-6xl font-black text-on-surface mb-6 tracking-tight ${editClass}`}
+              className={editClass}
               contentEditable={isEditing}
               suppressContentEditableWarning
               onBlur={e => setData({...data, hero: {...data.hero, title: e.currentTarget.textContent}})}
             >{data.hero.title}</h1>
             
             <p 
-              className={`text-lg md:text-xl text-on-surface-variant max-w-2xl mx-auto leading-relaxed ${editClass}`}
+              className={`mx-auto ${editClass}`}
               contentEditable={isEditing}
               suppressContentEditableWarning
               onBlur={e => setData({...data, hero: {...data.hero, desc: e.currentTarget.textContent}})}
@@ -116,38 +115,32 @@ export default function AboutPage() {
         </section>
 
         {/* Mission/Vision Section */}
-        <section className="px-6 py-12">
-          <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className={`bg-surface border border-outline-variant/30 backdrop-blur-xl p-8 rounded-2xl relative overflow-hidden transition-all duration-300 hover:bg-surface-variant/30 ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
-              <div className="w-14 h-14 rounded-xl bg-primary/20 flex items-center justify-center mb-6 text-primary border border-primary/30">
-                <span className="material-symbols-outlined text-3xl">visibility</span>
-              </div>
+        <section className="tqs-section">
+          <div className="tqs-duo">
+            <div className={`tqs-buy ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
               <h2 
-                className={`text-2xl font-bold text-on-surface mb-4 ${editClass}`}
+                className={`mb-3 ${editClass}`}
                 contentEditable={isEditing}
                 suppressContentEditableWarning
                 onBlur={e => setData({...data, vision: {...data.vision, title: e.currentTarget.textContent}})}
               >{data.vision.title}</h2>
               <p 
-                className={`text-base text-on-surface-variant leading-relaxed ${editClass}`}
+                className={`tqs-muted ${editClass}`}
                 contentEditable={isEditing}
                 suppressContentEditableWarning
                 onBlur={e => setData({...data, vision: {...data.vision, desc: e.currentTarget.textContent}})}
               >{data.vision.desc}</p>
             </div>
 
-            <div className={`bg-surface border border-outline-variant/30 backdrop-blur-xl p-8 rounded-2xl relative overflow-hidden transition-all duration-300 hover:bg-surface-variant/30 ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
-              <div className="w-14 h-14 rounded-xl bg-secondary/20 flex items-center justify-center mb-6 text-secondary border border-secondary/30">
-                <span className="material-symbols-outlined text-3xl">rocket_launch</span>
-              </div>
+            <div className={`tqs-buy ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
               <h2 
-                className={`text-2xl font-bold text-on-surface mb-4 ${editClass}`}
+                className={`mb-3 ${editClass}`}
                 contentEditable={isEditing}
                 suppressContentEditableWarning
                 onBlur={e => setData({...data, mission: {...data.mission, title: e.currentTarget.textContent}})}
               >{data.mission.title}</h2>
               <p 
-                className={`text-base text-on-surface-variant leading-relaxed ${editClass}`}
+                className={`tqs-muted ${editClass}`}
                 contentEditable={isEditing}
                 suppressContentEditableWarning
                 onBlur={e => setData({...data, mission: {...data.mission, desc: e.currentTarget.textContent}})}
@@ -157,8 +150,8 @@ export default function AboutPage() {
         </section>
 
         {/* Stats Strip */}
-        <section className={`px-6 py-16 bg-surface/50 border-y border-outline-variant/30 relative overflow-hidden ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
-          <div className="max-w-5xl mx-auto relative z-10 flex flex-wrap justify-center gap-8">
+        <section className={`tqs-section tqs-buy ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
+          <div className="flex flex-wrap justify-center gap-8">
             {data.stats.map((stat: any, index: number) => (
               <div key={index} className="text-center relative group min-w-[150px]">
                 {isEditing && (
@@ -175,7 +168,7 @@ export default function AboutPage() {
                   </button>
                 )}
                 <div 
-                  className={`text-4xl md:text-5xl font-bold text-cyan-400 mb-2 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)] ${editClass}`}
+                  className={`text-3xl font-bold mb-2 ${editClass}`}
                   contentEditable={isEditing}
                   suppressContentEditableWarning
                   onBlur={e => {
@@ -211,17 +204,17 @@ export default function AboutPage() {
         </section>
 
         {/* Team Section */}
-        <section className={`px-6 py-24 ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
+        <section className={`tqs-section ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
           <div className="max-w-5xl mx-auto">
-            <div className="text-center mb-16">
+            <div className="text-center mb-8">
               <h2 
-                className={`text-3xl md:text-5xl font-bold text-on-surface mb-4 tracking-tight inline-block ${editClass}`}
+                className={`mb-3 inline-block ${editClass}`}
                 contentEditable={isEditing}
                 suppressContentEditableWarning
                 onBlur={e => setData({...data, teamTitle: e.currentTarget.textContent})}
               >{data.teamTitle}</h2>
               <p 
-                className={`text-lg text-on-surface-variant max-w-2xl mx-auto ${editClass}`}
+                className={`tqs-muted max-w-2xl mx-auto ${editClass}`}
                 contentEditable={isEditing}
                 suppressContentEditableWarning
                 onBlur={e => setData({...data, teamDesc: e.currentTarget.textContent})}
@@ -230,7 +223,7 @@ export default function AboutPage() {
 
             <div className="flex flex-wrap justify-center gap-6">
               {data.team.map((member: any, index: number) => (
-                <div key={index} className="bg-surface border border-outline-variant/30 backdrop-blur-xl p-6 rounded-2xl text-center group transition-all duration-300 hover:bg-surface-variant/30 hover:-translate-y-2 relative w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.2rem)] min-w-[200px]">
+                <div key={index} className="tqs-person text-center group relative w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.2rem)] min-w-[200px]">
                   {isEditing && (
                     <button 
                       onClick={() => {

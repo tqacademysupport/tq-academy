@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import '@/components/store/store.css'
 import Image from 'next/image'
 import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole, UserRole } from '@/context/RoleContext'
@@ -245,9 +246,9 @@ export default function LoginPage() {
   const fillTestCredentials = (testEmail: string) => { setEmail(testEmail); setPassword('123') }
 
   return (
-    <main className="academy-dashboard-shell min-h-[100dvh] bg-white dark:bg-[#0B1017] text-[#1B2124] dark:text-slate-100 grid md:grid-cols-12">
+    <main className="academy-dashboard-shell min-h-[100dvh] bg-white dark:bg-[#0B1017] text-[#192c3d] dark:text-slate-100 grid md:grid-cols-12">
       {/* Left Aurora Split Panel: Top-left Logo + Centered Pastel Illustration */}
-      <aside className="hidden md:flex md:col-span-6 flex-col justify-between border-r border-[#DBE6EB] dark:border-white/10 bg-[#F7FAFC] dark:bg-[#111822] p-8 lg:p-12">
+      <aside className="hidden md:flex md:col-span-6 flex-col justify-between border-r border-[#e4eae8] dark:border-white/10 bg-[#edf4ef] dark:bg-[#111822] p-8 lg:p-12">
         <div className="flex items-center justify-between">
           <Link href="/" aria-label="TQ Academy, trang chủ" className="inline-flex items-center">
             <Image
@@ -261,53 +262,34 @@ export default function LoginPage() {
           </Link>
           <Link
             href="/academy"
-            className="text-xs font-semibold text-[#4D595E] dark:text-slate-300 hover:text-[#3385F0] no-underline"
+            className="text-xs font-semibold text-[#5f707c] dark:text-slate-300 hover:text-[#225e4d] no-underline"
           >
             ← Xem chương trình học
           </Link>
         </div>
 
         <div className="my-auto py-6 flex flex-col items-center text-center max-w-sm mx-auto">
-          <img
-            src="/images/aurora/3.webp"
-            alt="Minh họa cộng đồng học tập TQ Academy"
-            className="w-full max-w-[300px] h-auto object-contain mb-6"
-          />
-          <h2 className="text-xl lg:text-2xl font-bold text-[#1B2124] dark:text-white leading-snug">
+          <div className="tqs w-full mb-6" aria-hidden="true">
+            <div className="tqs-art">
+              <div className="tqs-orbit" />
+              <div className="tqs-art-card text-left">
+                <span className="tqs-pill">TQ ACADEMY</span>
+                <strong>Tri thức vững vàng.<br />Tự tin tiến bước.</strong>
+                <div className="tqs-art-bars"><span /><span /><span /><span /></div>
+              </div>
+              <div className="tqs-art-note">✦ Mỗi ngày, một bước tiến</div>
+            </div>
+          </div>
+          <h2 className="text-xl lg:text-2xl font-bold text-[#192c3d] dark:text-white leading-snug">
             {settings?.login_title1 || t.title1} {settings?.login_title2 || t.title2}
           </h2>
-          <p className="mt-2 text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 leading-relaxed">
+          <p className="mt-2 text-xs sm:text-sm text-[#5f707c] dark:text-slate-400 leading-relaxed">
             {settings?.login_subtitle || t.subtitle}
           </p>
 
-          {/* Render Admin-configurable Login Features */}
-          {(() => {
-            let features: any[] = []
-            try {
-              if (settings?.login_features_list) {
-                features = JSON.parse(settings.login_features_list)
-              }
-            } catch {}
-            if (!Array.isArray(features) || features.length === 0) return null
-            return (
-              <div className="mt-5 w-full space-y-2 text-left border-t border-[#DBE6EB] dark:border-white/10 pt-4">
-                {features.slice(0, 3).map((f: any, idx: number) => (
-                  <div key={idx} className="flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-[17px] text-[#3385F0] mt-0.5 shrink-0">
-                      {f.icon || 'check_circle'}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#1B2124] dark:text-white truncate">{f.title}</p>
-                      {f.desc && <p className="text-[11px] text-[#4D595E] dark:text-slate-400 line-clamp-1">{f.desc}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )
-          })()}
         </div>
 
-        <div className="flex items-center justify-between text-xs text-[#77878F]">
+        <div className="flex items-center justify-between text-xs text-[#5f707c]">
           <span>Cổng Học viên &amp; Giảng viên</span>
           <span>© 2026 TQ Academy</span>
         </div>
@@ -326,14 +308,14 @@ export default function LoginPage() {
               className="h-7 w-auto object-contain dark:rounded dark:bg-white dark:px-2"
             />
           </Link>
-          <div className="ms-auto flex items-center gap-1 rounded-full bg-[#EBF2F5] dark:bg-[#172130] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
+          <div className="ms-auto flex items-center gap-1 rounded-full bg-[#edf4ef] dark:bg-[#172130] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button
               type="button"
               aria-pressed={lang === 'vi'}
               onClick={() => setLang('vi')}
               style={lang === 'vi' ? { color: '#FFFFFF' } : undefined}
               className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                lang === 'vi' ? 'bg-[#3385F0] text-white' : 'text-[#4D595E] dark:text-slate-300'
+                lang === 'vi' ? 'bg-[#225e4d] text-white' : 'text-[#5f707c] dark:text-slate-300'
               }`}
             >
               VI
@@ -344,7 +326,7 @@ export default function LoginPage() {
               onClick={() => setLang('en')}
               style={lang === 'en' ? { color: '#FFFFFF' } : undefined}
               className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                lang === 'en' ? 'bg-[#3385F0] text-white' : 'text-[#4D595E] dark:text-slate-300'
+                lang === 'en' ? 'bg-[#225e4d] text-white' : 'text-[#5f707c] dark:text-slate-300'
               }`}
             >
               EN
@@ -354,11 +336,11 @@ export default function LoginPage() {
 
         <div className="my-auto py-6 w-full max-w-[24.5rem] mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 mb-5">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#192c3d] dark:text-white">
               {isEmailVerification ? 'Xác thực Email' : is2FA ? 'Xác thực 2 bước' : isLogin ? t.login : t.register}
             </h1>
             {!(isEmailVerification || is2FA) && (
-              <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">
+              <p className="text-xs sm:text-sm text-[#5f707c] dark:text-slate-400">
                 {isLogin ? t.no_account : t.has_account}
                 <button
                   type="button"
@@ -366,14 +348,14 @@ export default function LoginPage() {
                     setIsLogin(!isLogin)
                     setErrorMsg('')
                   }}
-                  className="text-[#3385F0] font-semibold hover:underline ml-1"
+                  className="text-[#225e4d] dark:text-[#7cc4a6] font-semibold hover:underline ml-1"
                 >
                   {isLogin ? t.register_now : t.login_now}
                 </button>
               </p>
             )}
           </div>
-          <p className="text-sm text-[#4D595E] dark:text-slate-400 mb-6 -mt-4">
+          <p className="text-sm text-[#5f707c] dark:text-slate-400 mb-6 -mt-4">
             {isEmailVerification
               ? 'Vui lòng nhập mã 6 số được gửi tới email của bạn.'
               : is2FA
@@ -396,12 +378,12 @@ export default function LoginPage() {
 
             {isEmailVerification ? (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#4D595E] dark:text-slate-300" htmlFor="emailcode">
+                <label className="text-xs font-semibold text-[#5f707c] dark:text-slate-300" htmlFor="emailcode">
                   Mã Xác Thực Email
                 </label>
                 <input
                   autoFocus
-                  className="w-full bg-[#F7FAFC] dark:bg-[#111822] border border-[#C3D3DB] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
+                  className="w-full bg-[#f7f9f7] dark:bg-[#111822] border border-[#d5dfdc] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#192c3d] dark:text-white focus:border-[#225e4d] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
                   id="emailcode"
                   placeholder="000000"
                   type="text"
@@ -412,12 +394,12 @@ export default function LoginPage() {
               </div>
             ) : is2FA ? (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#4D595E] dark:text-slate-300" htmlFor="code">
+                <label className="text-xs font-semibold text-[#5f707c] dark:text-slate-300" htmlFor="code">
                   Mã Authenticator
                 </label>
                 <input
                   autoFocus
-                  className="w-full bg-[#F7FAFC] dark:bg-[#111822] border border-[#C3D3DB] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#1B2124] dark:text-white focus:border-[#3385F0] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
+                  className="w-full bg-[#f7f9f7] dark:bg-[#111822] border border-[#d5dfdc] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#192c3d] dark:text-white focus:border-[#225e4d] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
                   id="code"
                   placeholder="000000"
                   type="text"
@@ -430,11 +412,11 @@ export default function LoginPage() {
               <>
                 {!isLogin && (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#4D595E] dark:text-slate-300" htmlFor="name">
+                    <label className="text-xs font-semibold text-[#5f707c] dark:text-slate-300" htmlFor="name">
                       {t.name}
                     </label>
                     <input
-                      className="w-full bg-[#F7FAFC] dark:bg-[#111822] border border-[#C3D3DB] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#1B2124] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#3385F0] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                      className="w-full bg-[#f7f9f7] dark:bg-[#111822] border border-[#d5dfdc] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#192c3d] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#225e4d] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                       id="name"
                       placeholder={t.name_ph}
                       type="text"
@@ -445,11 +427,11 @@ export default function LoginPage() {
                 )}
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#4D595E] dark:text-slate-300" htmlFor="email">
+                  <label className="text-xs font-semibold text-[#5f707c] dark:text-slate-300" htmlFor="email">
                     {t.email}
                   </label>
                   <input
-                    className="w-full bg-[#F7FAFC] dark:bg-[#111822] border border-[#C3D3DB] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#1B2124] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#3385F0] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                    className="w-full bg-[#f7f9f7] dark:bg-[#111822] border border-[#d5dfdc] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#192c3d] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#225e4d] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                     id="email"
                     placeholder={t.email_ph}
                     type="email"
@@ -460,18 +442,18 @@ export default function LoginPage() {
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[#4D595E] dark:text-slate-300" htmlFor="password">
+                    <label className="text-xs font-semibold text-[#5f707c] dark:text-slate-300" htmlFor="password">
                       {t.password}
                     </label>
                     {isLogin && (
-                      <Link className="text-xs font-semibold text-[#3385F0] hover:underline" href="/forgot-password">
+                      <Link className="text-xs font-semibold text-[#225e4d] dark:text-[#7cc4a6] hover:underline" href="/forgot-password">
                         {t.forgot_pw}
                       </Link>
                     )}
                   </div>
                   <div className="relative">
                     <input
-                      className="w-full bg-[#F7FAFC] dark:bg-[#111822] border border-[#C3D3DB] dark:border-white/15 rounded-xl h-12 pl-4 pr-11 text-sm text-[#1B2124] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#3385F0] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                      className="w-full bg-[#f7f9f7] dark:bg-[#111822] border border-[#d5dfdc] dark:border-white/15 rounded-xl h-12 pl-4 pr-11 text-sm text-[#192c3d] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#225e4d] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                       id="password"
                       placeholder="••••••••"
                       type={showPassword ? 'text' : 'password'}
@@ -490,7 +472,7 @@ export default function LoginPage() {
                           ? 'Hide password'
                           : 'Show password'
                       }
-                      className="absolute inset-y-0 right-1 grid w-10 place-items-center text-[#77878F] hover:text-[#1B2124] dark:hover:text-white"
+                      className="absolute inset-y-0 right-1 grid w-10 place-items-center text-[#5f707c] hover:text-[#192c3d] dark:hover:text-white"
                     >
                       <span className="material-symbols-outlined text-[18px]">
                         {showPassword ? 'visibility_off' : 'visibility'}
@@ -514,7 +496,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submittingCredentials || (!(isEmailVerification || is2FA) && !challenge.ready)}
-              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#3385F0] hover:bg-[#2B71CC] px-4 text-sm font-bold text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#225e4d] hover:bg-[#1a4a3d] px-4 text-sm font-bold text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ color: '#FFFFFF' }}
             >
               {isEmailVerification || is2FA ? 'Xác thực' : isLogin ? t.continue : t.create}
@@ -530,7 +512,7 @@ export default function LoginPage() {
                   setEmailCode('')
                   setTwoFactorCode('')
                 }}
-                className="w-full text-center text-sm text-[#4D595E] hover:text-[#1B2124] mt-2"
+                className="w-full text-center text-sm text-[#5f707c] hover:text-[#192c3d] mt-2"
               >
                 Quay lại
               </button>
@@ -538,8 +520,8 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <div className="text-center text-xs text-[#77878F]">
-          <Link href="/contact" className="hover:text-[#3385F0] no-underline">
+        <div className="text-center text-xs text-[#5f707c]">
+          <Link href="/contact" className="hover:text-[#225e4d] no-underline">
             Gặp khó khăn khi đăng nhập? Liên hệ Văn phòng Học vụ
           </Link>
         </div>

@@ -3,6 +3,7 @@ import { useState, Suspense } from 'react';
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import '@/components/store/store.css';
 
 
 function ResetPasswordForm() {
@@ -130,7 +131,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
+    <div className="tqs-auth min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
       <div className="academy-auth-panel">
         <div className="text-center mb-8">
           <Link href="/" className="inline-block mb-4">

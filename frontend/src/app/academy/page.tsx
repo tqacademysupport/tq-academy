@@ -170,7 +170,7 @@ export default function AcademyPage() {
   );
 
   return (
-    <div className="furniro-public min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Suspense fallback={null}>
         <AcademyQuerySync onSearch={handleSearchQuery} />
       </Suspense>

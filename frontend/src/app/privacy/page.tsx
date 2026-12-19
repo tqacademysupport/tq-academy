@@ -26,23 +26,15 @@ export default async function PrivacyPage() {
   }
 
   return (
-    <>
+    <div className="min-h-screen flex flex-col">
       <TopNavbar />
-      <main className="min-h-screen bg-background relative overflow-hidden">
-        <div className="mesh-bg absolute inset-0 opacity-30 pointer-events-none"></div>
-
-        <div className="max-w-3xl mx-auto px-4 py-32 relative z-10">
-          <div className="bg-surface border border-outline-variant/30 backdrop-blur-xl p-8 md:p-12 rounded-2xl">
-            <h1 className="academy-page-title text-on-surface mb-4">{title}</h1>
-            
-            <div 
-              className="text-base text-on-surface-variant leading-relaxed custom-html-content"
-              dangerouslySetInnerHTML={{ __html: content }}
-            />
-          </div>
-        </div>
+      <main className="tqs tqs-container flex-1">
+        <article className="tqs-buy tqs-article">
+          <h1>{title}</h1>
+          <div className="custom-html-content" dangerouslySetInnerHTML={{ __html: content }} />
+        </article>
       </main>
       <Footer />
-    </>
+    </div>
   );
 }
