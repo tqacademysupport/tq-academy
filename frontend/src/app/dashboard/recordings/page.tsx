@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
-import { teachableCourses } from '@/lib/teachableCourses'
+import { teachesClass } from '@/lib/courseDelivery'
 
 interface RecordingItem {
   id: string
@@ -37,7 +37,10 @@ export default function RecordingsPage() {
   const { user, role } = useRole()
   const { courses } = useCourses()
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
-  const ownCourses = teachableCourses(courses, role, user?.id)
+  // Giảng viên đăng được cho khóa mình phụ trách, hoặc khóa có lớp mình dạy riêng.
+  const ownCourses = role !== 'INSTRUCTOR'
+    ? courses
+    : courses.filter((c) => (user?.id && c.instructorId === user.id) || c.schedules?.some((s) => teachesClass(s, c, user?.id)))
 
   const [recordings, setRecordings] = useState<RecordingItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -102,6 +105,16 @@ export default function RecordingsPage() {
     }
   }, [])
 
+  const formCourse = courses.find((c) => c.id === courseId)
+  const formClasses = (formCourse?.schedules ?? []).filter(
+    (s) => role !== 'INSTRUCTOR' || teachesClass(s, formCourse!, user?.id)
+  )
+  // Không phụ trách khóa thì máy chủ chỉ cho đăng vào lớp mình dạy.
+  const classRequired = role === 'INSTRUCTOR' && formCourse?.instructorId !== user?.id
+  const formScheduleId = formClasses.some((s) => s.id === scheduleIdParam)
+    ? scheduleIdParam
+    : classRequired && formClasses.length === 1 ? formClasses[0].id : ''
+
   const sessionDateFilter = isStaff ? '' : dateParam
   const filteredRecordings = useMemo(() => recordings.filter((recording) => {
     if (selectedCourseFilter !== 'ALL' && recording.courseId !== selectedCourseFilter) return false
@@ -152,10 +165,7 @@ export default function RecordingsPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           courseId,
-          // Ca học lấy từ URL chỉ gửi khi thuộc đúng khóa đang chọn.
-          scheduleId: courses.find((c) => c.id === courseId)?.schedules?.some((s) => s.id === scheduleIdParam)
-            ? scheduleIdParam
-            : undefined,
+          scheduleId: editing ? undefined : formScheduleId || undefined,
           title,
           sessionDate,
           videoUrl,
@@ -459,7 +469,7 @@ export default function RecordingsPage() {
               {!editing && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Chọn lớp học *
+                    Khóa học *
                   </label>
                   <select
                     value={courseId}
@@ -474,6 +484,28 @@ export default function RecordingsPage() {
                     {ownCourses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {!editing && formCourse && (formClasses.length > 0 || classRequired) && (
+                <div>
+                  <label htmlFor="recording-class" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Lớp học{classRequired ? ' *' : ''}
+                  </label>
+                  <select
+                    id="recording-class"
+                    value={formScheduleId}
+                    onChange={(e) => setScheduleIdParam(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                    required={classRequired}
+                  >
+                    <option value="">{classRequired ? '-- Chọn lớp --' : 'Cả khóa (không gắn lớp)'}</option>
+                    {formClasses.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {[s.name, s.days, s.time].filter(Boolean).join(' · ')}
                       </option>
                     ))}
                   </select>

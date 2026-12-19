@@ -13,6 +13,7 @@ import {
   apiFetch,
   formatDateVi,
 } from '@/components/schedule/types';
+import MyCourseOrders from './MyCourseOrders';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 const MySwal = withReactContent(Swal);
@@ -147,12 +148,14 @@ export default function MyCoursesPage() {
         </p>
       </div>
 
+      <MyCourseOrders />
+
       {myPurchasedCourses.length === 0 ? (
         <div className="bg-surface p-12 rounded-xl border border-outline-variant/50 flex flex-col items-center justify-center text-center">
           <span className="material-symbols-outlined text-6xl text-outline mb-4">school</span>
           <h2 className="text-xl font-bold text-on-surface mb-2">Bạn chưa ghi danh lớp học nào</h2>
           <p className="text-on-surface-variant mb-6 text-sm">
-            Khám phá chương trình đào tạo và đăng ký khóa học phù hợp với mục tiêu của bạn.
+            Khám phá chương trình đào tạo và đặt mua khóa học phù hợp. Khóa học hiện ở đây sau khi được duyệt.
           </p>
           <Link
             href="/dashboard/courses"

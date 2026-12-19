@@ -14,6 +14,7 @@ const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'd
 const migration = join(backend, 'prisma', 'migrations', '20261210094500_schedule_dates_and_attendance', 'migration.sql');
 const academicMigration = join(backend, 'prisma', 'migrations', '20261210103500_academic_portal_v2', 'migration.sql');
 const completionMigration = join(backend, 'prisma', 'migrations', '20261210110000_session_completion', 'migration.sql');
+const p02Migration = join(backend, 'prisma', 'migrations', '20261219120000_class_teacher_delivery_mode', 'migration.sql');
 const directory = await mkdtemp(join(tmpdir(), 'tq-schedule-http-'));
 const database = join(directory, 'schedule.db');
 const mockMail = process.argv.includes('--mock-mail');
@@ -38,7 +39,9 @@ try {
     '        target.executescript(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8-sig"))',
     '    if not target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", ("SessionCompletion",)).fetchone():',
     '        target.executescript(pathlib.Path(sys.argv[5]).read_text(encoding="utf-8-sig"))',
-  ].join('\n'), resolve(source), database, migration, academicMigration, completionMigration], { stdio: 'inherit' });
+    '    if not any(row[1] == "teacherId" for row in target.execute("PRAGMA table_info(Schedule)")):',
+    '        target.executescript(pathlib.Path(sys.argv[6]).read_text(encoding="utf-8-sig"))',
+  ].join('\n'), resolve(source), database, migration, academicMigration, completionMigration, p02Migration], { stdio: 'inherit' });
 
   process.env.VERCEL = '1';
   process.env.NODE_ENV = 'test';

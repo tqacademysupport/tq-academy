@@ -7,6 +7,7 @@ import withReactContent from 'sweetalert2-react-content';
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 import PaginationControls from '@/components/PaginationControls'
+import CourseOrdersTab from './CourseOrdersTab'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
 import { fetchCachedJson, invalidateClientCache } from '@/lib/clientCache'
 
@@ -17,6 +18,8 @@ export default function AdminEnrollmentsPage() {
   const { role, user, isLoading: isRoleLoading } = useRole()
   const canManage = role === 'ADMIN' || role === 'INSTRUCTOR'
   const router = useRouter()
+  const [tab, setTab] = useState<'students' | 'orders'>('students')
+  const showOrders = role === 'ADMIN' && tab === 'orders'
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
   const q = useDebouncedSearch(searchQuery)
@@ -151,10 +154,10 @@ export default function AdminEnrollmentsPage() {
     <div className="w-full space-y-6 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">Danh sách Học viên</h1>
-          <p className="text-on-surface-variant text-sm mt-1">Quản lý học viên và lịch học đã đăng ký.</p>
+          <h1 className="academy-page-title text-on-surface">{showOrders ? 'Đơn đặt mua' : 'Danh sách Học viên'}</h1>
+          <p className="text-on-surface-variant text-sm mt-1">{showOrders ? 'Duyệt đơn để cấp quyền học cho học viên.' : 'Quản lý học viên và lịch học đã đăng ký.'}</p>
         </div>
-        <div className="flex gap-3 relative">
+        {!showOrders && <div className="flex gap-3 relative">
           <div className="relative">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant/70 text-lg">search</span>
             <input 
@@ -172,10 +175,28 @@ export default function AdminEnrollmentsPage() {
             <span className="material-symbols-outlined text-[20px]">person_add</span>
             Thêm học viên
           </button>}
-        </div>
+        </div>}
       </div>
 
-      <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
+      {role === 'ADMIN' && (
+        <div className="flex gap-2 overflow-x-auto border-b border-outline-variant">
+          {([['students', 'Học viên đã ghi danh'], ['orders', 'Đơn đặt mua']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === key}
+              onClick={() => setTab(key)}
+              className={`shrink-0 border-b-2 px-3 py-2 text-sm font-bold ${tab === key ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showOrders && <CourseOrdersTab onApproved={refresh} />}
+
+      {!showOrders && <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
         {loading ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3">
             <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
@@ -261,7 +282,7 @@ export default function AdminEnrollmentsPage() {
           </div>
         )}
         {!error && <PaginationControls result={result} onPageChange={setPage} busy={loading} />}
-      </div>
+      </div>}
 
       {/* Add Modal */}
       {isAddModalOpen && (

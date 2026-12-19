@@ -49,9 +49,7 @@ export interface RoleMeta {
   icon: string
 }
 
-export const CONTACT_TO_ENROLL_LABEL = 'Liên hệ để đăng ký'
-
-// Khóa có giá hiệu lực (salePrice ?? price) > 0 không tự ghi danh được, phải liên hệ.
+// Khóa có giá hiệu lực (salePrice ?? price) > 0 là khóa có phí.
 export function isPaidCourse(course: { salePrice?: number | null; price?: number | null }): boolean {
   return Number(course.salePrice ?? course.price ?? 0) > 0
 }

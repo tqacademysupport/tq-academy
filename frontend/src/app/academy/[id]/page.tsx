@@ -9,7 +9,8 @@ import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseC
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
-import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
+import { canSelfEnroll } from '@/lib/constants'
+import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders'
 import { fetchAllItems } from '@/lib/pagination'
 import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
@@ -55,13 +56,39 @@ export default function CourseDetailPage() {
 
   // Danh sách ngắn cho "Khóa học khác", kèm trạng thái ghi danh của người đang đăng nhập.
   const { courses, purchasedCourseIds, isLoaded } = useCourses({ status: 'active', page: 1, pageSize: 5 })
-  const { user } = useRole()
+  const { user, isLoading: isRoleLoading } = useRole()
+  const myOrders = useMyCourseOrders(user)
   const cart = useCart()
   const current = detail?.key === key ? detail : null
   const course = current?.course
   const related = courses.filter((c) => c.id !== id && publicCourseTitle(c.title)).slice(0, 4)
-  const enrollTarget = `/dashboard/courses?courseId=${encodeURIComponent(id)}`
-  const enrolled = purchasedCourseIds.has(id)
+  const [scheduleId, setScheduleId] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [notice, setNotice] = useState<{ courseId: string; error: boolean; text: string; code?: string } | null>(null)
+  const message = notice?.courseId === id ? notice : null
+  const enrolled = purchasedCourseIds.has(id) || message?.code === 'ALREADY_ENROLLED'
+  const pending = myOrders.pendingCourseIds.has(id) || message?.code === 'ORDER_PENDING'
+  const classes = course ? openSchedules(course) : []
+  const selectedClass = classes.some((s) => s.id === scheduleId) ? scheduleId : ''
+  const canOrder = !user || canSelfEnroll(user.role)
+
+  const placeOrder = async () => {
+    setSubmitting(true)
+    setNotice(null)
+    const result = await createCourseOrder({ courseId: id, scheduleId: selectedClass })
+    if (result.ok) {
+      setNotice({ courseId: id, error: false, text: ORDER_SENT_MESSAGE, code: 'ORDER_PENDING' })
+      cart.remove(id)
+    } else {
+      setNotice({ courseId: id, error: true, text: result.error, code: result.code })
+      if (result.code === 'CLASS_FULL') {
+        setScheduleId('')
+        setAttempt((n) => n + 1)
+      }
+    }
+    await myOrders.reload()
+    setSubmitting(false)
+  }
   const students = course?.realStudentCount ?? 0
 
   return (
@@ -111,21 +138,43 @@ export default function CourseDetailPage() {
             <aside className="tqs-buy">
               <CourseThumb course={course} />
               <CoursePrice course={course} />
-              {!isLoaded ? (
+              {message && (
+                <p role={message.error ? 'alert' : 'status'} className={message.error ? 'tqs-error' : 'tqs-success'}>{message.text}</p>
+              )}
+              {!isLoaded || isRoleLoading || myOrders.loading ? (
                 <p className="tqs-muted" role="status">Đang kiểm tra ghi danh…</p>
               ) : enrolled ? (
                 <Link href="/dashboard/my-courses" className="tqs-btn green">Vào lớp học</Link>
+              ) : pending ? (
+                <>
+                  <button type="button" className="tqs-btn" disabled>Đang chờ duyệt</button>
+                  <Link href={MY_ORDERS_HREF} className="tqs-btn secondary">Xem đơn đặt mua</Link>
+                </>
+              ) : !canOrder ? (
+                <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>
               ) : (
                 <>
-                  {isPaidCourse(course) ? (
-                    <Link href={ROUTES.contact} className="tqs-btn">{CONTACT_TO_ENROLL_LABEL}</Link>
-                  ) : !user || canSelfEnroll(user.role) ? (
-                    <Link href={user ? enrollTarget : `/login?redirect=${encodeURIComponent(enrollTarget)}`} className="tqs-btn">
-                      Đăng ký học
-                    </Link>
-                  ) : (
-                    <p className="tqs-muted">Chỉ tài khoản học viên mới ghi danh được.</p>
+                  {classes.length > 0 && (
+                    <label className="tqs-choice">
+                      Lớp muốn học (không bắt buộc)
+                      <select className="tqs-field" value={selectedClass} onChange={(e) => setScheduleId(e.target.value)}>
+                        <option value="">Để học vụ xếp lớp</option>
+                        {classes.map((s) => (
+                          <option key={s.id} value={s.id}>{[s.name, s.days, s.time].filter(Boolean).join(' · ')}</option>
+                        ))}
+                      </select>
+                    </label>
                   )}
+                  {user ? (
+                    <button type="button" className="tqs-btn" disabled={submitting} onClick={placeOrder}>
+                      {submitting ? 'Đang gửi đơn…' : 'Đặt mua khóa học'}
+                    </button>
+                  ) : (
+                    <Link href={`/login?redirect=${encodeURIComponent(`/academy/${encodeURIComponent(id)}`)}`} className="tqs-btn">
+                      Đặt mua khóa học
+                    </Link>
+                  )}
+                  <p className="tqs-muted">Quản trị viên duyệt đơn rồi cấp quyền học cho bạn.</p>
                   {cart.ids.includes(course.id) ? (
                     <Link href="/cart" className="tqs-btn secondary">Đã có trong giỏ · Xem giỏ</Link>
                   ) : (

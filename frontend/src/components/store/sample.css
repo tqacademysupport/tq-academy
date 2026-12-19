@@ -210,6 +210,8 @@
 .ref.provided-fe .card-body h3{font-size:15px;font-weight:600;line-height:1.5}
 .ref.provided-fe .card-body .instructor{font-size:13px;color:#788293}
 .ref.provided-fe .card-price strong{font-size:18px;color:#111827}
+.ref.provided-fe .course-price-values{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0}
+.ref.provided-fe .course-price-values del{font-size:12px;color:var(--muted)}
 .ref.provided-fe .card-price span{color:var(--accent)}
 .ref.provided-fe .reference-home .upcoming-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
 .ref.provided-fe .reference-home .upcoming-card{padding:0;border:0;border-radius:0;gap:10px}
