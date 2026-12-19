@@ -64,6 +64,9 @@ model User {
   gradedSubmissions       AssignmentSubmission[]      @relation("SubmissionGrader")
   sessionCompletions      SessionCompletion[]
   teachingSchedules       Schedule[]                  @relation("ScheduleTeacher")
+  cartItems               CartItem[]
+  courseOrders            CourseOrder[]
+  voucherRedemptions      VoucherRedemption[]
 
   @@index([role])
   @@index([createdAt])
@@ -174,6 +177,8 @@ model Course {
   chapters       Chapter[]
   lessonItems    Lesson[]
   studyDocuments StudyDocument[]
+  cartItems      CartItem[]
+  orderItems     CourseOrderItem[]
   exams          Exam[]
   announcements  Announcement[]
   createdAt      DateTime        @default(now())
@@ -215,6 +220,8 @@ model Schedule {
   assignments    ClassAssignment[]
   sessionCompletions SessionCompletion[]
   studyDocuments StudyDocument[]
+  cartItems      CartItem[]
+  orderItems     CourseOrderItem[]
 
   @@index([courseId])
   @@index([courseId, status])
@@ -388,6 +395,7 @@ model Enrollment {
   classEnrollment            ClassEnrollment?
   lessonProgress             LessonProgress[]
   sessionCompletions         SessionCompletion[]
+  courseOrderItem            CourseOrderItem?
 
   @@unique([courseId, userId])
   @@index([userId, createdAt])
@@ -449,9 +457,104 @@ model Voucher {
   validFrom     DateTime
   validTo       DateTime
   applicableTo  String   @default("ALL") // 'ALL', 'SERVICES', 'COURSES', or specific IDs
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  isActive      Boolean             @default(true)
+  redemptions   VoucherRedemption[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+}
+
+model CartItem {
+  id         String    @id @default(uuid())
+  userId     String
+  courseId   String
+  scheduleId String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course     Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schedule   Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, courseId])
+  @@index([userId, updatedAt])
+}
+
+model CourseOrder {
+  id                String             @id @default(uuid())
+  orderCode         Int                @unique
+  userId            String
+  status            String             @default("PENDING") // PENDING | PAID | CANCELLED | EXPIRED | FAILED | NEEDS_REVIEW
+  paymentMethod     String             @default("PAYOS")   // PAYOS | MANUAL
+  subtotalVnd       Int
+  discountVnd       Int                @default(0)
+  totalVnd          Int
+  voucherCode       String?
+  idempotencyKey    String?            @unique
+  checkoutUrl       String?
+  qrCode            String?
+  paymentLinkId     String?
+  note              String             @default("")
+  paidAt            DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items             CourseOrderItem[]
+  payments          Payment[]
+  voucherRedemption VoucherRedemption?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model CourseOrderItem {
+  id           String      @id @default(uuid())
+  orderId      String
+  courseId     String
+  scheduleId   String?
+  enrollmentId String?     @unique
+  courseTitle  String
+  scheduleName String?
+  deliveryMode String      @default("LIVE")
+  unitPriceVnd Int
+  createdAt    DateTime    @default(now())
+  order        CourseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  course       Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schedule     Schedule?   @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  enrollment   Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, courseId])
+  @@index([courseId])
+}
+
+model Payment {
+  id            String      @id @default(uuid())
+  orderId       String
+  provider      String      @default("PAYOS")
+  providerTxnId String
+  amountVnd     Int
+  status        String      @default("PENDING") // PENDING | SUCCEEDED | FAILED | REFUNDED
+  rawPayload    String      @default("")
+  paidAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  order         CourseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerTxnId])
+  @@index([orderId, status])
+}
+
+model VoucherRedemption {
+  id          String      @id @default(uuid())
+  voucherId   String
+  userId      String
+  orderId     String      @unique
+  discountVnd Int
+  createdAt   DateTime    @default(now())
+  voucher     Voucher     @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order       CourseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([voucherId, userId])
 }
 
 model Resource {
