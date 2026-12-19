@@ -18,7 +18,7 @@ export default function SubmissionGradeEditor({ assignmentId, userId, initialGra
     setBusy(true); setError(''); setSaved(false)
     try {
       await apiFetch(`/api/admin/assignments/${encodeURIComponent(assignmentId)}/submissions/${encodeURIComponent(userId)}`, {
-        method: 'PUT', body: JSON.stringify({ grade: normalized, feedback })
+        method: 'PUT', body: { grade: normalized, feedback }
       })
       setSaved(true)
       await onSaved()
