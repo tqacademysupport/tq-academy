@@ -577,6 +577,12 @@ function StudentAssignmentsContent() {
                       />
                     </div>
 
+                    {(detailAssignment.mySubmission || detailAssignment.submission)?.status === 'GRADED' && (
+                      <div role="status" className="rounded-xl border p-3 text-sm">
+                        <p>Điểm: {(detailAssignment.mySubmission || detailAssignment.submission)?.grade}/10</p>
+                        <p className="whitespace-pre-wrap">{(detailAssignment.mySubmission || detailAssignment.submission)?.feedback || 'Chưa có nhận xét.'}</p>
+                      </div>
+                    )}
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
                       <button
                         type="button"

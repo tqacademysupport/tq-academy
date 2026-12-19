@@ -1,5 +1,6 @@
 'use client'
 
+import SubmissionGradeEditor from './SubmissionGradeEditor'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AdminScheduleItem,
@@ -1442,6 +1443,12 @@ export default function ClassDetailDrawer({
                                   <span className="material-symbols-outlined text-[14px]">link</span>
                                   {submissionUrl}
                                 </a>
+                              )}
+                              {submittedAt && viewingAssignment && (
+                                <SubmissionGradeEditor key={`${viewingAssignment.id}:${row.userId}`}
+                                  assignmentId={viewingAssignment.id} userId={row.userId}
+                                  initialGrade={row.grade} initialFeedback={row.feedback}
+                                  onSaved={() => loadSubmissions(viewingAssignment)} />
                               )}
                             </div>
                           )
