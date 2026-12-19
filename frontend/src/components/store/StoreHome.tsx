@@ -36,7 +36,7 @@ const BENEFITS: [SampleIconName, string, string][] = [
 
 const FAQS = [
   ['Tôi có thể học theo hình thức nào?', 'Lớp trực tuyến theo ca cố định, kèm video ghi hình và tài liệu. Hình thức cụ thể được ghi trên trang chi tiết từng khóa.'],
-  ['Đăng ký khóa học thế nào?', 'Khóa miễn phí đăng ký ngay bằng tài khoản học viên. Khóa có phí, bạn liên hệ TQ Academy để được ghi danh.'],
+  ['Đăng ký khóa học thế nào?', 'Bạn đăng nhập tài khoản học viên, mở khóa học và bấm Đặt mua khóa học. Quản trị viên duyệt đơn rồi cấp quyền học.'],
   ['Tôi xem lịch học ở đâu?', 'Sau khi đăng nhập, mở mục Học tập để xem lịch học, video buổi học và tài liệu của lớp.'],
 ]
 

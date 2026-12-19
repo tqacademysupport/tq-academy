@@ -1,20 +1,26 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import { formatVnd } from '@/components/store/CourseCard'
 import { useCourses } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
-import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
+import { canSelfEnroll } from '@/lib/constants'
+import { createCourseOrder, MY_ORDERS_HREF, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 export default function CartPage() {
   const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
     useCourses({ status: 'active' })
-  const { user } = useRole()
+  const { user, isLoading: isRoleLoading } = useRole()
   const cart = useCart()
+  const myOrders = useMyCourseOrders(user)
+  const [submitting, setSubmitting] = useState(false)
+  const [results, setResults] = useState<{ id: string; title: string; ok: boolean; text: string }[]>([])
+  const canOrder = !user || canSelfEnroll(user.role)
 
   const loading = !cart.ready || (!courses.length && (coursesLoading || !isLoaded))
   const items = cart.ids.map((id) => ({ id, course: courses.find((c) => c.id === id && c.status === 'active') }))
@@ -22,6 +28,24 @@ export default function CartPage() {
     (sum, item) => sum + (item.course && !purchasedCourseIds.has(item.id) ? Number(item.course.salePrice) || 0 : 0),
     0
   )
+  const orderable = items.filter(({ id, course }) => course && !purchasedCourseIds.has(id) && !myOrders.pendingCourseIds.has(id))
+
+  const sendOrders = async () => {
+    setSubmitting(true)
+    setResults([])
+    for (const { id, course } of orderable) {
+      const result = await createCourseOrder({ courseId: id })
+      if (result.ok) cart.remove(id)
+      setResults((prev) => [...prev, {
+        id,
+        title: publicCourseTitle(course!.title),
+        ok: result.ok,
+        text: result.ok ? ORDER_SENT_MESSAGE : result.error,
+      }])
+    }
+    await myOrders.reload()
+    setSubmitting(false)
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -34,6 +58,23 @@ export default function CartPage() {
           </div>
           <Link href="/academy">Chọn thêm khóa ↗</Link>
         </div>
+        {results.length > 0 && (
+          <div role="status" style={{ marginBottom: 20 }}>
+            <ul className="tqs-rows">
+              {results.map((r) => (
+                <li key={r.id} className="tqs-row">
+                  <div>
+                    <h3>{r.title}</h3>
+                    <p className={r.ok ? 'tqs-success' : 'tqs-error'}>{r.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {results.some((r) => r.ok) && (
+              <div className="tqs-actions"><Link href={MY_ORDERS_HREF} className="tqs-btn secondary">Xem đơn đặt mua của tôi</Link></div>
+            )}
+          </div>
+        )}
         {loading ? (
           <div className="tqs-empty" role="status">Đang tải giỏ hàng…</div>
         ) : coursesError && !courses.length ? (
@@ -52,7 +93,6 @@ export default function CartPage() {
           <div className="tqs-cart">
             <ul className="tqs-rows">
               {items.map(({ id, course }) => {
-                const target = `/dashboard/courses?courseId=${encodeURIComponent(id)}`
                 return (
                   <li key={id} className="tqs-row">
                     <div>
@@ -62,10 +102,8 @@ export default function CartPage() {
                           <p><span className="tqs-price">{formatVnd(Number(course.salePrice) || 0)}</span></p>
                           {purchasedCourseIds.has(id) ? (
                             <Link href="/dashboard/my-courses" className="tqs-link">Đã ghi danh · Vào lớp ↗</Link>
-                          ) : isPaidCourse(course) ? (
-                            <Link href={ROUTES.contact} className="tqs-link">{CONTACT_TO_ENROLL_LABEL} ↗</Link>
-                          ) : !user || canSelfEnroll(user.role) ? (
-                            <Link href={user ? target : `/login?redirect=${encodeURIComponent(target)}`} className="tqs-link">Đăng ký học ↗</Link>
+                          ) : myOrders.pendingCourseIds.has(id) ? (
+                            <Link href={MY_ORDERS_HREF} className="tqs-link">Đang chờ duyệt · Xem đơn ↗</Link>
                           ) : null}
                         </>
                       ) : (
@@ -81,9 +119,18 @@ export default function CartPage() {
               <p className="tqs-muted">Tạm tính (giá niêm yết)</p>
               <span className="tqs-price">{formatVnd(total)}</span>
               <p className="tqs-muted">
-                Website chưa có thanh toán trực tuyến. Khóa có phí cần liên hệ học vụ để đăng ký; giỏ hàng chỉ lưu lựa chọn trên trình duyệt này.
+                Website chưa thu tiền trực tuyến. Bạn gửi yêu cầu đặt mua, quản trị viên duyệt rồi cấp quyền học.
               </p>
-              <Link href={ROUTES.contact} className="tqs-btn">Liên hệ học vụ</Link>
+              {!user && !isRoleLoading ? (
+                <Link href="/login?redirect=/cart" className="tqs-btn">Gửi yêu cầu đặt mua</Link>
+              ) : canOrder ? (
+                <button type="button" className="tqs-btn" disabled={submitting || isRoleLoading || myOrders.loading || !isLoaded || !orderable.length} onClick={sendOrders}>
+                  {submitting ? 'Đang gửi…' : 'Gửi yêu cầu đặt mua'}
+                </button>
+              ) : (
+                <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>
+              )}
+              <Link href="/contact" className="tqs-btn secondary">Liên hệ học vụ</Link>
             </aside>
           </div>
         )}

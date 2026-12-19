@@ -10,7 +10,8 @@ import InstructorGrid, { groupByInstructor } from '@/components/store/Instructor
 import { usePublicUiCms } from '@/hooks/usePublicUiCms';
 import { useCourses } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
-import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
+import { canSelfEnroll, isPaidCourse } from '@/lib/constants';
+import { MY_ORDERS_HREF, useMyCourseOrders } from '@/lib/courseOrders';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
 import { isLearningNotice } from '@/lib/legacyPayments';
 import { fetchCachedJson, fetchNotifications } from '@/lib/clientCache';
@@ -64,6 +65,7 @@ export default function AcademyPage() {
   } = useCourses({ status: 'active' });
   const { user } = useRole();
   const showEnrollmentLink = !user || canSelfEnroll(user.role);
+  const { pendingCourseIds } = useMyCourseOrders(user);
 
   const [activeTab, setActiveTab] = useState<SchoolTab>('classes');
   const [courseFilter, setCourseFilter] = useState<'all' | 'combo' | 'single'>('all');
@@ -106,11 +108,11 @@ export default function AcademyPage() {
     [courses]
   );
 
-  const getEnrollHref = (courseId: string, enrolled: boolean, paid: boolean) => {
+  // Đặt mua ở trang chi tiết để học viên chọn được lớp.
+  const getEnrollHref = (courseId: string, enrolled: boolean) => {
     if (enrolled) return '/dashboard/my-courses';
-    if (paid) return ROUTES.contact;
-    const target = `/dashboard/courses?courseId=${encodeURIComponent(courseId)}`;
-    return user ? target : `/login?redirect=${encodeURIComponent(target)}`;
+    if (pendingCourseIds.has(courseId)) return MY_ORDERS_HREF;
+    return `/academy/${encodeURIComponent(courseId)}`;
   };
 
   const filteredCourses = useMemo(() => {
@@ -141,7 +143,6 @@ export default function AcademyPage() {
         courseTitle: publicCourseTitle(course.title),
         instructor: course.instructor,
         isEnrolled: purchasedCourseIds.has(course.id),
-        isPaid: isPaidCourse(course),
       }))
     );
   }, [activeCourses, purchasedCourseIds]);
@@ -276,10 +277,10 @@ export default function AcademyPage() {
                     </div>
                     {(item.isEnrolled || showEnrollmentLink) && (
                       <Link
-                        href={getEnrollHref(item.courseId, item.isEnrolled, item.isPaid)}
+                        href={getEnrollHref(item.courseId, item.isEnrolled)}
                         className={`tqs-btn small ${item.isEnrolled ? 'green' : ''}`}
                       >
-                        {item.isEnrolled ? 'Vào lớp' : item.isPaid ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
+                        {item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang chờ duyệt' : 'Đặt mua'}
                       </Link>
                     )}
                   </li>

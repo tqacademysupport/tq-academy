@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
 import { useCourses, type Course, type Schedule } from '@/hooks/useCourses';
 import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery';
-import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
+import { canSelfEnroll } from '@/lib/constants';
+import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders';
+import { formatVnd } from '@/components/store/CourseCard';
 
 function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null) => void }) {
   const searchParams = useSearchParams();
@@ -21,7 +23,6 @@ function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null)
 export default function CoursesStorePage() {
   const {
     courses,
-    enrollCourse,
     isLoaded,
     coursesLoading,
     coursesError,
@@ -31,6 +32,7 @@ export default function CoursesStorePage() {
   const router = useRouter();
   const { user } = useRole();
   const canEnroll = canSelfEnroll(user?.role);
+  const { pendingCourseIds, reload: reloadOrders } = useMyCourseOrders(user);
 
   const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
   const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
@@ -41,11 +43,8 @@ export default function CoursesStorePage() {
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>('');
   const [enrollNote, setEnrollNote] = useState<string>('');
   const [enrollError, setEnrollError] = useState<string>('');
-  const [needsContact, setNeedsContact] = useState(false);
   const [successEnrollInfo, setSuccessEnrollInfo] = useState<{
     course: Course;
-    message: string;
-    alreadyEnrolled?: boolean;
     schedule?: Schedule;
   } | null>(null);
 
@@ -124,17 +123,15 @@ export default function CoursesStorePage() {
       router.push('/dashboard/my-courses');
       return;
     }
-    if (!canEnroll) return;
-    if (isPaidCourse(course)) {
-      router.push(ROUTES.contact);
+    if (pendingCourseIds.has(course.id)) {
+      router.push(MY_ORDERS_HREF);
       return;
     }
+    if (!canEnroll) return;
 
-    setNeedsContact(false);
     setEnrollError('');
     setEnrollNote('');
-    const schedules = course.schedules || [];
-    setSelectedScheduleId(schedules.length > 0 ? schedules[0].id : '');
+    setSelectedScheduleId('');
     setConfirmEnrollCourse(course);
   };
 
@@ -143,32 +140,20 @@ export default function CoursesStorePage() {
     const course = confirmEnrollCourse;
     setIsSubmitting(true);
     setEnrollError('');
-    setNeedsContact(false);
     try {
-      const result = await enrollCourse(
-        course.id,
-        selectedScheduleId || undefined,
-        enrollNote.trim() || undefined
-      );
-      if (!result.success) {
-        setNeedsContact(result.code === 'PAYMENT_REQUIRED');
-        setEnrollError(result.error || 'Chưa thể ghi danh khóa học. Vui lòng thử lại.');
+      const result = await createCourseOrder({ courseId: course.id, scheduleId: selectedScheduleId, note: enrollNote });
+      await reloadOrders();
+      if (!result.ok) {
+        setEnrollError(result.error);
+        if (result.code === 'CLASS_FULL') {
+          setSelectedScheduleId('');
+          await refreshCourses(true);
+        }
         return;
       }
-
-      const chosenSchedule = course.schedules?.find((s) => s.id === selectedScheduleId);
       setConfirmEnrollCourse(null);
       setSelectedCourse(null);
-      setSuccessEnrollInfo({
-        course,
-        message:
-          result.message ||
-          (result.alreadyEnrolled
-            ? 'Bạn đã ghi danh khóa học này trước đó.'
-            : 'Ghi danh lớp học thành công!'),
-        alreadyEnrolled: result.alreadyEnrolled,
-        schedule: chosenSchedule,
-      });
+      setSuccessEnrollInfo({ course, schedule: course.schedules?.find((s) => s.id === selectedScheduleId) });
     } finally {
       setIsSubmitting(false);
     }
@@ -183,9 +168,9 @@ export default function CoursesStorePage() {
       {/* Header */}
       <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">{canEnroll ? 'Đăng ký khóa học' : 'Danh mục khóa học'}</h1>
+          <h1 className="academy-page-title text-on-surface">{canEnroll ? 'Đặt mua khóa học' : 'Danh mục khóa học'}</h1>
           <p className="text-on-surface-variant font-body-md mt-2">
-            {canEnroll ? 'Chọn khóa học và ca học phù hợp với bạn.' : 'Chỉ tài khoản học viên mới được tự đăng ký khóa học hoặc lớp học.'}
+            {canEnroll ? 'Chọn khóa học và lớp phù hợp, quản trị viên sẽ duyệt cấp quyền.' : 'Chỉ tài khoản học viên mới đặt mua được khóa học.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -340,7 +325,7 @@ export default function CoursesStorePage() {
                     className="btn-primary rounded-xl w-full sm:w-auto px-4 sm:px-6 md:px-8 py-2.5 md:py-3.5 font-bold flex items-center justify-center gap-2 hover:scale-[1.02] transition-all duration-300 shadow-[0_0_20px_rgba(6,182,212,0.3)] text-xs md:text-base"
                   >
                     <span className="material-symbols-outlined text-[18px] md:text-[22px]">how_to_reg</span>
-                    {isPaidCourse(activeCourses[0]) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký ghi danh ngay'}
+                    {pendingCourseIds.has(activeCourses[0].id) ? 'Đang chờ duyệt' : 'Đặt mua khóa học'}
                   </button>
                 )}
                 <button
@@ -488,7 +473,7 @@ export default function CoursesStorePage() {
                           className="bg-tertiary hover:bg-tertiary/90 text-surface py-2 md:py-3 rounded-xl font-bold flex items-center justify-center gap-1 sm:gap-2 transition-colors text-xs sm:text-sm md:text-base text-center leading-tight"
                         >
                           <span className="material-symbols-outlined text-[16px] sm:text-[20px]">how_to_reg</span>
-                          {isPaidCourse(combo) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
+                          {pendingCourseIds.has(combo.id) ? 'Chờ duyệt' : 'Đặt mua'}
                         </button>
                       )}
                     </div>
@@ -591,7 +576,7 @@ export default function CoursesStorePage() {
                         className="w-auto px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-background font-bold transition-all flex items-center justify-center gap-1.5 text-sm shadow-[0_0_15px_rgba(6,182,212,0.3)]"
                       >
                         <span className="material-symbols-outlined text-[18px]">how_to_reg</span>
-                        {isPaidCourse(course) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký'}
+                        {pendingCourseIds.has(course.id) ? 'Chờ duyệt' : 'Đặt mua'}
                       </button>
                     )}
                   </div>
@@ -703,7 +688,7 @@ export default function CoursesStorePage() {
                           </div>
                           <h3 className="text-xl font-bold text-white mb-2">Đã hết thời gian Demo</h3>
                           <p className="text-on-surface-variant text-sm mb-6 max-w-sm">
-                            {canEnroll ? `Bạn đã xem hết 15 giây Demo. ${isPaidCourse(selectedCourse) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh'} để xem toàn bộ bài giảng và lịch học.` : 'Bạn đã xem hết 15 giây Demo.'}
+                            {canEnroll ? 'Bạn đã xem hết 15 giây Demo. Đặt mua khóa học để xem toàn bộ bài giảng và lịch học.' : 'Bạn đã xem hết 15 giây Demo.'}
                           </p>
                           {(canEnroll || purchasedCourseIds.has(selectedCourse.id)) && <button
                             type="button"
@@ -711,7 +696,7 @@ export default function CoursesStorePage() {
                             className="btn-primary px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
                           >
                             <span className="material-symbols-outlined">how_to_reg</span>
-                            {purchasedCourseIds.has(selectedCourse.id) ? 'Vào lớp ngay' : isPaidCourse(selectedCourse) ? CONTACT_TO_ENROLL_LABEL : 'Ghi danh lớp học'}
+                            {purchasedCourseIds.has(selectedCourse.id) ? 'Vào lớp ngay' : pendingCourseIds.has(selectedCourse.id) ? 'Đang chờ duyệt' : 'Đặt mua khóa học'}
                           </button>}
                         </div>
                       )}
@@ -740,13 +725,13 @@ export default function CoursesStorePage() {
                     <div className="flex items-start gap-3">
                       <span className="material-symbols-outlined text-primary text-2xl mt-0.5">school</span>
                       <div>
-                        <p className="text-sm font-bold text-on-surface">Ghi danh học thuật trực tiếp</p>
+                        <p className="text-sm font-bold text-on-surface">Đặt mua khóa học</p>
                         <p className="text-xs text-on-surface-variant mt-0.5">
-                          {isPaidCourse(selectedCourse) && !purchasedCourseIds.has(selectedCourse.id)
-                            ? 'Khóa học có phí. Liên hệ TQ Academy để được đăng ký và xếp ca học.'
-                            : selectedCourse.schedules && selectedCourse.schedules.length > 0
-                            ? `Hiện có ${selectedCourse.schedules.length} ca học trực tuyến để bạn chọn ngay khi ghi danh.`
-                            : 'Ghi danh vào lớp để truy cập giáo trình, theo dõi tiến độ và cập nhật lịch học.'}
+                          {purchasedCourseIds.has(selectedCourse.id)
+                            ? 'Bạn đã được cấp quyền học khóa này.'
+                            : pendingCourseIds.has(selectedCourse.id)
+                            ? 'Đơn của bạn đang chờ quản trị viên duyệt cấp quyền.'
+                            : 'Gửi đơn đặt mua, quản trị viên duyệt rồi cấp quyền học cho bạn.'}
                         </p>
                       </div>
                     </div>
@@ -783,7 +768,7 @@ export default function CoursesStorePage() {
                         className="w-full btn-primary py-3 md:py-4 rounded-xl md:rounded-2xl font-bold flex items-center justify-center gap-2 text-sm md:text-base transition-colors"
                       >
                         <span className="material-symbols-outlined text-[20px] md:text-[22px]">how_to_reg</span>
-                        {isPaidCourse(selectedCourse) ? CONTACT_TO_ENROLL_LABEL : 'Đăng ký ghi danh lớp học'}
+                        {pendingCourseIds.has(selectedCourse.id) ? 'Đang chờ duyệt · Xem đơn' : 'Đặt mua khóa học'}
                       </button>
                     )}
                   </div>}
@@ -874,15 +859,15 @@ export default function CoursesStorePage() {
                   <span className="material-symbols-outlined text-2xl">how_to_reg</span>
                 </div>
                 <div>
-                  <h3 className="text-lg md:text-xl font-bold text-on-surface">Xác nhận ghi danh lớp học</h3>
-                  <p className="text-xs text-on-surface-variant">Đăng ký học thuật trực tiếp vào tài khoản học viên</p>
+                  <h3 className="text-lg md:text-xl font-bold text-on-surface">Đặt mua khóa học</h3>
+                  <p className="text-xs text-on-surface-variant">Quản trị viên duyệt đơn rồi cấp quyền học</p>
                 </div>
               </div>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setConfirmEnrollCourse(null)}
-                aria-label="Đóng hộp thoại ghi danh"
+                aria-label="Đóng hộp thoại đặt mua"
                 className="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-variant transition-colors"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
@@ -905,17 +890,22 @@ export default function CoursesStorePage() {
                   <span className="material-symbols-outlined text-[15px] text-primary">school</span>
                   Hình thức: {deliveryModeLabel(confirmEnrollCourse.deliveryMode)}
                 </span>
+                <span>Học phí: <strong className="text-on-surface">{formatVnd(Number(confirmEnrollCourse.salePrice) || 0)}</strong></span>
               </div>
             </div>
 
             {/* Schedule selector (if course has schedules) */}
-            {confirmEnrollCourse.schedules && confirmEnrollCourse.schedules.length > 0 && (
+            {openSchedules(confirmEnrollCourse).length > 0 && (
               <div className="mb-5 space-y-2.5">
                 <label className="block text-sm font-semibold text-on-surface">
-                  Chọn ca học trực tuyến
+                  Chọn lớp (không bắt buộc)
                 </label>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                  {confirmEnrollCourse.schedules.map((sched) => {
+                  <label className="flex items-center gap-3 p-3 rounded-xl border border-outline-variant/40 cursor-pointer text-sm text-on-surface">
+                    <input type="radio" name="enrollSchedule" checked={!selectedScheduleId} onChange={() => setSelectedScheduleId('')} className="accent-primary" />
+                    Để học vụ xếp lớp
+                  </label>
+                  {openSchedules(confirmEnrollCourse).map((sched) => {
                     const checked = selectedScheduleId === sched.id;
                     return (
                       <label
@@ -974,14 +964,6 @@ export default function CoursesStorePage() {
                 <span className="material-symbols-outlined text-[18px] shrink-0">error</span>
                 <span>
                   {enrollError}
-                  {needsContact && (
-                    <>
-                      {' '}
-                      <button type="button" onClick={() => router.push(ROUTES.contact)} className="underline font-bold">
-                        {CONTACT_TO_ENROLL_LABEL}
-                      </button>
-                    </>
-                  )}
                 </span>
               </div>
             )}
@@ -1004,7 +986,7 @@ export default function CoursesStorePage() {
                 <span className="material-symbols-outlined text-[18px]">
                   {isSubmitting ? 'progress_activity' : 'check_circle'}
                 </span>
-                {isSubmitting ? 'Đang ghi danh...' : 'Xác nhận ghi danh'}
+                {isSubmitting ? 'Đang gửi đơn...' : 'Gửi đơn đặt mua'}
               </button>
             </div>
           </div>
@@ -1023,24 +1005,24 @@ export default function CoursesStorePage() {
               <span className="material-symbols-outlined text-5xl">check_circle</span>
             </div>
             <h3 className="text-2xl font-display-md font-bold text-on-surface mb-2">
-              {successEnrollInfo.alreadyEnrolled ? 'Bạn đã ghi danh lớp này!' : 'Ghi danh thành công!'}
+              Đã gửi đơn đặt mua
             </h3>
             <p className="text-on-surface-variant text-sm mb-5 leading-relaxed">
-              {successEnrollInfo.message}
+              {ORDER_SENT_MESSAGE}
               <br />
-              Lớp học: <strong className="text-primary">{successEnrollInfo.course.title}</strong>
+              Khóa học: <strong className="text-primary">{successEnrollInfo.course.title}</strong>
             </p>
             <div className="p-4 bg-surface-container rounded-2xl border border-outline-variant/30 mb-6 text-left space-y-1.5">
               <p className="text-sm text-on-surface font-semibold flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-base">info</span>
-                Thông tin nhập học
+                Thông tin đơn
               </p>
               <p className="text-xs text-on-surface-variant">
                 Giảng viên: <strong className="text-on-surface">{successEnrollInfo.course.instructor || 'Giảng viên TQ Academy'}</strong>
               </p>
               {successEnrollInfo.schedule && (
                 <p className="text-xs text-on-surface-variant">
-                  Ca học đã chọn: <strong className="text-on-surface">{successEnrollInfo.schedule.name}</strong>
+                  Lớp dự kiến: <strong className="text-on-surface">{successEnrollInfo.schedule.name}</strong>
                   {successEnrollInfo.schedule.days ? ` (${successEnrollInfo.schedule.days} · ${successEnrollInfo.schedule.time})` : ` (${successEnrollInfo.schedule.time})`}
                 </p>
               )}
@@ -1050,23 +1032,21 @@ export default function CoursesStorePage() {
                 type="button"
                 onClick={() => {
                   setSuccessEnrollInfo(null);
-                  router.push('/dashboard/my-courses');
+                  router.push(MY_ORDERS_HREF);
                 }}
                 className="flex-1 py-3.5 px-4 rounded-xl btn-primary font-bold transition-colors flex items-center justify-center gap-2 text-sm"
               >
                 <span className="material-symbols-outlined text-[18px]">play_lesson</span>
-                Khóa học của tôi
+                Xem đơn của tôi
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setSuccessEnrollInfo(null);
-                  router.push('/dashboard/schedule');
                 }}
-                className="flex-1 py-3.5 px-4 rounded-xl glass-panel border border-outline-variant/50 text-on-surface font-bold hover:bg-surface-variant transition-colors flex items-center justify-center gap-2 text-sm"
+                className="flex-1 py-3.5 px-4 rounded-xl glass-panel border border-outline-variant/50 text-on-surface font-bold hover:bg-surface-variant transition-colors text-sm"
               >
-                <span className="material-symbols-outlined text-[18px]">calendar_month</span>
-                Xem lịch học
+                Đóng
               </button>
             </div>
           </div>

@@ -1,6 +1,5 @@
 'use client';
 
-import { mentionsLegacyPayments } from '@/lib/legacyPayments'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchAllItems, parsePageResult, PageResult } from '@/lib/pagination';
 import { getClientCache, invalidateClientCache, setClientCache } from '@/lib/clientCache';
@@ -38,15 +37,6 @@ export interface Enrollment extends VerifiedProgress {
   registeredScheduleId?: string;
   registeredSchedules?: Schedule[];
   history?: any[];
-}
-
-export interface EnrollCourseResult {
-  success: boolean;
-  alreadyEnrolled?: boolean;
-  enrollment?: Enrollment;
-  message?: string;
-  error?: string;
-  code?: 'PAYMENT_REQUIRED' | 'CLASS_FULL';
 }
 
 export interface Course {
@@ -354,90 +344,6 @@ export function useCourses(query: CourseQuery = {}) {
     }
   };
 
-  const enrollCourse = async (
-    courseId: string,
-    scheduleId?: string,
-    note?: string
-  ): Promise<EnrollCourseResult> => {
-    const token = localStorage.getItem('tq_token');
-    if (!token) {
-      return {
-        success: false,
-        error: 'Bạn cần đăng nhập để ghi danh khóa học.',
-      };
-    }
-    try {
-      const payload: { courseId: string; scheduleId?: string; note?: string } = { courseId };
-      if (scheduleId) payload.scheduleId = scheduleId;
-      if (note?.trim()) payload.note = note.trim();
-
-      const res = await fetch('/api/enrollments/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.success) {
-        setPurchasedCourseIds((prev) => {
-          const next = new Set(prev);
-          next.add(courseId);
-          return next;
-        });
-        if (data.enrollment) {
-          setEnrollments((prev) => {
-            const exists = prev.some((e) => e.courseId === courseId);
-            return exists
-              ? prev.map((e) => (e.courseId === courseId ? { ...e, ...data.enrollment } : e))
-              : [...prev, data.enrollment];
-          });
-        }
-        invalidateClientCache('/api/academic/students');
-        invalidateClientCache('/api/academic/my-schedule');
-        invalidateClientCache('/api/notifications');
-        await refreshCourses();
-        window.dispatchEvent(new Event('tq_local_sync'));
-        return {
-          success: true,
-          alreadyEnrolled: Boolean(data.alreadyEnrolled),
-          enrollment: data.enrollment,
-          message:
-            typeof data.message === 'string' && data.message.trim()
-              ? data.message
-              : 'Ghi danh lớp học thành công!',
-        };
-      }
-      if (res.status === 402 || data?.code === 'PAYMENT_REQUIRED') {
-        return {
-          success: false,
-          code: 'PAYMENT_REQUIRED',
-          error: 'Khóa học có phí. Vui lòng liên hệ TQ Academy để đăng ký.',
-        };
-      }
-      if (data?.code === 'CLASS_FULL') {
-        await refreshCourses();
-        return {
-          success: false,
-          code: 'CLASS_FULL',
-          error: 'Lớp học đã đủ học viên. Vui lòng chọn ca khác hoặc liên hệ học vụ.',
-        };
-      }
-      const errorMessage =
-        typeof data?.error === 'string' && data.error.trim() && !mentionsLegacyPayments(data.error)
-          ? data.error
-          : 'Chưa thể ghi danh khóa học. Vui lòng liên hệ bộ phận học vụ để được hỗ trợ.';
-      return {
-        success: false,
-        error: errorMessage,
-      };
-    } catch (err) {
-      console.error('Failed to enroll course:', err);
-      return {
-        success: false,
-        error: 'Lỗi kết nối máy chủ. Vui lòng thử lại sau.',
-      };
-    }
-  };
-
   const updateEnrollmentProgress = async (courseId: string, userId: string, completedIndexes: number[]) => {
     const token = localStorage.getItem('tq_token');
     if (!token) return;
@@ -494,7 +400,6 @@ export function useCourses(query: CourseQuery = {}) {
     addCourse,
     updateCourse,
     deleteCourse,
-    enrollCourse,
     updateEnrollmentProgress,
     registerSchedule,
     getEnrollment
