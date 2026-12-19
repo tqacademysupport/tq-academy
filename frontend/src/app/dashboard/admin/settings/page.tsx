@@ -29,7 +29,7 @@ function CmsUploadButton({
   const [busy, setBusy] = useState(false);
   return (
     <label
-      className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#102A4C] hover:bg-[#19864C] px-2.5 text-xs font-semibold text-white transition-colors ${
+      className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-primary hover:bg-primary/90 px-2.5 text-xs font-semibold text-white transition-colors ${
         busy ? 'opacity-60 pointer-events-none' : ''
       }`}
       style={{ color: '#FFFFFF' }}
@@ -150,7 +150,7 @@ export default function AdminSettingsPage() {
     title: 'Tính năng nổi bật',
     desc: 'Công nghệ hàng đầu được tích hợp sẵn để giúp bạn bứt phá doanh thu.',
     list: [
-      { icon: 'bolt', color: 'text-cyan-400', bgColor: 'bg-cyan-500/10', title: 'Tự động hóa toàn diện', desc: 'Thiết lập kịch bản một lần, hệ thống sẽ tự động chạy chiến dịch 24/7 mà không cần giám sát.' },
+      { icon: 'bolt', color: 'text-primary', bgColor: 'bg-cyan-500/10', title: 'Tự động hóa toàn diện', desc: 'Thiết lập kịch bản một lần, hệ thống sẽ tự động chạy chiến dịch 24/7 mà không cần giám sát.' },
       { icon: 'analytics', color: 'text-blue-400', bgColor: 'bg-blue-500/10', title: 'Phân tích AI', desc: 'Thuật toán AI liên tục đánh giá và điều hướng dòng tiền vào các chiến dịch hiệu quả nhất.' },
       { icon: 'shield_lock', color: 'text-teal-400', bgColor: 'bg-teal-500/10', title: 'Bảo mật tuyệt đối', desc: 'Dữ liệu khách hàng và ngân sách được mã hóa đa tầng, chống gian lận click (click tặc) 100%.' }
     ] as any[]
@@ -866,7 +866,7 @@ export default function AdminSettingsPage() {
                 <div className="space-y-4 mt-8">
                   <div className="flex items-center justify-between">
                     <h4 className="text-lg font-semibold text-primary">Danh sách Tính năng (Tối đa 3) <a href="https://fonts.google.com/icons?icon.set=Material+Symbols" target="_blank" rel="noreferrer" className="text-sm font-normal text-blue-400 hover:underline ml-2">(Tra cứu mã Icon)</a></h4>
-                    <button onClick={() => setLoginSettings({...loginSettings, features: [...loginSettings.features, { icon: 'star', color: 'text-cyan-400', title: 'Tính năng mới', desc: 'Mô tả tính năng' }]})} className="btn-primary py-1.5 px-3 text-sm">
+                    <button onClick={() => setLoginSettings({...loginSettings, features: [...loginSettings.features, { icon: 'star', color: 'text-primary', title: 'Tính năng mới', desc: 'Mô tả tính năng' }]})} className="btn-primary py-1.5 px-3 text-sm">
                       <span className="material-symbols-outlined text-sm mr-1">add</span> Thêm Tính năng
                     </button>
                   </div>

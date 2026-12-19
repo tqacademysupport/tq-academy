@@ -45,7 +45,7 @@ function AffiliatePage() {
 
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val)
 
-  if (loading) return <div className="p-8 text-center"><span className="material-symbols-outlined animate-spin text-4xl text-cyan-400">progress_activity</span></div>
+  if (loading) return <div className="p-8 text-center"><span className="material-symbols-outlined animate-spin text-4xl text-primary">progress_activity</span></div>
 
   const totalEarned = data?.rewards.filter((r: any) => r.status === 'COMPLETED').reduce((sum: number, r: any) => sum + r.amount, 0) || 0
   const pendingEarned = data?.rewards.filter((r: any) => r.status === 'PENDING').reduce((sum: number, r: any) => sum + r.amount, 0) || 0
@@ -54,7 +54,7 @@ function AffiliatePage() {
     <div className="p-4 sm:p-8 space-y-8 animate-fade-in max-w-5xl mx-auto w-full overflow-hidden">
       <div className="flex items-center gap-3 w-full">
         <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 flex items-center justify-center border border-cyan-500/30">
-          <span className="material-symbols-outlined text-cyan-400 text-2xl">handshake</span>
+          <span className="material-symbols-outlined text-primary text-2xl">handshake</span>
         </div>
         <div>
           <h1 className="text-2xl font-bold text-on-surface">Hoa hồng giới thiệu</h1>

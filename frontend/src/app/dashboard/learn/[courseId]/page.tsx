@@ -146,7 +146,7 @@ export default function CourseLearnPage() {
 
   return (
     <div className="space-y-5 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Link href={ROUTES.my_courses} className="font-semibold text-[#3385F0] hover:underline">
@@ -181,7 +181,7 @@ export default function CourseLearnPage() {
       </div>
 
       {loading ? (
-        <div className="h-72 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-72 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : error ? (
         <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 p-6 text-center space-y-2">
           <p className="text-sm font-bold text-rose-800 dark:text-rose-200">{error}</p>
@@ -190,7 +190,7 @@ export default function CourseLearnPage() {
           </Link>
         </div>
       ) : allLessons.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-2">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-2">
           <span className="material-symbols-outlined text-4xl text-[#77878F]">play_lesson</span>
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">Khóa học chưa có bài giảng video nào được xuất bản</p>
           <p className="text-xs text-[#77878F] dark:text-slate-400">
@@ -202,7 +202,7 @@ export default function CourseLearnPage() {
           {/* Main Video & Content */}
           <div className="min-w-0 space-y-4">
             {activeLesson && (
-              <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] overflow-hidden">
+              <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
                 {embed && (
                   <div className="aspect-video bg-black">
                     {embed.type === 'iframe' ? (
@@ -316,7 +316,7 @@ export default function CourseLearnPage() {
           </div>
 
           {/* Chapter & Lesson List */}
-          <aside className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 space-y-4">
+          <aside className="min-w-0 rounded-xl border border-outline-variant bg-surface p-4 space-y-4">
             <h2 className="text-sm font-bold text-[#1B2124] dark:text-white">Nội dung khóa học</h2>
             <div className="space-y-4">
               {data?.chapters.map((chapter) => (

@@ -64,7 +64,7 @@ const Modal = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/55 backdrop-blur-xs">
       <div
-        className={`bg-white dark:bg-[#111822] border border-[#DBE6EB] dark:border-white/10 rounded-2xl shadow-2xl w-full ${
+        className={`bg-surface border border-outline-variant rounded-2xl shadow-2xl w-full ${
           wide ? 'max-w-5xl' : 'max-w-3xl'
         } max-h-[92vh] overflow-y-auto relative`}
       >
@@ -427,7 +427,7 @@ export default function SupportsPage() {
                       type="submit"
                       disabled={isReplying}
                       style={{ color: '#FFFFFF' }}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#102A4C] hover:bg-[#183B68] text-xs font-semibold text-white disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-xs font-semibold text-white disabled:opacity-60"
                     >
                       {isReplying ? 'Đang gửi...' : 'Gửi Email phản hồi'}
                       {!isReplying && <span className="material-symbols-outlined text-[16px]">send</span>}
@@ -579,7 +579,7 @@ export default function SupportsPage() {
                   type="submit"
                   disabled={isSendingEmail}
                   style={{ color: '#FFFFFF' }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#102A4C] hover:bg-[#183B68] text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-60"
                 >
                   {isSendingEmail ? 'Đang gửi...' : 'Gửi Email Ngay'}
                   {!isSendingEmail && <span className="material-symbols-outlined text-[17px]">send</span>}

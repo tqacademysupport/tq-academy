@@ -65,7 +65,7 @@ function AdminReferralsPage() {
 
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val)
 
-  if (loading) return <div className="p-8 text-center"><span className="material-symbols-outlined animate-spin text-4xl text-cyan-400">progress_activity</span></div>
+  if (loading) return <div className="p-8 text-center"><span className="material-symbols-outlined animate-spin text-4xl text-primary">progress_activity</span></div>
 
   return (
     <div className="p-4 sm:p-8 space-y-6">
@@ -99,7 +99,7 @@ function AdminReferralsPage() {
                     {new Date(r.createdAt).toLocaleString('vi-VN')}
                   </td>
                   <td className="p-4">
-                    <div className="font-medium text-cyan-400">{r.referrer?.name}</div>
+                    <div className="font-medium text-primary">{r.referrer?.name}</div>
                     <div className="text-xs text-gray-500">{r.referrer?.email}</div>
                   </td>
                   <td className="p-4">

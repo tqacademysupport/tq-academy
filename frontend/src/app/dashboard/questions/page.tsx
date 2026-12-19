@@ -129,7 +129,7 @@ export default function QuestionsPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="academy-page-title text-on-surface">Hỏi đáp học tập</h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-0.5">
@@ -157,7 +157,7 @@ export default function QuestionsPage() {
       )}
 
       {accessibleCourses.length > 0 && (
-        <form onSubmit={handleAsk} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 space-y-3">
+        <form onSubmit={handleAsk} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
           <h2 className="text-sm font-bold text-[#1B2124] dark:text-white">Đặt câu hỏi mới</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <select
@@ -195,15 +195,15 @@ export default function QuestionsPage() {
       )}
 
       {loading ? (
-        <div className="h-36 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-36 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center text-xs text-[#77878F]">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center text-xs text-[#77878F]">
           Chưa có câu hỏi thảo luận nào.
         </div>
       ) : (
         <div className="space-y-4">
           {items.map((item) => (
-            <div key={item.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 space-y-3">
+            <div key={item.id} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">

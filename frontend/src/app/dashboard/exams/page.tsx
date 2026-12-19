@@ -163,7 +163,7 @@ export default function StudentExamsPage() {
     const isSubmitted = attempt.status === 'SUBMITTED'
     return (
       <div className="space-y-5 min-w-0">
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#77878F]">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
             <h1 className="text-lg sm:text-xl font-bold text-[#1B2124] dark:text-white">{attempt.exam.title}</h1>
@@ -200,7 +200,7 @@ export default function StudentExamsPage() {
 
         <div className="space-y-4">
           {attempt.questions.map((q) => (
-            <div key={q.questionId} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 space-y-3">
+            <div key={q.questionId} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white">
                   Câu {q.orderNo}. {q.prompt}
@@ -254,7 +254,7 @@ export default function StudentExamsPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5">
         <h1 className="academy-page-title text-on-surface">Thi thử &amp; Kiểm tra kiến thức</h1>
         <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
           Làm bài trắc nghiệm đếm giờ trực tiếp cho các khóa học bạn đã ghi danh và xem kết quả chấm tự động ngay lập tức.
@@ -268,9 +268,9 @@ export default function StudentExamsPage() {
       )}
 
       {loading ? (
-        <div className="h-40 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-40 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : exams.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-2">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-2">
           <span className="material-symbols-outlined text-4xl text-[#77878F]">quiz</span>
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">Chưa có đề thi thử nào được mở</p>
           <p className="text-xs text-[#77878F]">Khi giảng viên phát hành đề kiểm tra cho khóa học của bạn, đề thi sẽ xuất hiện tại đây.</p>
@@ -280,7 +280,7 @@ export default function StudentExamsPage() {
           {exams.map((exam) => {
             const canStart = Boolean(exam.activeAttemptId) || exam.attemptsUsed < exam.maxAttempts
             return (
-              <div key={exam.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col justify-between gap-4">
+              <div key={exam.id} className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col justify-between gap-4">
                 <div className="space-y-1.5">
                   <span className="text-xs font-semibold text-[#3385F0]">{exam.courseTitle}</span>
                   <h2 className="text-base font-bold text-[#1B2124] dark:text-white">{exam.title}</h2>

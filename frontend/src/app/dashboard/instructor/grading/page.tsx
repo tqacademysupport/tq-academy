@@ -155,7 +155,7 @@ export default function InstructorGradingPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h1 className="academy-page-title text-on-surface">
             Chấm bài &amp; Sổ điểm lớp
@@ -193,20 +193,20 @@ export default function InstructorGradingPage() {
       )}
 
       {loadingSchedules || loadingBook ? (
-        <div className="h-48 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-48 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : !gradebook ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center text-sm text-[#77878F]">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center text-sm text-[#77878F]">
           Chọn một lớp học để mở sổ điểm.
         </div>
       ) : gradebook.assignments.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-1">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-1">
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">Lớp này chưa có bài tập nào</p>
           <p className="text-xs text-[#77878F] dark:text-slate-400">
             Hãy tạo bài tập trong mục Quản lý Ca học để học viên nộp bài và chấm điểm tại đây.
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] overflow-hidden">
+        <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[#DBE6EB] dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-bold text-[#1B2124] dark:text-white">
               {gradebook.schedule.code ? `${gradebook.schedule.code} · ` : ''}{gradebook.schedule.name} ({gradebook.schedule.courseTitle})
@@ -291,7 +291,7 @@ export default function InstructorGradingPage() {
           aria-label="Chấm điểm bài tập"
         >
           <div className="fixed inset-0" onClick={() => setTarget(null)} aria-hidden="true" />
-          <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-4 shadow-2xl">
+          <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-outline-variant bg-surface p-5 space-y-4 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 pb-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">

@@ -96,7 +96,7 @@ export default function StudentOrdersPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Đơn hàng &amp; Thanh toán</h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-0.5">
@@ -116,11 +116,11 @@ export default function StudentOrdersPage() {
       {loading ? (
         <div className="space-y-3">
           {[1, 2].map((i) => (
-            <div key={i} className="h-28 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+            <div key={i} className="h-28 rounded-xl border border-outline-variant bg-surface animate-pulse" />
           ))}
         </div>
       ) : checkoutOrders.length === 0 && legacyOrders.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-2">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-2">
           <span className="material-symbols-outlined text-4xl text-[#77878F]">receipt_long</span>
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">Bạn chưa có đơn hàng nào</p>
           <p className="text-xs text-[#77878F]">Thêm khóa học vào giỏ và thanh toán để bắt đầu học ngay.</p>
@@ -130,7 +130,7 @@ export default function StudentOrdersPage() {
           {checkoutOrders.map((order) => {
             const badge = checkoutBadge(order.status)
             return (
-              <div key={order.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-3">
+              <div key={order.id} className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs sm:text-sm font-bold text-[#1B2124] dark:text-white">
                     Đơn #{order.orderCode} · <span className="font-normal text-[#77878F]">{formatDateVi(order.createdAt)}</span>
@@ -186,7 +186,7 @@ export default function StudentOrdersPage() {
           {legacyOrders.map((order) => {
             const st = courseOrderStatus(order)
             return (
-              <div key={order.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-2.5">
+              <div key={order.id} className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs sm:text-sm font-bold text-[#1B2124] dark:text-white">
                     {order.courseTitle}{order.scheduleName ? ` · ${order.scheduleName}` : ''}

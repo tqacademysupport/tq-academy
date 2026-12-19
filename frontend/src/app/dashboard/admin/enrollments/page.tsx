@@ -199,7 +199,7 @@ export default function AdminEnrollmentsPage() {
       {!showOrders && <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
         {loading ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3">
-            <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
+            <span className="material-symbols-outlined text-4xl animate-spin text-primary">progress_activity</span>
             <span>Đang tải dữ liệu...</span>
           </div>
         ) : error ? (

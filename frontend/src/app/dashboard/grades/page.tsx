@@ -96,7 +96,7 @@ export default function StudentGradesPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h1 className="academy-page-title text-on-surface">
             Điểm số &amp; Nhận xét
@@ -131,7 +131,7 @@ export default function StudentGradesPage() {
 
       {/* KPI Summary */}
       <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4">
+        <div className="rounded-xl border border-outline-variant bg-surface p-4">
           <dt className="text-xs font-semibold text-[#4D595E] dark:text-slate-400">Điểm trung bình (thang 10)</dt>
           <dd className="mt-2 text-2xl font-bold tabular-nums text-[#146B34] dark:text-emerald-300">
             {data?.summary.averageScore10 !== null && data?.summary.averageScore10 !== undefined
@@ -139,13 +139,13 @@ export default function StudentGradesPage() {
               : '—'}
           </dd>
         </div>
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4">
+        <div className="rounded-xl border border-outline-variant bg-surface p-4">
           <dt className="text-xs font-semibold text-[#4D595E] dark:text-slate-400">Bài đã có điểm</dt>
           <dd className="mt-2 text-2xl font-bold tabular-nums text-[#1B2124] dark:text-white">
             {data?.summary.gradedCount ?? 0}
           </dd>
         </div>
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4">
+        <div className="rounded-xl border border-outline-variant bg-surface p-4">
           <dt className="text-xs font-semibold text-[#4D595E] dark:text-slate-400">Đang chờ giảng viên chấm</dt>
           <dd className="mt-2 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-300">
             {data?.summary.pendingCount ?? 0}
@@ -156,7 +156,7 @@ export default function StudentGradesPage() {
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+            <div key={i} className="h-24 rounded-xl border border-outline-variant bg-surface animate-pulse" />
           ))}
         </div>
       ) : error ? (
@@ -171,7 +171,7 @@ export default function StudentGradesPage() {
           </button>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-2">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-10 text-center space-y-2">
           <span className="material-symbols-outlined text-4xl text-[#77878F]">grading</span>
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">Chưa có bài nộp hoặc điểm số nào</p>
           <p className="text-xs text-[#77878F] dark:text-slate-400">
@@ -185,7 +185,7 @@ export default function StudentGradesPage() {
             return (
               <div
                 key={item.submissionId}
-                className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 sm:p-5 space-y-3"
+                className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">

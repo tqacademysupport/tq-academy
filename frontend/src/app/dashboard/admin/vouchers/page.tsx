@@ -185,7 +185,7 @@ export default function AdminVouchersPage() {
               <tbody className="divide-y divide-outline-variant/30 text-sm md:text-base">
                 {vouchers.map((v) => (
                   <tr key={v.id} className="hover:bg-surface-variant/30 transition-colors">
-                    <td className="px-6 py-4 font-bold text-cyan-400 whitespace-nowrap">{v.code}</td>
+                    <td className="px-6 py-4 font-bold text-primary whitespace-nowrap">{v.code}</td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {v.discountType === 'PERCENT' ? `${v.discountValue}%` : `${fmt(v.discountValue)}đ`}
                       {v.maxDiscount && <div className="text-xs text-on-surface-variant mt-1">Tối đa: {fmt(v.maxDiscount)}đ</div>}
@@ -234,7 +234,7 @@ export default function AdminVouchersPage() {
             <form id="voucher-form" onSubmit={handleSave} className="space-y-4">
               <div>
                 <label className="block text-sm mb-1 text-on-surface-variant">Mã Code (Tự động in hoa)</label>
-                <input type="text" name="code" defaultValue={editingVoucher?.code} className="input-glass w-full uppercase font-bold text-cyan-400" required />
+                <input type="text" name="code" defaultValue={editingVoucher?.code} className="input-glass w-full uppercase font-bold text-primary" required />
               </div>
               
               <div className="grid grid-cols-2 gap-4">
@@ -299,7 +299,7 @@ export default function AdminVouchersPage() {
               {applicableType === 'SPECIFIC' && (
                 <div className="bg-surface-variant/30 p-4 rounded-xl border border-outline-variant/30 space-y-4 max-h-[300px] overflow-y-auto custom-scrollbar">
                   <div>
-                    <h3 className="font-bold text-cyan-400 mb-2 sticky top-0 bg-surface/90 py-1 backdrop-blur z-10">Khóa Học</h3>
+                    <h3 className="font-bold text-primary mb-2 sticky top-0 bg-surface/90 py-1 backdrop-blur z-10">Khóa Học</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                       {courses.map(c => (
                         <label key={c.id} className="flex items-center gap-2 text-sm text-on-surface cursor-pointer p-2 hover:bg-white/5 rounded">

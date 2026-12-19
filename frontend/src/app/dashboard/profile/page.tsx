@@ -347,7 +347,7 @@ export default function ProfilePage() {
                         <button 
                           onClick={handleSendVerificationEmail}
                           disabled={isSendingEmail}
-                          className="absolute right-1 top-1 bottom-1 bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 px-3 rounded text-xs font-medium flex items-center gap-1 hover:bg-cyan-500/30 transition-colors disabled:opacity-50"
+                          className="absolute right-1 top-1 bottom-1 bg-cyan-500/20 text-primary border border-cyan-500/30 px-3 rounded text-xs font-medium flex items-center gap-1 hover:bg-cyan-500/30 transition-colors disabled:opacity-50"
                         >
                           {isSendingEmail ? (
                             <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>

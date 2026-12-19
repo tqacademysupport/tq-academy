@@ -212,7 +212,7 @@ function StudentAssignmentsContent() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="academy-page-title text-on-surface">
@@ -262,12 +262,12 @@ function StudentAssignmentsContent() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-24 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse"
+              className="h-24 rounded-xl border border-outline-variant bg-surface animate-pulse"
             />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-8 text-center space-y-3">
+        <div className="rounded-xl border border-outline-variant bg-surface p-8 text-center space-y-3">
           <span className="material-symbols-outlined text-4xl text-rose-500">error_outline</span>
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">{error}</p>
           <button
@@ -288,7 +288,7 @@ function StudentAssignmentsContent() {
             </h2>
 
             {filteredActive.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center space-y-1.5">
+              <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-8 text-center space-y-1.5">
                 <span className="material-symbols-outlined text-4xl text-[#77878F]">
                   assignment_turned_in
                 </span>
@@ -399,11 +399,11 @@ function StudentAssignmentsContent() {
             </div>
 
             {pastSubmissions.length === 0 ? (
-              <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 py-4 text-xs text-[#77878F] dark:text-slate-400">
+              <div className="rounded-xl border border-outline-variant bg-surface px-4 py-4 text-xs text-[#77878F] dark:text-slate-400">
                 Chưa có lịch sử bài đã nộp từ lớp cũ.
               </div>
             ) : (
-              <div className="divide-y divide-[#EBF2F5] dark:divide-white/10 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822]">
+              <div className="divide-y divide-[#EBF2F5] dark:divide-white/10 rounded-xl border border-outline-variant bg-surface">
                 {pastSubmissions.map((sub) => {
                   const stMeta = getAssignmentStatusMeta(sub.displayStatus || sub.status)
                   return (
@@ -463,7 +463,7 @@ function StudentAssignmentsContent() {
           aria-label="Chi tiết bài tập và nộp bài"
         >
           <div className="fixed inset-0" onClick={closeAssignment} aria-hidden="true" />
-          <div className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] shadow-2xl">
+          <div className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 px-5 py-4">
               <div className="min-w-0">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">

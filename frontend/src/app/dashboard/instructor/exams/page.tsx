@@ -132,7 +132,7 @@ export default function InstructorExamsPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5">
+      <div className="rounded-xl border border-outline-variant bg-surface p-5">
         <h1 className="academy-page-title text-on-surface">Quản lý Đề thi &amp; Câu hỏi trắc nghiệm</h1>
         <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
           Tạo bài kiểm tra đếm giờ và ngân hàng câu hỏi chấm tự động cho các khóa học bạn phụ trách.
@@ -145,7 +145,7 @@ export default function InstructorExamsPage() {
         </div>
       )}
 
-      <form onSubmit={handleCreateExam} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 space-y-3">
+      <form onSubmit={handleCreateExam} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
         <h2 className="text-sm font-bold text-[#1B2124] dark:text-white">Tạo đề thi mới</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select
@@ -189,15 +189,15 @@ export default function InstructorExamsPage() {
       </form>
 
       {loading ? (
-        <div className="h-32 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-32 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : exams.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center text-xs text-[#77878F]">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-8 text-center text-xs text-[#77878F]">
           Chưa có đề thi nào.
         </div>
       ) : (
         <div className="space-y-3">
           {exams.map((exam) => (
-            <div key={exam.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div key={exam.id} className="rounded-xl border border-outline-variant bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[#3385F0]">{exam.course?.title}</div>
                 <h3 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white">{exam.title}</h3>
@@ -220,7 +220,7 @@ export default function InstructorExamsPage() {
       {activeExam && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60" role="dialog" aria-modal="true">
           <div className="fixed inset-0" onClick={() => setActiveExam(null)} aria-hidden="true" />
-          <form onSubmit={handleAddQuestion} className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
+          <form onSubmit={handleAddQuestion} className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-outline-variant bg-surface p-5 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 pb-3">
               <h2 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white">Thêm câu hỏi · {activeExam.title}</h2>
               <button type="button" onClick={() => setActiveExam(null)} className="text-xs text-[#77878F]">Đóng</button>

@@ -273,7 +273,7 @@ export default function NotificationsPage() {
                 type="submit"
                 disabled={isSending || !effectiveTarget}
                 style={{ color: '#FFFFFF' }}
-                className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-sm font-bold disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-sm font-bold disabled:opacity-50"
               >
                 {isSending ? 'Đang gửi...' : 'Đăng & gửi thông báo'}
               </button>
