@@ -62,6 +62,7 @@ model User {
   sessionAttendances      SessionAttendance[]
   assignmentSubmissions   AssignmentSubmission[]
   sessionCompletions      SessionCompletion[]
+  teachingSchedules       Schedule[]                  @relation("ScheduleTeacher")
 
   @@index([role])
   @@index([createdAt])
@@ -157,6 +158,7 @@ model Course {
   originalPrice  Float
   salePrice      Float
   status         String // 'active' or 'inactive'
+  deliveryMode   String          @default("LIVE") // SELF_PACED | LIVE | BLENDED
   thumbnail      String
   videoDemo      String?
   description    String?
@@ -196,6 +198,8 @@ model Schedule {
   shiftType      String   @default("TOI")
   room           String   @default("Online · Google Meet")
   instructorName String   @default("")
+  teacherId      String?
+  teacher        User?    @relation("ScheduleTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
   maxStudents    Int      @default(30)
   status         String   @default("OPEN")
   note           String   @default("")
@@ -212,6 +216,7 @@ model Schedule {
   @@index([courseId])
   @@index([courseId, status])
   @@index([courseId, code])
+  @@index([teacherId])
   @@index([semester])
   @@index([shiftType])
   @@index([isPublished])
