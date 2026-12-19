@@ -264,6 +264,12 @@ export default function MyCoursesPage() {
                       >
                         Chi tiết lớp
                       </button>
+                      <Link
+                        href={`/dashboard/learn/${course.id}`}
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-outline-variant bg-surface-container-low hover:border-[#146B34]/50 text-on-surface text-xs font-bold transition-colors text-center"
+                      >
+                        Học video
+                      </Link>
                       {classMeetLink && (
                         <button
                           type="button"

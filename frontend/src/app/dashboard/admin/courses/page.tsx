@@ -11,6 +11,7 @@ import { useRole } from '@/context/RoleContext';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import PaginationControls from '@/components/PaginationControls';
+import CourseLessonsModal from '@/components/courses/CourseLessonsModal';
 import { useDebouncedSearch } from '@/hooks/usePaginatedList';
 import { fetchAllItems, parsePageResult } from '@/lib/pagination';
 import { fetchCachedJson } from '@/lib/clientCache';
@@ -24,6 +25,7 @@ export default function AdminCoursesPage() {
   const { role, user } = useRole();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [lessonsCourse, setLessonsCourse] = useState<{ id: string; title: string } | null>(null);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [currentCourse, setCurrentCourse] = useState<Partial<Course>>({});
   const [instructors, setInstructors] = useState<any[]>([]);
@@ -423,6 +425,14 @@ export default function AdminCoursesPage() {
                           {course.schedules?.length || 0}
                         </span>
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setLessonsCourse({ id: course.id, title: course.title })}
+                        className="p-1 text-on-surface-variant hover:text-primary transition-colors"
+                        title="Bài video tự học"
+                      >
+                        <span className="material-symbols-outlined text-xl">ondemand_video</span>
+                      </button>
                       {role === 'ADMIN' && (
                         <>
                           <button
@@ -863,6 +873,13 @@ export default function AdminCoursesPage() {
             </div>
           </div>
         </div>
+      )}
+      {lessonsCourse && (
+        <CourseLessonsModal
+          courseId={lessonsCourse.id}
+          courseTitle={lessonsCourse.title}
+          onClose={() => setLessonsCourse(null)}
+        />
       )}
     </div>
   );
