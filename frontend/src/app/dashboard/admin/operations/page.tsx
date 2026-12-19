@@ -1,0 +1,652 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Swal from 'sweetalert2';
+import { formatVnd } from '@/components/store/CourseCard';
+
+type OpsTab = 'orders' | 'categories' | 'reviews' | 'system';
+
+interface CheckoutOrderItem {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  scheduleName?: string | null;
+  deliveryMode: string;
+  unitPriceVnd: number;
+}
+
+interface CheckoutOrderRow {
+  id: string;
+  orderCode: number;
+  status: string;
+  paymentMethod: string;
+  subtotalVnd: number;
+  discountVnd: number;
+  totalVnd: number;
+  voucherCode?: string | null;
+  note?: string;
+  createdAt: string;
+  paidAt?: string | null;
+  user?: { id: string; name: string; email: string; studentCode?: string | null } | null;
+  items: CheckoutOrderItem[];
+}
+
+interface RevenueAnalytics {
+  summary: {
+    totalRevenueVnd: number;
+    totalDiscountVnd: number;
+    succeededPayments: number;
+    totalOrders: number;
+    statusCounts: Record<string, number>;
+    outboxCounts: Record<string, number>;
+  };
+  topCourses: Array<{ courseId: string; courseTitle: string; ordersCount: number; revenueVnd: number }>;
+  dailyRevenue: Array<{ date: string; revenueVnd: number }>;
+}
+
+interface AdminCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  orderNo: number;
+  isActive: boolean;
+  courseCount: number;
+}
+
+interface AdminReview {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  authorName: string;
+  authorEmail: string;
+  rating: number;
+  comment: string;
+  status: 'APPROVED' | 'HIDDEN' | string;
+  createdAt: string;
+}
+
+interface OutboxRow {
+  id: string;
+  eventType: string;
+  toEmail?: string | null;
+  subject: string;
+  status: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError?: string | null;
+  createdAt: string;
+}
+
+interface ActivityLogRow {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  metadata?: unknown;
+  createdAt: string;
+  actor?: { id: string; name: string; email: string; role: string } | null;
+}
+
+const ORDER_STATUS_META: Record<string, { label: string; cls: string }> = {
+  PAID: { label: 'Đã thanh toán', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  PENDING: { label: 'Chờ thanh toán', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  NEEDS_REVIEW: { label: 'Cần đối soát', cls: 'bg-orange-500/15 text-orange-700 dark:text-orange-300' },
+  CANCELLED: { label: 'Đã hủy', cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
+  FAILED: { label: 'Thất bại', cls: 'bg-red-500/15 text-red-700 dark:text-red-300' },
+  EXPIRED: { label: 'Hết hạn', cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
+};
+
+export default function AdminOperationsPage() {
+  const [tab, setTab] = useState<OpsTab>('orders');
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+
+  // Orders & revenue
+  const [orderFilter, setOrderFilter] = useState('ALL');
+  const [orders, setOrders] = useState<CheckoutOrderRow[]>([]);
+  const [analytics, setAnalytics] = useState<RevenueAnalytics | null>(null);
+
+  // Categories
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [catName, setCatName] = useState('');
+  const [catDesc, setCatDesc] = useState('');
+  const [catOrder, setCatOrder] = useState('0');
+
+  // Reviews
+  const [reviews, setReviews] = useState<AdminReview[]>([]);
+
+  // System (Outbox & ActivityLog)
+  const [outbox, setOutbox] = useState<OutboxRow[]>([]);
+  const [logs, setLogs] = useState<ActivityLogRow[]>([]);
+
+  const authHeaders = (): Record<string, string> => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
+  const loadOrdersAndAnalytics = useCallback(async () => {
+    const params = orderFilter !== 'ALL' ? `?status=${encodeURIComponent(orderFilter)}` : '';
+    const [ordRes, revRes] = await Promise.all([
+      fetch(`/api/admin/checkout/orders${params}`, { headers: authHeaders() }),
+      fetch('/api/admin/analytics/revenue', { headers: authHeaders() }),
+    ]);
+    if (ordRes.ok) {
+      const data = await ordRes.json();
+      setOrders(Array.isArray(data?.items) ? data.items : []);
+    }
+    if (revRes.ok) {
+      setAnalytics(await revRes.json());
+    }
+  }, [orderFilter]);
+
+  const loadCategories = useCallback(async () => {
+    const res = await fetch('/api/admin/categories', { headers: authHeaders() });
+    if (res.ok) {
+      const data = await res.json();
+      setCategories(Array.isArray(data?.items) ? data.items : []);
+    }
+  }, []);
+
+  const loadReviews = useCallback(async () => {
+    const res = await fetch('/api/admin/reviews', { headers: authHeaders() });
+    if (res.ok) {
+      const data = await res.json();
+      setReviews(Array.isArray(data?.items) ? data.items : []);
+    }
+  }, []);
+
+  const loadSystem = useCallback(async () => {
+    const [obRes, logRes] = await Promise.all([
+      fetch('/api/admin/outbox', { headers: authHeaders() }),
+      fetch('/api/admin/activity-logs', { headers: authHeaders() }),
+    ]);
+    if (obRes.ok) {
+      const data = await obRes.json();
+      setOutbox(Array.isArray(data?.items) ? data.items : []);
+    }
+    if (logRes.ok) {
+      const data = await logRes.json();
+      setLogs(Array.isArray(data?.items) ? data.items : []);
+    }
+  }, []);
+
+  const refreshActiveTab = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (tab === 'orders') await loadOrdersAndAnalytics();
+      else if (tab === 'categories') await loadCategories();
+      else if (tab === 'reviews') await loadReviews();
+      else await loadSystem();
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, loadOrdersAndAnalytics, loadCategories, loadReviews, loadSystem]);
+
+  useEffect(() => {
+    void refreshActiveTab();
+  }, [refreshActiveTab]);
+
+  const reconcileOrder = async (order: CheckoutOrderRow, manualConfirm: boolean) => {
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: manualConfirm ? 'Xác nhận đối soát thủ công?' : 'Kiểm tra trạng thái từ payOS?',
+      text: `Đơn #${order.orderCode} · ${order.user?.name || order.user?.email || 'Học viên'} · ${formatVnd(order.totalVnd)}`,
+      showCancelButton: true,
+      confirmButtonText: manualConfirm ? 'Xác nhận & cấp quyền' : 'Đối soát payOS',
+      cancelButtonText: 'Đóng',
+    });
+    if (!confirm.isConfirmed) return;
+    setBusyId(order.id);
+    try {
+      const res = await fetch(`/api/admin/checkout/orders/${encodeURIComponent(order.id)}/reconcile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ manualConfirm }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await Swal.fire({ icon: 'error', title: 'Không thể đối soát', text: data.error || 'Vui lòng thử lại.' });
+      } else {
+        await Swal.fire({ icon: 'success', title: 'Đã đối soát & cấp quyền học', timer: 1800, showConfirmButton: false });
+        await loadOrdersAndAnalytics();
+      }
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const createCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    setBusyId('new-cat');
+    try {
+      const res = await fetch('/api/admin/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          name: catName.trim(),
+          description: catDesc.trim() || undefined,
+          orderNo: Number(catOrder) || 0,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await Swal.fire({ icon: 'error', title: 'Chưa tạo được danh mục', text: data.error || 'Vui lòng thử lại.' });
+      } else {
+        setCatName('');
+        setCatDesc('');
+        setCatOrder('0');
+        await loadCategories();
+      }
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const toggleCategory = async (cat: AdminCategory) => {
+    setBusyId(cat.id);
+    try {
+      const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ isActive: !cat.isActive }),
+      });
+      if (res.ok) await loadCategories();
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const deleteCategory = async (cat: AdminCategory) => {
+    const ok = await Swal.fire({
+      icon: 'warning',
+      title: `Xóa danh mục "${cat.name}"?`,
+      text: 'Các khóa học thuộc danh mục này vẫn được giữ nguyên.',
+      showCancelButton: true,
+      confirmButtonText: 'Xóa',
+      cancelButtonText: 'Hủy',
+    });
+    if (!ok.isConfirmed) return;
+    setBusyId(cat.id);
+    try {
+      const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      if (res.ok) await loadCategories();
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const toggleReviewStatus = async (rev: AdminReview) => {
+    const nextStatus = rev.status === 'APPROVED' ? 'HIDDEN' : 'APPROVED';
+    setBusyId(rev.id);
+    try {
+      const res = await fetch(`/api/admin/reviews/${encodeURIComponent(rev.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok) await loadReviews();
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const processOutboxNow = async () => {
+    setBusyId('process-outbox');
+    try {
+      const res = await fetch('/api/admin/outbox/process', { method: 'POST', headers: authHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        await Swal.fire({
+          icon: 'success',
+          title: 'Đã xử lý hàng đợi gửi thư',
+          text: `Đã xử lý ${data.processed ?? 0} mục (thành công: ${data.sent ?? 0}, thất bại: ${data.failed ?? 0}).`,
+        });
+        await loadSystem();
+      }
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  return (
+    <div className="w-full space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="academy-page-title text-on-surface">Đơn hàng, Doanh thu &amp; Vận hành</h1>
+          <p className="text-sm text-on-surface-variant mt-1">
+            Đối soát đơn thanh toán giỏ hàng, quản lý danh mục khóa học, kiểm duyệt đánh giá và theo dõi nhật ký hệ thống.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refreshActiveTab()}
+          className="self-start sm:self-auto rounded-xl border border-outline-variant bg-surface px-4 py-2 text-xs font-bold text-on-surface hover:border-primary"
+        >
+          Làm mới
+        </button>
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto border-b border-outline-variant">
+        {([
+          ['orders', 'Đơn thanh toán & Doanh thu'],
+          ['categories', 'Danh mục khóa học'],
+          ['reviews', 'Kiểm duyệt đánh giá'],
+          ['system', 'Hàng đợi thư & Nhật ký'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+            className={`shrink-0 border-b-2 px-3 py-2 text-sm font-bold ${
+              tab === key ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p role="status" className="py-12 text-center text-on-surface-variant">Đang tải dữ liệu vận hành…</p>
+      ) : tab === 'orders' ? (
+        <div className="space-y-5">
+          {analytics && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-outline-variant bg-surface p-4">
+                <p className="text-xs text-on-surface-variant">Tổng doanh thu đã thu</p>
+                <p className="mt-1 text-xl font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">
+                  {formatVnd(analytics.summary.totalRevenueVnd)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-outline-variant bg-surface p-4">
+                <p className="text-xs text-on-surface-variant">Giao dịch thành công</p>
+                <p className="mt-1 text-xl font-bold text-on-surface tabular-nums">
+                  {analytics.summary.succeededPayments}
+                </p>
+              </div>
+              <div className="rounded-xl border border-outline-variant bg-surface p-4">
+                <p className="text-xs text-on-surface-variant">Đơn cần đối soát / chờ</p>
+                <p className="mt-1 text-xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                  {(analytics.summary.statusCounts.NEEDS_REVIEW || 0) + (analytics.summary.statusCounts.PENDING || 0)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-outline-variant bg-surface p-4">
+                <p className="text-xs text-on-surface-variant">Tổng giảm giá voucher</p>
+                <p className="mt-1 text-xl font-bold text-on-surface tabular-nums">
+                  {formatVnd(analytics.summary.totalDiscountVnd)}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {([
+              ['ALL', 'Tất cả'],
+              ['NEEDS_REVIEW', 'Cần đối soát'],
+              ['PENDING', 'Chờ thanh toán'],
+              ['PAID', 'Đã thanh toán'],
+              ['CANCELLED', 'Đã hủy'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={orderFilter === key}
+                onClick={() => setOrderFilter(key)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                  orderFilter === key ? 'border-primary bg-primary/15 text-primary' : 'border-outline-variant text-on-surface-variant'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-outline-variant bg-surface p-4">
+            {orders.length === 0 ? (
+              <p className="py-10 text-center text-sm text-on-surface-variant">Chưa có đơn thanh toán nào.</p>
+            ) : (
+              <ul className="space-y-3">
+                {orders.map((order) => {
+                  const st = ORDER_STATUS_META[order.status] || { label: order.status, cls: 'bg-surface-variant text-on-surface' };
+                  return (
+                    <li key={order.id} className="rounded-xl border border-outline-variant/60 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="space-y-1 text-xs text-on-surface-variant min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-bold text-on-surface">#{order.orderCode}</span>
+                          <span className={`rounded px-2 py-0.5 font-bold ${st.cls}`}>{st.label}</span>
+                          <span className="rounded bg-surface-container px-2 py-0.5 font-semibold">{order.paymentMethod}</span>
+                          <span>{new Date(order.createdAt).toLocaleString('vi-VN')}</span>
+                        </div>
+                        <p className="text-sm font-bold text-on-surface">
+                          {order.user?.name || 'Học viên'} · <span className="font-normal">{order.user?.email}</span>
+                        </p>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          {order.items.map((it) => (
+                            <li key={it.id}>
+                              {it.courseTitle}
+                              {it.scheduleName ? ` · Lớp: ${it.scheduleName}` : ''} — {formatVnd(it.unitPriceVnd)}
+                            </li>
+                          ))}
+                        </ul>
+                        <p>
+                          Tổng thu: <strong className="text-on-surface">{formatVnd(order.totalVnd)}</strong>
+                          {order.voucherCode ? ` (Voucher ${order.voucherCode}: -${formatVnd(order.discountVnd)})` : ''}
+                        </p>
+                        {order.note && <p className="break-words">Ghi chú: {order.note}</p>}
+                      </div>
+                      {(order.status === 'PENDING' || order.status === 'NEEDS_REVIEW') && (
+                        <div className="flex flex-wrap gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={Boolean(busyId)}
+                            onClick={() => void reconcileOrder(order, true)}
+                            className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {busyId === order.id ? 'Đang xử lý…' : 'Đối soát thủ công'}
+                          </button>
+                          {order.paymentMethod === 'PAYOS' && (
+                            <button
+                              type="button"
+                              disabled={Boolean(busyId)}
+                              onClick={() => void reconcileOrder(order, false)}
+                              className="rounded-xl border border-outline-variant px-3.5 py-2 text-xs font-bold text-on-surface disabled:opacity-50"
+                            >
+                              Kiểm payOS
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : tab === 'categories' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <form onSubmit={createCategory} className="rounded-xl border border-outline-variant bg-surface p-4 space-y-3 h-fit">
+            <h2 className="text-base font-bold text-on-surface">Thêm danh mục khóa học</h2>
+            <label className="block space-y-1 text-xs">
+              <span className="font-bold text-on-surface-variant">Tên danh mục *</span>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="VD: Kỹ thuật Phần mềm"
+                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm text-on-surface"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="font-bold text-on-surface-variant">Mô tả ngắn</span>
+              <textarea
+                rows={3}
+                value={catDesc}
+                onChange={(e) => setCatDesc(e.target.value)}
+                placeholder="Nhóm môn học theo chuyên ngành..."
+                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm text-on-surface"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="font-bold text-on-surface-variant">Thứ tự hiển thị</span>
+              <input
+                type="number"
+                value={catOrder}
+                onChange={(e) => setCatOrder(e.target.value)}
+                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm text-on-surface"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={busyId === 'new-cat'}
+              className="w-full rounded-xl bg-[#146B34] hover:bg-[#0F5428] py-2.5 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {busyId === 'new-cat' ? 'Đang tạo…' : 'Tạo danh mục'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-2 rounded-xl border border-outline-variant bg-surface p-4">
+            <h2 className="text-base font-bold text-on-surface mb-3">Danh sách danh mục ({categories.length})</h2>
+            {categories.length === 0 ? (
+              <p className="py-8 text-center text-sm text-on-surface-variant">Chưa có danh mục khóa học nào.</p>
+            ) : (
+              <ul className="space-y-2.5">
+                {categories.map((cat) => (
+                  <li key={cat.id} className="rounded-xl border border-outline-variant/60 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm text-on-surface">{cat.name}</strong>
+                        <span className="font-mono text-[11px] text-on-surface-variant">/{cat.slug}</span>
+                        <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${cat.isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/15 text-slate-600'}`}>
+                          {cat.isActive ? 'Đang hiện' : 'Đang ẩn'}
+                        </span>
+                      </div>
+                      {cat.description && <p className="text-xs text-on-surface-variant">{cat.description}</p>}
+                      <p className="text-[11px] text-on-surface-variant">Thứ tự: {cat.orderNo} · {cat.courseCount} khóa học</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={Boolean(busyId)}
+                        onClick={() => void toggleCategory(cat)}
+                        className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-bold text-on-surface"
+                      >
+                        {cat.isActive ? 'Ẩn' : 'Hiện'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(busyId)}
+                        onClick={() => void deleteCategory(cat)}
+                        className="rounded-lg border border-red-500/40 px-3 py-1.5 text-xs font-bold text-red-700 dark:text-red-300"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : tab === 'reviews' ? (
+        <div className="rounded-xl border border-outline-variant bg-surface p-4">
+          {reviews.length === 0 ? (
+            <p className="py-10 text-center text-sm text-on-surface-variant">Chưa có đánh giá khóa học nào.</p>
+          ) : (
+            <ul className="space-y-3">
+              {reviews.map((rev) => (
+                <li key={rev.id} className="rounded-xl border border-outline-variant/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1 text-xs text-on-surface-variant min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-amber-600 dark:text-amber-400 font-bold">{'★'.repeat(rev.rating)} ({rev.rating}/5)</span>
+                      <span className={`rounded px-2 py-0.5 font-bold ${rev.status === 'APPROVED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/15 text-slate-600'}`}>
+                        {rev.status === 'APPROVED' ? 'Đang hiển thị' : 'Đã ẩn'}
+                      </span>
+                      <span>{new Date(rev.createdAt).toLocaleString('vi-VN')}</span>
+                    </div>
+                    <p className="text-sm font-bold text-on-surface">{rev.courseTitle}</p>
+                    <p>{rev.authorName} ({rev.authorEmail})</p>
+                    {rev.comment && <p className="text-sm text-on-surface whitespace-pre-wrap">{rev.comment}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyId)}
+                    onClick={() => void toggleReviewStatus(rev)}
+                    className="shrink-0 rounded-xl border border-outline-variant px-3.5 py-2 text-xs font-bold text-on-surface hover:border-primary"
+                  >
+                    {rev.status === 'APPROVED' ? 'Ẩn đánh giá' : 'Hiện lại'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="rounded-xl border border-outline-variant bg-surface p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-on-surface">Hàng đợi gửi email ({outbox.length})</h2>
+              <button
+                type="button"
+                disabled={busyId === 'process-outbox'}
+                onClick={() => void processOutboxNow()}
+                className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {busyId === 'process-outbox' ? 'Đang gửi…' : 'Chạy hàng đợi ngay'}
+              </button>
+            </div>
+            {outbox.length === 0 ? (
+              <p className="py-8 text-center text-xs text-on-surface-variant">Hàng đợi trống.</p>
+            ) : (
+              <ul className="space-y-2 max-h-[480px] overflow-y-auto">
+                {outbox.map((item) => (
+                  <li key={item.id} className="rounded-lg border border-outline-variant/60 p-3 text-xs space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-mono font-bold text-on-surface">{item.eventType}</span>
+                      <span className={`rounded px-2 py-0.5 font-bold ${item.status === 'SENT' ? 'bg-emerald-500/15 text-emerald-700' : item.status === 'FAILED' ? 'bg-red-500/15 text-red-700' : 'bg-amber-500/15 text-amber-700'}`}>
+                        {item.status} ({item.attempts}/{item.maxAttempts})
+                      </span>
+                    </div>
+                    <p className="text-on-surface font-medium">{item.subject}</p>
+                    {item.toEmail && <p className="text-on-surface-variant">Đến: {item.toEmail}</p>}
+                    {item.lastError && <p className="text-red-700 dark:text-red-300 break-words">Lỗi: {item.lastError}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-outline-variant bg-surface p-4 space-y-3">
+            <h2 className="text-base font-bold text-on-surface">Nhật ký thao tác quản trị ({logs.length})</h2>
+            {logs.length === 0 ? (
+              <p className="py-8 text-center text-xs text-on-surface-variant">Chưa ghi nhận thao tác quản trị nào.</p>
+            ) : (
+              <ul className="space-y-2 max-h-[480px] overflow-y-auto">
+                {logs.map((log) => (
+                  <li key={log.id} className="rounded-lg border border-outline-variant/60 p-3 text-xs space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-mono font-bold text-primary">{log.action}</span>
+                      <span className="text-on-surface-variant">{new Date(log.createdAt).toLocaleString('vi-VN')}</span>
+                    </div>
+                    <p className="text-on-surface">
+                      {log.actor ? `${log.actor.name} (${log.actor.email})` : 'Hệ thống'} · {log.entityType}
+                      {log.entityId ? ` #${log.entityId.slice(0, 8)}` : ''}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

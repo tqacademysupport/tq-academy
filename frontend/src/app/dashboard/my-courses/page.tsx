@@ -49,6 +49,40 @@ export default function MyCoursesPage() {
   const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
   const [studentCode, setStudentCode] = useState<string | null>(null);
   const [myClasses, setMyClasses] = useState<StudentMyClassItem[]>([]);
+  const [reviewTarget, setReviewTarget] = useState<{ id: string; title: string } | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [reviewSaving, setReviewSaving] = useState<boolean>(false);
+
+  const submitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    setReviewSaving(true);
+    try {
+      const token = localStorage.getItem('tq_token');
+      const res = await fetch(`/api/courses/${encodeURIComponent(reviewTarget.id)}/reviews`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await MySwal.fire({ icon: 'error', title: 'Chưa gửi được đánh giá', text: data.error || 'Vui lòng thử lại.' });
+      } else {
+        setReviewTarget(null);
+        setReviewComment('');
+        setReviewRating(5);
+        await MySwal.fire({ icon: 'success', title: 'Cảm ơn bạn đã đánh giá khóa học!', timer: 1800, showConfirmButton: false });
+      }
+    } catch {
+      await MySwal.fire({ icon: 'error', title: 'Lỗi kết nối', text: 'Không thể gửi đánh giá lúc này.' });
+    } finally {
+      setReviewSaving(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -270,6 +304,17 @@ export default function MyCoursesPage() {
                       >
                         Chi tiết lớp
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewTarget({ id: course.id, title: course.title });
+                          setReviewRating(5);
+                          setReviewComment('');
+                        }}
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold hover:brightness-95 transition-colors text-center"
+                      >
+                        ★ Đánh giá
+                      </button>
                       {classMeetLink && (
                         <button
                           type="button"
@@ -460,6 +505,75 @@ export default function MyCoursesPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {reviewTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Đánh giá khóa học ${reviewTarget.title}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => !reviewSaving && setReviewTarget(null)}
+        >
+          <form
+            onSubmit={submitReview}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-outline-variant bg-surface p-5 space-y-4"
+          >
+            <div>
+              <h2 className="text-lg font-bold text-on-surface">Đánh giá khóa học</h2>
+              <p className="text-xs text-on-surface-variant mt-0.5 line-clamp-2">{reviewTarget.title}</p>
+            </div>
+            <div>
+              <span className="block text-xs font-bold text-on-surface-variant mb-1.5">Mức độ hài lòng</span>
+              <div className="flex gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    aria-label={`${star} sao`}
+                    className={`rounded-lg border px-3 py-1.5 text-sm font-bold transition-colors ${
+                      star <= reviewRating
+                        ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                        : 'border-outline-variant text-on-surface-variant'
+                    }`}
+                  >
+                    ★ {star}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-on-surface-variant">Nhận xét (không bắt buộc)</span>
+              <textarea
+                rows={4}
+                maxLength={1000}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Chia sẻ trải nghiệm học tập, giảng viên và tài liệu..."
+                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 p-3 text-sm text-on-surface focus:outline-none focus:border-[#146B34]"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={reviewSaving}
+                onClick={() => setReviewTarget(null)}
+                className="rounded-xl border border-outline-variant px-4 py-2 text-xs font-bold text-on-surface"
+              >
+                Đóng
+              </button>
+              <button
+                type="submit"
+                disabled={reviewSaving}
+                className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {reviewSaving ? 'Đang gửi…' : 'Gửi đánh giá'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

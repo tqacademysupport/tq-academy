@@ -42,6 +42,9 @@ export interface Enrollment extends VerifiedProgress {
 export interface Course {
   id: string;
   title: string;
+  slug?: string | null;
+  categoryId?: string | null;
+  category?: { id: string; name: string; slug: string } | null;
   instructor: string;
   instructorId?: string;
   deliveryMode?: DeliveryMode;

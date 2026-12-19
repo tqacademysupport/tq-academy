@@ -33,6 +33,7 @@ export const ROUTES = {
   admin_enrollments: '/dashboard/admin/enrollments',
   admin_blog: '/dashboard/admin/blog',
   admin_vouchers: '/dashboard/admin/vouchers',
+  admin_operations: '/dashboard/admin/operations',
   admin_referrals: '/dashboard/admin/referrals',
   admin_settings: '/dashboard/admin/settings',
   admin_supports: '/dashboard/admin/supports',
@@ -153,6 +154,7 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
 ]
 
 export const MENU_ADMIN_OPERATIONS: NavItem[] = [
+  { label: 'Đơn hàng, Doanh thu & Vận hành', href: ROUTES.admin_operations, icon: 'monitoring' },
   { label: 'Mã ưu đãi học phí', href: ROUTES.admin_vouchers, icon: 'local_activity' },
   { label: 'Hoa hồng giới thiệu', href: ROUTES.admin_referrals, icon: 'handshake' },
   { label: 'Bài viết học thuật', href: ROUTES.admin_blog, icon: 'edit_document' },

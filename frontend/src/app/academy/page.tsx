@@ -73,6 +73,8 @@ export default function AcademyPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
   const [deliveryFilter, setDeliveryFilter] = useState<'all' | DeliveryMode>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; activeCourseCount: number }>>([]);
   const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'title'>('default');
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [posts, setPosts] = useState<BlogPostItem[]>([]);
@@ -88,15 +90,19 @@ export default function AcademyPage() {
     const loadCampusFeeds = async () => {
       try {
         const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
-        const [notifsData, postsData] = await Promise.all([
+        const [notifsData, postsData, catsData] = await Promise.all([
           fetchNotifications({ token }),
           fetchCachedJson<BlogPostItem[]>('/api/posts', { ttlMs: 30_000 }),
+          fetchCachedJson<{ items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }> }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
         ]);
         if (Array.isArray(notifsData)) {
           setNotices(notifsData.filter(isLearningNotice).slice(0, 6));
         }
         if (Array.isArray(postsData)) {
           setPosts(postsData.slice(0, 6));
+        }
+        if (Array.isArray(catsData?.items)) {
+          setCategories(catsData.items);
         }
       } catch {
         // Ignore if offline
@@ -123,6 +129,7 @@ export default function AcademyPage() {
       if (courseFilter !== 'all' && course.type !== courseFilter) return false;
       if (priceFilter !== 'all' && isPaidCourse(course) !== (priceFilter === 'paid')) return false;
       if (deliveryFilter !== 'all' && (course.deliveryMode || 'LIVE') !== deliveryFilter) return false;
+      if (categoryFilter !== 'all' && course.categoryId !== categoryFilter) return false;
       if (!q) return true;
       return (
         publicCourseTitle(course.title).toLowerCase().includes(q) ||
@@ -136,7 +143,7 @@ export default function AcademyPage() {
         ? publicCourseTitle(a.title).localeCompare(publicCourseTitle(b.title), 'vi')
         : (sortBy === 'price-asc' ? 1 : -1) * (a.salePrice - b.salePrice)
     );
-  }, [activeCourses, courseFilter, priceFilter, deliveryFilter, sortBy, searchQuery]);
+  }, [activeCourses, courseFilter, priceFilter, deliveryFilter, categoryFilter, sortBy, searchQuery]);
 
   const allSchedules = useMemo(() => {
     return activeCourses.flatMap((course) =>
@@ -153,13 +160,14 @@ export default function AcademyPage() {
   const instructors = useMemo(() => groupByInstructor(activeCourses), [activeCourses]);
   const enrolledCount = activeCourses.filter((c) => purchasedCourseIds.has(c.id)).length;
   const loadFailed = coursesError && activeCourses.length === 0;
-  const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all' || deliveryFilter !== 'all';
+  const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all' || deliveryFilter !== 'all' || categoryFilter !== 'all';
 
   const clearFilters = () => {
     setSearchQuery('');
     setCourseFilter('all');
     setPriceFilter('all');
     setDeliveryFilter('all');
+    setCategoryFilter('all');
   };
 
   const status = (message: string) => (
@@ -235,6 +243,16 @@ export default function AcademyPage() {
                 <option value="all">Mọi hình thức học</option>
                 {DELIVERY_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
+              {categories.length > 0 && (
+                <select className="tqs-field" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Lọc theo danh mục">
+                  <option value="all">Mọi danh mục</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}{cat.activeCourseCount > 0 ? ` (${cat.activeCourseCount})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select className="tqs-field" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sắp xếp">
                 <option value="default">Mặc định</option>
                 <option value="price-asc">Giá tăng dần</option>
