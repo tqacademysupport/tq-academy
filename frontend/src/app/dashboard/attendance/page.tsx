@@ -238,9 +238,9 @@ export default function AttendancePage() {
       {!isStaff && (
         <form
           onSubmit={handleSubmitAbsence}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+          className="bg-surface border border-outline-variant rounded-2xl p-6 space-y-4"
         >
-          <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+          <h2 className="text-[15px] font-bold text-on-surface">
             Gửi đơn xin nghỉ buổi học
           </h2>
 
@@ -353,10 +353,10 @@ export default function AttendancePage() {
           <button
             key={t.id}
             onClick={() => setStatusFilter(t.id)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
               statusFilter === t.id
-                ? 'bg-slate-900 dark:bg-emerald-700 text-white'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                ? 'bg-primary text-on-primary'
+                : 'bg-surface border border-outline-variant text-on-surface-variant hover:text-on-surface'
             }`}
           >
             {t.label}
@@ -376,31 +376,31 @@ export default function AttendancePage() {
           {filteredRequests.map((req) => (
             <div
               key={req.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+              className="bg-surface border border-outline-variant rounded-2xl p-5 space-y-4"
             >
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {statusBadge(req.status)}
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                    <span className="text-xs font-semibold text-primary">
                       {req.courseTitle}
                     </span>
-                    <span className="text-xs text-slate-500">· Ngày nghỉ: {req.sessionDate}</span>
+                    <span className="text-xs text-on-surface-variant">· Ngày nghỉ: {req.sessionDate}</span>
                   </div>
-                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  <div className="text-sm font-bold text-on-surface">
                     {req.studentName}{' '}
-                    <span className="font-normal text-xs text-slate-500">({req.studentEmail})</span>
+                    <span className="font-normal text-xs text-on-surface-variant">({req.studentEmail})</span>
                   </div>
                   {req.scheduleName && (
-                    <div className="text-xs text-slate-500">Ca học: {req.scheduleName}</div>
+                    <div className="text-xs text-on-surface-variant">Ca học: {req.scheduleName}</div>
                   )}
                 </div>
-                <span className="text-[11px] text-slate-400 shrink-0">
+                <span className="text-[11px] text-on-surface-variant shrink-0">
                   Gửi lúc {new Date(req.createdAt).toLocaleString('vi-VN')}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-700 dark:text-slate-200">
+              <div className="p-3.5 rounded-xl bg-background border border-outline-variant/60 text-sm text-on-surface">
                 <strong>Lý do:</strong> {req.reason}
               </div>
 

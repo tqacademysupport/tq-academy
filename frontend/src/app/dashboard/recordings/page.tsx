@@ -212,9 +212,9 @@ export default function RecordingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="academy-page-title text-on-surface">
-            Video buổi học (Recording)
+            Video buổi học
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          <p className="text-sm text-on-surface-variant mt-1">
             {isStaff
               ? 'Đăng lại video ghi hình các buổi học để học viên vắng mặt hoặc ôn bài có thể xem lại ngay.'
               : 'Xem lại toàn bộ video ghi hình các buổi học của lớp bạn đang theo học.'}
@@ -232,7 +232,7 @@ export default function RecordingsPage() {
                   setActiveVideo(null)
                 }
               }}
-              className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
+              className="h-10 px-3.5 rounded-xl bg-surface border border-outline-variant text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
             >
               <option value="ALL">Tất cả lớp học</option>
               {courses.map((c) => (
@@ -269,13 +269,13 @@ export default function RecordingsPage() {
 
       {/* Active Embedded Video Player */}
       {activeVideo && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="bg-surface border border-outline-variant rounded-2xl overflow-hidden">
+          <div className="p-4 border-b border-outline-variant flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              <div className="text-xs font-semibold text-primary">
                 {activeVideo.courseTitle} · Ngày {activeVideo.sessionDate}
               </div>
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+              <h2 className="text-base font-bold text-on-surface truncate">
                 {activeVideo.title}
               </h2>
             </div>
@@ -284,13 +284,13 @@ export default function RecordingsPage() {
                 href={activeVideo.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
               >
                 Mở tab mới
               </a>
               <button
                 onClick={() => setActiveVideo(null)}
-                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -314,7 +314,7 @@ export default function RecordingsPage() {
                   href={activeVideo.videoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-bold"
+                  className="btn-primary px-4 py-2 rounded-lg text-sm font-semibold"
                 >
                   Mở video buổi học
                 </a>
@@ -364,33 +364,33 @@ export default function RecordingsPage() {
           {filteredRecordings.map((rec) => (
             <div
               key={rec.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-emerald-700/40 transition-colors"
+              className="bg-surface border border-outline-variant rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-primary/40 transition-colors"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold truncate">
+                  <span className="px-2.5 py-0.5 rounded-md bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container font-semibold truncate">
                     {rec.courseTitle}
                   </span>
-                  <span className="text-slate-500 shrink-0">{rec.sessionDate}</span>
+                  <span className="text-on-surface-variant shrink-0">{rec.sessionDate}</span>
                 </div>
 
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white line-clamp-2">
+                <h3 className="text-[15px] font-bold text-on-surface line-clamp-2">
                   {rec.title}
                 </h3>
 
-                <div className="flex items-center gap-3 text-xs text-slate-500">
+                <div className="flex items-center gap-3 text-xs text-on-surface-variant">
                   <span>GV: {rec.instructorName}</span>
                   {rec.duration && <span>· {rec.duration}</span>}
                 </div>
 
                 {rec.summary && (
-                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
                     {rec.summary}
                   </p>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-outline-variant/70 flex items-center justify-between gap-2">
                 <button
                   onClick={() => {
                     setActiveVideo(rec)

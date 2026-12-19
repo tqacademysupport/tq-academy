@@ -153,17 +153,17 @@ export default function NotificationsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <form
             onSubmit={handleSendAnnouncement}
-            className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+            className="lg:col-span-2 bg-surface border border-outline-variant rounded-2xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h2 className="text-[15px] font-bold text-on-surface">
                 Soạn thông báo gửi học viên
               </h2>
               <span
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
                   smtpConfigured
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    ? 'bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container'
+                    : 'bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524]'
                 }`}
               >
                 {smtpConfigured ? `Email học vụ sẵn sàng (${smtpEmailMasked || 'no-reply@tqacademy.click'})` : 'Chưa kết nối dịch vụ gửi Email'}
@@ -243,7 +243,7 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   onClick={() => setShowEmailPreview((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#3385F0] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                 >
                   <span className="material-symbols-outlined text-[16px]">
                     {showEmailPreview ? 'visibility_off' : 'visibility'}
@@ -254,8 +254,7 @@ export default function NotificationsPage() {
               <button
                 type="submit"
                 disabled={isSending}
-                style={{ color: '#FFFFFF' }}
-                className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-sm font-bold disabled:opacity-50"
+                className="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
               >
                 {isSending ? 'Đang gửi...' : 'Đăng & gửi thông báo'}
               </button>
