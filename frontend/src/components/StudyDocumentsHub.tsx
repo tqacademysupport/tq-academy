@@ -3,7 +3,10 @@
 import React, { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { useRole } from '@/context/RoleContext'
+import { usePublicUiCms } from '@/hooks/usePublicUiCms'
+import '@/components/store/store.css'
 import { useCourses } from '@/hooks/useCourses'
+import { teachableCourses } from '@/lib/teachableCourses'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import PaginationControls from '@/components/PaginationControls'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
@@ -105,9 +108,11 @@ function getCategoryVisual(category: string, fileType: string): CategoryVisual {
 
 export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public' | 'dashboard' }) {
   const { user, role } = useRole()
+  const { cms } = usePublicUiCms()
   const { courses } = useCourses()
 
   const canPublish = role === 'ADMIN' || role === 'INSTRUCTOR'
+  const publishCourses = teachableCourses(courses, role, user?.id)
 
   const [page, setPage] = useState(1)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -282,6 +287,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
         if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer')
         return
       }
+      if (res.status === 401 || res.status === 403) {
+        const data = await res.json().catch(() => ({}))
+        alert(data.error || 'Bạn không có quyền mở tài liệu này.')
+        refresh()
+        return
+      }
     } catch {
       // Fallback to direct open
     }
@@ -290,13 +301,13 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
 
   const canModifyDoc = (doc: StudyDocumentItem) => {
     if (role === 'ADMIN') return true
-    if (role === 'INSTRUCTOR' && (!doc.authorId || doc.authorId === user?.id)) return true
+    if (role === 'INSTRUCTOR' && doc.authorId === user?.id) return true
     return false
   }
 
   return (
     <div className="space-y-6">
-      {/* Compact Dashboard Header (Public mode already has FurniroPageBanner) */}
+      {/* Compact Dashboard Header (the public page renders its own heading) */}
       {mode === 'dashboard' && (
         <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5">
@@ -321,6 +332,130 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
         </div>
       )}
 
+      {mode === 'public' ? (
+        <div className="tqs">
+          <div className="tqs-section-head">
+            <div>
+              <h1>{cms.documentsBannerTitle || 'Thư viện tài liệu'}</h1>
+              <p>Giáo trình, slide bài giảng và bài tập theo từng khóa học.</p>
+            </div>
+            {canPublish && (
+              <button type="button" className="tqs-btn green" onClick={openCreateModal}>Đăng tài liệu</button>
+            )}
+          </div>
+
+          <div className="tqs-tabs" role="group" aria-label="Phân loại tài liệu">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.value}
+                type="button"
+                aria-pressed={selectedCategory === cat.value}
+                onClick={() => { setSelectedCategory(cat.value); setPage(1) }}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="tqs-searchbar">
+            <input
+              type="search"
+              className="tqs-field"
+              aria-label="Tìm tài liệu"
+              placeholder="Tìm giáo trình, bài tập…"
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
+            />
+            {courses.length > 0 && (
+              <select
+                className="tqs-field"
+                aria-label="Lọc theo học phần"
+                value={selectedCourseId}
+                onChange={(e) => { setSelectedCourseId(e.target.value); setPage(1) }}
+              >
+                <option value="ALL">Tất cả học phần</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>{publicCourseTitle(c.title)}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {!loading && !error && docs.length > 0 && (
+            <p className="tqs-muted tqs-count" role="status">
+              {totalDocs} tài liệu
+              {!user && (
+                <>
+                  {' · Học viên đã ghi danh? '}
+                  <Link href="/login?redirect=/documents" className="tqs-link">Đăng nhập để mở tài liệu nội bộ</Link>
+                </>
+              )}
+            </p>
+          )}
+
+          {loading && docs.length === 0 ? (
+            <div className="tqs-empty tqs-section" role="status">Đang tải tài liệu…</div>
+          ) : error ? (
+            <div className="tqs-empty tqs-section" role="alert">
+              Không thể tải thư viện tài liệu.
+              <div className="tqs-actions">
+                <button type="button" className="tqs-btn secondary" onClick={refresh}>Thử lại</button>
+              </div>
+            </div>
+          ) : docs.length === 0 ? (
+            <div className="tqs-empty tqs-section">
+              {hasFilters ? 'Không tìm thấy tài liệu phù hợp.' : 'Chưa có tài liệu nào được đăng.'}
+              {hasFilters && (
+                <div className="tqs-actions">
+                  <button
+                    type="button"
+                    className="tqs-btn secondary"
+                    onClick={() => { setSelectedCategory('Tất cả'); setSelectedCourseId('ALL'); setSearchQuery(''); setPage(1) }}
+                  >
+                    Xóa bộ lọc
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="tqs-grid tqs-docs" aria-busy={loading}>
+              {docs.map((doc) => (
+                <article key={doc.id} className="tqs-card">
+                  <div className="tqs-card-body">
+                    <span className="tqs-pill">{getCategoryVisual(doc.category, doc.fileType).codeLabel}</span>
+                    <h3>{doc.title}</h3>
+                    {doc.courseTitle && <p className="tqs-muted">{publicCourseTitle(doc.courseTitle)}</p>}
+                    {doc.description && <p className="tqs-muted line-clamp-2">{doc.description}</p>}
+                    <p className="tqs-muted">
+                      GV. {doc.authorName}
+                      {doc.downloads > 0 ? ` · ${doc.downloads} lượt mở` : ''}
+                      {doc.accessLevel === 'STUDENT' ? ' · Dành cho học viên' : ' · Đọc tự do'}
+                    </p>
+                    <div className="tqs-card-price">
+                      {doc.locked && user ? (
+                        <span className="tqs-muted">Chỉ dành cho học viên đã ghi danh</span>
+                      ) : doc.locked ? (
+                        <Link href="/login?redirect=/documents" className="tqs-btn secondary small">Đăng nhập</Link>
+                      ) : (
+                        <button type="button" className="tqs-btn green small" onClick={() => handleOpenDocument(doc)}>
+                          Mở tài liệu
+                        </button>
+                      )}
+                      {canModifyDoc(doc) && (
+                        <span className="inline-flex gap-2">
+                          <button type="button" className="tqs-btn secondary small" onClick={() => openEditModal(doc)}>Sửa</button>
+                          <button type="button" className="tqs-btn secondary small" onClick={() => handleDelete(doc)}>Xóa</button>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* Unified Architectural Filter & Search Bar */}
       <div className="rounded-xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#131C2B] p-2.5 sm:px-3.5 sm:py-3 shadow-[0_2px_12px_rgba(15,41,66,0.03)] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Category Tabs */}
@@ -364,7 +499,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
               <option value="ALL">Tất cả học phần</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {mode === 'public' ? publicCourseTitle(c.title) : c.title}
+                  {c.title}
                 </option>
               ))}
             </select>
@@ -421,17 +556,6 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
             </button>
           </div>
 
-          {mode === 'public' && canPublish && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              style={{ color: '#FFFFFF' }}
-              className="h-9 px-3.5 rounded-lg bg-[#19864C] hover:bg-[#146E3E] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <span className="material-symbols-outlined text-[16px]">upload_file</span>
-              Đăng tài liệu
-            </button>
-          )}
         </div>
       </div>
 
@@ -443,18 +567,6 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
             {totalDocs > docs.length ? ` / ${totalDocs}` : ''} học liệu chính thức
             {selectedCategory !== 'Tất cả' ? ` · mục ${selectedCategory}` : ''}
           </span>
-          {mode === 'public' && !user && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[15px] text-[#19864C]">verified_user</span>
-              Học viên đã ghi danh?{' '}
-              <Link
-                href="/login?redirect=/documents"
-                className="font-semibold text-[#102A4C] dark:text-emerald-300 underline hover:text-[#19864C]"
-              >
-                Đăng nhập để mở trọn bộ slide &amp; bài tập
-              </Link>
-            </span>
-          )}
         </div>
       )}
 
@@ -543,9 +655,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 {docs.map((doc) => {
                   const visual = getCategoryVisual(doc.category, doc.fileType)
                   const displayCourse = doc.courseTitle
-                    ? mode === 'public'
-                      ? publicCourseTitle(doc.courseTitle)
-                      : doc.courseTitle
+                    ? doc.courseTitle
                     : 'Tài liệu chung'
 
                   return (
@@ -600,7 +710,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                       </td>
                       <td className="px-5 py-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          {doc.locked ? (
+                          {doc.locked && user ? (
+                            <span className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-dashed border-[#D5CCBC] dark:border-white/15 text-[#6E6A63] dark:text-slate-400 text-xs font-semibold">
+                              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">lock</span>
+                              Chỉ dành cho học viên đã ghi danh
+                            </span>
+                          ) : doc.locked ? (
                             <Link
                               href="/login?redirect=/documents"
                               className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-[#D5CCBC] dark:border-white/15 bg-white dark:bg-transparent text-[#102A4C] dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#9A7320] text-xs font-semibold transition-colors no-underline"
@@ -661,9 +776,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {docs.map((doc) => {
             const visual = getCategoryVisual(doc.category, doc.fileType)
             const displayCourse = doc.courseTitle
-              ? mode === 'public'
-                ? publicCourseTitle(doc.courseTitle)
-                : doc.courseTitle
+              ? doc.courseTitle
               : null
 
             return (
@@ -722,7 +835,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 </div>
 
                 {/* Editorial Footer Bar */}
-                <div className="px-5 py-3.5 bg-slate-50/80 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/10 flex items-center justify-between gap-3">
+                <div className="px-5 py-3.5 bg-slate-50/80 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="min-w-0 text-xs text-slate-500 dark:text-slate-400 truncate">
                     <span>GV. </span>
                     <strong className="font-semibold text-[#0F2942] dark:text-slate-200">
@@ -733,8 +846,13 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {doc.locked ? (
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    {doc.locked && user ? (
+                      <span className="inline-flex items-center gap-1 min-h-8 px-3 py-1 rounded-lg border border-dashed border-slate-300 dark:border-white/15 text-slate-500 dark:text-slate-400 text-xs font-semibold">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[14px]">lock</span>
+                        Chỉ dành cho học viên đã ghi danh
+                      </span>
+                    ) : doc.locked ? (
                       <Link
                         href="/login?redirect=/documents"
                         className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D1522] text-[#102A4C] dark:text-slate-200 hover:border-[#102A4C] hover:bg-slate-100 text-xs font-semibold transition-colors no-underline"
@@ -787,6 +905,9 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
       )}
 
       {!error && <PaginationControls result={result} onPageChange={setPage} busy={loading} />}
+
+        </>
+      )}
 
       {/* Publish / Edit Modal */}
       {isModalOpen && (
@@ -883,7 +1004,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
                   >
                     <option value="">Tài liệu chung toàn trung tâm</option>
-                    {courses.map((c) => (
+                    {formCourseId && !publishCourses.some((c) => c.id === formCourseId) && (
+                      <option value={formCourseId} disabled>
+                        {editingDoc?.courseTitle || 'Khóa học khác'} (bạn không phụ trách)
+                      </option>
+                    )}
+                    {publishCourses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
                       </option>
@@ -901,7 +1027,9 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
                   >
                     <option value="PUBLIC">Đọc tự do (ai cũng xem được)</option>
-                    <option value="STUDENT">Nội bộ học viên (cần đăng nhập)</option>
+                    <option value="STUDENT">
+                      {formCourseId ? 'Nội bộ học viên (đã ghi danh khóa)' : 'Nội bộ học viên (cần đăng nhập)'}
+                    </option>
                   </select>
                 </div>
               </div>
