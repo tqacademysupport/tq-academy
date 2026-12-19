@@ -19,6 +19,7 @@ export const ROUTES = {
   terms: '/terms',
   privacy: '/privacy',
   notifications: '/dashboard/notifications',
+  orders: '/dashboard/orders',
   affiliate: '/dashboard/affiliate',
   instructor_schedule: '/dashboard/instructor/schedule',
   instructor_grading: '/dashboard/instructor/grading',
@@ -103,6 +104,7 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
 ]
 
 export const MENU_STUDENT_ACADEMIC: NavItem[] = [
+  { label: 'Đơn hàng của tôi', href: ROUTES.orders, icon: 'receipt_long' },
   { label: 'Bài viết học thuật', href: ROUTES.blog, icon: 'article' },
   { label: 'Thông báo & Hỗ trợ', href: ROUTES.notifications, icon: 'campaign' },
   { label: 'Giới thiệu bạn bè', href: ROUTES.affiliate, icon: 'handshake' },
