@@ -1192,8 +1192,13 @@ app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res
 app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
-    await prisma.user.delete({ where: { id } });
+    // Xóa giảng viên: lớp đã phân công trở về giảng viên của khóa (teacherId tự thành null).
+    await prisma.$transaction([
+      prisma.schedule.updateMany({ where: { teacherId: id }, data: { instructorName: '' } }),
+      prisma.user.delete({ where: { id } }),
+    ]);
     invalidateAdminStatsCache();
+    publicCoursesCache.clear();
     academicStudentsCache.clear();
     notificationsCache.clear();
     res.json({ success: true, message: 'Xóa thành công' });
@@ -1410,7 +1415,7 @@ function visibleCourseWhere(viewer: CourseViewer): Prisma.CourseWhereInput {
   if (viewer.role === 'ADMIN') return {};
   const allowed: Prisma.CourseWhereInput[] = [{ status: 'active' }];
   if (viewer.id) allowed.push({ enrollments: { some: { userId: viewer.id } } });
-  if (viewer.role === 'INSTRUCTOR') allowed.push({ instructorId: viewer.id });
+  if (viewer.role === 'INSTRUCTOR') allowed.push({ instructorId: viewer.id }, { schedules: { some: { teacherId: viewer.id } } });
   return { OR: allowed };
 }
 
@@ -1425,11 +1430,11 @@ async function formatCourses(courses: ListedCourse[], viewer: CourseViewer) {
   }
   return courses.map((course) => {
     const isStaff = viewer.role === 'ADMIN' || (viewer.role === 'INSTRUCTOR' && course.instructorId === viewer.id);
-    const schedules = (isStaff
-      ? course.schedules
-      : course.schedules.filter((schedule) => schedule.isPublished)
-          .map((schedule) => studentScheduleView(schedule, viewer.assigned.get(course.id)))
-    ).map((schedule) => {
+    const teaches = (schedule: { teacherId: string | null }) => viewer.role === 'ADMIN' ||
+      (viewer.role === 'INSTRUCTOR' && classTeacherId({ teacherId: schedule.teacherId, course }) === viewer.id);
+    const schedules = course.schedules.filter((schedule) => teaches(schedule) || schedule.isPublished)
+      .map((schedule) => teaches(schedule) ? schedule : studentScheduleView(schedule, viewer.assigned.get(course.id)))
+      .map((schedule) => {
       const enrolledCount = seats.get(schedule.id) || 0;
       return {
         ...schedule,
@@ -1559,23 +1564,32 @@ app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, asyn
   try {
     const { title, instructor, instructorId: bodyInstructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules } = req.body;
     const instructorId = res.locals.userRole === 'INSTRUCTOR' ? res.locals.userId : bodyInstructorId;
-    const newCourse = await prisma.course.create({
-      data: {
-        title, instructor, instructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
-        status, thumbnail, videoDemo, description, 
-        curriculum: JSON.stringify(curriculum || []),
-        schedules: {
-          create: (schedules || []).map((s: any) => ({
-            name: s.name, days: s.days || "", time: s.time, meetLink: s.meetLink
-          }))
-        }
-      },
-      include: { schedules: true }
+    const rawMode = req.body.deliveryMode;
+    const deliveryMode = rawMode === undefined || rawMode === null || rawMode === '' ? 'LIVE' : rawMode;
+    if (!DELIVERY_MODES.has(deliveryMode)) return res.status(400).json(invalidDeliveryMode);
+    const newCourse = await scheduleTransaction(async (tx) => {
+      const classes = [];
+      for (const s of schedules || []) {
+        classes.push({
+          name: s.name, days: s.days || "", time: s.time, meetLink: s.meetLink,
+          ...await classTeacherChange(tx, res.locals, s.teacherId, null),
+        });
+      }
+      return tx.course.create({
+        data: {
+          title, instructor, instructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
+          status, thumbnail, videoDemo, description, deliveryMode,
+          curriculum: JSON.stringify(curriculum || []),
+          schedules: { create: classes }
+        },
+        include: { schedules: true }
+      });
     });
     academicStudentsCache.clear();
     publicCoursesCache.clear();
     res.json({ success: true, course: { ...newCourse, curriculum: JSON.parse(newCourse.curriculum) } });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     res.status(500).json({ error: 'Lỗi tạo khóa học' });
   }
 });
@@ -1590,6 +1604,8 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
     if (res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId) {
       return res.status(403).json({ error: 'Không có quyền chỉnh sửa khóa học này' });
     }
+    const { deliveryMode } = req.body;
+    if (deliveryMode !== undefined && !DELIVERY_MODES.has(deliveryMode)) return res.status(400).json(invalidDeliveryMode);
 
     const effectiveInstructorId = res.locals.userRole === 'INSTRUCTOR'
       ? res.locals.userId
@@ -1606,6 +1622,18 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
           const sid = typeof s?.id === 'string' ? s.id.trim() : '';
           if (sid && existingById.has(sid)) {
             const prev = existingById.get(sid)!;
+            if (isForeignClass(res.locals, { teacherId: prev.teacherId, course })) {
+              // Lớp của giảng viên khác: gửi lại nguyên trạng thì bỏ qua, đổi bất kỳ trường nào thì từ chối.
+              const textFields = ['name', 'days', 'time', 'code', 'semester', 'shiftType', 'room', 'instructorName', 'status', 'note'] as const;
+              const changed = textFields.some((key) => typeof s[key] === 'string' && s[key].trim() !== prev[key].trim()) ||
+                (typeof s.meetLink === 'string' && s.meetLink.trim() !== '' && s.meetLink.trim() !== prev.meetLink.trim()) ||
+                (s.maxStudents !== undefined && Number(s.maxStudents) !== prev.maxStudents) ||
+                (s.teacherId !== undefined && (s.teacherId || null) !== prev.teacherId);
+              if (changed) throw new AcademicHttpError(403, 'Không có quyền chỉnh sửa lớp của giảng viên khác.');
+              continue;
+            }
+            const teacher = await classTeacherChange(tx, res.locals, s.teacherId, prev);
+            const teacherId = teacher.teacherId !== undefined ? teacher.teacherId : prev.teacherId;
             const next = await tx.schedule.update({
               where: { id: sid },
               data: {
@@ -1617,7 +1645,9 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
                 semester: typeof s.semester === 'string' && s.semester.trim() ? s.semester.trim() : prev.semester,
                 shiftType: typeof s.shiftType === 'string' && SCHEDULE_SHIFT_TYPES.has(s.shiftType) ? s.shiftType : prev.shiftType,
                 room: typeof s.room === 'string' && s.room.trim() ? s.room.trim() : prev.room,
-                instructorName: typeof s.instructorName === 'string' ? s.instructorName.trim() : prev.instructorName,
+                teacherId,
+                instructorName: teacher.instructorName ??
+                  (!teacherId && typeof s.instructorName === 'string' ? s.instructorName.trim() : prev.instructorName),
                 maxStudents: Number.isInteger(Number(s.maxStudents)) && Number(s.maxStudents) > 0 ? Number(s.maxStudents) : prev.maxStudents,
                 status: typeof s.status === 'string' && SCHEDULE_STATUSES.has(s.status) ? s.status : prev.status,
                 note: typeof s.note === 'string' ? s.note.trim() : prev.note,
@@ -1627,11 +1657,12 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
             if (moved && await tx.classSession.findFirst({ where: { scheduleId: sid }, select: { id: true } })) {
               throw new AcademicHttpError(409, 'Vui lòng chỉnh lịch từng buổi trong mục Lập lịch cả khóa.');
             }
-            if (moved || next.semester !== prev.semester.trim() || next.instructorName !== prev.instructorName.trim() ||
+            if (moved || next.semester !== prev.semester.trim() || next.instructorName !== prev.instructorName.trim() || next.teacherId !== prev.teacherId ||
                 (!activeClassStatus(prev.status) && activeClassStatus(next.status))) {
               rescheduled.push(sid);
             }
           } else {
+            const teacher = await classTeacherChange(tx, res.locals, s?.teacherId, null);
             const created = await tx.schedule.create({
               data: {
                 courseId: id,
@@ -1643,7 +1674,8 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
                 semester: typeof s?.semester === 'string' && s.semester.trim() ? s.semester.trim() : 'HK1-2026',
                 shiftType: typeof s?.shiftType === 'string' && SCHEDULE_SHIFT_TYPES.has(s.shiftType) ? s.shiftType : 'TOI',
                 room: typeof s?.room === 'string' && s.room.trim() ? s.room.trim() : 'Online · Google Meet',
-                instructorName: typeof s?.instructorName === 'string' ? s.instructorName.trim() : '',
+                teacherId: teacher.teacherId,
+                instructorName: teacher.instructorName ?? (typeof s?.instructorName === 'string' ? s.instructorName.trim() : ''),
                 maxStudents: Number.isInteger(Number(s?.maxStudents)) && Number(s?.maxStudents) > 0 ? Number(s.maxStudents) : 30,
                 status: typeof s?.status === 'string' && SCHEDULE_STATUSES.has(s.status) ? s.status : 'OPEN',
                 note: typeof s?.note === 'string' ? s.note.trim() : '',
@@ -1658,7 +1690,7 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
         where: { id },
         data: {
           title, instructor, instructorId: effectiveInstructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
-          status, thumbnail, videoDemo, description, students: students ? String(students) : "0", lessons: Number(lessons) || 0, rating: Number(rating) || 5.0, curriculum: JSON.stringify(curriculum || []),
+          status, thumbnail, videoDemo, description, deliveryMode, students: students ? String(students) : "0", lessons: Number(lessons) || 0, rating: Number(rating) || 5.0, curriculum: JSON.stringify(curriculum || []),
         },
         include: { schedules: true }
       });
@@ -1671,10 +1703,7 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
           await checkPlannedInstructorConflict(tx, current, today);
           continue;
         }
-        const conflict = await detectScheduleConflict(tx, {
-          ...current, instructorName: current.instructorName || current.course.instructor,
-          instructorId: current.course.instructorId,
-        }, scheduleId);
+        const conflict = await detectScheduleConflict(tx, current, scheduleId);
         if (conflict) throw new AcademicHttpError(409, 'Trùng lịch giảng viên với lớp học phần khác.', { conflict });
       }
       return saved;
@@ -1882,6 +1911,98 @@ const isForeignCourseId = async (locals: { userRole?: string; userId?: string },
   locals.userRole === 'INSTRUCTOR' &&
   isForeignInstructor(locals, (await prisma.course.findUnique({ where: { id: courseId }, select: { instructorId: true } }))?.instructorId);
 
+// Giảng viên hiệu lực của lớp: teacherId, nếu trống thì giảng viên phụ trách khóa. Quyền theo lớp dựa vào đây.
+type ClassTeacherRef = { teacherId: string | null; course: { instructorId: string | null } };
+const classTeacherId = (schedule: ClassTeacherRef) => schedule.teacherId ?? schedule.course.instructorId;
+const isForeignClass = (locals: { userRole?: string; userId?: string }, schedule: ClassTeacherRef) =>
+  isForeignInstructor(locals, classTeacherId(schedule));
+function requireClassAccess(locals: { userRole?: string; userId?: string }, schedule: ClassTeacherRef) {
+  if (isForeignClass(locals, schedule)) throw new AcademicHttpError(403, 'Không có quyền quản lý lớp học phần này.');
+}
+const taughtClassWhere = (userId: string): Prisma.ScheduleWhereInput => ({
+  OR: [{ teacherId: userId }, { teacherId: null, course: { instructorId: userId } }],
+});
+
+// Phạm vi của một giảng viên: khóa phụ trách, lớp mình dạy và lớp của người khác trong các khóa liên quan.
+async function instructorScope(userId: string, client: Prisma.TransactionClient = prisma) {
+  const courses = await client.course.findMany({
+    where: { OR: [{ instructorId: userId }, { schedules: { some: { teacherId: userId } } }] },
+    select: { id: true, instructorId: true, schedules: { select: { id: true, teacherId: true } } },
+  });
+  const owned = new Set<string>();
+  const taught = new Set<string>();
+  const foreign = new Set<string>();
+  const courseIds = new Set<string>();
+  for (const course of courses) {
+    if (course.instructorId === userId) {
+      owned.add(course.id);
+      courseIds.add(course.id);
+    }
+    for (const schedule of course.schedules) {
+      if (classTeacherId({ teacherId: schedule.teacherId, course }) === userId) {
+        taught.add(schedule.id);
+        courseIds.add(course.id);
+      } else {
+        foreign.add(schedule.id);
+      }
+    }
+  }
+  // Thấy học viên của lớp mình; khóa mình phụ trách thì thêm học viên không thuộc lớp của người khác.
+  const sees = (enrollment: { courseId: string; registeredScheduleId: string | null; registeredScheduleIds: string }) => {
+    const ids = parseScheduleIds(enrollment);
+    return ids.some((id) => taught.has(id)) || (owned.has(enrollment.courseId) && !ids.some((id) => foreign.has(id)));
+  };
+  return { owned, taught, foreign, courseIds, sees };
+}
+
+// Video, đơn xin vắng: gắn lớp thì theo giảng viên của lớp, không gắn lớp thì theo giảng viên khóa.
+async function isForeignTarget(
+  locals: { userRole?: string; userId?: string }, courseId: string, scheduleId: string | null,
+) {
+  if (locals.userRole !== 'INSTRUCTOR') return false;
+  if (scheduleId) {
+    const schedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId }, include: { course: { select: { instructorId: true } } },
+    });
+    if (schedule) return isForeignClass(locals, schedule);
+  }
+  return isForeignCourseId(locals, courseId);
+}
+
+// teacherId trong body: không gửi = giữ nguyên; null/rỗng = về giảng viên của khóa; ghi kèm instructorName.
+async function classTeacherChange(
+  tx: Prisma.TransactionClient, locals: { userRole?: string; userId?: string }, raw: unknown,
+  current: { teacherId: string | null } | null,
+): Promise<{ teacherId?: string | null; instructorName?: string }> {
+  if (raw === undefined) return {};
+  if (raw !== null && typeof raw !== 'string') throw new AcademicHttpError(400, 'Giảng viên của lớp không hợp lệ.');
+  const teacherId = (typeof raw === 'string' && raw.trim()) || null;
+  if (teacherId === (current?.teacherId ?? null)) return {};
+  if (locals.userRole === 'INSTRUCTOR' && !(current === null && teacherId === locals.userId)) {
+    throw new AcademicHttpError(403, 'Chỉ quản trị viên được phân công giảng viên cho lớp.');
+  }
+  if (!teacherId) return { teacherId: null, instructorName: '' };
+  const teacher = await tx.user.findUnique({ where: { id: teacherId }, select: { name: true, role: true } });
+  if (teacher?.role !== 'INSTRUCTOR') throw new AcademicHttpError(400, 'Giảng viên của lớp phải là tài khoản giảng viên.');
+  return { teacherId, instructorName: teacher.name };
+}
+
+const DELIVERY_MODES = new Set(['SELF_PACED', 'LIVE', 'BLENDED']);
+const invalidDeliveryMode = { error: 'Hình thức học không hợp lệ (SELF_PACED, LIVE, BLENDED).' };
+
+app.get('/api/admin/instructors', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const instructors = await prisma.user.findMany({
+      where: { role: 'INSTRUCTOR' }, select: { id: true, name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ instructors });
+  } catch (err) {
+    console.error('GET /api/admin/instructors error:', err);
+    res.status(500).json({ error: 'Không thể tải danh sách giảng viên.' });
+  }
+});
+
 app.get('/api/admin/schedules/preview-codes', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
     const courseId = getQueryString(req.query.courseId);
@@ -1916,13 +2037,15 @@ app.post('/api/admin/schedules/batch', authenticateToken, requireAdminOrInstruct
       const course = await tx.course.findUnique({ where: { id: courseId } });
       if (!course) throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
       requireCourseOwnership(res.locals, course.instructorId);
+      const teacher = await classTeacherChange(tx, res.locals, body.teacherId, null);
       const codes = await getNextClassCodes(tx, getCoursePrefix(course), count);
       const schedules = [];
       for (const code of codes) {
         schedules.push(await tx.schedule.create({
           data: {
             courseId, code, name: course.title + ' · ' + code, startDate, time: '', maxStudents,
-            semester: academicText(body.semester) || 'HK1-2026', instructorName: academicText(body.instructorName),
+            semester: academicText(body.semester) || 'HK1-2026', teacherId: teacher.teacherId,
+            instructorName: teacher.instructorName ?? academicText(body.instructorName),
             room: academicText(body.room) || 'Online · Google Meet', meetLink: meet.value, note: academicText(body.note),
           },
         }));
@@ -1939,7 +2062,7 @@ app.post('/api/admin/schedules/batch', authenticateToken, requireAdminOrInstruct
 
 async function detectScheduleConflict(
   tx: Prisma.TransactionClient,
-  candidate: SchedulePattern & { courseId: string; semester: string; instructorName: string; instructorId: string | null; status: string },
+  candidate: SchedulePattern & TeacherSlot & { semester: string; status: string },
   excludeId?: string
 ) {
   if (['CANCELLED', 'COMPLETED'].includes(candidate.status)) return null;
@@ -1951,17 +2074,13 @@ async function detectScheduleConflict(
     },
     select: {
       id: true, courseId: true, code: true, name: true, days: true, time: true, startDate: true, endDate: true, instructorName: true,
+      teacherId: true,
       course: { select: { instructor: true, instructorId: true } },
     },
   });
-  const instructorName = candidate.instructorName.trim().toLowerCase();
-  const conflict = peers.find((peer) => (
-    peer.courseId === candidate.courseId ||
-    Boolean(candidate.instructorId && candidate.instructorId === peer.course.instructorId) ||
-    Boolean(instructorName && instructorName === (peer.instructorName || peer.course.instructor).trim().toLowerCase())
-  ) && schedulePatternsOverlap(candidate, peer));
+  const conflict = peers.find((peer) => sameScheduleInstructor(candidate, peer) && schedulePatternsOverlap(candidate, peer));
   if (!conflict) return null;
-  const { course: _course, instructorName: _instructorName, ...details } = conflict;
+  const { course: _course, instructorName: _instructorName, teacherId: _teacherId, ...details } = conflict;
   return { ...details, scheduleId: conflict.id };
 }
 
@@ -1978,16 +2097,15 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
     const publication = schedulePublication(getQueryString(req.query.publishStatus));
     const search = getQueryString(req.query.search).toLowerCase();
 
+    const scope = isInstructor ? await instructorScope(userId) : null;
     const scopedCourses = await prisma.course.findMany({
-      where: isInstructor ? { instructorId: userId } : undefined,
+      where: scope ? { id: { in: [...scope.courseIds] } } : undefined,
       select: { id: true, title: true, instructor: true, instructorId: true, status: true },
       orderBy: { createdAt: 'desc' },
     });
     const allowedCourseIds = scopedCourses.map((c) => c.id);
 
-    const baseWhere: Prisma.ScheduleWhereInput = isInstructor
-      ? { courseId: { in: allowedCourseIds } }
-      : {};
+    const baseWhere: Prisma.ScheduleWhereInput = isInstructor ? taughtClassWhere(userId) : {};
 
     const [allScopedSchedules, enrollments] = await Promise.all([
       prisma.schedule.findMany({
@@ -2002,7 +2120,7 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
       prisma.enrollment.findMany({
         where: isInstructor ? { courseId: { in: allowedCourseIds } } : undefined,
         select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
-      }),
+      }).then((rows) => scope ? rows.filter(scope.sees) : rows),
     ]);
 
     const enrolledCountBySchedule = new Map<string, number>();
@@ -2192,10 +2310,12 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
       if (requestedCode && await tx.schedule.findFirst({ where: { code: requestedCode }, select: { id: true } })) {
         throw new AcademicHttpError(409, 'Mã lớp đã tồn tại.');
       }
+      const teacher = await classTeacherChange(tx, res.locals, req.body.teacherId, null);
+      const className = teacher.instructorName ?? cleanInstructor;
       const conflict = await detectScheduleConflict(tx, {
         courseId: cleanCourseId, semester: cleanSemester, days: cleanDays, time: cleanTime,
-        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: cleanInstructor || course.instructor,
-        instructorId: course.instructorId, status: cleanStatus,
+        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: className,
+        teacherId: teacher.teacherId ?? null, course, status: cleanStatus,
       });
       if (conflict) return { conflict };
       const schedule = await tx.schedule.create({
@@ -2211,7 +2331,8 @@ app.post('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, as
           time: cleanTime,
           room: cleanRoom,
           meetLink: urlCheck.value,
-          instructorName: cleanInstructor,
+          teacherId: teacher.teacherId,
+          instructorName: className,
           maxStudents: parsedMax,
           status: cleanStatus,
           note: cleanNote,
@@ -2255,7 +2376,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
       include: { course: { select: { id: true, title: true, instructor: true, instructorId: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && existing.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, existing)) {
       return res.status(403).json({ error: 'Không có quyền chỉnh sửa ca học này.' });
     }
 
@@ -2278,8 +2399,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
     } = req.body;
 
     let targetCourseId = existing.courseId;
-    let targetCourseInstructor = existing.course?.instructor || '';
-    let targetInstructorId = existing.course?.instructorId ?? null;
+    let targetCourse = existing.course;
     if (courseId && String(courseId).trim() !== existing.courseId) {
       const nextCourse = await prisma.course.findUnique({ where: { id: String(courseId).trim() } });
       if (!nextCourse) return res.status(404).json({ error: 'Khóa học đích không tồn tại.' });
@@ -2287,8 +2407,7 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
         return res.status(403).json({ error: 'Không có quyền chuyển ca sang khóa học này.' });
       }
       targetCourseId = nextCourse.id;
-      targetCourseInstructor = nextCourse.instructor;
-      targetInstructorId = nextCourse.instructorId;
+      targetCourse = nextCourse;
     }
 
     const cleanName = name !== undefined ? String(name).trim() : existing.name;
@@ -2329,7 +2448,10 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
 
     const result = await scheduleTransaction(async (tx) => {
       const current = await tx.schedule.findUniqueOrThrow({ where: { id }, include: timetableInclude });
-      requireCourseOwnership(res.locals, current.course.instructorId);
+      requireClassAccess(res.locals, current);
+      const teacher = await classTeacherChange(tx, res.locals, req.body.teacherId, current);
+      const teacherId = teacher.teacherId !== undefined ? teacher.teacherId : current.teacherId;
+      const className = teacher.instructorName ?? (teacherId ? current.instructorName : cleanInstructor);
       const initialCode = !current.code.trim() ? academicText(code).toUpperCase() : '';
       if (initialCode && await tx.schedule.findFirst({ where: { code: initialCode }, select: { id: true } })) {
         throw new AcademicHttpError(409, 'Mã lớp đã tồn tại.');
@@ -2343,13 +2465,13 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
             cleanStartDate !== existing.startDate || cleanEndDate !== existing.endDate) {
           throw new AcademicHttpError(409, 'Vui lòng chỉnh lịch từng buổi trong mục Lập lịch cả khóa.');
         }
-        await checkPlannedInstructorConflict(tx, { ...current, instructorName: cleanInstructor, status: cleanStatus },
+        await checkPlannedInstructorConflict(tx, { ...current, teacherId, instructorName: className, status: cleanStatus },
           scheduleClock.format(new Date()).slice(0, 10));
       }
       const conflict = current.sessions.length ? null : await detectScheduleConflict(tx, {
         courseId: targetCourseId, semester: cleanSemester, days: cleanDays, time: cleanTime,
-        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: cleanInstructor || targetCourseInstructor,
-        instructorId: targetInstructorId, status: cleanStatus,
+        startDate: cleanStartDate, endDate: cleanEndDate, instructorName: className,
+        teacherId, course: targetCourse, status: cleanStatus,
       }, id);
       if (conflict) return { conflict };
       const schedule = await tx.schedule.update({
@@ -2366,7 +2488,8 @@ app.put('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstructor,
           time: cleanTime,
           room: room !== undefined ? (String(room).trim() || 'Online · Google Meet') : existing.room,
           meetLink: urlCheck.value,
-          instructorName: cleanInstructor,
+          teacherId,
+          instructorName: className,
           maxStudents: parsedMax,
           status: cleanStatus,
           note: note !== undefined ? String(note).trim() : existing.note,
@@ -2413,7 +2536,7 @@ app.patch('/api/admin/schedules/:id/status', authenticateToken, requireAdminOrIn
       include: { course: { select: { instructorId: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && existing.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, existing)) {
       return res.status(403).json({ error: 'Không có quyền đổi trạng thái ca học này.' });
     }
 
@@ -2442,7 +2565,7 @@ app.delete('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstruct
       include: { course: { select: { instructorId: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && existing.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, existing)) {
       return res.status(403).json({ error: 'Không có quyền xóa ca học này.' });
     }
 
@@ -2474,8 +2597,13 @@ app.delete('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstruct
       });
     }
 
-    await prisma.$transaction(async (tx) => {
-      for (const enr of affected) {
+    await scheduleTransaction(async (tx) => {
+      // Đọc lại trong giao dịch để không ghi đè thay đổi xếp lớp vừa xảy ra.
+      const rows = await tx.enrollment.findMany({
+        where: { courseId: existing.courseId },
+        select: { id: true, registeredScheduleId: true, registeredScheduleIds: true },
+      });
+      for (const enr of rows.filter((row) => parseScheduleIds(row).includes(id))) {
         const remaining = parseScheduleIds(enr).filter((sid) => sid !== id);
         await tx.enrollment.update({
           where: { id: enr.id },
@@ -2508,9 +2636,10 @@ app.get('/api/admin/schedules/:id/students', authenticateToken, requireAdminOrIn
       },
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền xem danh sách học viên của ca này.' });
     }
+    const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
 
     const enrollments = await prisma.enrollment.findMany({
       where: { courseId: schedule.courseId },
@@ -2534,7 +2663,7 @@ app.get('/api/admin/schedules/:id/students', authenticateToken, requireAdminOrIn
 
     const assignedUserIds = new Set(students.map((s) => s.id));
     const availableStudents = enrollments
-      .filter(({ user }) => !assignedUserIds.has(user.id))
+      .filter((enr) => !assignedUserIds.has(enr.user.id) && (!scope || scope.sees(enr)))
       .map(({ user }) => ({ id: user.id, name: user.name, email: user.email, studentCode: user.studentCode, phone: user.phone || '' }));
 
     res.json({
@@ -2570,9 +2699,10 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
         include: timetableInclude,
       });
       if (!schedule) return { status: 404, error: 'Không tìm thấy ca học.' };
-      if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== res.locals.userId) {
+      if (isForeignClass(res.locals, schedule)) {
         return { status: 403, error: 'Không có quyền xếp học viên vào ca học này.' };
       }
+      const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId, tx) : null;
       if (['CANCELLED', 'COMPLETED'].includes(schedule.status)) {
         return { status: 400, error: 'Ca học này đã kết thúc hoặc bị hủy, không thể xếp thêm học viên.' };
       }
@@ -2620,11 +2750,15 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
         }
         const priorClass = prevIds.map((peerId) => peersById.get(peerId))
           .find((peer) => peer?.courseId === schedule.courseId && (peer.code.trim() || hasScheduleShift(peer)));
+        if (scope && (!scope.sees(enrollment) || prevIds.some((peerId) => scope.foreign.has(peerId)))) {
+          skipped.push({ ...person, code: 'FORBIDDEN', reason: 'Học viên đang thuộc phạm vi của giảng viên khác.' });
+          continue;
+        }
         if (priorClass && !replaceExisting) {
           skipped.push({ ...person, code: 'CLASS_TRANSFER_REQUIRED', reason: 'Học viên đã có lớp trong khóa học này. Vui lòng dùng Chuyển lớp.' });
           continue;
         }
-        if (schedule.status === 'FULL' || enrolledCount >= schedule.maxStudents) {
+        if (await isClassFull(tx, schedule)) {
           skipped.push({ ...person, code: 'FULL', reason: 'Lớp học phần đã đủ sĩ số.' });
           continue;
         }
@@ -2726,23 +2860,26 @@ app.delete('/api/admin/schedules/:id/students/:userId', authenticateToken, requi
       include: { course: { select: { instructorId: true } } },
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy ca học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền gỡ học viên khỏi ca học này.' });
     }
 
-    const existing = await prisma.enrollment.findUnique({
-      where: { courseId_userId: { courseId: schedule.courseId, userId: targetUserId } },
+    const removed = await scheduleTransaction(async (tx) => {
+      const existing = await tx.enrollment.findUnique({
+        where: { courseId_userId: { courseId: schedule.courseId, userId: targetUserId } },
+      });
+      if (!existing) return false;
+      const remaining = parseScheduleIds(existing).filter((sid) => sid !== id);
+      await tx.enrollment.update({
+        where: { id: existing.id },
+        data: {
+          registeredScheduleId: remaining[0] || null,
+          registeredScheduleIds: JSON.stringify(remaining),
+        },
+      });
+      return true;
     });
-    if (!existing) return res.status(404).json({ error: 'Học viên chưa có ghi danh trong khóa học này.' });
-
-    const remaining = parseScheduleIds(existing).filter((sid) => sid !== id);
-    await prisma.enrollment.update({
-      where: { id: existing.id },
-      data: {
-        registeredScheduleId: remaining[0] || null,
-        registeredScheduleIds: JSON.stringify(remaining),
-      },
-    });
+    if (!removed) return res.status(404).json({ error: 'Học viên chưa có ghi danh trong khóa học này.' });
 
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
@@ -2929,7 +3066,7 @@ const publicationTargets = (
   courseId?: string,
 ): Prisma.ScheduleWhereInput => ({
   status: { not: 'CANCELLED' },
-  ...(locals.userRole === 'INSTRUCTOR' ? { course: { instructorId: locals.userId } } : {}),
+  ...(locals.userRole === 'INSTRUCTOR' ? { AND: [taughtClassWhere(locals.userId!)] } : {}),
   ...(scheduleIds.length ? { id: { in: scheduleIds } } : {}),
   ...(semester && semester !== 'ALL' ? { semester } : {}),
   ...(courseId && courseId !== 'ALL' ? { courseId } : {}),
@@ -3201,7 +3338,8 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
 
     const where: Prisma.ScheduleWhereInput = {};
     if (publication !== undefined) where.isPublished = publication;
-    if (isInstructor) where.course = { instructorId: userId };
+    const scope = isInstructor ? await instructorScope(userId) : null;
+    if (isInstructor) where.AND = [taughtClassWhere(userId)];
     if (semesterFilter && semesterFilter !== 'ALL') where.semester = semesterFilter;
     if (courseIdFilter && courseIdFilter !== 'ALL') where.courseId = courseIdFilter;
     if (scheduleIdFilter && scheduleIdFilter !== 'ALL') where.id = scheduleIdFilter;
@@ -3213,7 +3351,7 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
       prisma.enrollment.findMany({
-        where: isInstructor ? { course: { instructorId: userId } } : undefined,
+        where: scope ? { courseId: { in: [...scope.courseIds] } } : undefined,
         select: { registeredScheduleId: true, registeredScheduleIds: true },
       }),
     ]);
@@ -3249,8 +3387,11 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
     const search = getQueryString(req.query.search).toLowerCase();
 
     const enrollmentWhere: Prisma.EnrollmentWhereInput = {};
-    if (isInstructor) enrollmentWhere.course = { instructorId: userId };
-    if (courseIdFilter && courseIdFilter !== 'ALL') enrollmentWhere.courseId = courseIdFilter;
+    const scope = isInstructor ? await instructorScope(userId) : null;
+    if (scope) enrollmentWhere.courseId = { in: [...scope.courseIds] };
+    if (courseIdFilter && courseIdFilter !== 'ALL') {
+      enrollmentWhere.courseId = !scope || scope.courseIds.has(courseIdFilter) ? courseIdFilter : { in: [] };
+    }
 
     const [enrollments, schedules] = await Promise.all([
       prisma.enrollment.findMany({
@@ -3260,11 +3401,11 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
           course: { select: { id: true, title: true, instructor: true } },
         },
         orderBy: { createdAt: 'desc' },
-      }),
+      }).then((rows) => scope ? rows.filter(scope.sees) : rows),
       prisma.schedule.findMany({
         where: {
           ...(courseIdFilter && courseIdFilter !== 'ALL' ? { courseId: courseIdFilter } : {}),
-          ...(isInstructor ? { course: { instructorId: userId } } : {}),
+          ...(isInstructor ? taughtClassWhere(userId) : {}),
         },
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
@@ -3407,7 +3548,7 @@ async function getManagedSchedule(
 ) {
   const schedule = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
   if (!schedule) throw new AcademicHttpError(404, 'Không tìm thấy lớp học phần.');
-  requireCourseOwnership(locals, schedule.course.instructorId);
+  requireClassAccess(locals, schedule);
   return schedule;
 }
 
@@ -3565,10 +3706,17 @@ function timetableSchedulesOverlap(a: TimetableSchedule, b: TimetableSchedule, f
   return schedulePatternsOverlap({ ...a, startDate: a.startDate > startDate ? a.startDate : startDate }, b);
 }
 
-function sameScheduleInstructor(a: TimetableSchedule, b: TimetableSchedule) {
-  const name = (schedule: TimetableSchedule) => (schedule.instructorName || schedule.course.instructor).trim().toLowerCase();
-  return a.courseId === b.courseId || Boolean(a.course.instructorId && a.course.instructorId === b.course.instructorId) ||
-    Boolean(name(a) && name(a) === name(b));
+type TeacherSlot = {
+  courseId: string; teacherId: string | null; instructorName: string;
+  course: { instructor: string; instructorId: string | null };
+};
+function sameScheduleInstructor(a: TeacherSlot, b: TeacherSlot) {
+  if (a.teacherId && b.teacherId) return a.teacherId === b.teacherId;
+  const name = (slot: TeacherSlot) => (slot.instructorName || slot.course.instructor).trim().toLowerCase();
+  if (name(a) && name(a) === name(b)) return true;
+  const [first, second] = [classTeacherId(a), classTeacherId(b)];
+  // Không xác định được giảng viên thì giữ quy tắc cũ: hai lớp cùng khóa không trùng giờ.
+  return first && second ? first === second : a.courseId === b.courseId;
 }
 
 async function checkPlannedInstructorConflict(tx: Prisma.TransactionClient, candidate: TimetableSchedule, today: string) {
@@ -3759,7 +3907,7 @@ app.post('/api/admin/schedules/:id/quick-sessions', authenticateToken, requireAd
     const result = await scheduleTransaction(async (tx) => {
       const current = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
       if (!current) return { status: 404 as const, error: 'Không tìm thấy lớp học phần.' };
-      if (res.locals.userRole === 'INSTRUCTOR' && current.course.instructorId !== res.locals.userId) {
+      if (isForeignClass(res.locals, current)) {
         return { status: 403 as const, error: 'Không có quyền thêm buổi học cho lớp này.' };
       }
       if (['CANCELLED', 'COMPLETED'].includes(current.status)) {
@@ -3855,7 +4003,7 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
       include: timetableInclude,
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền điều chỉnh buổi học của lớp này.' });
     }
 
@@ -3888,7 +4036,7 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
 
     const { override, students } = await scheduleTransaction(async (tx) => {
       const current = await tx.schedule.findUnique({ where: { id }, include: timetableInclude });
-      if (!current || (res.locals.userRole === 'INSTRUCTOR' && current.course.instructorId !== res.locals.userId)) {
+      if (!current || isForeignClass(res.locals, current)) {
         return { override: null, students: [] };
       }
       const planned = current.sessions.find((row) => row.sessionDate === cleanOriginalDate) ||
@@ -3978,7 +4126,7 @@ app.delete('/api/admin/schedules/:id/overrides/:overrideId', authenticateToken, 
       include: { course: { select: { instructorId: true } } },
     });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course?.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền xóa điều chỉnh buổi học này.' });
     }
 
@@ -4072,7 +4220,7 @@ app.get('/api/admin/schedules/:id/session-detail', authenticateToken, requireAdm
     if (!isScheduleDate(sessionDate)) return res.status(400).json({ error: 'Ngày buổi học không hợp lệ (YYYY-MM-DD).' });
     const schedule = await prisma.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
     if (!schedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== res.locals.userId) {
+    if (isForeignClass(res.locals, schedule)) {
       return res.status(403).json({ error: 'Không có quyền xem chi tiết buổi học này.' });
     }
 
@@ -4156,7 +4304,7 @@ app.put('/api/admin/schedules/:id/attendance', authenticateToken, requireAdminOr
     const result = await scheduleTransaction(async (tx) => {
       const schedule = await tx.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
       if (!schedule) return { status: 404, error: 'Không tìm thấy lớp học phần.' };
-      if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== res.locals.userId) {
+      if (isForeignClass(res.locals, schedule)) {
         return { status: 403, error: 'Không có quyền điểm danh lớp học phần này.' };
       }
       const session = findTimetableSession(schedule, sessionDate);
@@ -4211,7 +4359,7 @@ app.put('/api/admin/schedules/:id/session-completion', authenticateToken, requir
     const result = await scheduleTransaction(async (tx) => {
       const schedule = await tx.schedule.findUnique({ where: { id: scheduleId }, include: timetableInclude });
       if (!schedule) return { status: 404, error: 'Không tìm thấy lớp học phần.' };
-      if (res.locals.userRole === 'INSTRUCTOR' && schedule.course.instructorId !== verifiedById) {
+      if (isForeignClass(res.locals, schedule)) {
         return { status: 403, error: 'Không có quyền xác nhận hoàn thành cho lớp học phần này.' };
       }
       const session = findTimetableSession(schedule, sessionDate);
@@ -4303,6 +4451,12 @@ app.post('/api/admin/schedules/transfer-student', authenticateToken, requireAdmi
           transferLog, enrollment: { ...enrolled, studentCode: student.studentCode }, changed: false, nextSession, student, classCode, message,
         };
       }
+      if (res.locals.userRole === 'INSTRUCTOR') {
+        const scope = await instructorScope(res.locals.userId, tx);
+        if (!scope.sees(enrolled) || currentIds.some((id) => scope.foreign.has(id))) {
+          throw new AcademicHttpError(403, 'Không có quyền chuyển học viên của giảng viên khác.');
+        }
+      }
       if (fromScheduleId && !currentIds.includes(fromScheduleId)) {
         throw new AcademicHttpError(409, 'Lớp hiện tại của học viên đã thay đổi.');
       }
@@ -4312,8 +4466,7 @@ app.post('/api/admin/schedules/transfer-student', authenticateToken, requireAdmi
         if (source.courseId !== courseId) throw new AcademicHttpError(400, 'Lớp nguồn không thuộc khóa học đã chọn.');
       }
       if (!activeClassStatus(target.status)) throw new AcademicHttpError(409, 'Lớp đích đã kết thúc hoặc bị hủy.');
-      const members = (await scheduleRecipientsById(tx, [target])).get(target.id) || [];
-      if (!currentIds.includes(target.id) && (target.status === 'FULL' || members.length >= target.maxStudents)) {
+      if (!currentIds.includes(target.id) && await isClassFull(tx, target)) {
         throw new AcademicHttpError(409, 'Lớp đích đã đủ sĩ số.');
       }
       const peers = await tx.schedule.findMany({
@@ -4368,7 +4521,7 @@ app.post('/api/admin/schedules/transfer-student', authenticateToken, requireAdmi
 });
 
 const assignmentScheduleInfo = {
-  id: true, code: true, name: true, status: true, course: { select: { title: true, instructorId: true } },
+  id: true, code: true, name: true, status: true, teacherId: true, course: { select: { title: true, instructorId: true } },
 } satisfies Prisma.ScheduleSelect;
 const assignmentInclude = { schedule: { select: assignmentScheduleInfo } } satisfies Prisma.ClassAssignmentInclude;
 type AcademicAssignment = Prisma.ClassAssignmentGetPayload<{ include: typeof assignmentInclude }>;
@@ -4432,7 +4585,7 @@ async function getManagedAssignment(
 ) {
   const assignment = await tx.classAssignment.findUnique({ where: { id }, include: assignmentInclude });
   if (!assignment) throw new AcademicHttpError(404, 'Không tìm thấy bài tập.');
-  requireCourseOwnership(locals, assignment.schedule.course.instructorId);
+  requireClassAccess(locals, assignment.schedule);
   return assignment;
 }
 
@@ -5197,10 +5350,11 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
     const caller = await prisma.user.findUnique({ where: { id: callerId }, select: { role: true } });
     if (caller?.role !== 'ADMIN' && caller?.role !== 'INSTRUCTOR') return res.status(403).json(denied);
     if (caller.role === 'INSTRUCTOR') {
-      const course = typeof courseId === 'string'
-        ? await prisma.course.findUnique({ where: { id: courseId }, select: { instructorId: true } })
+      const scope = await instructorScope(callerId);
+      const target = typeof courseId === 'string' && typeof userId === 'string'
+        ? await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } })
         : null;
-      if (course?.instructorId !== callerId) return res.status(403).json(denied);
+      if (!(target ? scope.sees(target) : scope.owned.has(courseId))) return res.status(403).json(denied);
     }
     if (typeof courseId !== 'string' || typeof userId !== 'string' || !Array.isArray(completedIndexes)) {
       return res.status(400).json({ error: 'Thông tin ghi danh hoặc danh sách nội dung không hợp lệ.' });
@@ -6039,7 +6193,15 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       const courseId = getQueryString(req.query.courseId);
       const filteredUserId = getQueryString(req.query.userId);
       const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'updatedAt', 'totalAmount', 'totalImportAmount'] as const, 'createdAt');
-      const where: Prisma.EnrollmentWhereInput = role === 'INSTRUCTOR' ? { course: { instructorId: userId } } : {};
+      const scope = role === 'INSTRUCTOR' ? await instructorScope(userId) : null;
+      const where: Prisma.EnrollmentWhereInput = {};
+      if (scope) {
+        const rows = await prisma.enrollment.findMany({
+          where: { courseId: { in: [...scope.courseIds] } },
+          select: { id: true, courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+        });
+        where.id = { in: rows.filter(scope.sees).map((row) => row.id) };
+      }
       if (q) {
         const search = searchContains(q);
         where.OR = [
@@ -6071,6 +6233,7 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
         const completed = readEnrollmentArray(e.completedCurriculumIndexes);
         return {
           ...e,
+          course: scope ? { ...e.course, schedules: e.course.schedules.filter((schedule) => scope.taught.has(schedule.id)) } : e.course,
           completedCurriculumIndexes: completed,
           legacySelfCheckedIndexes: completed,
           registeredSchedules: readEnrollmentArray(e.registeredScheduleIds),
@@ -6172,7 +6335,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
         where: { id: courseId, instructorId: res.locals.userId },
         select: { id: true },
       });
-      if (!ownedCourse) {
+      const scope = await instructorScope(res.locals.userId);
+      const target = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+      if (!ownedCourse || (target && parseScheduleIds(target).some((id) => scope.foreign.has(id)))) {
         return res.status(403).json({ error: 'Không có quyền xóa học viên khỏi khóa học này' });
       }
     }
@@ -6270,7 +6435,7 @@ async function documentAccess(locals: { userRole?: string; userId?: string }) {
   if (userId && userRole !== 'ADMIN') {
     const [enrolled, taught] = await Promise.all([
       prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
-      userRole === 'INSTRUCTOR' ? ownedCourseIds(userId) : [],
+      userRole === 'INSTRUCTOR' ? instructorScope(userId).then((scope) => [...scope.courseIds]) : [],
     ]);
     for (const id of [...enrolled.map((row) => row.courseId), ...taught]) courseIds.add(id);
   }
@@ -6857,12 +7022,12 @@ app.get('/api/recordings', authenticateToken, async (req, res) => {
         where.courseId = { in: enrolledIds };
       }
     } else if (userRole === 'INSTRUCTOR') {
-      const ownedIds = await ownedCourseIds(userId);
-      if (where.courseId) {
-        if (!ownedIds.includes(where.courseId)) return res.json([]);
-      } else {
-        where.courseId = { in: ownedIds };
-      }
+      const scope = await instructorScope(userId);
+      where.OR = [
+        { scheduleId: null, courseId: { in: [...scope.courseIds] } },
+        { scheduleId: { in: [...scope.taught] } },
+        { courseId: { in: [...scope.owned] }, scheduleId: { notIn: [...scope.foreign] } },
+      ];
     }
 
     const recordings = await (prisma as any).sessionRecording.findMany({
@@ -6898,13 +7063,15 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
 
     const course = await prisma.course.findUnique({
       where: { id: String(courseId).trim() },
-      include: { enrollments: { include: { user: { select: { email: true } } } }, schedules: { select: { id: true } } },
+      include: { enrollments: { include: { user: { select: { email: true } } } }, schedules: { select: { id: true, teacherId: true } } },
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-    if (isForeignInstructor(res.locals, course.instructorId)) {
-      return res.status(403).json({ error: 'Bạn chỉ có thể đăng video cho khóa học mình phụ trách.' });
-    }
     const cleanScheduleId = scheduleId ? String(scheduleId).trim() : '';
+    const targetClass = course.schedules.find((s) => s.id === cleanScheduleId);
+    if (targetClass ? isForeignClass(res.locals, { teacherId: targetClass.teacherId, course })
+      : isForeignInstructor(res.locals, course.instructorId)) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể đăng video cho lớp hoặc khóa học mình phụ trách.' });
+    }
     if (cleanScheduleId && !course.schedules.some((s) => s.id === cleanScheduleId)) {
       return res.status(400).json({ error: 'Ca học không thuộc khóa học đã chọn.' });
     }
@@ -6931,7 +7098,11 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
 
     let emailSummary: any = null;
     if (notifyEmail !== false) {
-      const studentEmails = course.enrollments.map((e) => e.user?.email).filter(Boolean) as string[];
+      // Giảng viên chỉ dạy lớp (không phụ trách khóa) thì chỉ báo cho học viên lớp đó.
+      const classOnly = res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId;
+      const studentEmails = course.enrollments
+        .filter((e) => !classOnly || parseScheduleIds(e).includes(cleanScheduleId))
+        .map((e) => e.user?.email).filter(Boolean) as string[];
       if (studentEmails.length > 0) {
         const subject = `[Video buổi học mới] ${course.title} — ${cleanTitle}`;
         const html = buildAcademicEmailHtml(
@@ -6966,8 +7137,8 @@ app.put('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, asyn
     if (res.locals.userRole !== 'ADMIN' && existing.instructorId !== res.locals.userId) {
       return res.status(403).json({ error: 'Bạn chỉ có thể chỉnh sửa video do mình đăng.' });
     }
-    if (await isForeignCourseId(res.locals, existing.courseId)) {
-      return res.status(403).json({ error: 'Bạn không còn phụ trách khóa học của video này.' });
+    if (await isForeignTarget(res.locals, existing.courseId, existing.scheduleId)) {
+      return res.status(403).json({ error: 'Bạn không còn phụ trách lớp hoặc khóa học của video này.' });
     }
 
     const { title, sessionDate, videoUrl, duration, summary } = req.body;
@@ -7001,8 +7172,8 @@ app.delete('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, a
     if (res.locals.userRole !== 'ADMIN' && existing.instructorId !== res.locals.userId) {
       return res.status(403).json({ error: 'Bạn chỉ có thể xóa video do mình đăng.' });
     }
-    if (await isForeignCourseId(res.locals, existing.courseId)) {
-      return res.status(403).json({ error: 'Bạn không còn phụ trách khóa học của video này.' });
+    if (await isForeignTarget(res.locals, existing.courseId, existing.scheduleId)) {
+      return res.status(403).json({ error: 'Bạn không còn phụ trách lớp hoặc khóa học của video này.' });
     }
     await (prisma as any).sessionRecording.delete({ where: { id } });
     res.json({ success: true });
@@ -7029,12 +7200,12 @@ app.get('/api/absence-requests', authenticateToken, async (req, res) => {
     }
 
     if (userRole === 'INSTRUCTOR') {
-      const allowedIds = await ownedCourseIds(userId);
-      if (where.courseId) {
-        if (!allowedIds.includes(where.courseId)) return res.json([]);
-      } else {
-        where.courseId = { in: allowedIds };
-      }
+      const scope = await instructorScope(userId);
+      where.OR = [
+        { scheduleId: { in: [...scope.taught] } },
+        { courseId: { in: [...scope.owned] }, scheduleId: null },
+        { courseId: { in: [...scope.owned] }, scheduleId: { notIn: [...scope.foreign] } },
+      ];
     } else if (userRole !== 'ADMIN') {
       where.userId = userId;
     }
@@ -7082,9 +7253,11 @@ app.post('/api/absence-requests', authenticateToken, async (req, res) => {
       where: { courseId_userId: { courseId: course.id, userId: student.id } },
     });
     if (!enrollment) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này.' });
+    // Không gửi scheduleId mà chỉ học một lớp của khóa thì gắn lớp đó để đúng giảng viên nhận đơn.
+    const ownClasses = course.schedules.filter((s) => parseScheduleIds(enrollment).includes(s.id));
     const matchedSchedule = scheduleId
       ? course.schedules.find((s) => s.id === String(scheduleId).trim())
-      : null;
+      : ownClasses.length === 1 ? ownClasses[0] : null;
     if (scheduleId && (!matchedSchedule || !parseScheduleIds(enrollment).includes(matchedSchedule.id))) {
       return res.status(403).json({ error: 'Bạn không thuộc ca học này.' });
     }
@@ -7105,9 +7278,10 @@ app.post('/api/absence-requests', authenticateToken, async (req, res) => {
     });
 
     // Báo Gmail cho giảng viên phụ trách nếu có email
-    if (course.instructorId) {
+    const teacherId = matchedSchedule?.teacherId ?? course.instructorId;
+    if (teacherId) {
       const instructor = await prisma.user.findUnique({
-        where: { id: course.instructorId },
+        where: { id: teacherId },
         select: { email: true },
       });
       if (instructor?.email) {
@@ -7154,8 +7328,8 @@ app.patch('/api/absence-requests/:id/review', authenticateToken, requireAdminOrI
 
     const existing = await (prisma as any).absenceRequest.findUnique({ where: { id } });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy đơn xin vắng.' });
-    if (await isForeignCourseId(res.locals, existing.courseId)) {
-      return res.status(403).json({ error: 'Bạn chỉ có thể duyệt đơn của khóa học mình phụ trách.' });
+    if (await isForeignTarget(res.locals, existing.courseId, existing.scheduleId)) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể duyệt đơn của lớp mình phụ trách.' });
     }
 
     const reviewer = await prisma.user.findUnique({
@@ -7238,9 +7412,7 @@ app.get('/api/academic/my-schedule', authenticateToken, async (req, res) => {
         instructor: enr.course.instructor,
         thumbnail: enr.course.thumbnail,
         assignedSchedules,
-        allCourseSchedules: enr.course.schedules.map((schedule) => ({
-          ...schedule, meetLink: assignedIds.includes(schedule.id) ? schedule.meetLink : '',
-        })),
+        allCourseSchedules: enr.course.schedules.map((schedule) => studentScheduleView(schedule, new Set(assignedIds))),
       };
     });
 
@@ -7255,25 +7427,30 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
   try {
     const limit = parseLimit(req.query.limit, 200, 500);
     const instructorId = res.locals.userRole === 'INSTRUCTOR' ? String(res.locals.userId) : null;
-    const ownCourse = instructorId ? { instructorId } : {};
     const payload = await academicStudentsCache.getOrLoad(`${instructorId || 'admin'}:${limit}`, async () => {
+      const scope = instructorId ? await instructorScope(instructorId) : null;
+      const visible = scope ? (await prisma.enrollment.findMany({
+        where: { courseId: { in: [...scope.courseIds] } },
+        select: { id: true, userId: true, courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+      })).filter(scope.sees) : [];
+      const classes = instructorId ? { where: taughtClassWhere(instructorId) } : true;
       const [students, courses, enrollments] = await Promise.all([
         prisma.user.findMany({
           where: {
             role: { notIn: ['ADMIN', 'INSTRUCTOR'] },
-            ...(instructorId ? { enrollments: { some: { course: ownCourse } } } : {}),
+            ...(scope ? { id: { in: visible.map((row) => row.userId) } } : {}),
           },
           select: { id: true, name: true, email: true, role: true, createdAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: limit,
         }),
         prisma.course.findMany({
-          where: { status: 'active', ...ownCourse },
-          include: { schedules: true },
+          where: { status: 'active', ...(scope ? { id: { in: [...scope.courseIds] } } : {}) },
+          include: { schedules: classes },
           orderBy: { createdAt: 'desc' },
         }),
         prisma.enrollment.findMany({
-          where: { course: ownCourse },
+          where: scope ? { id: { in: visible.map((row) => row.id) } } : {},
           select: {
             id: true,
             userId: true,
@@ -7282,7 +7459,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
             registeredScheduleIds: true,
             updatedAt: true,
             user: { select: { name: true, email: true } },
-            course: { select: { title: true, schedules: true } },
+            course: { select: { title: true, schedules: classes } },
           },
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
           take: limit,
@@ -7290,7 +7467,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
       ]);
 
       const mappedEnrollments = enrollments.map((enr) => {
-        const assignedIds = parseScheduleIds(enr);
+        const assignedIds = parseScheduleIds(enr).filter((id) => !scope || scope.taught.has(id));
         return {
           id: enr.id,
           userId: enr.userId,
@@ -7329,14 +7506,24 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
 
     if (!student) return res.status(404).json({ error: 'Không tìm thấy học viên.' });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-    if (res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId) {
-      return res.status(403).json({ error: 'Bạn chỉ có quyền xếp lịch cho khóa học mình phụ trách.' });
-    }
+    const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
+    const forbidden = { error: 'Bạn chỉ có quyền xếp lịch cho lớp và học viên mình phụ trách.' };
+    if (scope && !scope.courseIds.has(course.id)) return res.status(403).json(forbidden);
 
     const validScheduleIdSet = new Set(course.schedules.map((s) => s.id));
     const cleanScheduleIds = Array.isArray(scheduleIds)
       ? scheduleIds.map(String).filter((id) => validScheduleIdSet.has(id))
       : [];
+    if (scope) {
+      const current = await prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId: course.id, userId: student.id } },
+      });
+      if (current ? !scope.sees(current) : !scope.owned.has(course.id)) return res.status(403).json(forbidden);
+      // Lớp của giảng viên khác: không được thêm, và phần học viên đã có thì giữ nguyên.
+      const kept = current ? parseScheduleIds(current).filter((id) => scope.foreign.has(id)) : [];
+      if (cleanScheduleIds.some((id) => scope.foreign.has(id) && !kept.includes(id))) return res.status(403).json(forbidden);
+      cleanScheduleIds.push(...kept.filter((id) => !cleanScheduleIds.includes(id)));
+    }
 
     const assignedSchedules = course.schedules.filter((s) => cleanScheduleIds.includes(s.id));
     const scheduleDesc =
@@ -7423,7 +7610,10 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       emailSummary = await sendBulkAcademicEmails([student.email], subject, html, 'SCHEDULE_ASSIGNED', course.id);
     }
 
-    res.json({ enrollment, assignedSchedules, emailSummary });
+    res.json({
+      enrollment, emailSummary,
+      assignedSchedules: scope ? assignedSchedules.filter((schedule) => scope.taught.has(schedule.id)) : assignedSchedules,
+    });
   } catch (err) {
     console.error('POST /api/academic/assign-student error:', err);
     res.status(500).json({ error: 'Không thể xếp lớp/ca cho học viên.' });
@@ -7524,11 +7714,14 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
       },
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-    if (isForeignInstructor(res.locals, course.instructorId)) {
-      return res.status(403).json({ error: 'Bạn chỉ có thể nhắc lịch cho khóa học mình phụ trách.' });
+    const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
+    const allowed = course.schedules.filter((schedule) => !scope || scope.taught.has(schedule.id));
+    const targetSchedule = scheduleId ? allowed.find((schedule) => schedule.id === String(scheduleId)) : allowed[0];
+    // Gửi cả khóa (không có lớp đích) chỉ dành cho giảng viên khóa khi không có lớp của người khác.
+    if (scope && !targetSchedule && (!scope.owned.has(course.id) || course.schedules.some((schedule) => scope.foreign.has(schedule.id)) ||
+        (scheduleId && scope.foreign.has(String(scheduleId))))) {
+      return res.status(403).json({ error: 'Bạn chỉ có thể nhắc lịch cho lớp mình phụ trách.' });
     }
-
-    const targetSchedule = scheduleId ? course.schedules.find((schedule) => schedule.id === String(scheduleId)) : course.schedules[0];
     if (scheduleId && !targetSchedule) return res.status(404).json({ error: 'Không tìm thấy lớp học phần đã công bố.' });
     const targetEnrollments = targetSchedule
       ? course.enrollments.filter((enrollment) => parseScheduleIds(enrollment).includes(targetSchedule.id))
@@ -7544,7 +7737,7 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
           ? `Ca học: <strong>${escapeHtml(targetSchedule.name)}</strong> (${escapeHtml(targetSchedule.days || '')} · ${escapeHtml(targetSchedule.time)})`
           : '',
         sessionDate ? `Ngày học: <strong>${escapeHtml(String(sessionDate))}</strong>` : '',
-        `Giảng viên: <strong>${escapeHtml(course.instructor)}</strong>`,
+        `Giảng viên: <strong>${escapeHtml(targetSchedule?.instructorName || course.instructor)}</strong>`,
         'Nếu bạn cần xin nghỉ buổi này, hãy gửi đơn xin vắng mặt trên hệ thống để giảng viên xác nhận trước giờ học.',
       ],
       targetSchedule?.meetLink ? 'Vào phòng học Google Meet' : 'Xem Lịch học trên Cổng Học viên',
