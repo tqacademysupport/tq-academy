@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import CourseQaSection from '@/components/courses/CourseQaSection';
 import { useParams } from 'next/navigation';
 import { apiFetch } from '@/components/schedule/types';
 
@@ -296,6 +297,8 @@ export default function LearnCoursePage() {
           </div>
         </div>
       )}
+
+      {courseId && <CourseQaSection courseId={courseId} />}
     </div>
   );
 }
