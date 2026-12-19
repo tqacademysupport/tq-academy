@@ -23,6 +23,7 @@ import {
   buildTqAcademyEmailHtml,
   escapeHtml,
   formatTextParagraphs,
+  getLmsSiteOrigin,
   getPublicSiteOrigin,
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
@@ -290,16 +291,37 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://tqacademy.click',
   'https://www.tqacademy.click',
+  'https://lms.tqacademy.click',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
 ];
+
+const CONFIGURED_SITE_ORIGINS = [
+  process.env.STOREFRONT_URL,
+  process.env.LMS_URL,
+  process.env.LMS_PUBLIC_SITE_URL,
+  process.env.PUBLIC_SITE_URL,
+  process.env.AUTH_PUBLIC_SITE_URL,
+]
+  .map((raw) => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return '';
+    try {
+      return new URL(trimmed).origin;
+    } catch {
+      return '';
+    }
+  })
+  .filter(Boolean);
 
 const EXTRA_ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
 
-const ALLOWED_ORIGINS = Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...EXTRA_ALLOWED_ORIGINS]));
+const ALLOWED_ORIGINS = Array.from(
+  new Set([...DEFAULT_ALLOWED_ORIGINS, ...CONFIGURED_SITE_ORIGINS, ...EXTRA_ALLOWED_ORIGINS])
+);
 
 const isOriginAllowed = (origin?: string | null): boolean => {
   if (!origin) return true; // server-to-server / healthchecks
@@ -626,7 +648,7 @@ async function sendAuthMail(options: { to: string; subject: string; html: string
 }
 
 function buildPasswordResetUrl(token: string) {
-  const origin = new URL(process.env.AUTH_PUBLIC_SITE_URL?.trim() || 'https://tqacademy.click')
+  const origin = new URL(process.env.AUTH_PUBLIC_SITE_URL?.trim() || getLmsSiteOrigin())
   if (origin.protocol !== 'https:' && (IS_PROD || origin.protocol !== 'http:')) {
     throw new Error('Invalid AUTH_PUBLIC_SITE_URL protocol')
   }
@@ -658,7 +680,7 @@ async function sendVerificationEmail(userId: string, email: string, name: string
       ],
       otpCode: code,
       ctaLabel: 'Truy cập Cổng Học viên TQ Academy',
-      ctaUrl: getPublicSiteOrigin(),
+      ctaUrl: `${getLmsSiteOrigin()}/dashboard`,
     })
   })
 }
@@ -882,6 +904,111 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
     if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
     res.status(500).json({ error: 'Lỗi server' })
+  }
+})
+
+// --- CROSS-SUBDOMAIN ONE-TIME SSO HANDOFF (www.tqacademy.click <-> lms.tqacademy.click) ---
+const SSO_HANDOFF_TTL_MS = 60_000
+
+function normalizeSafeHandoffPath(raw: unknown): string {
+  if (typeof raw !== 'string') return '/dashboard'
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > 512) return '/dashboard'
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) return '/dashboard'
+  return trimmed
+}
+
+function hashHandoffCode(code: string): string {
+  return crypto.createHash('sha256').update(code).digest('hex')
+}
+
+app.post('/api/auth/handoff', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = String(res.locals.userId || '')
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true },
+    })
+    if (!user || isRetiredRole(user.role)) {
+      return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' })
+    }
+
+    const targetPath = normalizeSafeHandoffPath(req.body?.targetPath)
+    const code = crypto.randomBytes(32).toString('base64url')
+    const codeHash = hashHandoffCode(code)
+    const now = new Date()
+    const expiresAt = new Date(now.getTime() + SSO_HANDOFF_TTL_MS)
+
+    await prisma.authHandoffCode.create({
+      data: {
+        codeHash,
+        userId: user.id,
+        targetPath,
+        expiresAt,
+      },
+    })
+
+    // Dọn mã đã hết hạn quá 5 phút (không chặn luồng chính)
+    const cleanupCutoff = new Date(now.getTime() - 5 * 60_000)
+    prisma.authHandoffCode.deleteMany({ where: { expiresAt: { lt: cleanupCutoff } } }).catch(() => {})
+
+    res.status(201).json({
+      success: true,
+      code,
+      targetPath,
+      expiresAt: expiresAt.toISOString(),
+    })
+  } catch (err) {
+    console.error('POST /api/auth/handoff error:', err)
+    res.status(500).json({ error: 'Không thể tạo mã chuyển phiên đăng nhập.' })
+  }
+})
+
+app.post('/api/auth/handoff/exchange', async (req: Request, res: Response) => {
+  try {
+    const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim() : ''
+    if (!rawCode || rawCode.length > 256) {
+      return res.status(400).json({ error: 'Thiếu mã chuyển phiên đăng nhập.' })
+    }
+
+    const codeHash = hashHandoffCode(rawCode)
+    const now = new Date()
+    const claimed = await prisma.authHandoffCode.updateMany({
+      where: {
+        codeHash,
+        consumedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { consumedAt: now },
+    })
+    if (claimed.count !== 1) {
+      return res.status(401).json({ error: 'Mã chuyển phiên đã hết hạn hoặc đã được sử dụng.' })
+    }
+
+    const record = await prisma.authHandoffCode.findUnique({ where: { codeHash } })
+    if (!record) {
+      return res.status(401).json({ error: 'Mã chuyển phiên không hợp lệ.' })
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: record.userId },
+      select: { id: true, name: true, email: true, role: true },
+    })
+    if (!user || isRetiredRole(user.role)) {
+      return res.status(401).json({ error: 'Tài khoản không còn hoạt động.' })
+    }
+
+    const role = effectiveRole(user.role)
+    const token = jwt.sign({ id: user.id, role }, JWT_SECRET, { expiresIn: '7d' })
+    res.json({
+      success: true,
+      token,
+      targetPath: normalizeSafeHandoffPath(record.targetPath),
+      user: { id: user.id, name: user.name, email: user.email, role },
+    })
+  } catch (err) {
+    console.error('POST /api/auth/handoff/exchange error:', err)
+    res.status(500).json({ error: 'Không thể xác thực mã chuyển phiên.' })
   }
 })
 
@@ -2929,7 +3056,7 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
           `Vui lòng đăng nhập hệ thống để kiểm tra chi tiết thời khóa biểu của bạn. <strong>Nếu lịch học này chưa phù hợp, vui lòng liên hệ trực tiếp với trung tâm (<a href="${siteOrigin}/contact">${siteOrigin}/contact</a> hoặc phản hồi email này) để được hỗ trợ xếp lịch mới.</strong>`,
         ],
         'Kiểm tra Lịch học của tôi',
-        `${siteOrigin}/dashboard/schedule`,
+        `${getLmsSiteOrigin()}/dashboard/schedule`,
         {
           badge: 'THÔNG BÁO XẾP LỊCH',
           greeting: 'Chào bạn,',
@@ -3401,7 +3528,7 @@ app.post('/api/admin/schedules/publish', authenticateToken, requireAdminOrInstru
             `Vui lòng đăng nhập mục Thời khóa biểu của tôi để kiểm tra chi tiết. <strong>Nếu lịch học này chưa phù hợp, vui lòng liên hệ trực tiếp với trung tâm (<a href="${siteOrigin}/contact">${siteOrigin}/contact</a> hoặc phản hồi email này) để được xếp lịch mới.</strong>`,
           ],
           'Xem Thời khóa biểu của tôi',
-          `${siteOrigin}/dashboard/schedule`,
+          `${getLmsSiteOrigin()}/dashboard/schedule`,
           { badge: 'CÔNG BỐ LỊCH HỌC' }
         );
 
@@ -4084,7 +4211,7 @@ app.post('/api/admin/schedules/:id/quick-sessions', authenticateToken, requireAd
         `${formatDisplayDateVn(sessionDate)} · ${timeText}`,
         escapeHtml(cleanNote),
         meetUrl ? `Link phòng học: <a href="${escapeHtml(meetUrl)}">${escapeHtml(meetUrl)}</a>` : '',
-      ].filter(Boolean), 'Xem Thời khóa biểu của tôi', `${getPublicSiteOrigin()}/dashboard/schedule`);
+      ].filter(Boolean), 'Xem Thời khóa biểu của tôi', `${getLmsSiteOrigin()}/dashboard/schedule`);
       emailSummary = await sendScheduleEmails(students, subject, html, 'SCHEDULE_CHANGED', schedule.courseId);
     }
     return res.status(201).json({ success: true, mode, createdCount: 1, override, schedule, emailSummary });
@@ -4195,7 +4322,7 @@ app.post('/api/admin/schedules/:id/overrides', authenticateToken, requireAdminOr
         `Thông báo ${changeLabel.toLowerCase()} — ${formatDisplayDateVn(cleanSessionDate)}`,
         lines,
         'Xem Thời khóa biểu của tôi',
-        `${siteOrigin}/dashboard/schedule`,
+        `${getLmsSiteOrigin()}/dashboard/schedule`,
         { badge: changeLabel.toUpperCase() }
       );
       emailSummary = await sendScheduleEmails(students, subject, html, 'SCHEDULE_CHANGED', schedule.courseId);
@@ -4611,7 +4738,7 @@ app.post('/api/admin/schedules/transfer-student', authenticateToken, requireAdmi
     if (body.notifyEmail === true) {
       const subject = '[Chuyển lớp] ' + result.classCode + ' · ' + result.transferLog.id;
       const html = buildAcademicEmailHtml('Đã chuyển lớp học phần', [escapeHtml(result.message)],
-        'Xem Thời khóa biểu của tôi', getPublicSiteOrigin() + '/dashboard/schedule', { badge: 'CHUYỂN LỚP' });
+        'Xem Thời khóa biểu của tôi', getLmsSiteOrigin() + '/dashboard/schedule', { badge: 'CHUYỂN LỚP' });
       emailSummary = await sendScheduleEmails([result.student], subject, html, 'CLASS_TRANSFERRED', courseId, true);
     }
     const { transferLog, enrollment, nextSession } = result;
@@ -6359,7 +6486,7 @@ app.post('/api/contact', async (req, res) => {
         calloutTitle: 'Nội dung yêu cầu',
         calloutHtml: escapeHtml(message).replace(/\r?\n/g, '<br/>'),
         ctaLabel: 'Mở hộp thư Hỗ trợ Admin',
-        ctaUrl: `${siteOrigin}/dashboard/admin/supports`,
+        ctaUrl: `${getLmsSiteOrigin()}/dashboard/admin/supports`,
         footerNote:
           'Email thông báo nội bộ từ biểu mẫu Liên hệ TQ Academy (no-reply@tqacademy.click).',
       })
@@ -7334,7 +7461,7 @@ app.post('/api/admin/course-orders/:id/approve', authenticateToken, requireAdmin
             'Đơn đặt mua đã được duyệt',
             ['Bạn đã được cấp quyền học khóa <strong>' + escapeHtml(course.title) + '</strong>.'],
             'Mở khóa học của tôi',
-            getPublicSiteOrigin() + '/dashboard/my-courses'
+            getLmsSiteOrigin() + '/dashboard/my-courses'
           ),
           type: ENROLLMENT_NOTIFICATION_TYPE,
           courseId: course.id,
@@ -8679,7 +8806,7 @@ async function runDailyScheduleReminders(daysAhead = 1) {
           'Vui lòng sắp xếp thời gian tham gia đúng giờ. Nếu bạn bận đột xuất hoặc lịch học chưa phù hợp, hãy gửi đơn xin vắng mặt trên cổng học viên hoặc liên hệ trung tâm trước giờ học.',
         ],
         meetLink ? 'Mở phòng học Google Meet' : 'Xem Thời khóa biểu của tôi',
-        meetLink || `${siteOrigin}/dashboard/schedule`,
+        meetLink || `${getLmsSiteOrigin()}/dashboard/schedule`,
         { badge: 'NHẮC LỊCH TRƯỚC 1 NGÀY' }
       );
 
@@ -8818,7 +8945,7 @@ async function processNotificationOutbox(limit = 30) {
         title: row.title || row.subject || 'Thông báo từ TQ Academy',
         paragraphs: formatTextParagraphs(row.content || row.title || ''),
         ctaLabel: 'Mở cổng học tập',
-        ctaUrl: `${getPublicSiteOrigin()}/dashboard/notifications`,
+        ctaUrl: `${getLmsSiteOrigin()}/dashboard/notifications`,
       });
       const mailResult = await sendAcademicEmail({
         toEmail: row.toEmail,
@@ -10213,7 +10340,7 @@ app.post('/api/absence-requests', authenticateToken, async (req, res) => {
               'Vui lòng đăng nhập cổng Giảng viên để xác nhận và phản hồi cho học viên.',
             ],
             'Mở Cổng Giảng viên',
-            `${getPublicSiteOrigin()}/dashboard`,
+            `${getLmsSiteOrigin()}/dashboard`,
             {
               badge: 'ĐƠN XIN VẮNG MẶT',
               calloutTitle: 'Lý do xin vắng',
@@ -10277,7 +10404,7 @@ app.patch('/api/absence-requests/:id/review', authenticateToken, requireAdminOrI
           'Bạn nhớ xem lại video Recording buổi học ngay khi giảng viên đăng lên trên Cổng học viên nhé.',
         ],
         'Mở Cổng Học viên TQ Academy',
-        `${getPublicSiteOrigin()}/dashboard`,
+        `${getLmsSiteOrigin()}/dashboard`,
         {
           badge: 'XÁC NHẬN VẮNG MẶT',
           greeting: `Chào <strong>${escapeHtml(existing.studentName)}</strong>,`,
@@ -10531,7 +10658,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
           `Vui lòng đăng nhập hệ thống để kiểm tra lịch học chi tiết. <strong>Nếu lịch học này chưa phù hợp, vui lòng liên hệ trực tiếp với trung tâm (<a href="${siteOrigin}/contact">${siteOrigin}/contact</a> hoặc phản hồi email này) để được hỗ trợ xếp lịch mới.</strong>`,
         ],
         'Kiểm tra Lịch học của tôi',
-        `${siteOrigin}/dashboard/schedule`,
+        `${getLmsSiteOrigin()}/dashboard/schedule`,
         {
           badge: 'XẾP LỊCH HỌC',
           greeting: `Chào <strong>${escapeHtml(student.name)}</strong>,`,
@@ -10611,7 +10738,7 @@ app.post('/api/academic/send-announcement', authenticateToken, requireAdminOrIns
           ...formatTextParagraphs(cleanContent),
         ],
         'Mở Cổng Học viên TQ Academy',
-        `${getPublicSiteOrigin()}/dashboard`,
+        `${getLmsSiteOrigin()}/dashboard`,
         { badge: 'THÔNG BÁO HỌC VỤ' }
       );
 
@@ -10671,7 +10798,7 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
         'Nếu bạn cần xin nghỉ buổi này, hãy gửi đơn xin vắng mặt trên hệ thống để giảng viên xác nhận trước giờ học.',
       ],
       targetSchedule?.meetLink ? 'Vào phòng học Google Meet' : 'Xem Lịch học trên Cổng Học viên',
-      targetSchedule?.meetLink || `${getPublicSiteOrigin()}/dashboard`,
+      targetSchedule?.meetLink || `${getLmsSiteOrigin()}/dashboard`,
       {
         badge: 'LỊCH HỌC TRỰC TUYẾN',
         calloutTitle: note ? 'Ghi chú từ giảng viên' : undefined,

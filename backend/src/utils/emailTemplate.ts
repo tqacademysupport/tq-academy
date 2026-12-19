@@ -17,7 +17,29 @@ export const escapeHtml = (input: string) =>
     .replace(/"/g, '&quot;')
 
 export const getPublicSiteOrigin = () =>
-  (process.env.AUTH_PUBLIC_SITE_URL?.trim() || 'https://tqacademy.click').replace(/\/+$/, '')
+  (
+    process.env.STOREFRONT_URL?.trim() ||
+    process.env.PUBLIC_SITE_URL?.trim() ||
+    process.env.AUTH_PUBLIC_SITE_URL?.trim() ||
+    'https://www.tqacademy.click'
+  ).replace(/\/+$/, '')
+
+export const getLmsSiteOrigin = () => {
+  const explicit =
+    process.env.LMS_URL?.trim() ||
+    process.env.LMS_PUBLIC_SITE_URL?.trim() ||
+    ''
+  if (explicit) return explicit.replace(/\/+$/, '')
+  const publicOrigin = getPublicSiteOrigin()
+  try {
+    const parsed = new URL(publicOrigin)
+    const host = parsed.hostname.toLowerCase()
+    if (host === 'tqacademy.click' || host === 'www.tqacademy.click') {
+      return 'https://lms.tqacademy.click'
+    }
+  } catch {}
+  return publicOrigin
+}
 
 export const formatTextParagraphs = (input: string): string[] => {
   const blocks = String(input || '')
@@ -45,6 +67,7 @@ export interface TqAcademyEmailLayoutOptions {
 
 export function buildTqAcademyEmailHtml(opts: TqAcademyEmailLayoutOptions): string {
   const siteOrigin = getPublicSiteOrigin()
+  const lmsOrigin = getLmsSiteOrigin()
   const badge = escapeHtml(opts.badge || 'THÔNG BÁO HỌC VỤ')
   const title = escapeHtml(opts.title)
   const preheader = escapeHtml(opts.preheader || opts.title)
@@ -176,9 +199,11 @@ export function buildTqAcademyEmailHtml(opts: TqAcademyEmailLayoutOptions): stri
               <div style="font-size:12px;color:#475569;margin-bottom:8px;">
                 <a href="${siteOrigin}" style="color:#102A4C;text-decoration:none;font-weight:600;">Trang chủ</a>
                 &nbsp;&middot;&nbsp;
-                <a href="${siteOrigin}/academy" style="color:#102A4C;text-decoration:none;">Lịch học &amp; Khóa học</a>
+                <a href="${siteOrigin}/academy" style="color:#102A4C;text-decoration:none;">Khóa học</a>
                 &nbsp;&middot;&nbsp;
-                <a href="${siteOrigin}/documents" style="color:#102A4C;text-decoration:none;">Thư viện Học liệu</a>
+                <a href="${lmsOrigin}/dashboard" style="color:#102A4C;text-decoration:none;font-weight:600;">Cổng LMS</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${siteOrigin}/documents" style="color:#102A4C;text-decoration:none;">Học liệu</a>
                 &nbsp;&middot;&nbsp;
                 <a href="${siteOrigin}/contact" style="color:#102A4C;text-decoration:none;">Liên hệ</a>
               </div>
