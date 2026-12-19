@@ -1,3 +1,4 @@
+import { ensureStudentProfile } from './studentProfile.js';
 import dotenv from 'dotenv'
 dotenv.config()
 
@@ -4500,7 +4501,9 @@ app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
       action: `Đăng ký ${idsToSave.length} ca học`
     });
 
-    const updated = await prisma.enrollment.upsert({
+    const updated = await prisma.$transaction(async (tx) => {
+      await ensureStudentProfile(tx, userId);
+      return tx.enrollment.upsert({
       where: {
         courseId_userId: { courseId: cleanCourseId, userId }
       },
@@ -4517,6 +4520,7 @@ app.put('/api/enrollments/schedule', authenticateToken, async (req, res) => {
         registeredScheduleIds: JSON.stringify(idsToSave),
         history: JSON.stringify(history)
       }
+    });
     });
     
     invalidateAdminStatsCache();
@@ -5483,6 +5487,7 @@ app.post('/api/courses/:id/enroll', authenticateToken, async (req: Request, res:
       // Send Telegram Notification
       sendTelegramNotification(`<b>[MUA KHÓA HỌC]</b>\n👤 Người mua: ${user.name} (${user.email})\n📘 Khóa học: ${course.title}\n💰 Số tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
 
+      await ensureStudentProfile(tx, userId);
       await tx.enrollment.create({
         data: {
           courseId: id,
@@ -6346,6 +6351,7 @@ app.post('/api/enrollments/request', authenticateToken, async (req, res) => {
     const cleanNote = typeof note === 'string' ? note.trim() : '';
     const message = '??ng k? l?p h?c th?nh c?ng! B?n ?? c? th? v?o h?c v? xem l?ch l?p.';
     const enrollment = await prisma.$transaction(async (tx) => {
+      await ensureStudentProfile(tx, userId);
       const created = await tx.enrollment.create({
         data: {
           courseId: course.id,
@@ -6511,7 +6517,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       });
       if (existing) return res.status(400).json({ error: 'Học viên này đã được thêm vào khóa học rồi' });
 
-      const enrollment = await (prisma as any).enrollment.create({
+      const enrollment = await prisma.$transaction(async (tx) => {
+        await ensureStudentProfile(tx, user.id);
+        return tx.enrollment.create({
         data: {
           courseId,
           userId: user.id,
@@ -6519,6 +6527,7 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
           totalAmount: 0
         },
         include: { course: true, user: { select: { id: true, name: true, email: true } } }
+      });
       });
       invalidateAdminStatsCache();
       academicStudentsCache.clear();
@@ -7913,7 +7922,9 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             history: JSON.stringify(historyArr.slice(0, 30)),
           },
         })
-      : await prisma.enrollment.create({
+      : await prisma.$transaction(async (tx) => {
+      await ensureStudentProfile(tx, student.id);
+      return tx.enrollment.create({
           data: {
             courseId: course.id,
             userId: student.id,
@@ -7923,6 +7934,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             history: JSON.stringify(historyArr),
           },
         });
+    });
 
     invalidateAdminStatsCache();
     academicStudentsCache.clear();
