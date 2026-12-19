@@ -268,3 +268,6 @@ body:has(.ref-chrome) [class*="hover:bg-[#157336]"]:hover { background:#075f98; 
 .tqs a.tqs-card .tqs-card-body { padding:10px 0 0; }
 .tqs a.tqs-card .tqs-card-price { color:#d9480f; }
 .tqs a.tqs-card .tqs-price { font-size:18px; color:#182033; }
+
+/* Tall course posters stay inside the purchase card so price and buttons remain visible. */
+.ref .purchase-card>img { max-height:260px; object-fit:contain; background:#f4f8fd; }

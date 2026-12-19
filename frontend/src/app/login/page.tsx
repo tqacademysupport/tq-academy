@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import '@/components/store/store.css'
-import Image from 'next/image'
 import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole, UserRole } from '@/context/RoleContext'
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
@@ -246,67 +245,12 @@ export default function LoginPage() {
   const fillTestCredentials = (testEmail: string) => { setEmail(testEmail); setPassword('123') }
 
   return (
-    <main className="academy-dashboard-shell min-h-[100dvh] bg-white dark:bg-[#0B1017] text-[#182033] dark:text-slate-100 grid md:grid-cols-12">
-      {/* Left Aurora Split Panel: Top-left Logo + Centered Pastel Illustration */}
-      <aside className="hidden md:flex md:col-span-6 flex-col justify-between border-r border-[#e5e8ee] dark:border-white/10 bg-[#eef5fc] dark:bg-[#111822] p-8 lg:p-12">
-        <div className="flex items-center justify-between">
-          <Link href="/" aria-label="TQ Academy, trang chủ" className="inline-flex items-center">
-            <Image
-              src={settings?.ui_logo || '/tq-academy-header.svg'}
-              alt="TQ Academy"
-              width={172}
-              height={38}
-              priority
-              className="h-8 w-auto object-contain dark:rounded dark:bg-white dark:px-2 dark:py-1"
-            />
-          </Link>
-          <Link
-            href="/academy"
-            className="text-xs font-semibold text-[#5f6b7e] dark:text-slate-300 hover:text-[#0872b6] no-underline"
-          >
-            ← Xem chương trình học
-          </Link>
-        </div>
-
-        <div className="my-auto py-6 flex flex-col items-center text-center max-w-sm mx-auto">
-          <div className="tqs w-full mb-6" aria-hidden="true">
-            <div className="tqs-art">
-              <div className="tqs-orbit" />
-              <div className="tqs-art-card text-left">
-                <span className="tqs-pill">TQ ACADEMY</span>
-                <strong>Tri thức vững vàng.<br />Tự tin tiến bước.</strong>
-                <div className="tqs-art-bars"><span /><span /><span /><span /></div>
-              </div>
-              <div className="tqs-art-note">✦ Mỗi ngày, một bước tiến</div>
-            </div>
-          </div>
-          <h2 className="text-xl lg:text-2xl font-bold text-[#182033] dark:text-white leading-snug">
-            {settings?.login_title1 || t.title1} {settings?.login_title2 || t.title2}
-          </h2>
-          <p className="mt-2 text-xs sm:text-sm text-[#5f6b7e] dark:text-slate-400 leading-relaxed">
-            {settings?.login_subtitle || t.subtitle}
-          </p>
-
-        </div>
-
-        <div className="flex items-center justify-between text-xs text-[#5f6b7e]">
-          <span>Cổng Học viên &amp; Giảng viên</span>
-          <span>© 2026 TQ Academy</span>
-        </div>
-      </aside>
-
+    <main className="academy-dashboard-shell tq-auth min-h-[100dvh] flex items-center justify-center p-4 bg-[#eef2f7] dark:bg-[#0B1017] text-[#182033] dark:text-slate-100">
       {/* Right Aurora Form Column */}
-      <section lang={lang} className="md:col-span-6 flex flex-col justify-between p-6 sm:p-10 lg:p-14 bg-white dark:bg-[#0B1017]">
+      <section lang={lang} className="w-full max-w-[430px] flex flex-col rounded-[18px] border border-[#e5e8ee] dark:border-white/10 bg-white dark:bg-[#111822] p-6 sm:p-8 shadow-xl">
         <div className="flex items-center justify-between">
-          <Link href="/" className="md:hidden inline-flex items-center" aria-label="TQ Academy, trang chủ">
-            <Image
-              src={settings?.ui_logo || '/tq-academy-header.svg'}
-              alt="TQ Academy"
-              width={154}
-              height={34}
-              priority
-              className="h-7 w-auto object-contain dark:rounded dark:bg-white dark:px-2"
-            />
+          <Link href="/" className="inline-flex items-center text-xl font-extrabold tracking-tight no-underline" aria-label="TQ Academy, trang chủ">
+            <span className="text-[#f05a28]">TQ</span><span className="ml-1 text-[#0872b6]">Academy</span>
           </Link>
           <div className="ms-auto flex items-center gap-1 rounded-full bg-[#eef5fc] dark:bg-[#172130] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button

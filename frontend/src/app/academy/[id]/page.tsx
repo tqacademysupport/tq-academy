@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
-import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
+import CourseCard, { formatVnd } from '@/components/store/CourseCard'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
@@ -66,129 +66,130 @@ export default function CourseDetailPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <TopNavbar />
-      <main className="tqs tqs-container flex-1">
-        <p className="tqs-crumbs">
-          <Link href="/academy">Khóa học</Link> / {course ? publicCourseTitle(course.title) : 'Chi tiết'}
-        </p>
-        {!course ? (
-          <div className="tqs-empty" role="status">
-            {!current
-              ? 'Đang tải khóa học…'
-              : current.error === 'missing'
-                ? 'Khóa học không tồn tại hoặc đã đóng.'
-                : 'Không tải được khóa học.'}
-            <div className="tqs-actions">
-              {current?.error === 'failed' && (
-                <button type="button" className="tqs-btn secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
-              )}
-              <Link href="/academy" className="tqs-btn secondary">Về danh sách khóa</Link>
-            </div>
+      <div className="ref provided-fe flex-1">
+        <main className="container course-detail">
+          <div className="breadcrumb">
+            <Link href="/academy">Khóa học</Link> / <span>{course ? publicCourseTitle(course.title) : 'Chi tiết'}</span>
           </div>
-        ) : (
-          <div className="tqs-detail">
-            <div className="tqs-intro">
-              <span className="tqs-pill">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
-              <h1>{publicCourseTitle(course.title)}</h1>
-              {(course.instructor || students > 0) && (
-                <p className="tqs-muted" style={{ marginTop: 10 }}>
-                  {[course.instructor && `Giảng viên: ${course.instructor}`, students > 0 && `${students} học viên đã ghi danh`]
-                    .filter(Boolean)
-                    .join(' · ')}
+          {!course ? (
+            <div className="empty" role="status">
+              <h3>
+                {!current
+                  ? 'Đang tải khóa học…'
+                  : current.error === 'missing'
+                    ? 'Khóa học không tồn tại hoặc đã đóng.'
+                    : 'Không tải được khóa học.'}
+              </h3>
+              <div className="actions">
+                {current?.error === 'failed' && (
+                  <button type="button" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
+                )}
+                <Link href="/academy" className="button secondary">Về danh sách khóa</Link>
+              </div>
+            </div>
+          ) : (
+            <div className="detail-layout">
+              <div className="detail-main">
+                <span className="eyebrow">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+                <h1>{publicCourseTitle(course.title)}</h1>
+                <p className="course-description">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
+                <p className="muted">
+                  {[course.instructor || 'TQ Academy', students > 0 && `${students} học viên đã ghi danh`].filter(Boolean).join(' · ')}
                 </p>
-              )}
-              <p className="tqs-desc">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
-              {course.videoDemo && /^https?:\/\//.test(course.videoDemo) && (
-                <div className="tqs-actions">
-                  <a className="tqs-btn secondary" href={course.videoDemo} target="_blank" rel="noopener noreferrer">
-                    ▷ Xem video giới thiệu
-                  </a>
+                {course.videoDemo && /^https?:\/\//.test(course.videoDemo) && (
+                  <div className="actions">
+                    <a className="button secondary small" href={course.videoDemo} target="_blank" rel="noopener noreferrer">▷ Xem video giới thiệu</a>
+                  </div>
+                )}
+
+                <section className="section">
+                  <div className="section-head">
+                    <h2>Chương trình học</h2>
+                    {!!course.curriculum?.length && <span className="muted compact">{course.curriculum.length} buổi học</span>}
+                  </div>
+                  {course.curriculum?.length ? (
+                    <div className="list">
+                      {course.curriculum.map((lesson, index) => (
+                        <div key={index} className="list-item"><div><h3>Buổi {index + 1}: {String(lesson).replace(/^\s*buổi\s*\d+\s*[:.\-–]\s*/i, '')}</h3></div></div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted">Chương trình đang được cập nhật.</p>
+                  )}
+                </section>
+
+                <section className="section">
+                  <div className="section-head"><h2>Lịch học</h2></div>
+                  {course.schedules?.length ? (
+                    <div className="list">
+                      {course.schedules.map((s) => (
+                        <div key={s.id} className="list-item">
+                          <div>
+                            <h3>{s.name}</h3>
+                            <p>{[s.days, s.time].filter(Boolean).join(' · ')}</p>
+                          </div>
+                          <span className="muted compact">
+                            {[
+                              s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
+                              s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
+                                ? 'Lớp đã đủ sĩ số'
+                                : s.availableSlots !== undefined ? `Còn ${s.availableSlots} chỗ` : '',
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted">Chưa có lịch khai giảng.</p>
+                  )}
+                </section>
+              </div>
+
+              <aside className="purchase-card">
+                {course.thumbnail && !course.thumbnail.includes('/images/furniro/') && <img src={course.thumbnail} alt="" />}
+                <div className="price-large">{formatVnd(Number(course.salePrice) || 0)}</div>
+                {course.originalPrice > course.salePrice && <p className="muted"><s>{formatVnd(course.originalPrice)}</s></p>}
+                {!isLoaded ? (
+                  <p className="muted" role="status">Đang kiểm tra ghi danh…</p>
+                ) : enrolled ? (
+                  <Link href="/dashboard/my-courses" className="button">Vào lớp học</Link>
+                ) : (
+                  <>
+                    {isPaidCourse(course) ? (
+                      <Link href={ROUTES.contact} className="button">{CONTACT_TO_ENROLL_LABEL}</Link>
+                    ) : !user || canSelfEnroll(user.role) ? (
+                      <Link href={user ? enrollTarget : `/login?redirect=${encodeURIComponent(enrollTarget)}`} className="button">Đăng ký học</Link>
+                    ) : (
+                      <p className="muted">Chỉ tài khoản học viên mới ghi danh được.</p>
+                    )}
+                    {cart.ids.includes(course.id) ? (
+                      <Link href="/cart" className="button secondary">Đã có trong giỏ · Xem giỏ</Link>
+                    ) : (
+                      <button type="button" className="button secondary" onClick={() => cart.add(course.id)}>Thêm vào giỏ hàng</button>
+                    )}
+                  </>
+                )}
+              </aside>
+            </div>
+          )}
+
+          {course && related.length > 0 && (
+            <section className="section">
+              <div className="section-head">
+                <h2>Khóa học khác</h2>
+                <Link href="/academy">Xem tất cả ↗</Link>
+              </div>
+              <div className="tqs">
+                <div className="tqs-grid">
+                  {related.map((item) => (
+                    <CourseCard key={item.id} course={item} enrolled={purchasedCourseIds.has(item.id)} />
+                  ))}
                 </div>
-              )}
-            </div>
-
-            <aside className="tqs-buy">
-              <CourseThumb course={course} />
-              <CoursePrice course={course} />
-              {!isLoaded ? (
-                <p className="tqs-muted" role="status">Đang kiểm tra ghi danh…</p>
-              ) : enrolled ? (
-                <Link href="/dashboard/my-courses" className="tqs-btn green">Vào lớp học</Link>
-              ) : (
-                <>
-                  {isPaidCourse(course) ? (
-                    <Link href={ROUTES.contact} className="tqs-btn">{CONTACT_TO_ENROLL_LABEL}</Link>
-                  ) : !user || canSelfEnroll(user.role) ? (
-                    <Link href={user ? enrollTarget : `/login?redirect=${encodeURIComponent(enrollTarget)}`} className="tqs-btn">
-                      Đăng ký học
-                    </Link>
-                  ) : (
-                    <p className="tqs-muted">Chỉ tài khoản học viên mới ghi danh được.</p>
-                  )}
-                  {cart.ids.includes(course.id) ? (
-                    <Link href="/cart" className="tqs-btn secondary">Đã có trong giỏ · Xem giỏ</Link>
-                  ) : (
-                    <button type="button" className="tqs-btn secondary" onClick={() => cart.add(course.id)}>
-                      Thêm vào giỏ hàng
-                    </button>
-                  )}
-                </>
-              )}
-            </aside>
-
-            <div className="tqs-body">
-              <section className="tqs-section">
-                <h2>Chương trình học</h2>
-                {course.curriculum?.length ? (
-                  <ol className="tqs-lessons">
-                    {course.curriculum.map((lesson, index) => (
-                      <li key={index}><span>Buổi {index + 1}: {lesson}</span></li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="tqs-muted">Chương trình đang được cập nhật.</p>
-                )}
-              </section>
-
-              <section className="tqs-section">
-                <h2>Lịch học</h2>
-                {course.schedules?.length ? (
-                  <ul className="tqs-lessons">
-                    {course.schedules.map((s) => (
-                      <li key={s.id}>
-                        <span><strong>{s.name}</strong><br /><span className="tqs-muted">{[s.days, s.time].filter(Boolean).join(' · ')}</span></span>
-                        <span className="tqs-muted">
-                          {[
-                            s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
-                            s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
-                              ? 'Lớp đã đủ sĩ số'
-                              : s.availableSlots !== undefined ? `Còn ${s.availableSlots} chỗ` : '',
-                          ].filter(Boolean).join(' · ')}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="tqs-muted">Chưa có lịch khai giảng.</p>
-                )}
-              </section>
-            </div>
-          </div>
-        )}
-
-        {course && related.length > 0 && (
-          <section className="tqs-section">
-            <div className="tqs-section-head">
-              <h2>Khóa học khác</h2>
-              <Link href="/academy">Xem tất cả ↗</Link>
-            </div>
-            <div className="tqs-grid">
-              {related.map((item) => (
-                <CourseCard key={item.id} course={item} enrolled={purchasedCourseIds.has(item.id)} />
-              ))}
-            </div>
-          </section>
-        )}
-      </main>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
       <Footer />
     </div>
   )
