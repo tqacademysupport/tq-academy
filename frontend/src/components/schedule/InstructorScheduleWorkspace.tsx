@@ -30,6 +30,8 @@ import {
 } from './types'
 import ScheduleFormDrawer from './ScheduleFormDrawer'
 import BatchCreateClassesModal from './BatchCreateClassesModal'
+import { useRole } from '@/context/RoleContext'
+import { teachableCourses } from '@/lib/teachableCourses'
 import ClassDetailDrawer from './ClassDetailDrawer'
 import SessionDetailModal from './SessionDetailModal'
 import PublishPreviewModal from './PublishPreviewModal'
@@ -57,6 +59,7 @@ function resolveTabFromQuery(tabParam: string | null): WorkspaceTab {
 }
 
 function InstructorScheduleWorkspaceInner() {
+  const { role, user } = useRole()
   const searchParams = useSearchParams()
   const urlCourseId = searchParams.get('courseId') || ''
   const urlTab = searchParams.get('tab')
@@ -87,6 +90,8 @@ function InstructorScheduleWorkspaceInner() {
   const [semesters, setSemesters] = useState<string[]>([])
   const [courses, setCourses] = useState<CourseBrief[]>([])
   const [allSchedulesRef, setAllSchedulesRef] = useState<AdminScheduleItem[]>([])
+  // Giảng viên chỉ tạo được lớp cho khóa mình phụ trách.
+  const canCreate = role === 'ADMIN' || teachableCourses(courses, role, user?.id).length > 0
 
   // Global feedback toast
   const [toast, setToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
@@ -601,14 +606,16 @@ function InstructorScheduleWorkspaceInner() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setBatchCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
-          >
-            <span className="material-symbols-outlined text-[18px]">add</span>
-            Tạo lớp học phần
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setBatchCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
+            >
+              <span className="material-symbols-outlined text-[18px]">add</span>
+              Tạo lớp học phần
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openQuickAddSession()}
@@ -850,14 +857,16 @@ function InstructorScheduleWorkspaceInner() {
                     Xóa bộ lọc
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setBatchCreateOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  <span className="material-symbols-outlined text-[16px]">add</span>
-                  Tạo lớp học phần
-                </button>
+                {canCreate && (
+                  <button
+                    type="button"
+                    onClick={() => setBatchCreateOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add</span>
+                    Tạo lớp học phần
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -1594,14 +1603,16 @@ function InstructorScheduleWorkspaceInner() {
                   <p className="text-xs text-on-surface-variant">
                     Tạo lớp học phần mới trước khi xếp học viên vào lớp.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setBatchCreateOpen(true)}
-                    className="mt-1 inline-flex items-center gap-1 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3.5 py-2 text-xs font-bold text-white"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">add</span>
-                    Tạo lớp học phần
-                  </button>
+                  {canCreate && (
+                    <button
+                      type="button"
+                      onClick={() => setBatchCreateOpen(true)}
+                      className="mt-1 inline-flex items-center gap-1 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-3.5 py-2 text-xs font-bold text-white"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">add</span>
+                      Tạo lớp học phần
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5 max-h-[620px] overflow-y-auto pr-0.5">

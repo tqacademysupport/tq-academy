@@ -20,6 +20,9 @@ import {
   isScheduleNeedingClassAssignment,
   parseTimeRange,
 } from './types'
+import ClassTeacherSelect from './ClassTeacherSelect'
+import { useRole } from '@/context/RoleContext'
+import { teachableCourses } from '@/lib/teachableCourses'
 
 interface ScheduleFormDrawerProps {
   open: boolean
@@ -65,6 +68,15 @@ export default function ScheduleFormDrawer({
   const [room, setRoom] = useState('Online · Google Meet')
   const [meetLink, setMeetLink] = useState('')
   const [instructorName, setInstructorName] = useState('')
+  const [teacherId, setTeacherId] = useState('')
+  const { role, user } = useRole()
+  const isAdmin = role === 'ADMIN'
+  const initialTeacherId = (mode === 'edit' && initialSchedule?.teacherId) || ''
+  // Tạo lớp mới cần quyền phụ trách khóa; sửa lớp giữ đủ danh sách để hiện đúng khóa.
+  const courseOptions = useMemo(
+    () => (mode === 'create' ? teachableCourses(courses, role, user?.id) : courses),
+    [mode, courses, role, user?.id]
+  )
   const [maxStudents, setMaxStudents] = useState('30')
   const [status, setStatus] = useState<ScheduleStatus>('OPEN')
   const [note, setNote] = useState('')
@@ -97,12 +109,15 @@ export default function ScheduleFormDrawer({
       setRoom(initialSchedule.room || 'Online · Google Meet')
       setMeetLink(initialSchedule.meetLink || '')
       setInstructorName(initialSchedule.instructorName || '')
+      setTeacherId(initialSchedule.teacherId || '')
       setMaxStudents(String(initialSchedule.maxStudents || 30))
       setStatus(initialSchedule.status || 'OPEN')
       setNote(initialSchedule.note || '')
     } else {
       const today = getTodayVnIso()
-      setCourseId(defaultCourseId || courses[0]?.id || '')
+      setCourseId(
+        courseOptions.some((c) => c.id === defaultCourseId) ? defaultCourseId : courseOptions[0]?.id || ''
+      )
       setCode('')
       setName('')
       setSemester(defaultSemester || 'HK1-2026')
@@ -115,11 +130,12 @@ export default function ScheduleFormDrawer({
       setRoom('Online · Google Meet')
       setMeetLink('')
       setInstructorName('')
+      setTeacherId('')
       setMaxStudents('30')
       setStatus('OPEN')
       setNote('')
     }
-  }, [open, mode, initialSchedule, courses, defaultCourseId, defaultSemester])
+  }, [open, mode, initialSchedule, courseOptions, defaultCourseId, defaultSemester])
 
   const selectedCourse = useMemo(
     () => courses.find((c) => c.id === courseId) || null,
@@ -237,6 +253,8 @@ export default function ScheduleFormDrawer({
         room: room.trim() || 'Online · Google Meet',
         meetLink: meetLink.trim(),
         instructorName: instructorName.trim(),
+        // Không gửi teacherId khi không đổi để máy chủ giữ nguyên phân công.
+        ...(isAdmin && teacherId !== initialTeacherId ? { teacherId: teacherId || null } : {}),
         maxStudents: maxNum,
         status,
         note: note.trim(),
@@ -333,7 +351,7 @@ export default function ScheduleFormDrawer({
                 event_busy
               </span>
               <div>
-                <p className="font-bold">Trùng lịch giảng viên</p>
+                <p className="font-bold">Trùng lịch hoặc dữ liệu lớp</p>
                 <p className="text-xs mt-0.5 leading-relaxed">{conflictError}</p>
               </div>
             </div>
@@ -360,7 +378,7 @@ export default function ScheduleFormDrawer({
                 className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary disabled:opacity-60"
               >
                 <option value="">-- Chọn khóa học --</option>
-                {courses.map((c) => (
+                {courseOptions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.title} {c.instructor ? `(GV: ${c.instructor})` : ''}
                   </option>
@@ -418,17 +436,33 @@ export default function ScheduleFormDrawer({
               <label className="block text-xs font-semibold text-on-surface mb-1.5">
                 Giảng viên phụ trách
               </label>
-              <input
-                type="text"
-                value={instructorName}
-                onChange={(e) => setInstructorName(e.target.value)}
-                placeholder={
-                  selectedCourse?.instructor
-                    ? `Mặc định: ${selectedCourse.instructor}`
-                    : 'Nhập tên giảng viên'
-                }
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary"
-              />
+              {isAdmin && (
+                <ClassTeacherSelect
+                  value={teacherId}
+                  onChange={(id) => {
+                    setTeacherId(id)
+                    if (id !== initialTeacherId) setInstructorName('')
+                    else setInstructorName(initialSchedule?.instructorName || '')
+                  }}
+                  courseInstructor={selectedCourse?.instructor}
+                  currentName={initialSchedule?.instructorName}
+                  className="mb-2 w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+              )}
+              {!(isAdmin && teacherId) && (
+                <input
+                  type="text"
+                  value={instructorName}
+                  readOnly={!isAdmin && Boolean(teacherId)}
+                  onChange={(e) => setInstructorName(e.target.value)}
+                  placeholder={
+                    selectedCourse?.instructor
+                      ? `Mặc định: ${selectedCourse.instructor}`
+                      : 'Nhập tên giảng viên'
+                  }
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+              )}
             </div>
           </div>
 

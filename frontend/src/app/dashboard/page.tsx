@@ -1,5 +1,6 @@
 'use client'
 
+import { teachesClass } from '@/lib/courseDelivery'
 import { isLearningNotice } from '@/lib/legacyPayments'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
@@ -67,12 +68,11 @@ export default function DashboardPage() {
 
   const instructorCourses = useMemo(() => {
     if (!user) return []
-    const matched = activeCourses.filter(
+    // Khóa mình phụ trách hoặc có lớp được phân công dạy.
+    return activeCourses.filter(
       (c) =>
-        (c.instructorId && c.instructorId === user.id) ||
-        c.instructor?.toLowerCase().trim() === user.name?.toLowerCase().trim()
+        c.instructorId === user.id || (c.schedules || []).some((s) => teachesClass(s, c, user.id))
     )
-    return matched.length > 0 ? matched : activeCourses
   }, [activeCourses, user])
 
   const todaySchedules = useMemo(() => {
@@ -86,13 +86,14 @@ export default function DashboardPage() {
     const list: { course: any; schedule: any }[] = []
     for (const course of instructorCourses) {
       for (const sched of course.schedules || []) {
+        if (!teachesClass(sched, course, user?.id)) continue
         if (!sched.days || sched.days.includes(todayStr) || sched.days === todayDateStr) {
           list.push({ course, schedule: sched })
         }
       }
     }
     return list
-  }, [instructorCourses])
+  }, [instructorCourses, user])
 
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val || 0)
 
@@ -167,7 +168,10 @@ export default function DashboardPage() {
           {
             label: 'Tổng ca học Live',
             value: fmt(
-              instructorCourses.reduce((sum, c) => sum + (c.schedules?.length || 0), 0)
+              instructorCourses.reduce(
+                (sum, c) => sum + (c.schedules || []).filter((s) => teachesClass(s, c, user?.id)).length,
+                0
+              )
             ),
             icon: 'videocam',
             toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',

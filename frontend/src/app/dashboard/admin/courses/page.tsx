@@ -6,6 +6,7 @@ import Link from 'next/link';
 
 import { useCourses, Course, Enrollment } from '@/hooks/useCourses';
 import { ROUTES } from '@/lib/constants';
+import { DELIVERY_MODE_OPTIONS, deliveryModeLabel, type DeliveryMode } from '@/lib/courseDelivery';
 import { useRole } from '@/context/RoleContext';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
@@ -145,7 +146,7 @@ export default function AdminCoursesPage() {
     const course = courses.find(c => c.id === id);
     if (course) {
       const { schedules: _omitSchedules, ...coursePayload } = course;
-      updateCourse({ ...coursePayload, status: course.status === 'active' ? 'inactive' : 'active' });
+      void reportSave(updateCourse({ ...coursePayload, status: course.status === 'active' ? 'inactive' : 'active' }));
     }
   };
 
@@ -186,7 +187,13 @@ export default function AdminCoursesPage() {
     setSelectedStudentId(null);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const reportSave = async (saving: Promise<string | null>) => {
+    const message = await saving;
+    if (message) await MySwal.fire({ icon: 'error', title: 'Không lưu được khóa học', text: message });
+    return !message;
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (modalMode === 'add') {
       const newCourse: Course = {
@@ -195,6 +202,7 @@ export default function AdminCoursesPage() {
         instructor: role === 'INSTRUCTOR' ? user?.name || '' : currentCourse.instructor || '',
         instructorId: role === 'INSTRUCTOR' ? user?.id : currentCourse.instructorId,
         type: currentCourse.type || 'single',
+        deliveryMode: currentCourse.deliveryMode || 'LIVE',
         tag: currentCourse.tag || 'Mới',
         tagColor: currentCourse.tagColor || 'bg-primary-container/30 text-primary',
         importPrice: Number(currentCourse.importPrice) || 0,
@@ -209,11 +217,11 @@ export default function AdminCoursesPage() {
         lessons: currentCourse.lessons || 0,
         curriculum: currentCourse.curriculum || [],
       };
-      addCourse(newCourse);
+      if (!(await reportSave(addCourse(newCourse)))) return;
     } else {
       const merged = { ...(courses.find(c => c.id === currentCourse.id)!), ...currentCourse };
       const { schedules: _omitSchedules, ...coursePayload } = merged;
-      updateCourse(coursePayload as Course);
+      if (!(await reportSave(updateCourse(coursePayload as Course)))) return;
     }
     closeModal();
   };
@@ -379,6 +387,7 @@ export default function AdminCoursesPage() {
                     <span className={`px-2 py-1 rounded-md text-xs font-medium ${course.type === 'combo' ? 'bg-tertiary/20 text-tertiary' : 'bg-primary/20 text-primary'}`}>
                       {course.type === 'combo' ? 'Combo' : 'Khóa lẻ'}
                     </span>
+                    <span className="block mt-1 text-xs text-on-surface-variant whitespace-nowrap">{deliveryModeLabel(course.deliveryMode)}</span>
                   </td>
                   <td className="p-4 text-on-surface-variant">{course.instructor}</td>
                   <td className="p-4 text-on-surface-variant line-through text-sm">{formatPrice(course.originalPrice)}</td>
@@ -512,6 +521,20 @@ export default function AdminCoursesPage() {
                     >
                       <option value="single">Khóa lẻ</option>
                       <option value="combo">Combo</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="course-delivery-mode" className="text-sm text-on-surface-variant font-medium">Hình thức học</label>
+                    <select
+                      id="course-delivery-mode"
+                      className="input-glass w-full px-4 py-2 bg-background/50 border border-on-surface-variant/20 rounded-lg text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                      value={currentCourse.deliveryMode || 'LIVE'}
+                      onChange={(e) => setCurrentCourse({ ...currentCourse, deliveryMode: e.target.value as DeliveryMode })}
+                    >
+                      {DELIVERY_MODE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
                     </select>
                   </div>
 

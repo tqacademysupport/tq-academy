@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchAllItems, parsePageResult, PageResult } from '@/lib/pagination';
 import { getClientCache, invalidateClientCache, setClientCache } from '@/lib/clientCache';
 import type { VerifiedProgress } from '@/components/schedule/types';
+import type { DeliveryMode } from '@/lib/courseDelivery';
 
 export interface Schedule {
   id: string;
@@ -19,6 +20,7 @@ export interface Schedule {
   meetLink: string;
   instructorName?: string;
   effectiveInstructor?: string;
+  teacherId?: string | null;
   maxStudents?: number;
   enrolledCount?: number;
   availableSlots?: number;
@@ -52,6 +54,7 @@ export interface Course {
   title: string;
   instructor: string;
   instructorId?: string;
+  deliveryMode?: DeliveryMode;
   type: 'single' | 'combo';
   tag: string;
   tagColor: string;
@@ -283,7 +286,7 @@ export function useCourses(query: CourseQuery = {}) {
 
   const addCourse = async (course: Course) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return;
+    if (!token) return 'Phiên đăng nhập đã hết hạn.';
     try {
       const res = await fetch('/api/admin/courses', {
         method: 'POST',
@@ -296,15 +299,19 @@ export function useCourses(query: CourseQuery = {}) {
         inFlightCourseQueries.clear();
         await fetchCourses({ force: true });
         window.dispatchEvent(new Event('tq_local_sync'));
+        return null;
       }
+      const data = await res.json().catch(() => null);
+      return String(data?.error || 'Không lưu được khóa học. Vui lòng thử lại.');
     } catch (err) {
       console.error(err);
+      return 'Lỗi kết nối máy chủ khi lưu khóa học.';
     }
   };
 
   const updateCourse = async (updatedCourse: Course) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return;
+    if (!token) return 'Phiên đăng nhập đã hết hạn.';
     try {
       const res = await fetch(`/api/admin/courses/${updatedCourse.id}`, {
         method: 'PUT',
@@ -317,9 +324,13 @@ export function useCourses(query: CourseQuery = {}) {
         inFlightCourseQueries.clear();
         await fetchCourses({ force: true });
         window.dispatchEvent(new Event('tq_local_sync'));
+        return null;
       }
+      const data = await res.json().catch(() => null);
+      return String(data?.error || 'Không lưu được khóa học. Vui lòng thử lại.');
     } catch (err) {
       console.error(err);
+      return 'Lỗi kết nối máy chủ khi lưu khóa học.';
     }
   };
 

@@ -15,6 +15,7 @@ import {
   getTodayVnIso,
   invalidateAllScheduleCaches,
 } from './types'
+import ClassTeacherSelect from './ClassTeacherSelect'
 
 interface BatchCreateClassesModalProps {
   open: boolean
@@ -35,9 +36,15 @@ export default function BatchCreateClassesModal({
   onClose,
   onCreated,
 }: BatchCreateClassesModalProps) {
-  const [availableCourses, setAvailableCourses] = useState<CourseBrief[]>(courses)
   const [coursesLoading, setCoursesLoading] = useState(false)
   const { role, user } = useRole()
+  const isAdmin = role === 'ADMIN'
+  const ownedCourses = useMemo(
+    () => teachableCourses(courses, role, user?.id),
+    [courses, role, user?.id]
+  )
+  const [teacherId, setTeacherId] = useState('')
+  const [availableCourses, setAvailableCourses] = useState<CourseBrief[]>(ownedCourses)
 
   const [courseId, setCourseId] = useState<string>('')
   const [count, setCount] = useState<number>(2)
@@ -59,8 +66,8 @@ export default function BatchCreateClassesModal({
 
   // Hydrate courses dynamically from DB if parent list is empty
   useEffect(() => {
-    if (courses.length > 0) {
-      setAvailableCourses(courses)
+    if (ownedCourses.length > 0) {
+      setAvailableCourses(ownedCourses)
       return
     }
     if (!open) return
@@ -96,12 +103,12 @@ export default function BatchCreateClassesModal({
     return () => {
       cancelled = true
     }
-  }, [open, courses, role, user?.id])
+  }, [open, ownedCourses, role, user?.id])
 
   // Reset form when modal opens
   useEffect(() => {
     if (!open) return
-    const list = courses.length > 0 ? courses : availableCourses
+    const list = ownedCourses.length > 0 ? ownedCourses : availableCourses
     const pickedCourseId =
       (defaultCourseId && defaultCourseId !== 'ALL' && list.some((c) => c.id === defaultCourseId)
         ? defaultCourseId
@@ -111,7 +118,8 @@ export default function BatchCreateClassesModal({
     setCount(2)
     setSemester(defaultSemester && defaultSemester !== 'ALL' ? defaultSemester : 'HK1-2026')
     setShiftType('TOI')
-    setInstructorName(pickedCourse?.instructor || '')
+    setInstructorName('')
+    setTeacherId('')
     setMaxStudents(30)
     setStartDate(getTodayVnIso())
     setRoom('Online · Google Meet')
@@ -119,17 +127,14 @@ export default function BatchCreateClassesModal({
     setNote('')
     setSubmitError(null)
     setPreviewError(null)
-  }, [open, defaultCourseId, defaultSemester, courses]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, defaultCourseId, defaultSemester, ownedCourses]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-select first course if hydrated lazily
   useEffect(() => {
     if (!open || courseId || availableCourses.length === 0) return
     const first = availableCourses[0]
     setCourseId(first.id)
-    if (!instructorName && first.instructor) {
-      setInstructorName(first.instructor)
-    }
-  }, [open, courseId, availableCourses, instructorName])
+  }, [open, courseId, availableCourses])
 
   // Close on Escape
   useEffect(() => {
@@ -185,10 +190,6 @@ export default function BatchCreateClassesModal({
 
   const handleCourseChange = (nextId: string) => {
     setCourseId(nextId)
-    const nextCourse = availableCourses.find((c) => c.id === nextId)
-    if (nextCourse?.instructor) {
-      setInstructorName(nextCourse.instructor)
-    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -224,6 +225,7 @@ export default function BatchCreateClassesModal({
           semester: semester.trim() || 'HK1-2026',
           shiftType,
           instructorName: instructorName.trim(),
+          ...(isAdmin && teacherId ? { teacherId } : {}),
           maxStudents: safeMax,
           startDate: startDate || undefined,
           room: room.trim() || 'Online · Google Meet',
@@ -405,13 +407,26 @@ export default function BatchCreateClassesModal({
               <label className="block text-xs font-semibold text-on-surface mb-1.5">
                 Giảng viên phụ trách
               </label>
-              <input
-                type="text"
-                value={instructorName}
-                onChange={(e) => setInstructorName(e.target.value)}
-                placeholder={selectedCourse?.instructor || 'Nhập tên giảng viên...'}
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
-              />
+              {isAdmin && (
+                <ClassTeacherSelect
+                  value={teacherId}
+                  onChange={(id) => {
+                    setTeacherId(id)
+                    if (id) setInstructorName('')
+                  }}
+                  courseInstructor={selectedCourse?.instructor}
+                  className="mb-2 w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                />
+              )}
+              {!(isAdmin && teacherId) && (
+                <input
+                  type="text"
+                  value={instructorName}
+                  onChange={(e) => setInstructorName(e.target.value)}
+                  placeholder={selectedCourse?.instructor || 'Nhập tên giảng viên...'}
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                />
+              )}
             </div>
 
             <div>

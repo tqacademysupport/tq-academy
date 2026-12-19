@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { useCourses } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
+import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery';
 import {
   StudentMyClassItem,
   StudentTimetableResponse,
@@ -201,6 +202,7 @@ export default function MyCoursesPage() {
             const classTime = classInfo?.time || primarySchedule?.time || '';
             const classTimeDisplay = [classDays, classTime].filter(Boolean).join(' · ') || 'Đang cập nhật lịch';
             const classMeetLink = classInfo?.meetLink || primarySchedule?.meetLink || '';
+            const classTeacher = classInfo?.instructor || classTeacherName(primarySchedule, course.instructor);
 
             if (!isExpanded) {
               return (
@@ -223,7 +225,7 @@ export default function MyCoursesPage() {
                       </div>
 
                       <h3 className="text-base sm:text-lg font-bold text-on-surface line-clamp-2">{course.title}</h3>
-                      <p className="text-xs text-on-surface-variant">Giảng viên: {course.instructor}</p>
+                      <p className="text-xs text-on-surface-variant">Giảng viên: {classTeacher} · {deliveryModeLabel(course.deliveryMode)}</p>
 
                       {/* Key Class Details Strip */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
@@ -336,7 +338,7 @@ export default function MyCoursesPage() {
                   <div className="space-y-3">
                     <h2 className="text-xl font-bold text-on-surface">{course.title}</h2>
                     <p className="text-sm text-on-surface-variant">
-                      Giảng viên: <span className="font-semibold text-[#146B34] dark:text-emerald-300">{course.instructor}</span>
+                      Giảng viên: <span className="font-semibold text-[#146B34] dark:text-emerald-300">{classTeacher}</span> · {deliveryModeLabel(course.deliveryMode)}
                     </p>
 
                     <CourseProgress progress={progress} />

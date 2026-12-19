@@ -46,6 +46,7 @@ export interface AdminScheduleItem {
   endDate?: string | null
   room?: string | null
   meetLink?: string | null
+  teacherId?: string | null
   instructorName?: string | null
   effectiveInstructor?: string | null
   maxStudents: number

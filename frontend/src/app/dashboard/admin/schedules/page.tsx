@@ -11,6 +11,8 @@ import { useDebouncedSearch } from '@/hooks/usePaginatedList'
 import PaginationControls from '@/components/PaginationControls'
 import type { PageResult } from '@/lib/pagination'
 import { invalidateClientCache } from '@/lib/clientCache'
+import ClassTeacherSelect from '@/components/schedule/ClassTeacherSelect'
+import { teachableCourses } from '@/lib/teachableCourses'
 import PublishScheduleModal from './PublishScheduleModal'
 import WeeklyTimetableTab from './WeeklyTimetableTab'
 import UnassignedStudentsTab from './UnassignedStudentsTab'
@@ -55,6 +57,7 @@ function createDefaultForm(defaultCourseId = '', defaultSemester = 'HK1-2026'): 
     time: '19:30 - 21:30',
     room: 'Online · Google Meet',
     meetLink: '',
+    teacherId: '',
     instructorName: '',
     maxStudents: 30,
     status: 'OPEN',
@@ -73,13 +76,14 @@ function invalidateScheduleRelatedCaches() {
 }
 
 function AdminSchedulesContent() {
-  const { role, isLoading: isRoleLoading } = useRole()
+  const { role, user, isLoading: isRoleLoading } = useRole()
   const router = useRouter()
   const searchParams = useSearchParams()
   const initialCourseIdFromUrl = searchParams.get('courseId') || 'ALL'
   const initialTabFromUrl = searchParams.get('tab') as AdminMainTab | null
 
   const canManage = role === 'ADMIN' || role === 'INSTRUCTOR'
+  const isAdmin = role === 'ADMIN'
 
   // Main 3-tab state
   const [activeTab, setActiveTab] = useState<AdminMainTab>(() =>
@@ -311,6 +315,15 @@ function AdminSchedulesContent() {
     [courses, courseFilter]
   )
 
+  // Chỉ khóa mình phụ trách mới được tạo lớp.
+  const ownedCourses = useMemo(
+    () => teachableCourses(courses, role, user?.id),
+    [courses, role, user?.id]
+  )
+  const canCreate = isAdmin || ownedCourses.length > 0
+  const editingTeacher = form.id ? allScopedSchedules.find((s) => s.id === form.id) : undefined
+  const initialTeacherId = (formMode === 'edit' && editingTeacher?.teacherId) || ''
+
   const formSelectedCourse = useMemo(
     () => courses.find((c) => c.id === form.courseId) || null,
     [courses, form.courseId]
@@ -397,9 +410,10 @@ function AdminSchedulesContent() {
 
   // Open create / edit modal
   const openCreateModal = (presetCourseId?: string) => {
-    const defaultCourseId =
-      presetCourseId ||
-      (courseFilter !== 'ALL' ? courseFilter : courses.length > 0 ? courses[0].id : '')
+    const preferredCourseId = presetCourseId || (courseFilter !== 'ALL' ? courseFilter : '')
+    const defaultCourseId = ownedCourses.some((c) => c.id === preferredCourseId)
+      ? preferredCourseId
+      : ownedCourses[0]?.id || ''
     const defaultSem =
       semesterFilter !== 'ALL'
         ? semesterFilter
@@ -431,6 +445,7 @@ function AdminSchedulesContent() {
       time: schedule.time || '',
       room: schedule.room || 'Online · Google Meet',
       meetLink: schedule.meetLink || '',
+      teacherId: schedule.teacherId || '',
       instructorName: schedule.instructorName || '',
       maxStudents: schedule.maxStudents || 30,
       status: STATUS_MAP[schedule.status] ? schedule.status : 'OPEN',
@@ -520,6 +535,9 @@ function AdminSchedulesContent() {
         room: form.room.trim() || 'Online · Google Meet',
         meetLink: form.meetLink.trim(),
         instructorName: form.instructorName.trim(),
+        ...(isAdmin && form.teacherId !== initialTeacherId
+          ? { teacherId: form.teacherId || null }
+          : {}),
         maxStudents: maxNum,
         status: form.status,
         note: form.note.trim(),
@@ -1063,14 +1081,16 @@ function AdminSchedulesContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => openCreateModal()}
-            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
-          >
-            <span className="material-symbols-outlined text-[19px] text-primary">add_box</span>
-            Tạo lớp học phần
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
+            >
+              <span className="material-symbols-outlined text-[19px] text-primary">add_box</span>
+              Tạo lớp học phần
+            </button>
+          )}
           <button
             type="button"
             onClick={openBulkPublishModal}
@@ -1614,14 +1634,16 @@ function AdminSchedulesContent() {
                     Đặt lại bộ lọc
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => openCreateModal()}
-                  className="btn-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold"
-                >
-                  <span className="material-symbols-outlined text-[18px]">add</span>
-                  Tạo lớp học phần
-                </button>
+                {canCreate && (
+                  <button
+                    type="button"
+                    onClick={() => openCreateModal()}
+                    className="btn-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">add</span>
+                    Tạo lớp học phần
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -1979,7 +2001,7 @@ function AdminSchedulesContent() {
                       <option value="" disabled>
                         -- Chọn khóa học --
                       </option>
-                      {courses.map((c) => (
+                      {(formMode === 'create' ? ownedCourses : courses).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.title} {c.instructor ? `(${c.instructor})` : ''}
                         </option>
@@ -2210,19 +2232,40 @@ function AdminSchedulesContent() {
                     <label className="block text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                       Giảng viên phụ trách lớp (tùy chọn)
                     </label>
-                    <input
-                      type="text"
-                      value={form.instructorName}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, instructorName: e.target.value }))
-                      }
-                      placeholder={
-                        formSelectedCourse?.instructor
-                          ? `Mặc định: ${formSelectedCourse.instructor}`
-                          : 'Để trống dùng giảng viên khóa học'
-                      }
-                      className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
-                    />
+                    {isAdmin && (
+                      <ClassTeacherSelect
+                        value={form.teacherId}
+                        onChange={(teacherId) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            teacherId,
+                            instructorName:
+                              teacherId === initialTeacherId
+                                ? editingTeacher?.instructorName || ''
+                                : '',
+                          }))
+                        }
+                        courseInstructor={formSelectedCourse?.instructor}
+                        currentName={editingTeacher?.instructorName}
+                        className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
+                      />
+                    )}
+                    {!(isAdmin && form.teacherId) && (
+                      <input
+                        type="text"
+                        value={form.instructorName}
+                        readOnly={!isAdmin && Boolean(form.teacherId)}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, instructorName: e.target.value }))
+                        }
+                        placeholder={
+                          formSelectedCourse?.instructor
+                            ? `Mặc định: ${formSelectedCourse.instructor}`
+                            : 'Để trống dùng giảng viên khóa học'
+                        }
+                        className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
+                      />
+                    )}
                   </div>
 
                   <div className="md:col-span-2 space-y-1.5">

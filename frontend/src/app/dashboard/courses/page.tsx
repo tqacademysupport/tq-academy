@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
 import { useCourses, type Course, type Schedule } from '@/hooks/useCourses';
+import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery';
 import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants';
 
 function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null) => void }) {
@@ -807,9 +808,12 @@ export default function CoursesStorePage() {
                               <p className="text-on-surface-variant">
                                 {sched.days ? `${sched.days} · ` : ''}{sched.time}
                               </p>
+                              <p className="text-on-surface-variant">
+                                Giảng viên lớp: {classTeacherName(sched, selectedCourse.instructor) || 'Giảng viên TQ Academy'}
+                              </p>
                             </div>
                             <span className="px-2.5 py-1 rounded-full bg-primary/15 text-primary text-[11px] font-bold shrink-0">
-                              Live Class
+                              {deliveryModeLabel(selectedCourse.deliveryMode)}
                             </span>
                           </div>
                         ))}
@@ -897,6 +901,10 @@ export default function CoursesStorePage() {
                   <span className="material-symbols-outlined text-[15px] text-primary">menu_book</span>
                   {confirmEnrollCourse.curriculum?.length || confirmEnrollCourse.lessons || 0} bài học
                 </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[15px] text-primary">school</span>
+                  Hình thức: {deliveryModeLabel(confirmEnrollCourse.deliveryMode)}
+                </span>
               </div>
             </div>
 
@@ -930,6 +938,9 @@ export default function CoursesStorePage() {
                           <p className="text-sm font-bold text-on-surface">{sched.name}</p>
                           <p className="text-xs text-on-surface-variant">
                             {sched.days ? `${sched.days} · ` : ''}{sched.time}
+                          </p>
+                          <p className="text-xs text-on-surface-variant">
+                            Giảng viên lớp: {classTeacherName(sched, confirmEnrollCourse.instructor) || 'Giảng viên TQ Academy'}
                           </p>
                         </div>
                       </label>

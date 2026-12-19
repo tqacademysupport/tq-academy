@@ -11,6 +11,7 @@ import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
 import { fetchAllItems } from '@/lib/pagination'
+import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 type Detail = { key: string; course?: Course; error?: 'missing' | 'failed' }
@@ -87,7 +88,8 @@ export default function CourseDetailPage() {
         ) : (
           <div className="tqs-detail">
             <div className="tqs-intro">
-              <span className="tqs-pill">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+              <span className="tqs-pill">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>{' '}
+              <span className="tqs-pill">{deliveryModeLabel(course.deliveryMode)}</span>
               <h1>{publicCourseTitle(course.title)}</h1>
               {(course.instructor || students > 0) && (
                 <p className="tqs-muted" style={{ marginTop: 10 }}>
@@ -155,7 +157,10 @@ export default function CourseDetailPage() {
                   <ul className="tqs-lessons">
                     {course.schedules.map((s) => (
                       <li key={s.id}>
-                        <span><strong>{s.name}</strong><br /><span className="tqs-muted">{[s.days, s.time].filter(Boolean).join(' · ')}</span></span>
+                        <span><strong>{s.name}</strong><br /><span className="tqs-muted">{[s.days, s.time].filter(Boolean).join(' · ')}</span>
+                          {classTeacherName(s, course.instructor) && (
+                            <><br /><span className="tqs-muted">Giảng viên lớp: {classTeacherName(s, course.instructor)}</span></>
+                          )}</span>
                         <span className="tqs-muted">
                           {[
                             s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
