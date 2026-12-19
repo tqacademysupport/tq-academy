@@ -98,7 +98,7 @@ function AdminSchedulesContent() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | ScheduleStatus>('ALL')
   const [publishFilter, setPublishFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>('ALL')
   const [searchInput, setSearchInput] = useState('')
-  const [viewMode, setViewMode] = useState<GroupViewMode>('shift')
+  const [viewMode, setViewMode] = useState<GroupViewMode>('table')
   const [page, setPage] = useState(1)
   const debouncedSearch = useDebouncedSearch(searchInput)
 
@@ -1092,24 +1092,26 @@ function AdminSchedulesContent() {
           ))}
         </select>
 
-        <select
-          id="top-filter-schedule"
-          aria-label="Lớp học phần"
-          value={scheduleFilter}
-          onChange={(e) => {
-            setScheduleFilter(e.target.value)
-            setPage(1)
-          }}
-          className="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary min-w-[200px]"
-        >
-          <option value="ALL">Tất cả lớp ({allScopedSchedules.length})</option>
-          {allScopedSchedules.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.code ? `[${s.code}] ` : ''}
-              {s.name} ({s.time}){!s.isPublished ? ' · Nháp' : ''}
-            </option>
-          ))}
-        </select>
+        {activeTab === 'timetable' && (
+          <select
+            id="top-filter-schedule"
+            aria-label="Lớp học phần"
+            value={scheduleFilter}
+            onChange={(e) => {
+              setScheduleFilter(e.target.value)
+              setPage(1)
+            }}
+            className="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary min-w-[200px]"
+          >
+            <option value="ALL">Tất cả lớp ({allScopedSchedules.length})</option>
+            {allScopedSchedules.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code ? `[${s.code}] ` : ''}
+                {s.name} ({s.time}){!s.isPublished ? ' · Nháp' : ''}
+              </option>
+            ))}
+          </select>
+        )}
 
         {hasActiveTopFilters || hasActiveSubFilters ? (
           <button
@@ -1268,7 +1270,7 @@ function AdminSchedulesContent() {
           <span
             className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
               summary.unassignedStudentsCount > 0
-                ? 'bg-amber-500 text-white'
+                ? 'bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/20 dark:text-[#f07524]'
                 : 'bg-surface-container text-on-surface-variant'
             }`}
           >
@@ -1279,99 +1281,10 @@ function AdminSchedulesContent() {
 
       {/* TAB 1: LỚP HỌC PHẦN */}
       {activeTab === 'classes' && (
-        <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden shadow-xs">
-          {/* Shift chips + View Mode Switch */}
-          <div className="border-b border-outline-variant bg-surface-container-low px-4 pt-3 pb-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0 hide-scrollbar">
-              <button
-                type="button"
-                onClick={() => {
-                  setShiftFilter('ALL')
-                  setPage(1)
-                }}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors border ${
-                  shiftFilter === 'ALL'
-                    ? 'bg-primary text-on-primary border-primary'
-                    : 'bg-surface text-on-surface-variant border-outline-variant hover:text-on-surface'
-                }`}
-              >
-                <span>Tất cả ca</span>
-                <span className="rounded-full bg-black/10 dark:bg-white/10 px-1.5 py-0.5 text-[11px] tabular-nums">
-                  {allScopedSchedules.length}
-                </span>
-              </button>
-
-              {SHIFT_ORDER.map((shiftKey) => {
-                const meta = SHIFT_META[shiftKey]
-                const isSelected = shiftFilter === shiftKey
-                const count = allScopedSchedules.filter((s) => s.shiftType === shiftKey).length
-                return (
-                  <button
-                    key={shiftKey}
-                    type="button"
-                    onClick={() => {
-                      setShiftFilter(shiftKey)
-                      setPage(1)
-                    }}
-                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors border ${
-                      isSelected
-                        ? 'bg-primary text-on-primary border-primary'
-                        : 'bg-surface text-on-surface-variant border-outline-variant hover:text-on-surface'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[15px]">{meta.icon}</span>
-                    <span>{meta.label}</span>
-                    <span className="rounded-full bg-black/10 dark:bg-white/10 px-1.5 py-0.5 text-[11px] tabular-nums">
-                      {count}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="inline-flex items-center rounded-lg border border-outline-variant bg-surface p-0.5 self-start xl:self-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('shift')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  viewMode === 'shift'
-                    ? 'bg-primary-container text-on-primary-container font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">view_agenda</span>
-                Theo Ca
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('semester')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  viewMode === 'semester'
-                    ? 'bg-primary-container text-on-primary-container font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">school</span>
-                Theo Đợt
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  viewMode === 'table'
-                    ? 'bg-primary-container text-on-primary-container font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">table_rows</span>
-                Bảng phẳng
-              </button>
-            </div>
-          </div>
-
-          {/* Sub-filters Bar */}
-          <div className="p-4 border-b border-outline-variant grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-surface">
-            <div className="relative md:col-span-6">
+        <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
+          {/* Single Clean Toolbar */}
+          <div className="border-b border-outline-variant bg-surface px-4 py-3 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[220px]">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">
                 search
               </span>
@@ -1384,43 +1297,86 @@ function AdminSchedulesContent() {
                 }}
                 placeholder="Tìm mã lớp, tên lớp, giảng viên, phòng..."
                 aria-label="Tìm kiếm lớp học phần"
-                className="w-full rounded-lg border border-outline-variant bg-surface-container-low pl-9 pr-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
+                className="w-full rounded-xl border border-outline-variant bg-background pl-9 pr-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
               />
             </div>
 
-            <div className="md:col-span-3">
-              <select
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as 'ALL' | ScheduleStatus)
-                  setPage(1)
-                }}
-                aria-label="Lọc theo trạng thái lớp"
-                className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
-              >
-                <option value="ALL">Tất cả trạng thái lớp</option>
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
+            <select
+              value={shiftFilter}
+              onChange={(e) => {
+                setShiftFilter(e.target.value as 'ALL' | ShiftType)
+                setPage(1)
+              }}
+              aria-label="Lọc theo ca học"
+              className="rounded-xl border border-outline-variant bg-background px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+            >
+              <option value="ALL">Tất cả ca ({allScopedSchedules.length})</option>
+              {SHIFT_ORDER.map((shiftKey) => {
+                const count = allScopedSchedules.filter((s) => s.shiftType === shiftKey).length
+                return (
+                  <option key={shiftKey} value={shiftKey}>
+                    {SHIFT_META[shiftKey].label} ({count})
                   </option>
-                ))}
-              </select>
-            </div>
+                )
+              })}
+            </select>
 
-            <div className="md:col-span-3">
-              <select
-                value={publishFilter}
-                onChange={(e) => {
-                  setPublishFilter(e.target.value as 'ALL' | 'PUBLISHED' | 'DRAFT')
-                  setPage(1)
-                }}
-                aria-label="Lọc theo trạng thái công bố lịch"
-                className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as 'ALL' | ScheduleStatus)
+                setPage(1)
+              }}
+              aria-label="Lọc theo trạng thái lớp"
+              className="rounded-xl border border-outline-variant bg-background px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+            >
+              <option value="ALL">Trạng thái lớp</option>
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={publishFilter}
+              onChange={(e) => {
+                setPublishFilter(e.target.value as 'ALL' | 'PUBLISHED' | 'DRAFT')
+                setPage(1)
+              }}
+              aria-label="Lọc theo trạng thái công bố"
+              className="rounded-xl border border-outline-variant bg-background px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+            >
+              <option value="ALL">Trạng thái lịch</option>
+              <option value="PUBLISHED">Đã công bố</option>
+              <option value="DRAFT">Bản nháp</option>
+            </select>
+
+            <div className="inline-flex items-center rounded-xl border border-outline-variant bg-background p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'text-on-surface-variant hover:text-on-surface'
+                }`}
               >
-                <option value="ALL">Tất cả trạng thái lịch</option>
-                <option value="PUBLISHED">Đã công bố</option>
-                <option value="DRAFT">Bản nháp</option>
-              </select>
+                <span className="material-symbols-outlined text-[15px]">table_rows</span>
+                Bảng
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('shift')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  viewMode === 'shift'
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">view_agenda</span>
+                Theo ca
+              </button>
             </div>
           </div>
 
