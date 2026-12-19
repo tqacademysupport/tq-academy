@@ -4,18 +4,22 @@ import { useEffect, useState } from 'react'
 import Swal from 'sweetalert2'
 import { formatVnd } from '@/components/store/CourseCard'
 import { useRole } from '@/context/RoleContext'
-import { cancelCourseOrder, courseOrderStatus, createPayosOrderLink, fetchPayosEnabled, useMyCourseOrders, type CourseOrder } from '@/lib/courseOrders'
+import { cancelCourseOrder, courseOrderStatus, createPayosOrderLink, fetchPaymentConfig, fetchSepayOrderQr, useMyCourseOrders, type CourseOrder } from '@/lib/courseOrders'
 
 export default function MyCourseOrders() {
-  const { user } = useRole()
+  const { user, refreshUser } = useRole()
   const { orders, error, reload } = useMyCourseOrders(user)
   const [busyId, setBusyId] = useState('')
   const [payingId, setPayingId] = useState('')
   const [payosEnabled, setPayosEnabled] = useState(false)
+  const [sepayQrEnabled, setSepayQrEnabled] = useState(false)
   const hasOrders = orders.length > 0
 
   useEffect(() => {
-    void fetchPayosEnabled().then(setPayosEnabled)
+    void fetchPaymentConfig().then((cfg) => {
+      setPayosEnabled(cfg.payosEnabled)
+      setSepayQrEnabled(cfg.sepayQrEnabled)
+    })
   }, [])
 
   // Danh sách tải sau trang nên tự cuộn tới khi mở bằng liên kết #don-dat-mua.
@@ -53,6 +57,38 @@ export default function MyCourseOrders() {
     await Swal.fire({ icon: 'error', title: 'Chưa thể mở cổng thanh toán', text: result.error })
   }
 
+  const showSepayQr = async (order: CourseOrder) => {
+    setPayingId(order.id)
+    const result = await fetchSepayOrderQr(order.id)
+    setPayingId('')
+    if (!result.ok) {
+      await Swal.fire({ icon: 'error', title: 'Chưa thể tạo mã QR SePay', text: result.error })
+      return
+    }
+    const { qr } = result
+    await Swal.fire({
+      title: 'Quét QR thanh toán tự động (SePay)',
+      html: `
+        <div style="text-align:center;font-size:13px;line-height:1.6">
+          <img src="${qr.qrUrl}" alt="QR SePay" style="width:240px;height:240px;margin:0 auto 12px;border-radius:12px;border:1px solid #e5e7eb" />
+          <p><strong>Ngân hàng:</strong> ${qr.bankCode} · <strong>STK:</strong> ${qr.accountNumber}</p>
+          ${qr.accountName ? `<p><strong>Chủ TK:</strong> ${qr.accountName}</p>` : ''}
+          <p><strong>Số tiền:</strong> ${formatVnd(qr.amount)}</p>
+          <p><strong>Nội dung CK:</strong> <code style="padding:2px 6px;background:#f3f4f6;border-radius:6px;font-weight:700">${qr.transferContent}</code></p>
+          <p style="margin-top:8px;color:#64748b;font-size:12px">Giữ nguyên nội dung chuyển khoản để hệ thống tự động kích hoạt khóa học sau vài giây.</p>
+        </div>
+      `,
+      confirmButtonText: 'Tôi đã chuyển khoản',
+      showCancelButton: true,
+      cancelButtonText: 'Đóng',
+    }).then(async (r) => {
+      if (r.isConfirmed) {
+        await reload()
+        await refreshUser()
+      }
+    })
+  }
+
   if (!hasOrders && !error) return null
 
   return (
@@ -87,6 +123,16 @@ export default function MyCourseOrders() {
               </div>
               {order.status === 'pending' && (
                 <div className="flex flex-wrap gap-2 shrink-0">
+                  {sepayQrEnabled && order.totalNum > 0 && (
+                    <button
+                      type="button"
+                      disabled={payingId === order.id || busyId === order.id}
+                      onClick={() => void showSepayQr(order)}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      {payingId === order.id ? 'Đang tạo QR…' : 'Quét QR SePay'}
+                    </button>
+                  )}
                   {payosEnabled && order.totalNum > 0 && (
                     <button
                       type="button"

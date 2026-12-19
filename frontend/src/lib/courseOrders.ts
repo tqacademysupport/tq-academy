@@ -102,14 +102,54 @@ export async function cancelCourseOrder(id: string): Promise<{ ok: boolean; erro
   }
 }
 
-export async function fetchPayosEnabled(): Promise<boolean> {
+export interface PaymentConfig {
+  payosEnabled: boolean
+  sepayQrEnabled: boolean
+}
+
+export interface SepayQrInfo {
+  orderId: string
+  paymentCode: number
+  bankCode: string
+  accountNumber: string
+  accountName: string
+  amount: number
+  transferContent: string
+  qrUrl: string
+}
+
+export async function fetchPaymentConfig(): Promise<PaymentConfig> {
   try {
     const res = await fetch('/api/payments/config', { cache: 'no-store' })
-    if (!res.ok) return false
+    if (!res.ok) return { payosEnabled: false, sepayQrEnabled: false }
     const data = await res.json().catch(() => null)
-    return Boolean(data?.enabled)
+    return {
+      payosEnabled: Boolean(data?.enabled),
+      sepayQrEnabled: Boolean(data?.sepay?.qrEnabled),
+    }
   } catch {
-    return false
+    return { payosEnabled: false, sepayQrEnabled: false }
+  }
+}
+
+export async function fetchPayosEnabled(): Promise<boolean> {
+  return (await fetchPaymentConfig()).payosEnabled
+}
+
+export async function fetchSepayOrderQr(id: string): Promise<{ ok: true; qr: SepayQrInfo } | { ok: false; error: string }> {
+  try {
+    const token = localStorage.getItem('tq_token')
+    const res = await fetch(`/api/course-orders/${encodeURIComponent(id)}/sepay-qr`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok && typeof data?.qrUrl === 'string' && data.qrUrl) {
+      return { ok: true, qr: data as SepayQrInfo }
+    }
+    return { ok: false, error: data?.error || 'Chưa thể tạo mã QR thanh toán SePay.' }
+  } catch {
+    return { ok: false, error: 'Lỗi kết nối máy chủ. Vui lòng thử lại.' }
   }
 }
 
