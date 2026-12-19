@@ -146,67 +146,58 @@ export default function AdminBlogPage() {
   };
 
   return (
-    <div className="flex flex-col gap-8 p-6 lg:p-8 w-full max-w-7xl mx-auto">
+    <div className="flex flex-col gap-6 w-full">
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
           <h1 className="academy-page-title text-on-surface">
             Quản lý Bài viết
           </h1>
-          <p className="font-body-md text-[var(--on-surface-variant)] mt-1">
-            Thêm, sửa, xóa các bài viết trên Blog
+          <p className="text-sm text-on-surface-variant mt-1">
+            Thêm, sửa, xóa các bài viết và thông báo học thuật.
           </p>
         </div>
-        <button onClick={() => handleOpenModal()} className="btn-primary px-6 py-2.5 rounded-xl font-label-sm font-semibold flex items-center gap-2 glow-hover transition-all">
-          <span className="material-symbols-outlined text-[20px]">edit_document</span>
+        <button onClick={() => handleOpenModal()} className="btn-primary h-10 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+          <span className="material-symbols-outlined text-[18px]">edit_document</span>
           Viết bài mới
         </button>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass-card p-6 rounded-2xl border border-outline-variant/30 relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-br from-[var(--primary)] to-transparent opacity-5 group-hover:opacity-10 transition-opacity"></div>
-          <div className="flex items-center gap-4 relative z-10">
-            <div className="w-12 h-12 rounded-xl bg-[rgba(165,243,252,0.1)] flex items-center justify-center text-[var(--primary)]">
-              <span className="material-symbols-outlined text-2xl">article</span>
-            </div>
-            <div>
-              <p className="text-[var(--on-surface-variant)] font-body-sm mb-1">Tổng Bài viết</p>
-              <p className="text-2xl font-bold text-[var(--on-surface)]">{posts.length}</p>
-            </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-outline-variant bg-surface p-5 flex items-center gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container">
+            <span className="material-symbols-outlined text-[22px]">article</span>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-on-surface-variant">Tổng bài viết</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{posts.length}</p>
           </div>
         </div>
 
-        <div className="glass-card p-6 rounded-2xl border border-outline-variant/30 relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-br from-[var(--secondary)] to-transparent opacity-5 group-hover:opacity-10 transition-opacity"></div>
-          <div className="flex items-center gap-4 relative z-10">
-            <div className="w-12 h-12 rounded-xl bg-[rgba(76,215,246,0.1)] flex items-center justify-center text-[var(--secondary)]">
-              <span className="material-symbols-outlined text-2xl">visibility</span>
-            </div>
-            <div>
-              <p className="text-[var(--on-surface-variant)] font-body-sm mb-1">Lượt xem (30 ngày)</p>
-              <p className="text-2xl font-bold text-[var(--on-surface)]">{posts.reduce((sum, p) => sum + (p.views || 0), 0).toLocaleString()}</p>
-            </div>
+        <div className="rounded-2xl border border-outline-variant bg-surface p-5 flex items-center gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container">
+            <span className="material-symbols-outlined text-[22px]">visibility</span>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-on-surface-variant">Lượt xem (30 ngày)</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{posts.reduce((sum, p) => sum + (p.views || 0), 0).toLocaleString()}</p>
           </div>
         </div>
 
-        <div className="glass-card p-6 rounded-2xl border border-outline-variant/30 relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-br from-[var(--tertiary)] to-transparent opacity-5 group-hover:opacity-10 transition-opacity"></div>
-          <div className="flex items-center gap-4 relative z-10">
-            <div className="w-12 h-12 rounded-xl bg-[rgba(255,183,132,0.1)] flex items-center justify-center text-[var(--tertiary)]">
-              <span className="material-symbols-outlined text-2xl">draft</span>
-            </div>
-            <div>
-              <p className="text-[var(--on-surface-variant)] font-body-sm mb-1">Bản nháp</p>
-              <p className="text-2xl font-bold text-[var(--on-surface)]">{posts.filter(p => p.status === 'Bản nháp').length}</p>
-            </div>
+        <div className="rounded-2xl border border-outline-variant bg-surface p-5 flex items-center gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524]">
+            <span className="material-symbols-outlined text-[22px]">draft</span>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-on-surface-variant">Bản nháp</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{posts.filter(p => p.status === 'Bản nháp').length}</p>
           </div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="glass-card p-4 rounded-2xl flex flex-col md:flex-row gap-4 items-center justify-between border border-outline-variant/30">
+      <div className="bg-surface p-4 rounded-2xl flex flex-col md:flex-row gap-4 items-center justify-between border border-outline-variant">
         <div className="relative w-full md:w-96 group">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[var(--on-surface-variant)] group-focus-within:text-[var(--primary)] transition-colors">
             search

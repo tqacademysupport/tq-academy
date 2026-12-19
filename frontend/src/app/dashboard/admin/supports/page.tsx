@@ -218,50 +218,49 @@ export default function SupportsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-2.5 py-0.5 text-[11px] font-bold text-[#3385F0] dark:text-[#7DB1F5]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf2ff] dark:bg-primary-container px-2.5 py-0.5 text-[11px] font-semibold text-[#086fb5] dark:text-on-primary-container">
             <span className="material-symbols-outlined text-[14px]">verified</span>
             no-reply@tqacademy.click
           </span>
           <h1 className="academy-page-title text-on-surface">
-            Hộp thư Hỗ trợ &amp; Gửi Email Học vụ
+            Hỗ trợ &amp; Gửi Email Học vụ
           </h1>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">
+          <p className="text-sm text-on-surface-variant">
             Tiếp nhận câu hỏi từ trang Liên hệ, phản hồi học viên và gửi email theo khung nhận diện chuẩn của TQ Academy.
           </p>
         </div>
 
         <button
           onClick={() => setIsComposingEmail(true)}
-          style={{ color: '#FFFFFF' }}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#102A4C] hover:bg-[#183B68] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors shrink-0"
+          className="btn-primary inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold shrink-0"
         >
           <span className="material-symbols-outlined text-[18px]">forward_to_inbox</span>
-          Soạn &amp; Kiểm tra Email
+          Soạn &amp; gửi Email
         </button>
       </div>
 
       {/* Tickets Table */}
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] overflow-hidden">
+      <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F7FAFC] dark:bg-[#16202C] text-[#4D595E] dark:text-slate-300 text-xs uppercase tracking-wider border-b border-[#DBE6EB] dark:border-white/10">
-                <th className="px-4 py-3.5 font-bold">Người gửi</th>
-                <th className="px-4 py-3.5 font-bold">Điện thoại</th>
-                <th className="px-4 py-3.5 font-bold">Chủ đề</th>
-                <th className="px-4 py-3.5 font-bold">Thời gian</th>
-                <th className="px-4 py-3.5 font-bold">Trạng thái</th>
-                <th className="px-4 py-3.5 font-bold text-right">Thao tác</th>
+              <tr className="bg-background/80 text-on-surface-variant text-xs uppercase tracking-wider border-b border-outline-variant">
+                <th className="px-4 py-3.5 font-semibold">Người gửi</th>
+                <th className="px-4 py-3.5 font-semibold">Điện thoại</th>
+                <th className="px-4 py-3.5 font-semibold">Chủ đề</th>
+                <th className="px-4 py-3.5 font-semibold">Thời gian</th>
+                <th className="px-4 py-3.5 font-semibold">Trạng thái</th>
+                <th className="px-4 py-3.5 font-semibold text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DBE6EB]/70 dark:divide-white/10 text-sm">
+            <tbody className="divide-y divide-outline-variant/70 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-10 text-[#4D595E] dark:text-slate-400">
+                  <td colSpan={6} className="text-center py-10 text-on-surface-variant">
                     Đang tải danh sách yêu cầu...
                   </td>
                 </tr>

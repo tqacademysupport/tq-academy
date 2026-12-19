@@ -158,67 +158,71 @@ export default function AdminVouchersPage() {
   const fmt = (n: number) => n.toLocaleString('vi-VN');
 
   return (
-    <div className="max-w-7xl w-full min-w-0 mx-auto space-y-6 p-4 md:p-6 lg:p-8 relative">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="w-full min-w-0 space-y-6 relative">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">Mã Giảm Giá (Vouchers)</h1>
-          <p className="text-on-surface-variant text-base mt-1">Quản lý các chương trình khuyến mãi</p>
+          <h1 className="academy-page-title text-on-surface">Mã giảm giá</h1>
+          <p className="text-on-surface-variant text-sm mt-1">Quản lý các chương trình ưu đãi học phí.</p>
         </div>
-        <button onClick={() => openModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">
-          <span className="material-symbols-outlined">add_box</span> Thêm Mã Mới
+        <button onClick={() => openModal()} className="btn-primary h-10 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap">
+          <span className="material-symbols-outlined text-[18px]">add</span> Thêm mã mới
         </button>
       </div>
 
-      <div className="glass-panel overflow-hidden border border-outline-variant/30">
+      <div className="rounded-2xl bg-surface overflow-hidden border border-outline-variant">
         {loading ? (
-          <div className="p-12 text-center text-on-surface-variant">Đang tải...</div>
+          <div className="p-12 text-center text-sm text-on-surface-variant">Đang tải...</div>
         ) : (
           <div className="overflow-x-auto w-full custom-scrollbar">
-            <table className="w-full text-left border-collapse min-w-[1000px]">
+            <table className="w-full text-left border-collapse min-w-[900px]">
               <thead>
-                <tr className="bg-surface/80 border-b border-outline-variant/50 text-on-surface-variant uppercase text-xs tracking-wider">
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Mã Code</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Mức Giảm</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Lượt Dùng</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Phạm vi</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Thời Gian Hạn</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Trạng thái</th>
-                  <th className="px-6 py-4 font-semibold text-right whitespace-nowrap">Thao tác</th>
+                <tr className="bg-background/80 border-b border-outline-variant text-on-surface-variant uppercase text-xs tracking-wider">
+                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Mã Code</th>
+                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Mức Giảm</th>
+                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Lượt Dùng</th>
+                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Phạm vi</th>
+                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Thời hạn</th>
+                  <th className="px-5 py-3.5 font-semibold whitespace-nowrap">Trạng thái</th>
+                  <th className="px-5 py-3.5 font-semibold text-right whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant/30 text-sm md:text-base">
+              <tbody className="divide-y divide-outline-variant/70 text-sm">
                 {vouchers.map((v) => (
-                  <tr key={v.id} className="hover:bg-surface-variant/30 transition-colors">
-                    <td className="px-6 py-4 font-bold text-cyan-400 whitespace-nowrap">{v.code}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {v.discountType === 'PERCENT' ? `${v.discountValue}%` : `${fmt(v.discountValue)}đ`}
-                      {v.maxDiscount && <div className="text-xs text-on-surface-variant mt-1">Tối đa: {fmt(v.maxDiscount)}đ</div>}
+                  <tr key={v.id} className="hover:bg-surface-container/40 transition-colors">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span className="inline-flex rounded-md bg-[#eaf2ff] px-2.5 py-0.5 font-mono text-xs font-bold text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container">
+                        {v.code}
+                      </span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-5 py-3.5 whitespace-nowrap font-semibold text-on-surface">
+                      {v.discountType === 'PERCENT' ? `${v.discountValue}%` : `${fmt(v.discountValue)}đ`}
+                      {v.maxDiscount && <div className="text-xs font-normal text-on-surface-variant mt-0.5">Tối đa: {fmt(v.maxDiscount)}đ</div>}
+                    </td>
+                    <td className="px-5 py-3.5 whitespace-nowrap tabular-nums text-on-surface">
                       {v.usedCount} / {v.usageLimit || '∞'}
                     </td>
-                    <td className="px-6 py-4 text-xs font-medium whitespace-nowrap">
-                      {v.applicableTo === 'ALL' && <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded">Tất cả</span>}
-                      {v.applicableTo === 'COURSES' && <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded">Khóa học</span>}
-                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded">Dịch vụ MXH</span>}
-                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-1 bg-orange-500/20 text-orange-400 rounded">Sản phẩm cụ thể</span>}
+                    <td className="px-5 py-3.5 text-xs font-semibold whitespace-nowrap">
+                      {v.applicableTo === 'ALL' && <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 rounded-md">Tất cả</span>}
+                      {v.applicableTo === 'COURSES' && <span className="px-2 py-0.5 bg-[#eaf2ff] text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container rounded-md">Khóa học</span>}
+                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-0.5 bg-surface-container text-on-surface-variant rounded-md">Dịch vụ</span>}
+                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-0.5 bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524] rounded-md">Khóa cụ thể</span>}
                     </td>
-                    <td className="px-6 py-4 text-xs text-on-surface-variant whitespace-nowrap">
-                      <div className="text-green-400">Từ: {fmtDate(v.validFrom)}</div>
-                      <div className="text-red-400 mt-1">Đến: {fmtDate(v.validTo)}</div>
+                    <td className="px-5 py-3.5 text-xs text-on-surface-variant whitespace-nowrap">
+                      <div>Từ: {fmtDate(v.validFrom)}</div>
+                      <div className="mt-0.5">Đến: {fmtDate(v.validTo)}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-5 py-3.5 whitespace-nowrap text-xs font-semibold">
                       {!v.isActive ? (
-                        <span className="text-red-400 font-medium">Khóa</span>
+                        <span className="text-rose-600 dark:text-rose-400">Khóa</span>
                       ) : new Date(v.validTo).getTime() < new Date().getTime() ? (
-                        <span className="text-orange-400 font-medium">Hết hạn</span>
+                        <span className="text-[#ec6a31]">Hết hạn</span>
                       ) : (
-                        <span className="text-green-400 font-medium">Hoạt động</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">Hoạt động</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
-                      <button onClick={() => openModal(v)} className="p-2 hover:bg-surface-variant/80 rounded-lg text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[18px]">edit</span></button>
-                      <button onClick={() => handleDelete(v.id)} className="p-2 hover:bg-red-500/20 rounded-lg text-on-surface-variant hover:text-red-400 transition-colors"><span className="material-symbols-outlined text-[18px]">delete</span></button>
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <button onClick={() => openModal(v)} className="p-2 hover:bg-surface-container rounded-lg text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[18px]">edit</span></button>
+                      <button onClick={() => handleDelete(v.id)} className="p-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg text-on-surface-variant hover:text-rose-600 transition-colors"><span className="material-symbols-outlined text-[18px]">delete</span></button>
                     </td>
                   </tr>
                 ))}

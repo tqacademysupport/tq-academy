@@ -445,17 +445,17 @@ export default function AdminSettingsPage() {
         <p className="text-on-surface-variant font-body-md text-sm md:text-base">Quản lý cấu hình, giao diện và thông tin liên hệ của Website</p>
       </div>
 
-      <div className="glass-panel p-4 md:p-6 space-y-6">
+      <div className="rounded-2xl border border-outline-variant bg-surface p-5 md:p-6 space-y-6">
         {/* Tabs */}
-        <div className="flex border-b border-outline-variant/30 mt-6 overflow-x-auto custom-scrollbar">
+        <div className="flex border-b border-outline-variant overflow-x-auto custom-scrollbar gap-1">
           {['home', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram'].map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 font-body-md transition-all rounded-t-lg flex items-center gap-2 whitespace-nowrap flex-shrink-0 ${
+              className={`px-3.5 py-2.5 text-sm font-semibold transition-colors rounded-t-lg flex items-center gap-2 whitespace-nowrap flex-shrink-0 border-b-2 ${
                 activeTab === tab 
-                  ? 'text-primary border-b-2 border-primary bg-surface-variant/50' 
-                  : 'text-on-surface-variant hover:text-white hover:bg-surface-variant/50'
+                  ? 'text-primary border-primary bg-primary-container/50' 
+                  : 'border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container/50'
               }`}
             >
               {tab === 'home' && (
