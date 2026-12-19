@@ -14,6 +14,8 @@ interface UserData {
   phone?: string
   isTwoFactorEnabled?: boolean
   isEmailVerified?: boolean
+  enrolledCourseCount?: number
+  hasPurchasedCourse?: boolean
   createdAt: string
 }
 

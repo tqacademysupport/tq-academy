@@ -1116,12 +1116,33 @@ app.post('/api/auth/verify-email', authenticatePendingEmailToken, async (req, re
   }
 })
 
+const requirePurchasedCourseForPortal = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (['ADMIN', 'INSTRUCTOR', 'TECHNICIAN'].includes(String(res.locals.userRole || ''))) return next();
+    const count = await prisma.enrollment.count({ where: { userId: res.locals.userId } });
+    if (count > 0) return next();
+    return res.status(403).json({
+      code: 'COURSE_PURCHASE_REQUIRED',
+      error: 'Chỉ học viên đã mua hoặc được cấp quyền khóa học mới được truy cập cổng học viên.',
+    });
+  } catch (err) {
+    console.error('Portal enrollment check failed:', err);
+    return res.status(500).json({ error: 'Không thể kiểm tra quyền truy cập cổng học viên.' });
+  }
+};
+
 app.get('/api/auth/me', authenticateToken, async (_req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: res.locals.userId } })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
-    
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentCode, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified })
+    const enrolledCourseCount = await prisma.enrollment.count({ where: { userId: user.id } })
+    res.json({
+      id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentCode,
+      role: effectiveRole(user.role), createdAt: user.createdAt,
+      isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified,
+      enrolledCourseCount,
+      hasPurchasedCourse: enrolledCourseCount > 0,
+    })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -4847,7 +4868,7 @@ async function findStudentAssignments(
   });
 }
 
-app.get('/api/academic/my-assignments', authenticateToken, async (_req, res) => {
+app.get('/api/academic/my-assignments', authenticateToken, requirePurchasedCourseForPortal, async (_req, res) => {
   try {
     const userId = res.locals.userId as string;
     const result = await scheduleTransaction(async (tx) => {
@@ -5486,7 +5507,7 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, 
   }
 });
 
-app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
+app.get('/api/academic/my-timetable', authenticateToken, requirePurchasedCourseForPortal, async (req, res) => {
   try {
     const [today, now] = scheduleClock.format(new Date()).split(' ');
     const { startDate, endDate } = req.query;
@@ -8309,7 +8330,7 @@ app.patch('/api/absence-requests/:id/review', authenticateToken, requireAdminOrI
 });
 
 // --- 3. HỌC VIÊN XEM LỊCH HỌC & GIẢNG VIÊN XẾP LỚP / CA ---
-app.get('/api/academic/my-schedule', authenticateToken, async (req, res) => {
+app.get('/api/academic/my-schedule', authenticateToken, requirePurchasedCourseForPortal, async (req, res) => {
   try {
     const userId = res.locals.userId;
     const enrollments = await prisma.enrollment.findMany({
