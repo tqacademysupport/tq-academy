@@ -9,6 +9,7 @@ import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
 import { fetchAdminStats, fetchNotifications } from '@/lib/clientCache'
 import StudentDashboardSchedule from '@/components/schedule/StudentDashboardSchedule'
+import SurfaceLink from '@/components/SurfaceLink'
 
 export default function DashboardPage() {
   const { user, role } = useRole()
@@ -267,59 +268,81 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        {roleMeta.key !== 'STUDENT' && (
-          <div className="flex flex-wrap gap-2">
-            {roleMeta.key === 'ADMIN' ? (
-              <>
-                <Link
-                  href={ROUTES.admin_courses}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-                >
-                  <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                  Quản lý Khóa học
-                </Link>
-                <Link
-                  href={ROUTES.admin_enrollments}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]">assignment_ind</span>
-                  Ghi danh &amp; Tiến độ
-                </Link>
-                <Link
-                  href={ROUTES.dashboard_documents}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-                >
-                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                  Đăng tài liệu mới
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link
-                  href={ROUTES.instructor_schedule}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-                >
-                  <span className="material-symbols-outlined text-[18px]">event_available</span>
-                  Lịch dạy Hôm nay
-                </Link>
-                <Link
-                  href={ROUTES.admin_enrollments}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]">groups</span>
-                  Học viên lớp tôi
-                </Link>
-                <Link
-                  href={ROUTES.dashboard_documents}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-                >
-                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                  Đăng tài liệu mới
-                </Link>
-              </>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {roleMeta.key === 'ADMIN' ? (
+            <>
+              <Link
+                href={ROUTES.admin_operations}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+              >
+                <span className="material-symbols-outlined text-[18px]">monitoring</span>
+                Vận hành &amp; Doanh thu
+              </Link>
+              <Link
+                href={ROUTES.admin_courses}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">play_lesson</span>
+                Khóa học &amp; Giáo trình
+              </Link>
+              <Link
+                href={ROUTES.admin_enrollments}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">assignment_ind</span>
+                Ghi danh &amp; Tiến độ
+              </Link>
+            </>
+          ) : roleMeta.key === 'INSTRUCTOR' ? (
+            <>
+              <Link
+                href={ROUTES.instructor_schedule}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+              >
+                <span className="material-symbols-outlined text-[18px]">event_available</span>
+                Lịch dạy Hôm nay
+              </Link>
+              <Link
+                href={ROUTES.instructor_grading}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">grading</span>
+                Chấm bài &amp; Sổ điểm
+              </Link>
+              <Link
+                href={ROUTES.instructor_exams}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">quiz</span>
+                Đề thi &amp; Câu hỏi
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                href={ROUTES.exams}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[17px]">quiz</span>
+                Thi thử
+              </Link>
+              <Link
+                href={ROUTES.grades}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[17px]">grading</span>
+                Bảng điểm
+              </Link>
+              <Link
+                href={ROUTES.questions}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-variant transition-colors"
+              >
+                <span className="material-symbols-outlined text-[17px]">help_center</span>
+                Hỏi đáp
+              </Link>
+            </>
+          )}
+        </div>
       </div>
 
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
@@ -401,7 +424,8 @@ export default function DashboardPage() {
               </h2>
               <div className="divide-y divide-outline-variant border-y border-outline-variant">
                 {[
-                  { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp nội dung và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'play_lesson' },
+                  { title: 'Đơn hàng, Doanh thu & Vận hành', desc: 'Đối soát đơn payOS, danh mục khóa học, kiểm duyệt đánh giá và nhật ký.', href: ROUTES.admin_operations, icon: 'monitoring' },
+                  { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp chương/bài học và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'play_lesson' },
                   { title: 'Ghi danh và tiến độ', desc: 'Xem danh sách học viên và tiến độ của từng lớp.', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
                   { title: 'Học viên và giảng viên', desc: 'Quản lý tài khoản và vai trò của từng thành viên.', href: ROUTES.users, icon: 'groups' },
                   { title: 'Lịch dạy trong ngày', desc: 'Theo dõi các ca học trực tuyến đã được sắp xếp.', href: ROUTES.instructor_schedule, icon: 'event_available' },
@@ -440,12 +464,13 @@ export default function DashboardPage() {
                   <p className="text-xs text-on-surface-variant">
                     Xem chương trình đào tạo và chọn khóa học phù hợp với mục tiêu của bạn.
                   </p>
-                  <Link
-                    href={ROUTES.courses}
+                  <SurfaceLink
+                    surface="storefront"
+                    href="/academy"
                     className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold"
                   >
-                    Xem danh sách khóa học
-                  </Link>
+                    Khám phá khóa học trên TQ Academy ↗
+                  </SurfaceLink>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -467,12 +492,20 @@ export default function DashboardPage() {
                             <span className="text-xs font-bold text-blue-400 shrink-0">{pct}%</span>
                           </div>
                         </div>
-                        <Link
-                          href={ROUTES.my_courses}
-                          className="btn-social shrink-0 rounded-md px-4 py-2 text-center text-sm font-semibold"
-                        >
-                          Vào lớp
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Link
+                            href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
+                            className="btn-primary rounded-md px-4 py-2 text-center text-xs sm:text-sm font-semibold"
+                          >
+                            Học tiếp bài giảng
+                          </Link>
+                          <Link
+                            href={ROUTES.my_courses}
+                            className="btn-social rounded-md px-3 py-2 text-center text-xs sm:text-sm font-semibold"
+                          >
+                            Chi tiết lớp
+                          </Link>
+                        </div>
                       </div>
                     )
                   })}

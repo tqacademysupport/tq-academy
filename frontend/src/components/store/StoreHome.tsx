@@ -1,10 +1,10 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import SurfaceLink from '@/components/SurfaceLink'
-import { isLmsPath } from '@/lib/siteSurface'
 import { formatVnd } from '@/components/store/CourseCard'
 import { groupByInstructor } from '@/components/store/Instructors'
 import { useCourses } from '@/hooks/useCourses'
@@ -13,6 +13,8 @@ import { useRole } from '@/context/RoleContext'
 import { useMyCourseOrders } from '@/lib/courseOrders'
 import { deliveryModeLabel } from '@/lib/courseDelivery'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
+import { isLmsPath } from '@/lib/siteSurface'
+import { fetchCachedJson } from '@/lib/clientCache'
 import './store.css'
 import './sample.css'
 import SampleIcon, { type SampleIconName } from './SampleIcon'
@@ -47,7 +49,23 @@ export default function StoreHome() {
   const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
     useCourses({ status: 'active' })
   const { cms } = usePublicUiCms()
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; activeCourseCount: number }>>([])
+  const [selectedCategory, setSelectedCategory] = useState<string>('all')
+  const [publicReviews, setPublicReviews] = useState<Array<{ id: string; courseId: string; courseTitle: string; authorName: string; rating: number; comment: string; createdAt: string }>>([])
+
+  useEffect(() => {
+    Promise.all([
+      fetchCachedJson<{ items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }> }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
+      fetchCachedJson<{ items?: Array<{ id: string; courseId: string; courseTitle: string; authorName: string; rating: number; comment: string; createdAt: string }> }>('/api/public/reviews?limit=6', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
+    ]).then(([catRes, revRes]) => {
+      if (Array.isArray(catRes?.items)) setCategories(catRes.items.filter((c) => c.activeCourseCount > 0))
+      if (Array.isArray(revRes?.items)) setPublicReviews(revRes.items)
+    })
+  }, [])
+
   const visible = courses.filter((c) => c.status === 'active' && publicCourseTitle(c.title))
+  const filteredVisible = selectedCategory === 'all' ? visible : visible.filter((c) => c.categoryId === selectedCategory)
+  const combos = visible.filter((c) => c.type === 'combo').slice(0, 4)
   const loading = !visible.length && (coursesLoading || !isLoaded)
   const instructors = groupByInstructor(visible).slice(0, 4)
   const upcoming = visible
@@ -109,11 +127,42 @@ export default function StoreHome() {
               <div><span className="eyebrow">Khám phá cùng TQ Academy</span><h2>{cms.coursesTitle}</h2></div>
               <Link href="/academy">Xem tất cả ↗</Link>
             </div>
+            {categories.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label="Lọc nhanh theo danh mục">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('all')}
+                  aria-pressed={selectedCategory === 'all'}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
+                    selectedCategory === 'all'
+                      ? 'bg-[#102A4C] text-white border-[#102A4C]'
+                      : 'bg-white text-[#334155] border-[#DCE4EC] hover:border-[#102A4C]'
+                  }`}
+                >
+                  Tất cả ({visible.length})
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    aria-pressed={selectedCategory === cat.id}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
+                      selectedCategory === cat.id
+                        ? 'bg-[#102A4C] text-white border-[#102A4C]'
+                        : 'bg-white text-[#334155] border-[#DCE4EC] hover:border-[#102A4C]'
+                    }`}
+                  >
+                    {cat.name} ({cat.activeCourseCount})
+                  </button>
+                ))}
+              </div>
+            )}
             {loading ? (
               <div className="empty" role="status"><h3>Đang tải khóa học…</h3></div>
-            ) : visible.length ? (
+            ) : filteredVisible.length ? (
               <div className="course-grid">
-                {visible.slice(0, 8).map((course) => {
+                {filteredVisible.slice(0, 8).map((course) => {
                   const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
                   return (
                     <Link key={course.id} className="course-card" href={`/academy/${encodeURIComponent(course.id)}`}>
@@ -126,7 +175,11 @@ export default function StoreHome() {
                         <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : pendingCourseIds.has(course.id) ? 'Đang chờ duyệt' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
                         <span className="instructor">Hình thức: {deliveryModeLabel(course.deliveryMode)}</span>
                         <h3>{publicCourseTitle(course.title)}</h3>
-                        <span className="instructor">{course.instructor || 'TQ Academy'}</span>
+                        <span className="instructor">
+                          {course.instructor || 'TQ Academy'}
+                          {(course.rating ?? 0) > 0 ? ` · ★ ${Number(course.rating).toFixed(1)}` : ''}
+                          {(course.realStudentCount ?? 0) > 0 ? ` · ${course.realStudentCount} HV` : ''}
+                        </span>
                         <div className="card-price">
                           <div className="course-price-values">
                             <strong>{formatVnd(Number(course.salePrice) || 0)}</strong>
@@ -141,11 +194,47 @@ export default function StoreHome() {
               </div>
             ) : (
               <div className="empty">
-                <h3>{coursesError ? 'Không tải được danh sách khóa học' : 'Chưa có khóa học được mở'}</h3>
-                {coursesError && <div className="actions"><button type="button" onClick={() => refreshCourses(true)}>Thử lại</button></div>}
+                <h3>{coursesError ? 'Không tải được danh sách khóa học' : 'Chưa có khóa học trong danh mục này'}</h3>
+                {coursesError ? (
+                  <div className="actions"><button type="button" onClick={() => refreshCourses(true)}>Thử lại</button></div>
+                ) : selectedCategory !== 'all' ? (
+                  <div className="actions"><button type="button" onClick={() => setSelectedCategory('all')}>Xem tất cả khóa học</button></div>
+                ) : null}
               </div>
             )}
           </section>
+
+          {combos.length > 0 && (
+            <section className="section">
+              <div className="section-head">
+                <div><span className="eyebrow">Học trọn gói</span><h2>Lộ trình Combo tiết kiệm</h2></div>
+                <Link href="/academy">Xem tất cả ↗</Link>
+              </div>
+              <div className="tq-classes">
+                {combos.map((course) => {
+                  const orig = Number(course.originalPrice) || 0
+                  const sale = Number(course.salePrice) || 0
+                  const savePct = orig > sale && orig > 0 ? Math.round(((orig - sale) / orig) * 100) : 0
+                  return (
+                    <Link key={course.id} className="tq-class" href={`/academy/${encodeURIComponent(course.id)}`}>
+                      <div className="tq-class-head">
+                        <span className="tq-class-mark" aria-hidden="true">CB</span>
+                        <div>
+                          <span className="pill">{savePct > 0 ? `Tiết kiệm ${savePct}%` : 'Lộ trình Combo'}</span>
+                          <h3>{publicCourseTitle(course.title)}</h3>
+                        </div>
+                      </div>
+                      <div className="tq-class-when">
+                        <strong>{formatVnd(sale)}</strong>
+                        {orig > sale && <span>Giá gốc {formatVnd(orig)}</span>}
+                      </div>
+                      <span className="tq-class-more">Xem lộ trình ↗</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           {upcoming.length > 0 && (
             <section className="section">
@@ -214,6 +303,33 @@ export default function StoreHome() {
               <div className="benefits-media-caption"><span>Khóa học &amp; không gian học tập</span><Link href="/academy">Khám phá ngay ↗</Link></div>
             </div>
           </section>
+
+          {publicReviews.length > 0 && (
+            <section className="section">
+              <div className="section-head">
+                <div><span className="eyebrow">Cảm nhận thực tế</span><h2>Đánh giá từ học viên</h2></div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {publicReviews.slice(0, 6).map((rev) => (
+                  <article key={rev.id} className="rounded-2xl border border-[#E5ECF2] bg-white p-5 flex flex-col justify-between gap-3">
+                    <div className="space-y-2">
+                      <div className="text-amber-500 text-sm tracking-tight" aria-label={`${rev.rating} trên 5 sao`}>
+                        {'★'.repeat(Math.max(1, Math.min(5, rev.rating)))}
+                        {'☆'.repeat(Math.max(0, 5 - Math.max(1, Math.min(5, rev.rating))))}
+                      </div>
+                      <p className="text-sm text-[#334155] leading-relaxed line-clamp-4">“{rev.comment}”</p>
+                    </div>
+                    <div className="pt-2 border-t border-[#F1F5F9] text-xs">
+                      <div className="font-bold text-[#102A4C]">{rev.authorName}</div>
+                      <Link href={`/academy/${encodeURIComponent(rev.courseId)}`} className="text-[#0872b6] hover:underline">
+                        {publicCourseTitle(rev.courseTitle)}
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="section faq">
             <div className="section-head"><div><span className="eyebrow">Giải đáp</span><h2>Câu hỏi thường gặp</h2></div></div>
