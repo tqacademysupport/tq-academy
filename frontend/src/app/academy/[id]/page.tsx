@@ -20,6 +20,7 @@ export default function CourseDetailPage() {
   const id = decodeURIComponent(rawId)
   const [attempt, setAttempt] = useState(0)
   const [detail, setDetail] = useState<Detail | null>(null)
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string>('')
   const key = `${id}:${attempt}`
 
   useEffect(() => {
@@ -59,9 +60,22 @@ export default function CourseDetailPage() {
   const current = detail?.key === key ? detail : null
   const course = current?.course
   const related = courses.filter((c) => c.id !== id && publicCourseTitle(c.title)).slice(0, 4)
-  const enrollTarget = `/dashboard/courses?courseId=${encodeURIComponent(id)}`
+  const openSchedules = (course?.schedules || []).filter(
+    (s) => s.status !== 'FULL' && (s.availableSlots === undefined || s.availableSlots > 0)
+  )
+  const activeSchedule =
+    (course?.schedules || []).find((s) => s.id === selectedScheduleId) || openSchedules[0] || null
+  const enrollTarget = `/dashboard/courses?courseId=${encodeURIComponent(id)}${
+    activeSchedule ? `&scheduleId=${encodeURIComponent(activeSchedule.id)}` : ''
+  }`
   const enrolled = purchasedCourseIds.has(id)
   const students = course?.realStudentCount ?? 0
+  const deliveryLabel =
+    course?.type === 'combo'
+      ? 'Lộ trình kết hợp'
+      : (course?.schedules?.length || 0) > 0
+        ? 'Lớp học trực tuyến'
+        : 'Video tự học'
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -90,7 +104,14 @@ export default function CourseDetailPage() {
           ) : (
             <div className="detail-layout">
               <div className="detail-main">
-                <span className="eyebrow">{course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <span className="eyebrow">{deliveryLabel}</span>
+                  {!!course.curriculum?.length && (
+                    <span className="inline-flex items-center rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
+                      {course.curriculum.length} buổi học
+                    </span>
+                  )}
+                </div>
                 <h1>{publicCourseTitle(course.title)}</h1>
                 <p className="course-description">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
                 <p className="muted">
@@ -119,28 +140,59 @@ export default function CourseDetailPage() {
                 </section>
 
                 <section className="section">
-                  <div className="section-head"><h2>Lịch học</h2></div>
+                  <div className="section-head">
+                    <h2>Lịch khai giảng &amp; Chọn lớp</h2>
+                    {openSchedules.length > 0 && (
+                      <span className="muted compact">{openSchedules.length} lớp đang mở</span>
+                    )}
+                  </div>
                   {course.schedules?.length ? (
                     <div className="list">
-                      {course.schedules.map((s) => (
-                        <div key={s.id} className="list-item">
-                          <div>
-                            <h3>{s.name}</h3>
-                            <p>{[s.days, s.time].filter(Boolean).join(' · ')}</p>
-                          </div>
-                          <span className="muted compact">
-                            {[
-                              s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
-                              s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
-                                ? 'Lớp đã đủ sĩ số'
-                                : s.availableSlots !== undefined ? `Còn ${s.availableSlots} chỗ` : '',
-                            ].filter(Boolean).join(' · ')}
-                          </span>
-                        </div>
-                      ))}
+                      {course.schedules.map((s) => {
+                        const isFull =
+                          s.status === 'FULL' || (s.availableSlots !== undefined && s.availableSlots <= 0)
+                        const isSelected = activeSchedule?.id === s.id
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            disabled={isFull}
+                            onClick={() => setSelectedScheduleId(s.id)}
+                            className={`list-item w-full text-left transition-all ${
+                              isSelected
+                                ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                                : ''
+                            } ${isFull ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-primary/40'}`}
+                          >
+                            <div>
+                              <h3 className="flex items-center gap-2">
+                                <span>{s.name}</span>
+                                {isSelected && (
+                                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
+                                    Đã chọn
+                                  </span>
+                                )}
+                              </h3>
+                              <p>{[s.days, s.time].filter(Boolean).join(' · ')}</p>
+                            </div>
+                            <span className="muted compact">
+                              {[
+                                s.enrolledCount ? `${s.enrolledCount} đã đăng ký` : '',
+                                isFull
+                                  ? 'Lớp đã đủ sĩ số'
+                                  : s.availableSlots !== undefined
+                                    ? `Còn ${s.availableSlots} chỗ`
+                                    : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          </button>
+                        )
+                      })}
                     </div>
                   ) : (
-                    <p className="muted">Chưa có lịch khai giảng.</p>
+                    <p className="muted">Khóa học linh hoạt — có thể bắt đầu học ngay sau khi ghi danh.</p>
                   )}
                 </section>
               </div>
@@ -149,6 +201,22 @@ export default function CourseDetailPage() {
                 {course.thumbnail && !course.thumbnail.includes('/images/furniro/') && <img src={course.thumbnail} alt="" />}
                 <div className="price-large">{formatVnd(Number(course.salePrice) || 0)}</div>
                 {course.originalPrice > course.salePrice && <p className="muted"><s>{formatVnd(course.originalPrice)}</s></p>}
+                {activeSchedule && !enrolled && (
+                  <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-on-surface mb-3">
+                    <div className="font-semibold text-primary">Lớp đang chọn: {activeSchedule.name}</div>
+                    <div className="text-on-surface-variant mt-0.5">
+                      {[activeSchedule.days, activeSchedule.time].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                )}
+                <ul className="space-y-1.5 text-xs text-on-surface-variant mb-4 border-y border-outline-variant/50 py-3">
+                  <li>✓ Hình thức: <strong className="text-on-surface">{deliveryLabel}</strong></li>
+                  {!!course.curriculum?.length && (
+                    <li>✓ Thời lượng: <strong className="text-on-surface">{course.curriculum.length} buổi học</strong></li>
+                  )}
+                  <li>✓ Video ghi hình &amp; tài liệu học tập đi kèm</li>
+                  <li>✓ Giảng viên hỗ trợ trực tiếp trong suốt khóa</li>
+                </ul>
                 {!isLoaded ? (
                   <p className="muted" role="status">Đang kiểm tra ghi danh…</p>
                 ) : enrolled ? (
