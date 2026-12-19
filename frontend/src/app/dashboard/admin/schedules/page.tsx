@@ -1019,35 +1019,29 @@ function AdminSchedulesContent() {
   return (
     <div className="space-y-5">
       {/* Header + 2 Primary Actions */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-outline-variant pb-5">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            <span className="material-symbols-outlined text-[16px] text-primary">
-              calendar_view_week
-            </span>
-            Phòng Đào tạo · Quản lý Lớp học phần &amp; Thời khóa biểu
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+        <div>
           <h1 className="academy-page-title text-on-surface">Lịch học &amp; Lớp học phần</h1>
-          <p className="text-sm text-on-surface-variant max-w-2xl">
-            Tạo lớp học phần lặp hằng tuần, xếp học viên hàng loạt, theo dõi thời khóa biểu tuần, điều chỉnh từng buổi và công bố lịch kèm gửi email.
+          <p className="text-sm text-on-surface-variant mt-1">
+            Quản lý lớp học, lịch dạy tuần và xếp lớp học viên.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => openCreateModal()}
-            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
+            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors whitespace-nowrap"
           >
-            <span className="material-symbols-outlined text-[19px] text-primary">add_box</span>
-            Tạo lớp học phần
+            <span className="material-symbols-outlined text-[18px] text-primary">add</span>
+            Tạo lớp
           </button>
           <button
             type="button"
             onClick={openBulkPublishModal}
-            className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
+            className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap"
           >
-            <span className="material-symbols-outlined text-[19px]">campaign</span>
+            <span className="material-symbols-outlined text-[18px]">campaign</span>
             <span>Công bố lịch</span>
             {draftCountInScope > 0 && (
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold tabular-nums">
@@ -1058,111 +1052,85 @@ function AdminSchedulesContent() {
         </div>
       </div>
 
-      {/* Top 3-Field Shared Filter Bar: Đợt khai giảng · Khóa học · Lớp học phần */}
-      <div className="rounded-2xl border border-outline-variant bg-surface p-4 shadow-xs">
-        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-12 gap-3 items-end">
-          <div className="xl:col-span-3 space-y-1">
-            <label
-              htmlFor="top-filter-semester"
-              className="block text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant"
-            >
-              Đợt khai giảng
-            </label>
-            <select
-              id="top-filter-semester"
-              value={semesterFilter}
-              onChange={(e) => {
-                setSemesterFilter(e.target.value)
-                setScheduleFilter('ALL')
-                setPage(1)
-              }}
-              className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
-            >
-              <option value="ALL">Tất cả đợt khai giảng</option>
-              {allSemesterOptions.map((sem) => (
-                <option key={sem} value={sem}>
-                  {sem}
-                </option>
-              ))}
-            </select>
-          </div>
+      {/* Compact Shared Filter Row */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <select
+          id="top-filter-semester"
+          aria-label="Đợt khai giảng"
+          value={semesterFilter}
+          onChange={(e) => {
+            setSemesterFilter(e.target.value)
+            setScheduleFilter('ALL')
+            setPage(1)
+          }}
+          className="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+        >
+          <option value="ALL">Tất cả đợt khai giảng</option>
+          {allSemesterOptions.map((sem) => (
+            <option key={sem} value={sem}>
+              {sem}
+            </option>
+          ))}
+        </select>
 
-          <div className="xl:col-span-4 space-y-1">
-            <label
-              htmlFor="top-filter-course"
-              className="block text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant"
-            >
-              Khóa học
-            </label>
-            <select
-              id="top-filter-course"
-              value={courseFilter}
-              onChange={(e) => {
-                setCourseFilter(e.target.value)
-                setScheduleFilter('ALL')
-                setPage(1)
-              }}
-              className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
-            >
-              <option value="ALL">Tất cả khóa học</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-          </div>
+        <select
+          id="top-filter-course"
+          aria-label="Khóa học"
+          value={courseFilter}
+          onChange={(e) => {
+            setCourseFilter(e.target.value)
+            setScheduleFilter('ALL')
+            setPage(1)
+          }}
+          className="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary min-w-[200px]"
+        >
+          <option value="ALL">Tất cả khóa học</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title}
+            </option>
+          ))}
+        </select>
 
-          <div className="xl:col-span-4 space-y-1">
-            <label
-              htmlFor="top-filter-schedule"
-              className="block text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant"
-            >
-              Lớp học phần
-            </label>
-            <select
-              id="top-filter-schedule"
-              value={scheduleFilter}
-              onChange={(e) => {
-                setScheduleFilter(e.target.value)
-                setPage(1)
-              }}
-              className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
-            >
-              <option value="ALL">Tất cả lớp học phần ({allScopedSchedules.length})</option>
-              {allScopedSchedules.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code ? `[${s.code}] ` : ''}
-                  {s.name} ({s.time}){!s.isPublished ? ' · Nháp' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+        <select
+          id="top-filter-schedule"
+          aria-label="Lớp học phần"
+          value={scheduleFilter}
+          onChange={(e) => {
+            setScheduleFilter(e.target.value)
+            setPage(1)
+          }}
+          className="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary min-w-[200px]"
+        >
+          <option value="ALL">Tất cả lớp ({allScopedSchedules.length})</option>
+          {allScopedSchedules.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.code ? `[${s.code}] ` : ''}
+              {s.name} ({s.time}){!s.isPublished ? ' · Nháp' : ''}
+            </option>
+          ))}
+        </select>
 
-          <div className="xl:col-span-1 flex justify-end">
-            {hasActiveTopFilters || hasActiveSubFilters ? (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
-                title="Đặt lại tất cả bộ lọc"
-              >
-                <span className="material-symbols-outlined text-[17px]">filter_alt_off</span>
-                <span className="xl:hidden">Đặt lại</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void triggerFullRefresh()}
-                className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
-                title="Làm mới dữ liệu"
-              >
-                <span className="material-symbols-outlined text-[17px]">refresh</span>
-                <span className="xl:hidden">Làm mới</span>
-              </button>
-            )}
-          </div>
-        </div>
+        {hasActiveTopFilters || hasActiveSubFilters ? (
+          <button
+            type="button"
+            onClick={resetAllFilters}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+            title="Đặt lại bộ lọc"
+          >
+            <span className="material-symbols-outlined text-[16px]">filter_alt_off</span>
+            Đặt lại
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void triggerFullRefresh()}
+            className="inline-flex items-center justify-center rounded-xl border border-outline-variant bg-surface p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+            title="Làm mới dữ liệu"
+          >
+            <span className="material-symbols-outlined text-[18px]">refresh</span>
+          </button>
+        )}
       </div>
 
       {/* Banners (Course context, Publish result, Conflict warning) */}
@@ -1238,92 +1206,6 @@ function AdminSchedulesContent() {
           </button>
         </div>
       )}
-
-      {/* Compact KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-          <div className="flex items-center justify-between text-xs text-on-surface-variant">
-            <span>Tổng lớp học phần</span>
-            <span className="material-symbols-outlined text-[17px] text-primary">
-              calendar_month
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-bold tabular-nums text-on-surface">{summary.total}</span>
-            <span className="text-[11px] text-on-surface-variant">
-              Mở: {summary.open} · Đang học: {summary.inProgress}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-          <div className="flex items-center justify-between text-xs text-on-surface-variant">
-            <span>Lịch đã công bố</span>
-            <span className="material-symbols-outlined text-[17px] text-emerald-600 dark:text-emerald-400">
-              verified
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-              {summary.published}
-            </span>
-            <span className="text-[11px] text-on-surface-variant">Chính thức</span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-          <div className="flex items-center justify-between text-xs text-on-surface-variant">
-            <span>Lịch bản nháp</span>
-            <span className="material-symbols-outlined text-[17px] text-amber-600 dark:text-amber-400">
-              edit_note
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">
-              {summary.draft}
-            </span>
-            <span className="text-[11px] text-on-surface-variant">Chờ công bố</span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-          <div className="flex items-center justify-between text-xs text-on-surface-variant">
-            <span>Lượt HV đã xếp lớp</span>
-            <span className="material-symbols-outlined text-[17px] text-indigo-600 dark:text-indigo-400">
-              groups
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold tabular-nums text-on-surface">
-              {summary.totalEnrolled}
-            </span>
-            <span className="text-[11px] text-on-surface-variant">Đầy sĩ số: {summary.full}</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('unassigned')}
-          className={`col-span-2 lg:col-span-1 text-left rounded-xl border p-3.5 transition-colors ${
-            summary.unassignedStudentsCount > 0
-              ? 'border-amber-300 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-50'
-              : 'border-outline-variant bg-surface hover:bg-surface-container-low'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs text-on-surface-variant">
-            <span>HV chưa xếp lớp</span>
-            <span className="material-symbols-outlined text-[17px] text-amber-600 dark:text-amber-400">
-              person_alert
-            </span>
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <span className="text-2xl font-bold tabular-nums text-amber-800 dark:text-amber-300">
-              {summary.unassignedStudentsCount}
-            </span>
-            <span className="text-[11px] font-semibold text-primary">Xếp lớp ngay →</span>
-          </div>
-        </button>
-      </div>
 
       {/* 3 Main Navigation Tabs */}
       <div
