@@ -7822,10 +7822,10 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
   try {
     const limit = parseLimit(req.query.limit, 200, 500);
     const payload = await academicStudentsCache.getOrLoad(String(limit), async () => {
-      const [students, courses, enrollments] = await Promise.all([
+      const [rawStudents, courses, enrollments] = await Promise.all([
         prisma.user.findMany({
           where: { role: { notIn: ['ADMIN', 'INSTRUCTOR'] } },
-          select: { id: true, name: true, email: true, role: true, createdAt: true },
+          select: { id: true, name: true, email: true, role: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: limit,
         }),
@@ -7842,13 +7842,18 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
             registeredScheduleId: true,
             registeredScheduleIds: true,
             updatedAt: true,
-            user: { select: { name: true, email: true } },
+            user: { select: { name: true, email: true, studentProfile: { select: { studentCode: true } } } },
             course: { select: { title: true, schedules: true } },
           },
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
           take: limit,
         }),
       ]);
+
+      const students = rawStudents.map(({ studentProfile, ...rest }) => ({
+        ...rest,
+        studentCode: studentProfile?.studentCode ?? null,
+      }));
 
       const mappedEnrollments = enrollments.map((enr) => {
         const assignedIds = parseScheduleIds(enr);
@@ -7857,6 +7862,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
           userId: enr.userId,
           studentName: enr.user?.name || 'Học viên',
           studentEmail: enr.user?.email || '',
+          studentCode: enr.user?.studentProfile?.studentCode ?? null,
           courseId: enr.courseId,
           courseTitle: enr.course?.title || '',
           assignedScheduleIds: assignedIds,
