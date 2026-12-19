@@ -345,7 +345,7 @@ export default function DashboardPage() {
                   { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp nội dung và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'play_lesson' },
                   { title: 'Ghi danh và tiến độ', desc: 'Xem danh sách học viên và tiến độ của từng lớp.', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
                   { title: 'Học viên và giảng viên', desc: 'Quản lý tài khoản và vai trò của từng thành viên.', href: ROUTES.users, icon: 'groups' },
-                  { title: 'Lịch dạy trong ngày', desc: 'Theo dõi các ca học trực tuyến đã được sắp xếp.', href: ROUTES.instructor_schedule, icon: 'event_available' },
+                  { title: 'Lịch học & Lớp học phần', desc: 'Tạo lớp, xếp học viên và công bố thời khóa biểu.', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
                 ].map((item) => (
                   <Link
                     key={item.title}
@@ -405,9 +405,9 @@ export default function DashboardPage() {
                           <p className="text-xs text-on-surface-variant">Giảng viên: {course.instructor}</p>
                           <div className="flex items-center gap-3 pt-1">
                             <div className="flex-1 h-2 rounded-full bg-surface-variant overflow-hidden">
-                              <div className="h-full bg-blue-600 rounded-full" style={{ width: `${pct}%` }} />
+                              <div className="h-full bg-primary rounded-full" style={{ width: `${pct}%` }} />
                             </div>
-                            <span className="text-xs font-bold text-blue-400 shrink-0">{pct}%</span>
+                            <span className="text-xs font-bold text-primary shrink-0 tabular-nums">{pct}%</span>
                           </div>
                         </div>
                         <Link
