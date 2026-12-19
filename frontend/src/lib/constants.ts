@@ -167,3 +167,4 @@ export const FOOTER_LINKS = [
   { label: 'Bảo mật', href: ROUTES.privacy },
   { label: 'Liên hệ', href: ROUTES.contact },
 ]
+

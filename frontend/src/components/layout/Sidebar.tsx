@@ -97,7 +97,7 @@ export default function Sidebar({
                 TQ
               </div>
             )}
-            <img src="/tq-academy-header.svg" alt="TQ Academy" className={`h-7 w-auto object-contain dark:bg-white dark:px-2 dark:py-1 dark:rounded-md ${isCollapsed ? 'md:hidden' : ''}`} />
+            <span className={`text-xl font-extrabold tracking-tight ${isCollapsed ? 'md:hidden' : ''}`}><span className="text-[#f05a28]">TQ</span> <span className="text-[#0872b6] dark:text-[#7DB1F5]">Academy</span></span>
           </Link>
 
           {!isCollapsed && (
@@ -180,7 +180,7 @@ export default function Sidebar({
 
         {/* Aurora Bottom Mascot Academy Support Card */}
         {!isCollapsed && !isStudentSchedule && (
-          <div className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
+          <div data-promo className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
             <p className="text-xs font-bold text-[#1B2124] dark:text-white">Lịch học &amp; Học liệu</p>
             <img
               src="/images/aurora/5.webp"

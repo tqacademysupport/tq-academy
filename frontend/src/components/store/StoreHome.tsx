@@ -3,18 +3,42 @@
 import Link from 'next/link'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
-import CourseCard from '@/components/store/CourseCard'
-import InstructorGrid, { groupByInstructor } from '@/components/store/Instructors'
+import { formatVnd } from '@/components/store/CourseCard'
+import { groupByInstructor } from '@/components/store/Instructors'
 import { useCourses } from '@/hooks/useCourses'
 import { usePublicUiCms } from '@/hooks/usePublicUiCms'
 import { useRole } from '@/context/RoleContext'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import './store.css'
+import './sample.css'
+import SampleIcon, { type SampleIconName } from './SampleIcon'
 
 // Giữ tên nền tảng đi liền với "Ads" để tiêu đề không rớt chữ lẻ xuống dòng.
 const keepAdsTogether = (text: string) => text.replace(/(Facebook|TikTok|Google) Ads/g, '$1\u00a0Ads')
 
-const SHORTCUT_GLYPHS = ['▤', '◎', '✦', '↗']
+const SHORTCUTS: [SampleIconName, string, string][] = [
+  ['affiliate', 'Affiliate', '/dashboard/affiliate'],
+  ['courses', 'Khóa học', '/academy'],
+  ['live', 'Trực tuyến', '/dashboard/recordings'],
+  ['study', 'Học tập', '/dashboard'],
+  ['calendar', 'Lịch học', '/dashboard/schedule'],
+  ['community', 'Hỏi đáp', '/contact'],
+  ['instructors', 'Giảng viên', '/about'],
+  ['materials', 'Tài liệu', '/documents'],
+]
+
+const BENEFITS: [SampleIconName, string, string][] = [
+  ['study', 'Lộ trình rõ ràng', 'Học theo chương, từng bước tiến bộ'],
+  ['community', 'Đồng hành giảng viên', 'Lịch học và hỏi đáp trong lớp'],
+  ['exam', 'Học đi đôi với hành', 'Bài tập, thực hành và phản hồi'],
+  ['calendar', 'Chủ động việc học', 'Theo dõi lịch và tiến độ của bạn'],
+]
+
+const FAQS = [
+  ['Tôi có thể học theo hình thức nào?', 'Lớp trực tuyến theo ca cố định, kèm video ghi hình và tài liệu. Hình thức cụ thể được ghi trên trang chi tiết từng khóa.'],
+  ['Đăng ký khóa học thế nào?', 'Khóa miễn phí đăng ký ngay bằng tài khoản học viên. Khóa có phí, bạn liên hệ TQ Academy để được ghi danh.'],
+  ['Tôi xem lịch học ở đâu?', 'Sau khi đăng nhập, mở mục Học tập để xem lịch học, video buổi học và tài liệu của lớp.'],
+]
 
 export default function StoreHome() {
   const { role } = useRole()
@@ -30,125 +54,164 @@ export default function StoreHome() {
     .slice(0, 4)
   // Ảnh mặc định được thay bằng hình minh họa của bản mẫu; ảnh do quản trị đặt vẫn hiện.
   const heroImage = cms.hero.heroImage === '/images/hero-studio.jpg' ? '' : cms.hero.heroImage
-  const shortcuts = [
-    ...cms.categories.slice(0, 3),
-    { label: 'Lộ trình của tôi', subtitle: 'Tiếp tục khóa đã ghi danh', href: '/dashboard', image: '' },
-  ]
 
   return (
-    <div className="furniro-public min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-white">
       <TopNavbar />
-      <main className="tqs tqs-container flex-1">
-        <section className="tqs-hero">
-          <div>
-            <span className="tqs-eyebrow">{cms.hero.eyebrow}</span>
-            <h1>{keepAdsTogether(cms.hero.titleLine1)}<br /><em>{keepAdsTogether(cms.hero.titleLine2)}</em></h1>
-            <p>{cms.hero.description}</p>
-            <div className="tqs-actions">
-              <Link href={cms.hero.primaryCtaHref} className="tqs-btn green">{cms.hero.primaryCtaLabel}</Link>
-              <Link href={cms.hero.secondaryCtaHref} className="tqs-btn secondary">{cms.hero.secondaryCtaLabel}</Link>
-              {role === 'ADMIN' && (
-                <Link href="/dashboard/admin/settings" className="tqs-btn secondary">Sửa nội dung trang</Link>
-              )}
-            </div>
-          </div>
+      <main className="ref provided-fe flex-1">
+        <div className="container reference-home">
           {heroImage ? (
-            <img className="tqs-hero-image" src={heroImage} alt="" />
+            <section className="reference-cms-banner" aria-label="Nội dung nổi bật">
+              <Link href={cms.hero.primaryCtaHref}><img src={heroImage} alt={`${cms.hero.titleLine1} ${cms.hero.titleLine2}`} /></Link>
+            </section>
           ) : (
-            <div className="tqs-art" aria-hidden="true">
-              <div className="tqs-orbit" />
-              <div className="tqs-art-card">
-                <span className="tqs-pill">TQ ACADEMY</span>
-                <strong>Tri thức vững vàng.<br />Tự tin tiến bước.</strong>
-                <div className="tqs-art-bars"><span /><span /><span /><span /></div>
+            <section className="hero reference-hero">
+              <div className="reference-hero-copy">
+                <span className="eyebrow">{cms.hero.eyebrow}</span>
+                <h1>{keepAdsTogether(cms.hero.titleLine1)}<br /><em>{keepAdsTogether(cms.hero.titleLine2)}</em></h1>
+                <p>{cms.hero.description}</p>
+                <Link className="button" href={cms.hero.primaryCtaHref}>{cms.hero.primaryCtaLabel} <span aria-hidden="true">→</span></Link>
               </div>
-              <div className="tqs-art-note">✦ Mỗi ngày, một bước tiến</div>
-            </div>
+              <div className="reference-hero-art" aria-hidden="true">
+                <div className="reference-orbit" />
+                <div className="reference-screen"><span className="reference-screen-dot" /><span className="reference-play">▶</span><i /><i /><i /></div>
+                <div className="reference-book" />
+                <span className="reference-spark spark-one">✦</span>
+                <span className="reference-spark spark-two">✦</span>
+              </div>
+            </section>
           )}
-        </section>
 
-        <nav className="tqs-shortcuts" aria-label="Lối tắt">
-          {shortcuts.map((item, index) => (
-            <Link key={item.label} href={item.href} className="tqs-shortcut">
-              <span className="tqs-shortcut-icon" aria-hidden="true">
-                {item.image && !item.image.startsWith('/images/') ? <img src={item.image} alt="" /> : SHORTCUT_GLYPHS[index]}
-              </span>
-              <span><strong>{item.label}</strong><small>{item.subtitle}</small></span>
-            </Link>
-          ))}
-        </nav>
-
-        <section className="tqs-section" aria-busy={loading}>
-          <div className="tqs-section-head">
-            <div><h2>{cms.coursesTitle}</h2></div>
-            <Link href="/academy">Xem tất cả ↗</Link>
-          </div>
-          {loading ? (
-            <div className="tqs-empty" role="status">Đang tải khóa học…</div>
-          ) : visible.length ? (
-            <div className="tqs-grid">
-              {visible.slice(0, 8).map((course) => (
-                <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} />
-              ))}
-            </div>
-          ) : (
-            <div className="tqs-empty">
-              {coursesError ? 'Không tải được danh sách khóa học.' : 'Chưa có khóa học được mở.'}
-              {coursesError && (
-                <div className="tqs-actions">
-                  <button type="button" className="tqs-btn secondary" onClick={() => refreshCourses(true)}>Thử lại</button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {upcoming.length > 0 && (
-          <section className="tqs-section">
-            <div className="tqs-section-head"><h2>Lớp đang có lịch</h2></div>
-            <div className="tqs-duo">
-              {upcoming.map(({ course, schedule }) => (
-                <div key={schedule.id} className="tqs-upcoming">
-                  <div>
-                    <h3>{publicCourseTitle(course.title)}</h3>
-                    <p>{[schedule.name, schedule.days, schedule.time].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <Link href={`/academy/${encodeURIComponent(course.id)}`} className="tqs-btn secondary small">Xem lớp</Link>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {instructors.length > 0 && (
-          <section className="tqs-section">
-            <div className="tqs-section-head"><h2>Giảng viên</h2></div>
-            <InstructorGrid instructors={instructors} />
-          </section>
-        )}
-
-        <section className="tqs-section">
-          <div className="tqs-section-head">
-            <div><h2>{cms.roomsTitle}</h2><p>{cms.roomsDescription}</p></div>
-            <Link href={cms.roomsCtaHref}>{cms.roomsCtaLabel} ↗</Link>
-          </div>
-          <div className="tqs-tiles">
-            {cms.rooms.map((room) => (
-              <Link key={room.title} href={room.href} className="tqs-tile">
-                {room.image && <img src={room.image} alt="" loading="lazy" />}
-                <strong>{room.title}</strong><span>{room.tag}</span>
+          <nav className="shortcuts" aria-label="Khám phá TQ Academy">
+            {SHORTCUTS.map(([icon, label, href]) => (
+              <Link key={label} className="shortcut" href={href}>
+                <span className="shortcut-icon"><SampleIcon name={icon} /></span>
+                <strong>{label}</strong>
               </Link>
             ))}
-          </div>
-        </section>
+          </nav>
 
-        <section className="tqs-section tqs-features">
-          {cms.features.map((feature) => (
-            <div key={feature.title} className="tqs-feature">
-              <h3>{feature.title}</h3><p>{feature.text}</p>
+          {role === 'ADMIN' && (
+            <p><Link href="/dashboard/admin/settings" className="button secondary small">Sửa nội dung trang</Link></p>
+          )}
+
+          <section className="section" aria-busy={loading}>
+            <div className="section-head">
+              <div><span className="eyebrow">Khám phá cùng TQ Academy</span><h2>{cms.coursesTitle}</h2></div>
+              <Link href="/academy">Xem tất cả ↗</Link>
             </div>
-          ))}
-        </section>
+            {loading ? (
+              <div className="empty" role="status"><h3>Đang tải khóa học…</h3></div>
+            ) : visible.length ? (
+              <div className="course-grid">
+                {visible.slice(0, 8).map((course) => {
+                  const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
+                  return (
+                    <Link key={course.id} className="course-card" href={`/academy/${encodeURIComponent(course.id)}`}>
+                      {image ? (
+                        <img className="course-image" src={image} alt="" loading="lazy" />
+                      ) : (
+                        <div className="course-placeholder" aria-hidden="true">TQ Academy</div>
+                      )}
+                      <div className="card-body">
+                        <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+                        <h3>{publicCourseTitle(course.title)}</h3>
+                        <span className="instructor">{course.instructor || 'TQ Academy'}</span>
+                        <div className="card-price"><strong>{formatVnd(Number(course.salePrice) || 0)}</strong><span>Chi tiết ↗</span></div>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="empty">
+                <h3>{coursesError ? 'Không tải được danh sách khóa học' : 'Chưa có khóa học được mở'}</h3>
+                {coursesError && <div className="actions"><button type="button" onClick={() => refreshCourses(true)}>Thử lại</button></div>}
+              </div>
+            )}
+          </section>
+
+          {upcoming.length > 0 && (
+            <section className="section">
+              <div className="section-head"><div><h2>Lớp đang có lịch</h2><p>Lựa chọn lịch học phù hợp với thời gian của bạn.</p></div></div>
+              <div className="tq-classes">
+                {upcoming.map(({ course, schedule }) => {
+                  const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
+                  return (
+                    <Link key={schedule.id} className="tq-class" href={`/academy/${encodeURIComponent(course.id)}`}>
+                      <div className="tq-class-head">
+                        {image ? <img src={image} alt="" loading="lazy" /> : <span className="tq-class-mark" aria-hidden="true">TQ</span>}
+                        <div>
+                          <span className="pill">{schedule.name}</span>
+                          <h3>{publicCourseTitle(course.title)}</h3>
+                        </div>
+                      </div>
+                      <div className="tq-class-when">
+                        {schedule.time && <strong>{schedule.time}</strong>}
+                        {schedule.days && <span>{schedule.days}</span>}
+                      </div>
+                      <span className="tq-class-more">Xem chi tiết ↗</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          {instructors.length > 0 && (
+            <section className="section">
+              <div className="section-head"><div><h2>Đồng hành cùng giảng viên</h2></div></div>
+              <div className="instructor-grid">
+                {instructors.map((person) => (
+                  <Link key={person.name} className="instructor-card" href="/about">
+                    <div className="avatar-placeholder" aria-hidden="true">{person.name.split(/\s+/).slice(-2).map((w) => w[0]).join('')}</div>
+                    <h3>{person.name}</h3>
+                    <p>Giảng viên TQ Academy</p>
+                    <small>{person.courses.length} khóa học</small>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="section learning-benefits" aria-labelledby="learning-benefits-title">
+            <div className="benefits-copy">
+              <span className="benefits-kicker">Khám phá TQ Academy</span>
+              <h2 id="learning-benefits-title">Nền tảng <em>2 trong 1</em></h2>
+              <p className="benefits-description">Khám phá khóa học và quản lý hành trình học tập trên cùng một nền tảng. Từ bài học đầu tiên đến thực hành, luôn có không gian để bạn tiến bộ.</p>
+              <div className="benefits-grid">
+                {BENEFITS.map(([icon, title, description]) => (
+                  <article key={title} className="benefit-item">
+                    <span className="benefit-icon"><SampleIcon name={icon} /></span>
+                    <div><h3>{title}</h3><p>{description}</p></div>
+                  </article>
+                ))}
+              </div>
+            </div>
+            <div className="benefits-media">
+              <div className="benefits-video-frame">
+                <video controls playsInline preload="none" poster="/sample/media/tq-academy-intro-poster.webp" aria-label="Video giới thiệu TQ Academy">
+                  <source src="/sample/media/tq-academy-intro.mp4" />
+                  <track kind="captions" src="/sample/media/tq-academy-intro.vi.vtt" srcLang="vi" label="Tiếng Việt" />
+                </video>
+              </div>
+              <div className="benefits-media-caption"><span>Khóa học &amp; không gian học tập</span><Link href="/academy">Khám phá ngay ↗</Link></div>
+            </div>
+          </section>
+
+          <section className="section faq">
+            <div className="section-head"><div><span className="eyebrow">Giải đáp</span><h2>Câu hỏi thường gặp</h2></div></div>
+            {FAQS.map(([question, answer]) => (
+              <details key={question}><summary>{question}</summary><p>{answer}</p></details>
+            ))}
+          </section>
+
+          <section className="reference-learning-cta">
+            <h2>Bắt đầu hành trình học tập</h2>
+            <p>Kiến thức mới, kỹ năng mới — tiến bộ mỗi ngày cùng TQ Academy.</p>
+            <Link className="button secondary" href="/dashboard">Vào không gian học tập</Link>
+          </section>
+        </div>
       </main>
       <Footer />
     </div>

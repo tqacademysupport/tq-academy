@@ -10,6 +10,7 @@ import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import { canSelfEnroll, CONTACT_TO_ENROLL_LABEL, isPaidCourse, ROUTES } from '@/lib/constants'
+import { fetchAllItems } from '@/lib/pagination'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 type Detail = { key: string; course?: Course; error?: 'missing' | 'failed' }
@@ -31,7 +32,15 @@ export default function CourseDetailPage() {
           cache: token ? 'no-store' : 'default',
           signal: controller.signal,
         })
-        if (res.status === 404) return setDetail({ key, error: 'missing' })
+        if (res.status === 404) {
+          // Máy chủ bản cũ chưa có /api/courses/:id: tìm khóa trong danh sách.
+          const list = await fetchAllItems<Course>('/api/courses', new URLSearchParams({ status: 'active' }), {
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            signal: controller.signal,
+          })
+          const found = list.find((item) => item.id === id)
+          return setDetail(found ? { key, course: found } : { key, error: 'missing' })
+        }
         if (!res.ok) throw new Error(`GET /api/courses/:id ${res.status}`)
         const course = (await res.json()) as Course
         setDetail({ key, course })

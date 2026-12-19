@@ -1,78 +1,77 @@
 'use client'
 
 import Link from 'next/link'
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { TOP_NAV_ITEMS } from '@/lib/constants'
-import { useTheme } from '@/context/ThemeContext'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import '@/components/store/store.css'
+import '@/components/store/sample.css'
 
 export default function TopNavbar() {
   const pathname = usePathname()
   const router = useRouter()
   const cart = useCart()
-  const { theme, toggleTheme } = useTheme()
   const { user, settings } = useRole()
-  const isCurrent = (href: string) =>
-    pathname === href || (pathname.startsWith(`${href}/`) && href !== '/')
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const q = String(new FormData(event.currentTarget).get('q') || '').trim()
     router.push(q ? `/academy?q=${encodeURIComponent(q)}` : '/academy')
   }
+  const current = (href: string) => (pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined)
+
   return (
-    <header className="tqs tqs-header">
-      <div className="tqs-header-inner">
-        <Link href="/" className="tqs-brand">
-          {settings?.ui_logo ? (
-            <img src={settings.ui_logo} alt="TQ Academy" className="dark:bg-white dark:px-2 dark:py-1 dark:rounded-md" />
-          ) : (
-            <>
-              <span className="tqs-brand-mark" aria-hidden="true">TQ</span>
-              <span>TQ <b>Academy</b></span>
-            </>
-          )}
-        </Link>
-        <form className="tqs-search" role="search" onSubmit={search}>
-          <input name="q" type="search" maxLength={200} placeholder="Tìm khóa học, giảng viên…" aria-label="Tìm khóa học hoặc giảng viên" />
-          <button type="submit" aria-label="Tìm">
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
-          </button>
-        </form>
-        <div className="tqs-account">
-          <Link href="/cart" className="tqs-icon-btn" aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}>
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">shopping_cart</span>
-            {cart.ids.length > 0 && <span aria-hidden="true" className="tqs-badge">{cart.ids.length}</span>}
+    <div className="ref provided-fe ref-chrome">
+      <header className="site-header">
+        <div className="header-inner">
+          <Link href="/" className="brand" aria-label="TQ Academy trang chủ">
+            {settings?.ui_logo && !settings.ui_logo.endsWith('tq-academy-header.svg') ? (
+              <img src={settings.ui_logo} alt="TQ Academy" style={{ height: 36, width: 'auto' }} />
+            ) : (
+              <>
+                <span className="brand-mark" aria-hidden="true">TQ</span>
+                <span className="brand-name">Academy</span>
+              </>
+            )}
           </Link>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="tqs-icon-btn"
-            aria-label={theme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}
+          <div
+            className="reference-categories"
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false) }}
+            onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              {theme === 'dark' ? 'light_mode' : 'dark_mode'}
-            </span>
-          </button>
-          <Link href={user ? '/dashboard' : '/login'} className="tqs-btn green">
-            {user ? 'Cổng học viên' : 'Đăng nhập'}
-          </Link>
-        </div>
-        <nav aria-label="Điều hướng chính" className="tqs-nav">
-          {TOP_NAV_ITEMS.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href || '/'}
-              aria-current={isCurrent(item.href || '/') ? 'page' : undefined}
-            >
-              {item.label}
+            <button type="button" aria-label="Danh mục và điều hướng" aria-expanded={menuOpen} aria-controls="course-navigation" onClick={() => setMenuOpen((v) => !v)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+            </button>
+            <nav id="course-navigation" className="reference-category-menu" aria-label="Danh mục TQ Academy" hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
+              <Link href="/academy">Tất cả khóa học</Link>
+              <Link href="/documents">Kho tài liệu</Link>
+              <Link href="/about">Giảng viên &amp; trung tâm</Link>
+              <Link href="/contact">Liên hệ</Link>
+            </nav>
+          </div>
+          <form className="header-search" role="search" onSubmit={search}>
+            <input name="q" type="search" maxLength={200} placeholder="Tìm khóa học, giảng viên" aria-label="Tìm khóa học hoặc giảng viên" autoComplete="off" />
+            <button type="submit" aria-label="Tìm">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+            </button>
+          </form>
+          <nav className="reference-primary-nav" aria-label="Điều hướng chính">
+            <Link href="/academy" aria-current={current('/academy')}>Khóa học</Link>
+            <Link href="/dashboard">Học tập</Link>
+          </nav>
+          <div className="account-nav">
+            <Link className="header-cart" href="/cart" aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              {cart.ids.length > 0 && <span className="cart-count" aria-hidden="true">{cart.ids.length}</span>}
             </Link>
-          ))}
-        </nav>
-      </div>
-    </header>
+            <Link href={user ? '/dashboard' : '/login'} className="button">
+              <span className="account-name">{user ? 'Vào học' : 'Đăng nhập'}</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+    </div>
   )
 }
