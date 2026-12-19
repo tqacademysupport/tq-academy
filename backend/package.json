@@ -9,6 +9,7 @@
     "test:auth": "tsx src/security/authClaims.test.ts",
     "test:payos": "tsx src/payments/payos.test.ts",
     "test:p01b": "tsx scripts/p01b.test.ts",
+    "test:l6l8": "tsx scripts/l6-l8.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
