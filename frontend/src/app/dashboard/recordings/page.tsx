@@ -246,7 +246,7 @@ export default function RecordingsPage() {
           {isStaff && (
             <button
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-sm font-bold"
             >
               <span className="material-symbols-outlined text-[18px]">video_call</span>
               Đăng buổi Recording
@@ -396,7 +396,7 @@ export default function RecordingsPage() {
                     setActiveVideo(rec)
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                   }}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-on-primary text-xs font-bold"
                 >
                   <span className="material-symbols-outlined text-[16px]">play_circle</span>
                   Xem buổi học
@@ -561,7 +561,7 @@ export default function RecordingsPage() {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-sm font-bold disabled:opacity-50"
                 >
                   {isSaving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Đăng buổi Recording'}
                 </button>

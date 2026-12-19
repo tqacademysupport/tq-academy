@@ -364,7 +364,7 @@ export default function AdminServersPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-on-surface">Quản lý Máy Chủ (Servers)</h1>
+          <h1 className="academy-page-title text-on-surface">Quản lý Máy Chủ (Servers)</h1>
           <p className="text-on-surface-variant text-base mt-1">
             Điều phối giá bán, giá vốn, trạng thái của từng Máy chủ dịch vụ
           </p>

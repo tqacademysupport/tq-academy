@@ -8,7 +8,7 @@ type Tab = 'info' | 'security' | 'password'
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<Tab>('info')
-  const [showApiKey, setShowApiKey] = useState(false)
+
 
   // Modal State
   const [showModal, setShowModal] = useState(false)
@@ -275,23 +275,24 @@ export default function ProfilePage() {
   return (
     <div className="max-w-[1200px] mx-auto pb-10">
       
+      <header className="mb-6"><p className="mb-2 text-sm font-medium text-primary">Tài khoản của bạn</p><h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">Hồ sơ cá nhân</h1><p className="mt-2 text-sm text-on-surface-variant">Quản lý thông tin cá nhân và bảo mật tài khoản.</p></header>
       {/* TABS */}
-      <div className="glass-panel rounded-lg shadow-lg shadow-black/5 border border-outline-variant/30 mb-6 flex">
+      <div className="glass-panel rounded-lg shadow-lg shadow-black/5 border border-outline-variant/30 mb-6 flex overflow-x-auto">
         <button 
           onClick={() => setActiveTab('info')}
-          className={`px-6 py-4 text-[15px] font-medium border-b-2 transition-colors ${activeTab === 'info' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant/70 hover:text-on-surface/90'}`}
+          className={`shrink-0 px-4 sm:px-6 py-4 text-sm sm:text-[15px] font-medium border-b-2 transition-colors ${activeTab === 'info' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant/70 hover:text-on-surface/90'}`}
         >
           Thông tin tài khoản
         </button>
         <button 
           onClick={() => setActiveTab('security')}
-          className={`px-6 py-4 text-[15px] font-medium border-b-2 transition-colors ${activeTab === 'security' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant/70 hover:text-on-surface/90'}`}
+          className={`shrink-0 px-4 sm:px-6 py-4 text-sm sm:text-[15px] font-medium border-b-2 transition-colors ${activeTab === 'security' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant/70 hover:text-on-surface/90'}`}
         >
           Bảo mật
         </button>
         <button 
           onClick={() => setActiveTab('password')}
-          className={`px-6 py-4 text-[15px] font-medium border-b-2 transition-colors ${activeTab === 'password' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant/70 hover:text-on-surface/90'}`}
+          className={`shrink-0 px-4 sm:px-6 py-4 text-sm sm:text-[15px] font-medium border-b-2 transition-colors ${activeTab === 'password' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant/70 hover:text-on-surface/90'}`}
         >
           Đổi mật khẩu
         </button>
@@ -304,27 +305,6 @@ export default function ProfilePage() {
           
           {activeTab === 'info' && (
             <>
-              {/* API Key */}
-              <div className="glass-panel rounded-lg shadow-lg shadow-black/5 border border-outline-variant/30 p-6">
-                <h3 className="text-[15px] font-semibold text-on-surface mb-4">API Key</h3>
-                <div className="flex gap-2">
-                  <input 
-                    type={showApiKey ? 'text' : 'password'}
-                    readOnly
-                    value="tqmedia_live_ak39s8f0a8sf09s8f9asf"
-                    className="flex-1 input-glass border border-outline-variant/50 rounded px-4 py-2 text-sm text-on-surface-variant focus:outline-none text-center"
-                    placeholder="*************"
-                  />
-                  <button 
-                    onClick={() => setShowApiKey(!showApiKey)}
-                    className="btn-primary  text-white px-4 py-2 rounded flex items-center gap-1 transition-colors"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">visibility</span>
-                    <span className="text-sm font-medium">watch</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Thông tin tài khoản */}
               <div className="glass-panel rounded-lg shadow-lg shadow-black/5 border border-outline-variant/30 p-6">
                 <h3 className="text-[15px] font-semibold text-on-surface mb-5">Thông tin tài khoản</h3>
@@ -332,21 +312,21 @@ export default function ProfilePage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-x-6 gap-y-4">
                   {/* Họ tên */}
                   <div>
-                    <label className="block text-sm font-medium text-on-surface/90 mb-1">Họ tên</label>
-                    <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
+                    <label className="block text-sm font-medium text-on-surface/90 mb-1" htmlFor="profile-name">Họ tên</label>
+                    <input id="profile-name" autoComplete="name" type="text" value={name} onChange={e => setName(e.target.value)} className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
                   </div>
                   
                   {/* Số điện thoại */}
                   <div>
-                    <label className="block text-sm font-medium text-on-surface/90 mb-1">Số điện thoại</label>
-                    <input type="text" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Nhập số điện thoại" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
+                    <label className="block text-sm font-medium text-on-surface/90 mb-1" htmlFor="profile-phone">Số điện thoại</label>
+                    <input id="profile-phone" autoComplete="tel" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Nhập số điện thoại" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
                   </div>
 
                   {/* Gmail */}
                   <div>
-                    <label className="block text-sm font-medium text-on-surface/90 mb-1">Gmail</label>
+                    <label className="block text-sm font-medium text-on-surface/90 mb-1" htmlFor="profile-email">Email</label>
                     <div className="relative">
-                      <input type="email" defaultValue={user?.email || "noemail@temp.com"} readOnly className="w-full input-glass border border-outline-variant/50 rounded pl-3 pr-[100px] py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
+                      <input id="profile-email" type="email" value={user?.email || ""} readOnly className="w-full input-glass border border-outline-variant/50 rounded pl-3 pr-[100px] py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
                       {user?.isEmailVerified ? (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-green-500 font-medium text-xs">
                           <span className="material-symbols-outlined text-[16px]">check_circle</span>
@@ -369,12 +349,6 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
-                  {/* Ảnh đại diện */}
-                  <div>
-                    <label className="block text-sm font-medium text-on-surface/90 mb-1">Ảnh đại diện</label>
-                    <input type="text" defaultValue="/gd0/assets/images/users/avatar-10.jpg" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
-                  </div>
-
                   {/* Bảo mật 2 lớp */}
                   <div>
                     <label className="block text-sm font-medium text-on-surface/90 mb-1">Bảo mật 2 lớp (2FA)</label>
@@ -387,11 +361,7 @@ export default function ProfilePage() {
                     <input type="text" value={formatDate(user?.createdAt)} readOnly className="w-full input-glass opacity-70 border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none cursor-not-allowed" />
                   </div>
 
-                  {/* Ngôn ngữ */}
-                  <div>
-                    <label className="block text-sm font-medium text-on-surface/90 mb-1">Ngôn ngữ</label>
-                    <input type="text" defaultValue="Tiếng Việt" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
-                  </div>
+
                 </div>
 
                 <div className="flex justify-end mt-6">
@@ -487,16 +457,16 @@ export default function ProfilePage() {
                   </div>
                 )}
                 <div>
-                  <label className="block text-sm font-medium text-on-surface/90 mb-1">Mật khẩu cũ</label>
-                  <input type="password" value={oldPassword} onChange={e => setOldPassword(e.target.value)} placeholder="Nhập mật khẩu cũ" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
+                  <label className="block text-sm font-medium text-on-surface/90 mb-1" htmlFor="current-password">Mật khẩu cũ</label>
+                  <input id="current-password" autoComplete="current-password" type="password" value={oldPassword} onChange={e => setOldPassword(e.target.value)} placeholder="Nhập mật khẩu cũ" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-on-surface/90 mb-1">Mật khẩu mới</label>
-                  <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Nhập mật khẩu mới" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
+                  <label className="block text-sm font-medium text-on-surface/90 mb-1" htmlFor="new-password">Mật khẩu mới</label>
+                  <input id="new-password" autoComplete="new-password" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Nhập mật khẩu mới" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-on-surface/90 mb-1">Xác nhận mật khẩu mới</label>
-                  <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Nhập lại mật khẩu mới" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
+                  <label className="block text-sm font-medium text-on-surface/90 mb-1" htmlFor="confirm-password">Xác nhận mật khẩu mới</label>
+                  <input id="confirm-password" autoComplete="new-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Nhập lại mật khẩu mới" className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
                 </div>
                 <div className="mt-2">
                   <button onClick={handleChangePassword} className="btn-primary  text-white px-5 py-2.5 rounded text-sm font-medium transition-colors">

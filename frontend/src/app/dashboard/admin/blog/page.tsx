@@ -150,7 +150,7 @@ export default function AdminBlogPage() {
       {/* Header Section */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="font-display-lg text-3xl font-bold text-[var(--on-surface)] neon-glow">
+          <h1 className="academy-page-title text-on-surface">
             Quản lý Bài viết
           </h1>
           <p className="font-body-md text-[var(--on-surface-variant)] mt-1">
@@ -342,7 +342,7 @@ export default function AdminBlogPage() {
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCloseModal}></div>
           <div className="glass-panel w-full max-w-2xl relative z-10 rounded-2xl overflow-hidden border border-outline-variant/50 flex flex-col max-h-[90vh] shadow-2xl">
             <div className="p-6 border-b border-outline-variant/50 flex justify-between items-center bg-surface-container-low">
-              <h2 className="text-xl font-display-lg text-[var(--on-surface)] neon-glow">
+              <h2 className="text-xl font-bold text-on-surface">
                 {editingPost ? 'Chỉnh sửa Bài viết' : 'Viết Bài mới'}
               </h2>
               <button onClick={handleCloseModal} className="text-[var(--on-surface-variant)] hover:text-[var(--error)] transition-colors rounded-lg p-1 hover:bg-[rgba(255,180,171,0.1)]">

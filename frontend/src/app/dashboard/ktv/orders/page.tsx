@@ -121,7 +121,7 @@ export default function KtvOrdersPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-display-lg text-primary neon-glow">Quản Lý Đơn Hàng (KTV)</h1>
+        <h1 className="academy-page-title text-on-surface">Quản lý Đơn hàng (KTV)</h1>
         <p className="text-on-surface-variant font-body-md">Tra cứu đơn hàng và duyệt hủy đơn/thu hồi tài nguyên.</p>
       </div>
 

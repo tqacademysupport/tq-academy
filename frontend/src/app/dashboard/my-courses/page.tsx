@@ -49,7 +49,7 @@ export default function MyCoursesPage() {
     }
   };
 
-  if (!isLoaded) return null;
+  if (!isLoaded) return <div role="status" className="rounded-2xl border border-outline-variant/30 bg-surface p-8 text-center text-on-surface-variant"><span className="material-symbols-outlined animate-spin mb-3 block text-3xl text-primary" aria-hidden="true">progress_activity</span>Đang tải khóa học của bạn...</div>;
 
   const myPurchasedCourses = courses.filter(course => purchasedCourseIds.has(course.id));
 

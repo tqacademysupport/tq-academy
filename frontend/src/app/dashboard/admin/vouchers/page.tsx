@@ -161,7 +161,7 @@ export default function AdminVouchersPage() {
     <div className="max-w-7xl w-full min-w-0 mx-auto space-y-6 p-4 md:p-6 lg:p-8 relative">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-on-surface">Mã Giảm Giá (Vouchers)</h1>
+          <h1 className="academy-page-title text-on-surface">Mã Giảm Giá (Vouchers)</h1>
           <p className="text-on-surface-variant text-base mt-1">Quản lý các chương trình khuyến mãi</p>
         </div>
         <button onClick={() => openModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">

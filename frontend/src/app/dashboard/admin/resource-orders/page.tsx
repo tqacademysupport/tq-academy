@@ -208,7 +208,7 @@ export default function AdminResourceOrdersPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white/5 p-6 rounded-2xl border border-outline-variant/30 backdrop-blur-xl">
         <div>
-          <h1 className="text-2xl font-bold text-on-surface tracking-tight">Khách đã sử dụng</h1>
+          <h1 className="academy-page-title text-on-surface">Khách đã sử dụng</h1>
           <p className="text-on-surface-variant text-sm mt-1">Lịch sử mua tài nguyên</p>
         </div>
         <div className="relative w-full md:w-64">

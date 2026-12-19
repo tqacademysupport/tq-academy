@@ -226,7 +226,7 @@ export default function SupportsPage() {
             <span className="material-symbols-outlined text-[14px]">verified</span>
             no-reply@tqacademy.click
           </span>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+          <h1 className="academy-page-title text-on-surface">
             Hộp thư Hỗ trợ &amp; Gửi Email Học vụ
           </h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">

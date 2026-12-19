@@ -1,4 +1,6 @@
-'use client';
+'use client'
+
+import Link from 'next/link';
 
 import { useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
@@ -100,16 +102,16 @@ export default function OrdersPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="font-display-lg text-primary uppercase">NHẬT KÝ ĐƠN HÀNG</h1>
+        <h1 className="academy-page-title text-on-surface">Đơn hàng của tôi</h1>
         <div className="text-sm text-on-surface-variant mt-1 flex items-center gap-2">
-          <span>Trang chủ</span>
+          <Link href="/dashboard" className="hover:text-primary">Tổng quan</Link>
           <span className="material-symbols-outlined text-[14px]">chevron_right</span>
           <span className="text-primary">Nhật ký đơn hàng</span>
         </div>
       </div>
 
       {/* Filter Box */}
-      <div className="glass-card p-6 rounded-xl border border-white/10">
+      <div className="glass-card p-6 rounded-xl border border-outline-variant/30">
         <h3 className="text-on-surface font-medium mb-4">Lọc tìm kiếm</h3>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <div className="flex flex-col gap-1.5">
@@ -255,7 +257,7 @@ export default function OrdersPage() {
               <button 
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-white/10 text-on-surface-variant hover:bg-white/10 hover:text-primary transition-colors disabled:opacity-50 flex items-center"
+                className="p-1.5 rounded-lg border border-outline-variant/30 text-on-surface-variant hover:bg-white/10 hover:text-primary transition-colors disabled:opacity-50 flex items-center"
               >
                 <span className="material-symbols-outlined text-[18px]">chevron_left</span>
               </button>
@@ -271,7 +273,7 @@ export default function OrdersPage() {
               <button 
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-white/10 text-on-surface-variant hover:bg-white/10 hover:text-primary transition-colors disabled:opacity-50 flex items-center"
+                className="p-1.5 rounded-lg border border-outline-variant/30 text-on-surface-variant hover:bg-white/10 hover:text-primary transition-colors disabled:opacity-50 flex items-center"
               >
                 <span className="material-symbols-outlined text-[18px]">chevron_right</span>
               </button>

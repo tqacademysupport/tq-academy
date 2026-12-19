@@ -70,7 +70,7 @@ function AdminReferralsPage() {
   return (
     <div className="p-4 sm:p-8 space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Quản lý Hoa hồng</h1>
+        <h1 className="academy-page-title text-on-surface">Quản lý Hoa hồng</h1>
         <p className="text-gray-400 text-sm">Theo dõi các lượt giới thiệu và chống gian lận.</p>
       </div>
 

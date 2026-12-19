@@ -140,7 +140,7 @@ export default function AgenciesManagementPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <div>
-        <h1 className="font-display-lg text-primary neon-glow">Hệ thống Đại lý</h1>
+        <h1 className="academy-page-title text-on-surface">Hệ thống Đại lý</h1>
         <p className="font-body-md text-on-surface-variant mt-1">Cấu hình phần trăm chiết khấu cho 10 cấp đại lý</p>
       </div>
 

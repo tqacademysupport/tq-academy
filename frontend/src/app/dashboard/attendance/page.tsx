@@ -318,7 +318,7 @@ export default function AttendancePage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-sm font-bold disabled:opacity-50"
             >
               {isSubmitting ? 'Đang gửi...' : 'Gửi đơn xin vắng'}
             </button>
@@ -423,7 +423,7 @@ export default function AttendancePage() {
                     <button
                       onClick={() => handleReview(req.id, 'APPROVED')}
                       disabled={reviewingId === req.id}
-                      className="px-4 py-2 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold disabled:opacity-50"
+                      className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-bold disabled:opacity-50"
                     >
                       Xác nhận &amp; báo Gmail
                     </button>

@@ -124,12 +124,12 @@ export default function AdminOrdersPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-display-lg text-primary neon-glow">Quản Lý Đơn Hàng (Admin)</h1>
+        <h1 className="academy-page-title text-on-surface">Quản lý Đơn hàng</h1>
         <p className="text-on-surface-variant font-body-md">Theo dõi, duyệt đơn và tự động hoàn tiền cho khách hàng khi hủy đơn.</p>
       </div>
 
       <div className="glass-panel overflow-hidden">
-        <div className="p-4 border-b border-white/10 flex flex-col md:flex-row gap-4">
+        <div className="p-4 border-b border-outline-variant/30 flex flex-col md:flex-row gap-4">
           <div className="relative flex-1">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">
               search

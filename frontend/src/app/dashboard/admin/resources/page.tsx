@@ -169,7 +169,7 @@ export default function AdminResourcesPage() {
     <div className="space-y-6">
       <div className="flex justify-between items-center bg-white/5 p-6 rounded-2xl border border-outline-variant/30 backdrop-blur-xl">
         <div>
-          <h1 className="text-2xl font-bold text-on-surface tracking-tight">Quản lý Tài nguyên</h1>
+          <h1 className="academy-page-title text-on-surface">Quản lý Tài nguyên</h1>
           <p className="text-on-surface-variant text-sm mt-1">Kho tài khoản, link, công cụ số (Phân loại SKU)</p>
         </div>
         <button 
