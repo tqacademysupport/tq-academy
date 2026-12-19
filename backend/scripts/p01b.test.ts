@@ -96,7 +96,7 @@ try {
   });
   const balanceOf = async (id: string) => (await db.user.findUniqueOrThrow({ where: { id } })).balance;
   const enrolled = (courseId: string, userId: string) => db.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
-  const PAYMENT = { code: 'PAYMENT_REQUIRED', error: 'Khóa học có học phí. Vui lòng liên hệ để đăng ký.' };
+  const BLOCKED = { code: 'ORDER_REQUIRED', error: 'Khóa học cần được đặt mua hoặc do quản trị viên cấp quyền.' };
 
   const admin = await actor('ADMIN');
   const technician = await actor('TECHNICIAN');
@@ -106,14 +106,13 @@ try {
   const paid = await course(500_000);
   const free = await course(0);
   const rich = await actor('HOC_VIEN', { balance: 1_000_000 });
-  assert.deepEqual(await call('/api/enrollments/request', rich, { courseId: paid.id }, 402), PAYMENT);
-  assert.equal(await enrolled(paid.id, rich.id), null);
-  assert.equal((await call('/api/enrollments/request', rich, { courseId: free.id }, 201)).success, true);
-  await db.enrollment.create({ data: { courseId: paid.id, userId: rich.id, completedCurriculumIndexes: '[]' } });
-  assert.equal((await call('/api/enrollments/request', rich, { courseId: paid.id })).alreadyEnrolled, true);
-  pass('L1 khóa có phí 402, khóa miễn phí và người đã ghi danh không đổi');
+  for (const target of [paid, free]) {
+    assert.deepEqual(await call('/api/enrollments/request', rich, { courseId: target.id }, 403), BLOCKED);
+    assert.equal(await enrolled(target.id, rich.id), null);
+  }
+  pass('L1 không tự ghi danh được, kể cả khóa miễn phí');
 
-  // Chưa có khóa payOS: báo tắt, khóa có phí vẫn 402 (kiểm tra ở L1, L2).
+  // Chưa có khóa payOS: báo tắt, tự ghi danh vẫn bị chặn (kiểm tra ở L1, L2).
   assert.deepEqual(await call('/api/payments/config', null, undefined, 200, { method: 'GET' }), { provider: 'payos', enabled: false });
 
   // ---------- Hợp đồng trang bán khóa ----------
@@ -152,10 +151,11 @@ try {
 
   // ---------- L2 ----------
   const buyer = await actor('HOC_VIEN', { balance: 1_000_000 });
-  assert.deepEqual(await call(`/api/courses/${paid.id}/enroll`, buyer, { discount: 500_000 }, 402), PAYMENT);
+  assert.deepEqual(await call(`/api/courses/${paid.id}/enroll`, buyer, { discount: 500_000 }, 403), BLOCKED);
   assert.equal(await balanceOf(buyer.id), 1_000_000);
   assert.equal(await enrolled(paid.id, buyer.id), null);
-  await call(`/api/courses/${free.id}/enroll`, buyer, { discount: -999_999 });
+  assert.deepEqual(await call(`/api/courses/${free.id}/enroll`, buyer, { discount: -999_999 }, 403), BLOCKED);
+  assert.equal(await enrolled(free.id, buyer.id), null);
   assert.equal(await balanceOf(buyer.id), 1_000_000);
 
   assert.equal(await db.transaction.count({ where: { userId: buyer.id } }), 0); // không ghi sổ ví
@@ -168,7 +168,7 @@ try {
   const applied = await call('/api/vouchers/apply', buyer, { code: voucher.code, orderTotal: 100_000, applicableType: 'COURSES' });
   assert.equal(applied.discountAmount, 30_000);
   await call('/api/vouchers/apply', buyer, { code: 'KHONG-CO', orderTotal: 100_000 }, 400);
-  pass('L2 bỏ qua discount của client, voucher tính ở server, khóa có phí không tự ghi danh');
+  pass('L2 bỏ qua discount của client, voucher tính ở server, không tự ghi danh');
 
   const placed = await actor('HOC_VIEN');
   await call('/api/academic/assign-student', admin, { userId: placed.id, courseId: paid.id, notifyEmail: false });
@@ -188,7 +188,7 @@ try {
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role, 'GUEST');
   await call('/api/auth/verify-email', null, { code: guest.emailVerificationCode }, 200, pending);
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).role, 'HOC_VIEN');
-  await call('/api/enrollments/request', guest, { courseId: free.id }, 201); // token cũ, role đọc từ DB
+  await call('/api/course-orders', guest, { courseId: free.id }, 201); // token cũ, role đọc từ DB
 
   for (const [role, expected] of [['GUEST', 'HOC_VIEN'], ['DAI_LY_1', 'HOC_VIEN'], ['USER', 'USER'], ['INSTRUCTOR', 'INSTRUCTOR']]) {
     const user = await actor(role, { isEmailVerified: false, emailVerificationCode: '123456' });
@@ -251,9 +251,9 @@ try {
 
   // ---------- L7 ----------
   const full = await klass(free.id, 1);
-  await call('/api/enrollments/request', await actor(), { courseId: free.id, scheduleId: full.id }, 201);
+  await call('/api/academic/assign-student', admin, { userId: (await actor()).id, courseId: free.id, scheduleIds: [full.id], notifyEmail: false });
   const late = await actor();
-  assert.equal((await call('/api/enrollments/request', late, { courseId: free.id, scheduleId: full.id }, 409)).code, 'CLASS_FULL');
+  assert.equal((await call('/api/course-orders', late, { courseId: free.id, scheduleId: full.id }, 409)).code, 'CLASS_FULL');
   assert.equal(await enrolled(free.id, late.id), null);
   assert.equal((await call('/api/academic/assign-student', admin, { userId: late.id, courseId: free.id, scheduleIds: [full.id] }, 409)).code, 'CLASS_FULL');
   assert.equal(await enrolled(free.id, late.id), null);
@@ -271,8 +271,12 @@ try {
   })).status;
   for (let round = 0; round < 5; round += 1) {
     const seat = await klass(free.id, 1);
-    const results = await race((user) => status(user, '/api/enrollments/request', { courseId: free.id, scheduleId: seat.id }));
-    assert.deepEqual(results.sort(), [201, 409], `request race ${round}`);
+    const orderFor = async (user: User, scheduleId: string) =>
+      (await call('/api/course-orders', user, { courseId: free.id, scheduleId }, 201)).order.id as string;
+    const approve = (orderId: string) => status(admin, `/api/admin/course-orders/${orderId}/approve`, {});
+    const orders = [await orderFor(await actor(), seat.id), await orderFor(await actor(), seat.id)];
+    const results = await Promise.all(orders.map(approve));
+    assert.deepEqual(results.sort(), [200, 409], `approve race ${round}`);
     assert.equal(await seats(seat.id), 1);
     const manual = await klass(free.id, 1);
     const assigned = await race((user) => status(admin, '/api/academic/assign-student', { userId: user.id, courseId: free.id, scheduleIds: [manual.id], notifyEmail: false }));
@@ -280,8 +284,9 @@ try {
     assert.equal(await seats(manual.id), 1);
     const mixed = await klass(free.id, 1);
     const [a, b] = [await actor(), await actor()];
+    const pendingOrder = await orderFor(a, mixed.id);
     const both = await Promise.all([
-      status(a, '/api/enrollments/request', { courseId: free.id, scheduleId: mixed.id }),
+      approve(pendingOrder),
       status(admin, '/api/academic/assign-student', { userId: b.id, courseId: free.id, scheduleIds: [mixed.id], notifyEmail: false }),
     ]);
     assert.equal(both.filter((code) => code === 409).length, 1, `mixed race ${round} ${both}`);
@@ -295,7 +300,7 @@ try {
   const me = await get('/api/auth/me', legacy);
   assert.equal(me.role, 'HOC_VIEN');
   assert(!('agencyLevel' in me) && !('agencyDiscounts' in me));
-  await call('/api/enrollments/request', legacy, { courseId: free.id }, 201);
+  await call('/api/course-orders', legacy, { courseId: free.id }, 201);
 
   const listed = await get('/api/admin/users?role=HOC_VIEN&q=' + 'p01b', admin);
   assert(listed.some((u: any) => u.id === legacy.id && u.role === 'HOC_VIEN' && !('agencyLevel' in u)));

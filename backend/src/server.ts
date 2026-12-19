@@ -547,7 +547,8 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
 // Giá hiệu lực của khóa học (model Course không có cột price; originalPrice là giá gốc).
 const effectiveCoursePrice = (course: { salePrice: number | null; originalPrice: number }) =>
   Number(course.salePrice ?? course.originalPrice);
-const paymentRequired = { code: 'PAYMENT_REQUIRED', error: 'Khóa học có học phí. Vui lòng liên hệ để đăng ký.' };
+// Không còn tự ghi danh: học viên đặt mua (admin duyệt) hoặc được admin cấp quyền.
+const orderRequired = { code: 'ORDER_REQUIRED', error: 'Khóa học cần được đặt mua hoặc do quản trị viên cấp quyền.' };
 
 function isEnrollmentStudentRole(role?: string | null): boolean {
   // USER is the legacy student role and the role used by existing student accounts.
@@ -1193,7 +1194,12 @@ app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, 
   try {
     const id = String(req.params.id);
     // Xóa giảng viên: lớp đã phân công trở về giảng viên của khóa (teacherId tự thành null).
+    // Đơn đã duyệt là chứng từ mua hàng nên giữ lại; đơn chờ / đã hủy xóa cùng tài khoản.
+    if (await prisma.order.count({ where: { userId: id, platform: 'COURSE', status: 'completed' } })) {
+      return res.status(409).json({ error: 'Tài khoản đã có đơn mua khóa học được duyệt nên không thể xóa.' });
+    }
     await prisma.$transaction([
+      prisma.order.deleteMany({ where: { userId: id, platform: 'COURSE' } }),
       prisma.schedule.updateMany({ where: { teacherId: id }, data: { instructorName: '' } }),
       prisma.user.delete({ where: { id } }),
     ]);
@@ -1562,7 +1568,24 @@ app.get('/api/courses/:id', optionalAuthenticateToken, async (req, res) => {
 
 app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
-    const { title, instructor, instructorId: bodyInstructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules } = req.body;
+    const { title, instructor, instructorId: bodyInstructorId, type, tag, originalPrice, salePrice, videoDemo, description, curriculum, schedules } = req.body ?? {};
+    const tagColor = req.body?.tagColor ?? '';
+    const status = req.body?.status || 'active';
+    const thumbnail = req.body?.thumbnail ?? '';
+    const missing = Object.entries({ title, instructor, type, tag }).filter(([, value]) => !academicText(value)).map(([key]) => key);
+    if (missing.length) {
+      return res.status(400).json({ error: 'Vui lòng nhập đầy đủ tên khóa học, giảng viên, loại và nhãn.', fields: missing });
+    }
+    const badPrices = Object.entries({ originalPrice, salePrice }).filter(([, value]) =>
+      !(typeof value === 'number' || (typeof value === 'string' && value.trim())) || !Number.isFinite(Number(value)) || Number(value) < 0).map(([key]) => key);
+    if (badPrices.length) return res.status(400).json({ error: 'Giá khóa học phải là số từ 0 trở lên.', fields: badPrices });
+    if ([tagColor, status, thumbnail].some((value) => typeof value !== 'string')) {
+      return res.status(400).json({ error: 'Màu nhãn, trạng thái và ảnh bìa phải là văn bản.' });
+    }
+    if (schedules && (!Array.isArray(schedules) || schedules.some((s: any) =>
+      typeof s?.name !== 'string' || typeof s?.time !== 'string' || typeof s?.meetLink !== 'string'))) {
+      return res.status(400).json({ error: 'Mỗi lớp cần có tên, giờ học và link phòng học.' });
+    }
     const instructorId = res.locals.userRole === 'INSTRUCTOR' ? res.locals.userId : bodyInstructorId;
     const rawMode = req.body.deliveryMode;
     const deliveryMode = rawMode === undefined || rawMode === null || rawMode === '' ? 'LIVE' : rawMode;
@@ -5374,62 +5397,9 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
 });
 
 
-class PaymentRequiredError extends Error {}
-
-app.post('/api/courses/:id/enroll', authenticateToken, requireStudentEnrollment, async (req: Request, res: Response) => {
-  try {
-    const id = String(req.params.id);
-    const userId = res.locals.userId;
-
-    await (prisma as any).$transaction(async (tx: any) => {
-      const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error('User not found');
-
-      const course = await tx.course.findUnique({ where: { id } });
-      if (!course) throw new Error('Khóa học không tồn tại');
-
-      const existing = await tx.enrollment.findUnique({
-        where: { courseId_userId: { courseId: id, userId } }
-      });
-      if (existing) throw new Error('Bạn đã mua khóa học này rồi');
-
-      // Khóa có phí không tự ghi danh được và không trừ ví.
-      if (effectiveCoursePrice(course) > 0) throw new PaymentRequiredError();
-      const actualPrice = 0;
-
-      // Send Telegram Notification
-      sendTelegramNotification(`<b>[GHI DANH KHÓA HỌC]</b>\n👤 Học viên: ${user.name} (${user.email})\n📘 Khóa học: ${course.title}\n💰 Số tiền: ${actualPrice.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
-
-      await tx.enrollment.create({
-        data: {
-          courseId: id,
-          userId,
-          completedCurriculumIndexes: '[]',
-          totalAmount: actualPrice,
-          totalImportAmount: 0 // Optional: if courses have import cost
-        }
-      });
-      // Increment students count
-      let currentStudents = parseInt(course.students);
-      if (isNaN(currentStudents)) currentStudents = 0;
-      await tx.course.update({
-        where: { id },
-        data: { students: (currentStudents + 1).toString() }
-      });
-
-    });
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    publicCoursesCache.clear();
-
-    res.json({ success: true });
-  } catch (err: any) {
-    if (err instanceof PaymentRequiredError) return res.status(402).json(paymentRequired);
-    res.status(400).json({ success: false, error: err.message });
-  }
+app.post('/api/courses/:id/enroll', authenticateToken, (_req, res) => {
+  res.status(403).json(orderRequired);
 });
-
-
 
 const newsletterLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -6065,119 +6035,8 @@ if (!process.env.VERCEL) {
 }
 
 // --- ENROLLMENTS APIs ---
-app.post('/api/enrollments/request', authenticateToken, requireStudentEnrollment, async (req, res) => {
-  const { courseId, scheduleId, note } = req.body ?? {};
-  if (typeof courseId !== 'string' || !courseId.trim()) {
-    return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
-  }
-
-  const userId: string = res.locals.userId;
-  try {
-    const course = await prisma.course.findUnique({
-      where: { id: courseId.trim() },
-      select: {
-        id: true, title: true, status: true, salePrice: true, originalPrice: true,
-        schedules: { select: { id: true, courseId: true, status: true, maxStudents: true } },
-      },
-    });
-    if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-
-    const where = { courseId_userId: { courseId: course.id, userId } };
-    const alreadyEnrolled = async () => {
-      const enrollment = await prisma.enrollment.findUnique({ where });
-      if (!enrollment) return false;
-      res.status(200).json({
-        success: true,
-        alreadyEnrolled: true,
-        enrollment,
-        message: 'Bạn đã ghi danh khóa học này rồi.',
-      });
-      return true;
-    };
-    if (await alreadyEnrolled()) return;
-    if (course.status !== 'active') {
-      return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-    }
-    if (effectiveCoursePrice(course) > 0) return res.status(402).json(paymentRequired);
-    const selectedScheduleId = typeof scheduleId === 'string' ? scheduleId.trim() : null;
-    if (scheduleId !== undefined && (!selectedScheduleId || !course.schedules.some((schedule) => schedule.id === selectedScheduleId))) {
-      return res.status(400).json({ error: 'Ca học không hợp lệ cho khóa học này.' });
-    }
-    if (note !== undefined && (typeof note !== 'string' || note.trim().length > 1000)) {
-      return res.status(400).json({ error: 'Ghi chú phải là văn bản tối đa 1.000 ký tự.' });
-    }
-
-    const student = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true },
-    });
-    if (!student) return res.status(404).json({ error: 'Không tìm thấy học viên.' });
-
-    const cleanNote = typeof note === 'string' ? note.trim() : '';
-    const message = 'Đăng ký lớp học thành công! Bạn đã có thể vào học và xem lịch lớp.';
-    const enrollment = await scheduleTransaction(async (tx) => {
-      const selected = course.schedules.find((schedule) => schedule.id === selectedScheduleId);
-      if (selected && await isClassFull(tx, selected)) return 'FULL' as const;
-      const created = await tx.enrollment.create({
-        data: {
-          courseId: course.id,
-          userId,
-          completedCurriculumIndexes: '[]',
-          registeredScheduleId: selectedScheduleId,
-          registeredScheduleIds: JSON.stringify(selectedScheduleId ? [selectedScheduleId] : []),
-          history: JSON.stringify([{
-            time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-            action: cleanNote ? 'Tự ghi danh khóa học. Ghi chú: ' + cleanNote : 'Tự ghi danh khóa học.',
-          }]),
-        },
-      });
-      await tx.notification.create({
-        data: {
-          type: ENROLLMENT_NOTIFICATION_TYPE,
-          title: 'Đăng ký lớp học thành công',
-          content: course.title + ' · ' + message,
-          recipients: { create: { userId } },
-        },
-      });
-      return created;
-    }).catch(async (err: unknown) => {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && await alreadyEnrolled()) {
-        return null;
-      }
-      throw err;
-    });
-    if (!enrollment) return;
-    if (enrollment === 'FULL') return res.status(409).json(CLASS_FULL);
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-    notificationsCache.clear();
-    publicCoursesCache.clear();
-
-    if (isSmtpConfigured()) {
-      try {
-        const title = 'Đăng ký lớp học thành công';
-        await sendAcademicEmail({
-          toEmail: student.email,
-          subject: '[TQ ACADEMY] Xác nhận ghi danh khóa học',
-          html: buildAcademicEmailHtml(
-            title,
-            ['Bạn đã ghi danh khóa học <strong>' + escapeHtml(course.title) + '</strong>.', message],
-            'Mở khóa học của tôi',
-            getPublicSiteOrigin() + '/dashboard/my-courses'
-          ),
-          type: ENROLLMENT_NOTIFICATION_TYPE,
-          courseId: course.id,
-        });
-      } catch {
-        console.error('Không thể hoàn tất xác nhận email ghi danh khóa học.');
-      }
-    }
-
-    return res.status(201).json({ success: true, alreadyEnrolled: false, enrollment, message });
-  } catch (err) {
-    console.error('POST /api/enrollments/request error:', err);
-    return res.status(500).json({ error: 'Không thể đăng ký lớp học.' });
-  }
+app.post('/api/enrollments/request', authenticateToken, (_req, res) => {
+  res.status(403).json(orderRequired);
 });
 
 app.get('/api/enrollments', authenticateToken, (req, res, next) => {
@@ -6350,6 +6209,324 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi' });
+  }
+});
+
+// --- ĐẶT MUA KHÓA HỌC (bảng Order, platform = 'COURSE') ---
+const COURSE_ORDER_PLATFORM = 'COURSE';
+const COURSE_ORDER_STATUSES = new Set(['pending', 'completed', 'cancelled']);
+const ORDER_NOT_PENDING = { code: 'ORDER_NOT_PENDING', error: 'Đơn đặt mua đã được xử lý.' };
+const ALREADY_ENROLLED = { code: 'ALREADY_ENROLLED', error: 'Học viên đã được ghi danh khóa học này.' };
+type CourseOrderRow = Prisma.OrderGetPayload<object>;
+
+function courseOrderData(order: { customData: string | null }): Record<string, any> {
+  try {
+    const data = JSON.parse(order.customData || '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+// Chỉ trả các trường được liệt kê: đơn đặt mua không bao giờ chứa link họp.
+function courseOrderView(order: CourseOrderRow) {
+  const data = courseOrderData(order);
+  return {
+    id: order.id,
+    courseId: order.target,
+    courseTitle: order.service,
+    deliveryMode: data.deliveryMode ?? null,
+    scheduleId: data.scheduleId ?? null,
+    scheduleName: data.scheduleName ?? null,
+    note: data.note ?? '',
+    status: order.status,
+    unitPrice: order.unitPrice,
+    totalNum: order.totalNum,
+    total: order.total,
+    approvedAt: data.approvedAt ?? null,
+    rejectedAt: data.rejectedAt ?? null,
+    rejectReason: data.rejectReason ?? null,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+  };
+}
+
+async function findPendingCourseOrder(tx: Prisma.TransactionClient, id: string) {
+  const order = await tx.order.findFirst({ where: { id, platform: COURSE_ORDER_PLATFORM } });
+  if (!order) throw new AcademicHttpError(404, 'Không tìm thấy đơn đặt mua.');
+  if (order.status !== 'pending') throw new AcademicHttpError(409, ORDER_NOT_PENDING.error, { code: ORDER_NOT_PENDING.code });
+  return order;
+}
+
+// Chuyển trạng thái chỉ khi đơn còn pending, để hủy / duyệt / từ chối đồng thời không đè nhau.
+async function closeCourseOrder(
+  tx: Prisma.TransactionClient, order: CourseOrderRow, status: 'completed' | 'cancelled', extra: Record<string, unknown>,
+) {
+  const changed = await tx.order.updateMany({
+    where: { id: order.id, status: 'pending' },
+    data: { status, customData: JSON.stringify({ ...courseOrderData(order), ...extra }) },
+  });
+  if (!changed.count) throw new AcademicHttpError(409, ORDER_NOT_PENDING.error, { code: ORDER_NOT_PENDING.code });
+  return tx.order.findUniqueOrThrow({ where: { id: order.id } });
+}
+
+// Cấp quyền cho một đơn pending. Gọi trong scheduleTransaction; webhook thanh toán sau này dùng lại được.
+async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: string, approvedBy: string) {
+  const order = await findPendingCourseOrder(tx, orderId);
+  const data = courseOrderData(order);
+  const student = await tx.user.findUnique({ where: { id: order.userId }, select: { email: true, role: true } });
+  if (!student || !isEnrollmentStudentRole(student.role)) {
+    throw new AcademicHttpError(403, 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.');
+  }
+  const course = await tx.course.findUnique({ where: { id: order.target } });
+  if (!course) throw new AcademicHttpError(404, 'Khóa học của đơn này không còn tồn tại.');
+  const existing = await tx.enrollment.findUnique({
+    where: { courseId_userId: { courseId: course.id, userId: order.userId } },
+  });
+  if (existing) throw new AcademicHttpError(409, ALREADY_ENROLLED.error, { code: ALREADY_ENROLLED.code });
+
+  const scheduleId: string | null = data.scheduleId || null;
+  if (scheduleId) {
+    const schedule = await tx.schedule.findFirst({ where: { id: scheduleId, courseId: course.id } });
+    if (!schedule) throw new AcademicHttpError(409, 'Lớp đã chọn không còn tồn tại.', { code: 'CLASS_UNAVAILABLE' });
+    if (await isClassFull(tx, schedule)) throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
+  }
+
+  const approvedAt = new Date();
+  const enrollment = await tx.enrollment.create({
+    data: {
+      courseId: course.id,
+      userId: order.userId,
+      completedCurriculumIndexes: '[]',
+      registeredScheduleId: scheduleId,
+      registeredScheduleIds: JSON.stringify(scheduleId ? [scheduleId] : []),
+      totalAmount: order.totalNum,
+      history: JSON.stringify([{
+        time: approvedAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+        action: 'Duyệt đơn đặt mua ' + order.id + (data.note ? '. Ghi chú: ' + data.note : '.'),
+      }]),
+    },
+  });
+  const students = parseInt(course.students, 10);
+  await tx.course.update({ where: { id: course.id }, data: { students: String((Number.isNaN(students) ? 0 : students) + 1) } });
+  await tx.notification.create({
+    data: {
+      type: ENROLLMENT_NOTIFICATION_TYPE,
+      title: 'Đơn đặt mua khóa học đã được duyệt',
+      content: course.title + ' · Bạn đã có thể vào học và xem lịch lớp.',
+      recipients: { create: { userId: order.userId } },
+    },
+  });
+  const approved = await closeCourseOrder(tx, order, 'completed', { approvedBy, approvedAt: approvedAt.toISOString() });
+  return { order: approved, enrollment, course, email: student.email };
+}
+
+app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const { courseId, scheduleId, note } = req.body ?? {};
+    if (typeof courseId !== 'string' || !courseId.trim()) return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
+    if (scheduleId !== undefined && scheduleId !== null && typeof scheduleId !== 'string') {
+      return res.status(400).json({ error: 'Ca học không hợp lệ cho khóa học này.' });
+    }
+    if (note !== undefined && note !== null && (typeof note !== 'string' || note.trim().length > 1000)) {
+      return res.status(400).json({ error: 'Ghi chú phải là văn bản tối đa 1.000 ký tự.' });
+    }
+    const userId: string = res.locals.userId;
+    const selectedScheduleId = academicText(scheduleId) || null;
+
+    const result = await scheduleTransaction(async (tx) => {
+      const course = await tx.course.findUnique({ where: { id: courseId.trim() }, include: { schedules: true } });
+      if (!course || course.status !== 'active') throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: course.id, userId } } });
+      if (enrolled) throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
+      const pending = await tx.order.findFirst({
+        where: { userId, platform: COURSE_ORDER_PLATFORM, target: course.id, status: 'pending' },
+      });
+      if (pending) {
+        throw new AcademicHttpError(409, 'Bạn đã có đơn đang chờ duyệt cho khóa học này.',
+          { code: 'ORDER_PENDING', order: courseOrderView(pending) });
+      }
+      const schedule = selectedScheduleId ? course.schedules.find((item) => item.id === selectedScheduleId) : null;
+      if (selectedScheduleId && (!schedule || schedule.status === 'CANCELLED' || schedule.status === 'COMPLETED')) {
+        throw new AcademicHttpError(400, 'Ca học không hợp lệ cho khóa học này.');
+      }
+      if (schedule && await isClassFull(tx, schedule)) {
+        throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
+      }
+      // Giá luôn lấy từ server; mọi giá client gửi đều bị bỏ qua.
+      const price = effectiveCoursePrice(course);
+      const order = await tx.order.create({
+        data: {
+          id: 'ORD-C-' + crypto.randomUUID(),
+          userId,
+          platform: COURSE_ORDER_PLATFORM,
+          service: course.title,
+          target: course.id,
+          status: 'pending',
+          total: price.toLocaleString('vi-VN') + ' ₫',
+          totalNum: price,
+          unitPrice: price,
+          quantity: 1,
+          customData: JSON.stringify({
+            kind: 'COURSE_PURCHASE', courseId: course.id, courseTitle: course.title, deliveryMode: course.deliveryMode,
+            scheduleId: schedule?.id ?? null, scheduleName: schedule?.name ?? null, note: academicText(note),
+            approvedBy: null, approvedAt: null, rejectedBy: null, rejectedAt: null, rejectReason: null,
+          }),
+        },
+      });
+      return { order, student: await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }) };
+    });
+
+    sendTelegramNotification(`<b>[ĐẶT MUA KHÓA HỌC]</b>\n👤 Học viên: ${result.student?.name} (${result.student?.email})\n📘 Khóa học: ${result.order.service}\n💰 Số tiền: ${result.order.total}\n🧾 Mã đơn: ${result.order.id}`);
+    res.status(201).json({ success: true, order: courseOrderView(result.order) });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/course-orders error:', err);
+    res.status(500).json({ error: 'Không thể tạo đơn đặt mua.' });
+  }
+});
+
+app.get('/api/course-orders/mine', authenticateToken, async (_req, res) => {
+  try {
+    const orders = await prisma.order.findMany({
+      where: { userId: res.locals.userId, platform: COURSE_ORDER_PLATFORM },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(orders.map(courseOrderView));
+  } catch (err) {
+    console.error('GET /api/course-orders/mine error:', err);
+    res.status(500).json({ error: 'Không thể tải đơn đặt mua.' });
+  }
+});
+
+app.post('/api/course-orders/:id/cancel', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const order = await scheduleTransaction(async (tx) => {
+      // Đơn của người khác trả 404 như đơn không tồn tại.
+      const owned = await tx.order.findFirst({ where: { id, userId: res.locals.userId, platform: COURSE_ORDER_PLATFORM } });
+      if (!owned) throw new AcademicHttpError(404, 'Không tìm thấy đơn đặt mua.');
+      return closeCourseOrder(tx, owned, 'cancelled', {});
+    });
+    res.json({ success: true, order: courseOrderView(order) });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/course-orders/:id/cancel error:', err);
+    res.status(500).json({ error: 'Không thể hủy đơn đặt mua.' });
+  }
+});
+
+app.get('/api/admin/course-orders', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    if (status && status !== 'ALL' && !COURSE_ORDER_STATUSES.has(status)) {
+      return res.status(400).json({ error: 'Trạng thái đơn không hợp lệ.' });
+    }
+    const pagination = parsePagination(req.query);
+    const where: Prisma.OrderWhereInput = { platform: COURSE_ORDER_PLATFORM, ...(status && status !== 'ALL' ? { status } : {}) };
+    const [orders, total] = await Promise.all([
+      prisma.order.findMany({
+        where,
+        include: { user: { select: { id: true, name: true, email: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.order.count({ where }) : 0,
+    ]);
+    const courses = await prisma.course.findMany({
+      where: { id: { in: orders.map((order) => order.target) } },
+      select: {
+        id: true, title: true, deliveryMode: true, status: true,
+        schedules: { select: { id: true, name: true, code: true, days: true, time: true, status: true, maxStudents: true } },
+      },
+    });
+    const items = orders.map(({ user, ...order }) => {
+      const data = courseOrderData(order);
+      const found = courses.find((course) => course.id === order.target);
+      return {
+        ...courseOrderView(order),
+        approvedBy: data.approvedBy ?? null,
+        rejectedBy: data.rejectedBy ?? null,
+        user,
+        course: found ? { id: found.id, title: found.title, deliveryMode: found.deliveryMode, status: found.status } : null,
+        schedule: found?.schedules.find((schedule) => schedule.id === data.scheduleId) ?? null,
+      };
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(pagination.enabled ? pageResponse(items, pagination, total) : items);
+  } catch (err) {
+    console.error('GET /api/admin/course-orders error:', err);
+    res.status(500).json({ error: 'Không thể tải đơn đặt mua.' });
+  }
+});
+
+app.post('/api/admin/course-orders/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    // retryUnique: nếu quyền được cấp đồng thời ở nơi khác, lần thử lại trả 409 thay vì 500.
+    const { order, enrollment, course, email } = await scheduleTransaction(
+      (tx) => approveCourseOrderInTx(tx, id, res.locals.userId), true);
+    invalidateAdminStatsCache();
+    academicStudentsCache.clear();
+    notificationsCache.clear();
+    publicCoursesCache.clear();
+
+    if (isSmtpConfigured()) {
+      try {
+        await sendAcademicEmail({
+          toEmail: email,
+          subject: '[TQ ACADEMY] Đơn đặt mua khóa học đã được duyệt',
+          html: buildAcademicEmailHtml(
+            'Đơn đặt mua đã được duyệt',
+            ['Bạn đã được cấp quyền học khóa <strong>' + escapeHtml(course.title) + '</strong>.'],
+            'Mở khóa học của tôi',
+            getPublicSiteOrigin() + '/dashboard/my-courses'
+          ),
+          type: ENROLLMENT_NOTIFICATION_TYPE,
+          courseId: course.id,
+        });
+      } catch {
+        console.error('Không thể hoàn tất email duyệt đơn khóa học.');
+      }
+    }
+    res.json({ success: true, order: courseOrderView(order), enrollment });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/admin/course-orders/:id/approve error:', err);
+    res.status(500).json({ error: 'Không thể duyệt đơn đặt mua.' });
+  }
+});
+
+app.post('/api/admin/course-orders/:id/reject', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const reason = req.body?.reason;
+    if (reason !== undefined && reason !== null && (typeof reason !== 'string' || reason.trim().length > 500)) {
+      return res.status(400).json({ error: 'Lý do từ chối phải là văn bản tối đa 500 ký tự.' });
+    }
+    const rejectReason = academicText(reason);
+    const order = await scheduleTransaction(async (tx) => {
+      const pending = await findPendingCourseOrder(tx, id);
+      const rejected = await closeCourseOrder(tx, pending, 'cancelled', {
+        rejectedBy: res.locals.userId, rejectedAt: new Date().toISOString(), rejectReason,
+      });
+      await tx.notification.create({
+        data: {
+          type: ENROLLMENT_NOTIFICATION_TYPE,
+          title: 'Đơn đặt mua khóa học bị từ chối',
+          content: pending.service + (rejectReason ? ' · Lý do: ' + rejectReason : ''),
+          recipients: { create: { userId: pending.userId } },
+        },
+      });
+      return rejected;
+    });
+    notificationsCache.clear();
+    res.json({ success: true, order: courseOrderView(order) });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
+    console.error('POST /api/admin/course-orders/:id/reject error:', err);
+    res.status(500).json({ error: 'Không thể từ chối đơn đặt mua.' });
   }
 });
 
