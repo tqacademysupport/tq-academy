@@ -215,77 +215,56 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {roleMeta.key === 'ADMIN' ? (
             <>
               <Link
+                href={ROUTES.admin_schedules}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-sm font-semibold hover:bg-surface-container transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px] text-primary">calendar_view_week</span>
+                Lịch học &amp; Lớp
+              </Link>
+              <Link
                 href={ROUTES.admin_courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl btn-primary text-sm font-semibold"
               >
-                <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                Quản lý Khóa học
-              </Link>
-              <Link
-                href={ROUTES.admin_enrollments}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">assignment_ind</span>
-                Ghi danh &amp; Tiến độ
-              </Link>
-              <Link
-                href={ROUTES.dashboard_documents}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                Đăng tài liệu mới
+                <span className="material-symbols-outlined text-[18px]">add</span>
+                Quản lý khóa học
               </Link>
             </>
           ) : roleMeta.key === 'INSTRUCTOR' ? (
             <>
               <Link
+                href={ROUTES.dashboard_documents}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-sm font-semibold hover:bg-surface-container transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px] text-primary">upload_file</span>
+                Đăng tài liệu
+              </Link>
+              <Link
                 href={ROUTES.instructor_schedule}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl btn-primary text-sm font-semibold"
               >
                 <span className="material-symbols-outlined text-[18px]">event_available</span>
-                Lịch dạy Hôm nay
-              </Link>
-              <Link
-                href={ROUTES.admin_enrollments}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">groups</span>
-                Học viên lớp tôi
-              </Link>
-              <Link
-                href={ROUTES.dashboard_documents}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
-              >
-                <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                Đăng tài liệu mới
+                Lịch dạy hôm nay
               </Link>
             </>
           ) : (
             <>
               <Link
+                href={ROUTES.courses}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-sm font-semibold hover:bg-surface-container transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px] text-primary">menu_book</span>
+                Khám phá khóa học
+              </Link>
+              <Link
                 href={ROUTES.my_courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl btn-primary text-sm font-semibold"
               >
                 <span className="material-symbols-outlined text-[18px]">local_library</span>
                 Vào lớp của tôi
-              </Link>
-              <Link
-                href={ROUTES.courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">menu_book</span>
-                Đăng ký khóa học
-              </Link>
-              <Link
-                href={ROUTES.dashboard_documents}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">folder_copy</span>
-                Tài liệu học tập
               </Link>
             </>
           )}
@@ -294,20 +273,23 @@ export default function DashboardPage() {
 
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {statCards.map((card) => (
-          <div key={card.label} className="min-w-0 rounded-[12px] border border-outline-variant bg-surface p-5">
-            <dt className="text-xs text-on-surface-variant">{card.label}</dt>
-            <dd className="mt-2 break-words text-[27px] font-bold leading-tight tracking-tight tabular-nums text-on-surface">
+          <Link
+            key={card.label}
+            href={card.hintHref}
+            className="group min-w-0 rounded-2xl border border-outline-variant bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-sm"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-xs font-medium text-on-surface-variant">{card.label}</dt>
+              <span className="material-symbols-outlined text-[16px] text-on-surface-variant/60 transition-transform group-hover:translate-x-0.5 group-hover:text-primary">
+                arrow_forward
+              </span>
+            </div>
+            <dd className="mt-2.5 break-words text-[28px] font-bold leading-none tracking-tight tabular-nums text-on-surface">
               {card.value}
             </dd>
-            <p className="mb-0 mt-2 text-xs text-on-surface-variant">
-              {card.hintPrefix}
-              <Link href={card.hintHref} className="font-semibold text-primary hover:underline">
-                {card.hintLabel}
-              </Link>
-            </p>
-          </div>
+          </Link>
         ))}
       </dl>
 
