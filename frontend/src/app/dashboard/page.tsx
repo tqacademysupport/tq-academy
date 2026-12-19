@@ -273,28 +273,37 @@ export default function DashboardPage() {
 
       {/* KPI Row */}
       <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {kpis.map((item) => (
-          <Link
-            key={item.label}
-            href={item.href}
-            className="group flex flex-col justify-between rounded-2xl border border-outline-variant bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-container text-primary">
-                <span className="material-symbols-outlined text-[19px]">{item.icon}</span>
+        {kpis.map((item, idx) => {
+          const isWarm = idx >= 2
+          return (
+            <Link
+              key={item.label}
+              href={item.href}
+              className="group flex flex-col justify-between rounded-2xl border border-outline-variant bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    isWarm
+                      ? 'bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524]'
+                      : 'bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                </div>
+                <span className="material-symbols-outlined text-[16px] text-on-surface-variant/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary">
+                  arrow_forward
+                </span>
               </div>
-              <span className="material-symbols-outlined text-[16px] text-on-surface-variant/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary">
-                arrow_forward
-              </span>
-            </div>
-            <div className="mt-4">
-              <dd className="text-2xl font-bold tracking-tight tabular-nums text-on-surface sm:text-[28px] leading-none">
-                {item.value}
-              </dd>
-              <dt className="mt-1.5 text-xs font-medium text-on-surface-variant">{item.label}</dt>
-            </div>
-          </Link>
-        ))}
+              <div className="mt-4">
+                <dd className="text-2xl font-bold tracking-tight tabular-nums text-on-surface sm:text-[28px] leading-none">
+                  {item.value}
+                </dd>
+                <dt className="mt-1.5 text-xs font-medium text-on-surface-variant">{item.label}</dt>
+              </div>
+            </Link>
+          )
+        })}
       </dl>
 
       {/* Student Upcoming Schedule Strip */}

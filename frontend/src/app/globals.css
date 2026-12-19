@@ -1058,43 +1058,47 @@ html:not(.dark) .text-slate-400 {
   font-family: var(--font-inter), 'Inter TQ', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
-/* Unified, calm executive-LMS design tokens for the rebuilt Dashboard */
+/* Unified Dashboard design tokens aligned 100% with the TQ Academy index palette */
 html:not(.dark) .academy-dashboard-shell {
-  --color-background: #f8fafc;
+  --color-background: #f7f9fc;
   --color-surface: #ffffff;
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f8fafc;
-  --color-surface-container: #f1f5f9;
-  --color-surface-container-high: #e2e8f0;
-  --color-surface-variant: #f1f5f9;
-  --color-surface-dim: #e2e8f0;
-  --color-outline: #cbd5e1;
-  --color-outline-variant: #e2e8f0;
-  --color-on-surface: #0f172a;
-  --color-on-background: #0f172a;
-  --color-on-surface-variant: #64748b;
-  --color-primary: #0f4c81;
+  --color-surface-container-low: #f7f9fc;
+  --color-surface-container: #eef5fc;
+  --color-surface-container-high: #dce6f5;
+  --color-surface-variant: #eef5fc;
+  --color-surface-dim: #e4eaf2;
+  --color-outline: #c7d6ea;
+  --color-outline-variant: #e4eaf2;
+  --color-on-surface: #182033;
+  --color-on-background: #182033;
+  --color-on-surface-variant: #5f6b7e;
+  --color-primary: #086fb5;
   --color-on-primary: #ffffff;
-  --color-primary-container: #eff6ff;
-  --color-on-primary-container: #0f4c81;
-  --academy-accent: #0f4c81;
+  --color-primary-container: #eaf2ff;
+  --color-on-primary-container: #086fb5;
+  --academy-accent: #086fb5;
+  --academy-warm: #f05a28;
+  --academy-warm-soft: #fff0e7;
 }
 
 .dark .academy-dashboard-shell {
   --color-background: #0b1120;
   --color-surface: #111827;
   --color-surface-container-low: #0f172a;
-  --color-surface-container: #1e293b;
-  --color-surface-variant: #1e293b;
+  --color-surface-container: #172338;
+  --color-surface-variant: #172338;
   --color-outline-variant: #1e293b;
   --color-on-surface: #f8fafc;
   --color-on-background: #f8fafc;
   --color-on-surface-variant: #94a3b8;
-  --color-primary: #3b82f6;
+  --color-primary: #3b9eff;
   --color-on-primary: #ffffff;
-  --color-primary-container: rgba(59, 130, 246, 0.16);
-  --color-on-primary-container: #93c5fd;
-  --academy-accent: #3b82f6;
+  --color-primary-container: rgba(8, 111, 181, 0.22);
+  --color-on-primary-container: #7dc1ff;
+  --academy-accent: #3b9eff;
+  --academy-warm: #f07524;
+  --academy-warm-soft: rgba(240, 117, 36, 0.16);
 }
 
 .academy-dashboard-shell .btn-primary {

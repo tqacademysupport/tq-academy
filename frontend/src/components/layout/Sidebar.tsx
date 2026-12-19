@@ -94,12 +94,13 @@ export default function Sidebar({
             className={`flex items-center gap-2.5 min-w-0 ${isCollapsed ? 'lg:mx-auto' : ''}`}
             aria-label="TQ Academy — Về trang chủ"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-extrabold tracking-tight text-white shadow-xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px_10px_10px_2px] bg-[#086fb5] text-xs font-extrabold tracking-tight text-white shadow-xs">
               TQ
             </div>
             <div className={`min-w-0 ${isCollapsed ? 'lg:hidden' : ''}`}>
-              <div className="truncate text-[15px] font-bold tracking-tight text-on-surface leading-none">
-                TQ <span className="text-primary">Academy</span>
+              <div className="truncate text-[16px] font-extrabold tracking-tight leading-none">
+                <span className="text-[#f05a28]">TQ</span>{' '}
+                <span className="text-[#086fb5] dark:text-[#7dc1ff]">Academy</span>
               </div>
               <div className="mt-0.5 truncate text-[10.5px] font-medium text-on-surface-variant">
                 {roleMeta.key === 'ADMIN'
