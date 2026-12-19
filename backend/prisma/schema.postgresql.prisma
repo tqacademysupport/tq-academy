@@ -68,6 +68,9 @@ model User {
   cartItems               CartItem[]
   courseOrders            CourseOrder[]
   voucherRedemptions      VoucherRedemption[]
+  courseReviews           CourseReview[]
+  discussions             Discussion[]
+  discussionPosts         DiscussionPost[]
 
   @@index([role])
   @@index([createdAt])
@@ -180,6 +183,8 @@ model Course {
   studyDocuments StudyDocument[]
   cartItems      CartItem[]
   orderItems     CourseOrderItem[]
+  reviews        CourseReview[]
+  discussions    Discussion[]
   exams          Exam[]
   announcements  Announcement[]
   createdAt      DateTime        @default(now())
@@ -223,6 +228,7 @@ model Schedule {
   studyDocuments StudyDocument[]
   cartItems      CartItem[]
   orderItems     CourseOrderItem[]
+  discussions    Discussion[]
 
   @@index([courseId])
   @@index([courseId, status])
@@ -909,6 +915,7 @@ model Lesson {
   subject          Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   studyDocuments   StudyDocument[]
   progressRecords  LessonProgress[]
+  discussions      Discussion[]
 
   @@unique([courseId, orderNo])
   @@index([chapterId, orderNo])
@@ -1323,6 +1330,58 @@ model NotificationOutbox {
 
   @@index([status, nextRetryAt])
   @@index([eventType, createdAt])
+}
+
+model CourseReview {
+  id        String   @id @default(uuid())
+  courseId  String
+  userId    String
+  rating    Int
+  comment   String   @default("")
+  status    String   @default("APPROVED") // APPROVED | HIDDEN
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, userId])
+  @@index([courseId, status, createdAt])
+}
+
+model Discussion {
+  id         String           @id @default(uuid())
+  courseId   String
+  scheduleId String?
+  lessonId   String?
+  authorId   String
+  title      String
+  content    String
+  isResolved Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  course     Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schedule   Schedule?        @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  lesson     Lesson?          @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  author     User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  posts      DiscussionPost[]
+
+  @@index([courseId, createdAt])
+  @@index([lessonId, createdAt])
+  @@index([scheduleId, createdAt])
+}
+
+model DiscussionPost {
+  id                String     @id @default(uuid())
+  discussionId      String
+  authorId          String
+  content           String
+  isInstructorReply Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  discussion        Discussion @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+  author            User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([discussionId, createdAt])
 }
 
 model ActivityLog {
