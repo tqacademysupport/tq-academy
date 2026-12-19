@@ -1474,3 +1474,16 @@ model EmailLog {
   @@index([courseId, createdAt])
   @@index([toEmail, createdAt])
 }
+
+model AuthHandoffCode {
+  id         String    @id @default(uuid())
+  codeHash   String    @unique
+  userId     String
+  targetPath String    @default("/dashboard")
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
