@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Sidebar from '@/components/layout/Sidebar'
 import DashboardNav from '@/components/layout/DashboardNav'
+import MyCourseOrders from '@/app/dashboard/my-courses/MyCourseOrders'
 import { useRole } from '@/context/RoleContext'
 
 const STAFF_ROLES = new Set(['ADMIN', 'INSTRUCTOR', 'TECHNICIAN'])
@@ -33,36 +34,39 @@ export default function DashboardLayout({
   // Chỉ học viên đã mua / được cấp quyền ít nhất 1 khóa học (hoặc Admin/GV/KTV) mới được vào cổng học viên
   if (!STAFF_ROLES.has(user.role) && !user.hasPurchasedCourse) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-background text-on-background px-4">
-        <div className="max-w-md w-full rounded-2xl border border-outline-variant/60 bg-surface p-6 sm:p-8 text-center space-y-4 shadow-sm">
-          <div className="mx-auto w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-            <span className="material-symbols-outlined text-2xl">lock</span>
-          </div>
-          <h1 className="text-xl font-bold text-on-surface">Chưa kích hoạt cổng học viên</h1>
-          <p className="text-sm text-on-surface-variant leading-relaxed">
-            Chỉ tài khoản đã mua hoặc được quản trị viên cấp quyền ít nhất một khóa học mới có thể truy cập trang học viên.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
-            <Link
-              href="/academy"
-              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary hover:opacity-90"
+      <div className="min-h-[100dvh] flex items-center justify-center bg-background text-on-background px-4 py-10">
+        <div className="max-w-xl w-full space-y-5">
+          <div className="rounded-2xl border border-outline-variant/60 bg-surface p-6 sm:p-8 text-center space-y-4 shadow-sm">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <span className="material-symbols-outlined text-2xl">lock</span>
+            </div>
+            <h1 className="text-xl font-bold text-on-surface">Chưa kích hoạt cổng học viên</h1>
+            <p className="text-sm text-on-surface-variant leading-relaxed">
+              Chỉ tài khoản đã mua hoặc được quản trị viên cấp quyền ít nhất một khóa học mới có thể truy cập trang học viên.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
+              <Link
+                href="/academy"
+                className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary hover:opacity-90"
+              >
+                Khám phá &amp; mua khóa học
+              </Link>
+              <Link
+                href="/"
+                className="rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-variant/40"
+              >
+                Về trang chủ
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={logout}
+              className="text-xs text-on-surface-variant underline hover:text-on-surface pt-1"
             >
-              Khám phá &amp; mua khóa học
-            </Link>
-            <Link
-              href="/"
-              className="rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-variant/40"
-            >
-              Về trang chủ
-            </Link>
+              Đăng xuất tài khoản ({user.email})
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="text-xs text-on-surface-variant underline hover:text-on-surface pt-1"
-          >
-            Đăng xuất tài khoản ({user.email})
-          </button>
+          <MyCourseOrders />
         </div>
       </div>
     )
