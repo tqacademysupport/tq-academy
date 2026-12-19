@@ -215,6 +215,83 @@ try {
   await call('DELETE', `/api/admin/schedules/${classA.id}?force=true`, teacherA);
   assert.equal(await db.schedule.count({ where: { id: classA.id } }), 0);
   pass('Xóa lớp qua DELETE /api/admin/schedules/:id vẫn như cũ');
+
+  // ---------- 02b: xóa lớp còn điểm danh / bài nộp, không còn học viên đăng ký ----------
+  for (const kind of ['attendance', 'submission']) {
+    const target = await klass(courseA.id);
+    if (kind === 'attendance') {
+      await db.sessionAttendance.create({ data: { scheduleId: target.id, sessionDate: '2026-12-21', userId: student.id } });
+    } else {
+      const work = await db.classAssignment.create({ data: { courseId: courseA.id, scheduleId: target.id, title: '02b', dueAt: new Date('2026-12-28') } });
+      await db.assignmentSubmission.create({ data: { assignmentId: work.id, userId: student.id, scheduleId: target.id } });
+    }
+    const blocked = await call('DELETE', `/api/admin/schedules/${target.id}`, teacherA, undefined, 409);
+    assert.deepEqual([blocked.requiresForce, blocked.enrolledCount, blocked.attendanceCount, blocked.submissionCount],
+      [true, 0, kind === 'attendance' ? 1 : 0, kind === 'submission' ? 1 : 0]);
+    assert.equal(await db.schedule.count({ where: { id: target.id } }), 1);
+    await call('DELETE', `/api/admin/schedules/${target.id}?force=true`, teacherA);
+    assert.equal(await db.schedule.count({ where: { id: target.id } }), 0);
+  }
+  await call('DELETE', `/api/admin/schedules/${(await klass(courseA.id)).id}`, teacherA);
+  pass('02b xóa lớp: còn điểm danh hoặc bài nộp thì 409, force mới xóa; lớp trống xóa ngay');
+
+  // ---------- 02b: kiểm trùng lịch khi sửa lớp qua trang khóa học ----------
+  const teacherC = await actor('INSTRUCTOR');
+  const [courseC, courseD] = [await course(teacherC.id), await course(teacherC.id)];
+  const slot = (courseId: string, days: string, time: string) => db.schedule.create({
+    data: { courseId, name: `02b ${++serial}`, days, time, meetLink: '', semester: 'HK-02B' },
+  });
+  const busy = await slot(courseD.id, 'Thứ 3', '19:00 - 20:30');
+  const free = await slot(courseC.id, 'Thứ 4', '19:00 - 20:30');
+  const other = await slot(courseC.id, 'Thứ 5', '19:00 - 20:30');
+  // Hai lớp đã trùng sẵn từ trước: không đổi thì không được chặn.
+  const legacy = await slot(courseC.id, 'Thứ 3', '19:00 - 20:30');
+  const edit = (schedules: unknown[], expect = 200, title = courseC.title) =>
+    call('PUT', `/api/admin/courses/${courseC.id}`, teacherC, { ...payload, title, schedules }, expect);
+  await edit([{ id: legacy.id, name: 'chỉ đổi tên', days: 'Thứ 3', time: '19:00 - 20:30' }, { id: free.id }]);
+  const clash = await edit([{ id: free.id, days: 'Thứ 3' }], 409, 'không được lưu');
+  assert([busy.id, legacy.id].includes(clash.conflict.scheduleId));
+  await edit([{ name: 'lớp mới trùng', days: 'Thứ 3', time: '20:00 - 21:00', semester: 'HK-02B' }], 409);
+  assert.equal((await db.schedule.findUniqueOrThrow({ where: { id: free.id } })).days, 'Thứ 4');
+  assert.notEqual((await db.course.findUniqueOrThrow({ where: { id: courseC.id } })).title, 'không được lưu');
+  assert.equal(await db.schedule.count({ where: { courseId: courseC.id } }), 3);
+  // Đổi chỗ giờ giữa hai lớp trong cùng một lần lưu vẫn được.
+  await edit([{ id: free.id, days: 'Thứ 5' }, { id: other.id, days: 'Thứ 4' }]);
+  await db.classSession.create({ data: { scheduleId: free.id, sessionDate: '2026-12-24', startTime: '19:00', endTime: '20:30' } });
+  await edit([{ id: free.id, days: 'Thứ 6' }], 409);
+  pass('02b sửa lịch qua khóa học: chặn trùng giảng viên, hoàn tác toàn bộ; lớp không đổi không bị chặn');
+
+  // ---------- 02b: tài liệu học viên gắn khóa ----------
+  const make = async (courseId: string | null, accessLevel: string) =>
+    (await db.studyDocument.create({ data: { title: `02b ${++serial}`, courseId, accessLevel, fileUrl: 'https://docs.example.test/02b' } })).id;
+  const [locked, general, open] = [await make(courseA.id, 'STUDENT'), await make(null, 'STUDENT'), await make(courseA.id, 'PUBLIC')];
+  const lesson = await db.lesson.create({ data: { courseId: courseA.id, title: '02b', orderNo: 99 } });
+  const viaLesson = (await db.studyDocument.create({ data: { title: '02b lesson', lessonId: lesson.id, accessLevel: 'STUDENT', fileUrl: 'https://docs.example.test/02b' } })).id;
+  const urls = async (user: User) => {
+    const rows = await call('GET', '/api/documents', user);
+    return [locked, viaLesson, general, open].map((id) => {
+      const row = rows.find((item: any) => item.id === id);
+      assert.equal(row.lesson, undefined);
+      assert.equal(row.locked, !row.fileUrl);
+      return !row.locked;
+    });
+  };
+  for (const user of [admin, teacherA, student]) {
+    assert.deepEqual(await urls(user), [true, true, true, true]);
+    for (const id of [locked, viaLesson]) await call('POST', `/api/documents/${id}/download`, user, {});
+  }
+  for (const user of [otherStudent, teacherB]) {
+    assert.deepEqual(await urls(user), [false, false, true, true]);
+    for (const id of [locked, viaLesson]) assert.equal((await call('POST', `/api/documents/${id}/download`, user, {}, 403)).fileUrl, undefined);
+    for (const id of [general, open]) await call('POST', `/api/documents/${id}/download`, user, {});
+  }
+  const anonymous = (path: string, method = 'GET') => fetch(origin + path, { method });
+  for (const id of [locked, viaLesson, general]) assert.equal((await anonymous(`/api/documents/${id}/download`, 'POST')).status, 401);
+  assert.equal((await anonymous(`/api/documents/${open}/download`, 'POST')).status, 200);
+  const publicRows: any[] = await (await anonymous('/api/documents')).json() as any[];
+  assert.deepEqual([locked, viaLesson, general, open].map((id) => Boolean(publicRows.find((row) => row.id === id).fileUrl)),
+    [false, false, false, true]);
+  pass('02b tài liệu: chỉ admin, giảng viên phụ trách, người đã ghi danh xem/tải tài liệu khóa');
 } finally {
   globalThis.fetch = originalFetch;
   await io?.close();

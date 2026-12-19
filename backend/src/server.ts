@@ -1595,7 +1595,9 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
       ? res.locals.userId
       : instructorId;
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await scheduleTransaction(async (tx) => {
+      // Chỉ kiểm trùng lịch cho lớp mới hoặc lớp đổi lịch/giảng viên.
+      const rescheduled: string[] = [];
       if (Array.isArray(schedules)) {
         const existingSchedules = await tx.schedule.findMany({ where: { courseId: id } });
         const existingById = new Map(existingSchedules.map((s) => [s.id, s]));
@@ -1604,7 +1606,7 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
           const sid = typeof s?.id === 'string' ? s.id.trim() : '';
           if (sid && existingById.has(sid)) {
             const prev = existingById.get(sid)!;
-            await tx.schedule.update({
+            const next = await tx.schedule.update({
               where: { id: sid },
               data: {
                 name: typeof s.name === 'string' ? s.name.trim() : prev.name,
@@ -1621,8 +1623,16 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
                 note: typeof s.note === 'string' ? s.note.trim() : prev.note,
               }
             });
+            const moved = next.days !== prev.days.trim() || next.time !== prev.time.trim();
+            if (moved && await tx.classSession.findFirst({ where: { scheduleId: sid }, select: { id: true } })) {
+              throw new AcademicHttpError(409, 'Vui lòng chỉnh lịch từng buổi trong mục Lập lịch cả khóa.');
+            }
+            if (moved || next.semester !== prev.semester.trim() || next.instructorName !== prev.instructorName.trim() ||
+                (!activeClassStatus(prev.status) && activeClassStatus(next.status))) {
+              rescheduled.push(sid);
+            }
           } else {
-            await tx.schedule.create({
+            const created = await tx.schedule.create({
               data: {
                 courseId: id,
                 name: String(s?.name || '').trim() || 'Ca học mới',
@@ -1639,11 +1649,12 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
                 note: typeof s?.note === 'string' ? s.note.trim() : '',
               }
             });
+            rescheduled.push(created.id);
           }
         }
       }
 
-      return tx.course.update({
+      const saved = await tx.course.update({
         where: { id },
         data: {
           title, instructor, instructorId: effectiveInstructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
@@ -1651,11 +1662,28 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
         },
         include: { schedules: true }
       });
+
+      // Kiểm sau khi ghi hết để hai lớp đổi giờ cho nhau không bị chặn oan; lỗi sẽ hoàn tác toàn bộ.
+      const today = scheduleClock.format(new Date()).slice(0, 10);
+      for (const scheduleId of rescheduled) {
+        const current = await tx.schedule.findUniqueOrThrow({ where: { id: scheduleId }, include: timetableInclude });
+        if (current.sessions.length) {
+          await checkPlannedInstructorConflict(tx, current, today);
+          continue;
+        }
+        const conflict = await detectScheduleConflict(tx, {
+          ...current, instructorName: current.instructorName || current.course.instructor,
+          instructorId: current.course.instructorId,
+        }, scheduleId);
+        if (conflict) throw new AcademicHttpError(409, 'Trùng lịch giảng viên với lớp học phần khác.', { conflict });
+      }
+      return saved;
     });
     academicStudentsCache.clear();
     publicCoursesCache.clear();
     res.json({ success: true, course: { ...updated, curriculum: JSON.parse(updated.curriculum) } });
   } catch (err) {
+    if (err instanceof AcademicHttpError) return academicError(res, err);
     res.status(500).json({ error: 'Lỗi cập nhật khóa học' });
   }
 });
@@ -2424,10 +2452,24 @@ app.delete('/api/admin/schedules/:id', authenticateToken, requireAdminOrInstruct
     });
     const affected = courseEnrollments.filter((enr) => parseScheduleIds(enr).includes(id));
 
-    if (affected.length > 0 && !force) {
+    // Điểm danh và bài nộp bị xóa theo lớp (cascade) nên cũng phải xác nhận bắt buộc.
+    const [attendanceCount, submissionCount] = await Promise.all([
+      prisma.sessionAttendance.count({ where: { scheduleId: id } }),
+      prisma.assignmentSubmission.count({ where: { assignment: { scheduleId: id } } }),
+    ]);
+
+    if ((affected.length > 0 || attendanceCount > 0 || submissionCount > 0) && !force) {
+      const records = [
+        attendanceCount ? `${attendanceCount} lượt điểm danh` : '',
+        submissionCount ? `${submissionCount} bài nộp` : '',
+      ].filter(Boolean).join(', ');
       return res.status(409).json({
-        error: `Ca học đang có ${affected.length} học viên đăng ký. Xác nhận xóa bắt buộc để gỡ lịch của các học viên này.`,
+        error: records
+          ? `Ca học đang có ${affected.length ? `${affected.length} học viên đăng ký, ` : ''}${records}. Xác nhận xóa bắt buộc sẽ xóa vĩnh viễn dữ liệu này.`
+          : `Ca học đang có ${affected.length} học viên đăng ký. Xác nhận xóa bắt buộc để gỡ lịch của các học viên này.`,
         enrolledCount: affected.length,
+        attendanceCount,
+        submissionCount,
         requiresForce: true,
       });
     }
@@ -6221,6 +6263,26 @@ const normalizeHttpUrl = (value: unknown): string | null => {
   }
 };
 
+// Tài liệu STUDENT gắn khóa: chỉ admin, giảng viên phụ trách hoặc người đã ghi danh. Tài liệu chung: mọi tài khoản.
+async function documentAccess(locals: { userRole?: string; userId?: string }) {
+  const { userId, userRole } = locals;
+  const courseIds = new Set<string>();
+  if (userId && userRole !== 'ADMIN') {
+    const [enrolled, taught] = await Promise.all([
+      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+      userRole === 'INSTRUCTOR' ? ownedCourseIds(userId) : [],
+    ]);
+    for (const id of [...enrolled.map((row) => row.courseId), ...taught]) courseIds.add(id);
+  }
+  return (doc: { accessLevel: string; courseId: string | null; lesson?: { courseId: string } | null }) => {
+    if (doc.accessLevel !== 'STUDENT') return true;
+    if (!userId) return false;
+    const courseId = doc.courseId || doc.lesson?.courseId;
+    return !courseId || userRole === 'ADMIN' || courseIds.has(courseId);
+  };
+}
+const documentCourseInclude = { lesson: { select: { courseId: true } } };
+
 app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
   try {
     const isLoggedIn = Boolean(res.locals.userId);
@@ -6272,6 +6334,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
 
     const findArgs: any = {
       where,
+      include: documentCourseInclude,
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -6282,8 +6345,9 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
         ])
       : [await (prisma as any).studyDocument.findMany(findArgs), 0];
 
-    const items = docs.map((doc: any) => {
-        const locked = doc.accessLevel === 'STUDENT' && !isLoggedIn;
+    const canRead = await documentAccess(res.locals);
+    const items = docs.map(({ lesson, ...doc }: any) => {
+        const locked = !canRead({ ...doc, lesson });
         return {
           ...doc,
           locked,
@@ -6481,10 +6545,12 @@ app.delete('/api/documents/:id', authenticateToken, requireAdminOrInstructor, as
 app.post('/api/documents/:id/download', optionalAuthenticateToken, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const doc = await (prisma as any).studyDocument.findUnique({ where: { id } });
+    const doc = await prisma.studyDocument.findUnique({ where: { id }, include: documentCourseInclude });
     if (!doc) return res.status(404).json({ error: 'Không tìm thấy tài liệu.' });
-    if (doc.accessLevel === 'STUDENT' && !res.locals.userId) {
-      return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản học viên để mở tài liệu này.' });
+    if (!(await documentAccess(res.locals))(doc)) {
+      return res.locals.userId
+        ? res.status(403).json({ error: 'Tài liệu này chỉ dành cho học viên đã ghi danh khóa học.' })
+        : res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản học viên để mở tài liệu này.' });
     }
 
     const updated = await (prisma as any).studyDocument.update({
