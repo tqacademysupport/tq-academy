@@ -63,6 +63,7 @@ export default function CourseDetailPage() {
   const course = current?.course
   const related = courses.filter((c) => c.id !== id && publicCourseTitle(c.title)).slice(0, 4)
   const [scheduleId, setScheduleId] = useState('')
+  const [voucherCode, setVoucherCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<{ courseId: string; error: boolean; text: string; code?: string } | null>(null)
   const message = notice?.courseId === id ? notice : null
@@ -75,7 +76,7 @@ export default function CourseDetailPage() {
   const placeOrder = async () => {
     setSubmitting(true)
     setNotice(null)
-    const result = await createCourseOrder({ courseId: id, scheduleId: selectedClass })
+    const result = await createCourseOrder({ courseId: id, scheduleId: selectedClass, voucherCode })
     if (result.ok) {
       setNotice({ courseId: id, error: false, text: ORDER_SENT_MESSAGE, code: 'ORDER_PENDING' })
       cart.remove(id)
@@ -166,15 +167,28 @@ export default function CourseDetailPage() {
                     </label>
                   )}
                   {user ? (
-                    <button type="button" className="tqs-btn" disabled={submitting} onClick={placeOrder}>
-                      {submitting ? 'Đang gửi đơn…' : 'Đặt mua khóa học'}
-                    </button>
+                    <>
+                      <label className="tqs-label">
+                        Mã giảm giá (nếu có)
+                        <input
+                          type="text"
+                          className="tqs-field"
+                          value={voucherCode}
+                          onChange={(e) => setVoucherCode(e.target.value)}
+                          disabled={submitting}
+                          placeholder="Ví dụ: TQ20OFF"
+                        />
+                      </label>
+                      <button type="button" className="tqs-btn" disabled={submitting} onClick={placeOrder}>
+                        {submitting ? 'Đang gửi đơn…' : 'Đặt mua khóa học'}
+                      </button>
+                    </>
                   ) : (
                     <Link href={`/login?redirect=${encodeURIComponent(`/academy/${encodeURIComponent(id)}`)}`} className="tqs-btn">
                       Đặt mua khóa học
                     </Link>
                   )}
-                  <p className="tqs-muted">Quản trị viên duyệt đơn rồi cấp quyền học cho bạn.</p>
+                  <p className="tqs-muted">Sau khi tạo đơn, bạn có thể quét QR thanh toán tự động (SePay/payOS) hoặc chờ quản trị viên duyệt cấp quyền.</p>
                   {cart.ids.includes(course.id) ? (
                     <Link href="/cart" className="tqs-btn secondary">Đã có trong giỏ · Xem giỏ</Link>
                   ) : (
