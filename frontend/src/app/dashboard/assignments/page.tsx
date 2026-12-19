@@ -215,7 +215,7 @@ function StudentAssignmentsContent() {
       <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            <h1 className="academy-page-title text-on-surface">
               Bài tập của tôi
             </h1>
             {displayStudentCode && (

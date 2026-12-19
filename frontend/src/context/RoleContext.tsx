@@ -12,7 +12,6 @@ interface UserData {
   email: string
   role: UserRole
   phone?: string
-  studentCode?: string | null
   isTwoFactorEnabled?: boolean
   isEmailVerified?: boolean
   createdAt: string

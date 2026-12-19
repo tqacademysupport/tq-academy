@@ -98,7 +98,7 @@ export default function StudentGradesPage() {
     <div className="space-y-6 min-w-0">
       <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+          <h1 className="academy-page-title text-on-surface">
             Điểm số &amp; Nhận xét
           </h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">

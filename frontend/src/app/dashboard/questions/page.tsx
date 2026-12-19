@@ -131,7 +131,7 @@ export default function QuestionsPage() {
     <div className="space-y-6 min-w-0">
       <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Hỏi đáp học tập</h1>
+          <h1 className="academy-page-title text-on-surface">Hỏi đáp học tập</h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-0.5">
             Trao đổi bài học và giải đáp thắc mắc trực tiếp với giảng viên theo từng khóa học.
           </p>

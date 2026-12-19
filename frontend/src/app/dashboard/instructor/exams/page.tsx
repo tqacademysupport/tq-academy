@@ -133,7 +133,7 @@ export default function InstructorExamsPage() {
   return (
     <div className="space-y-6 min-w-0">
       <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Quản lý Đề thi &amp; Câu hỏi trắc nghiệm</h1>
+        <h1 className="academy-page-title text-on-surface">Quản lý Đề thi &amp; Câu hỏi trắc nghiệm</h1>
         <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
           Tạo bài kiểm tra đếm giờ và ngân hàng câu hỏi chấm tự động cho các khóa học bạn phụ trách.
         </p>
