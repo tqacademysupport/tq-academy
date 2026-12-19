@@ -186,6 +186,29 @@ try {
   await call('PUT', coursePath, owner, { ...update, schedules: [{ id: taughtClass.id }] });
   pass('quyền theo lớp: giảng viên lớp và giảng viên khóa không đọc/sửa lớp của nhau');
 
+  // ---------- chấm bài ----------
+  const task = (await call('POST', `/api/admin/schedules/${taughtClass.id}/assignments`, teacher,
+    { title: 'Bài 1', dueAt: '2099-01-01T10:00' }, 201)).assignment;
+  const gradePath = `/api/admin/assignments/${task.id}/submissions/${student.id}`;
+  const submitPath = `/api/academic/assignments/${task.id}/submit`;
+  await call('PUT', gradePath, teacher, { grade: 8 }, 404);
+  await call('POST', submitPath, student, { contentText: 'bài làm' });
+  for (const grade of [undefined, '', 'A', -1, 10.5, '8.555', null]) await call('PUT', gradePath, teacher, { grade }, 400);
+  await call('PUT', gradePath, teacher, { grade: 8, feedback: 5 }, 400);
+  await call('PUT', gradePath, student, { grade: 10 }, 403);
+  await call('PUT', gradePath, owner, { grade: 10 }, 403);
+  const graded = (await call('PUT', gradePath, teacher, { grade: '8,5', feedback: ' Tốt ' })).submission;
+  assert.deepEqual([graded.grade, graded.feedback, graded.status], ['8.5', 'Tốt', 'GRADED']);
+  assert.equal((await call('PUT', gradePath, admin, { grade: 10 })).submission.feedback, 'Tốt');
+  await call('PUT', gradePath, admin, { grade: 10 });
+  await call('POST', submitPath, student, { contentText: 'nộp lại' }, 409);
+  const mine = await call('GET', `/api/academic/assignments/${task.id}`, student);
+  assert.deepEqual([mine.submission.grade, mine.submission.contentText, mine.canSubmit], ['10', 'bài làm', false]);
+  const sheet = await call('GET', `/api/admin/assignments/${task.id}/submissions`, teacher);
+  assert.deepEqual([sheet.summary.submitted, sheet.submissions[0].grade], [1, '10']);
+  assert.equal(await db.userNotification.count({ where: { userId: student.id, notification: { type: 'ASSIGNMENT_GRADED' } } }), 2);
+  pass('chấm bài: thang 10, đúng quyền lớp, khóa nộp lại sau khi chấm, báo học viên');
+
   // ---------- tự đăng ký, link họp, xin vắng ----------
   await call('POST', `/api/courses/${other.id}/enroll`, teacher, {}, 403);
   await call('POST', '/api/enrollments/request', teacher, { courseId: other.id }, 403);

@@ -4706,6 +4706,42 @@ app.get('/api/admin/assignments/:id/submissions', authenticateToken, requireAdmi
   }
 });
 
+// Thang điểm 10, tối đa 2 chữ số thập phân; chấp nhận dấu phẩy ("8,5").
+function parseGrade(value: unknown) {
+  const text = typeof value === 'number' ? String(value) : academicText(value).replace(',', '.');
+  if (!/^(?:\d|10)(?:\.\d{1,2})?$/.test(text) || Number(text) > 10) {
+    throw new AcademicHttpError(400, 'Điểm phải là số từ 0 đến 10, tối đa 2 chữ số thập phân.');
+  }
+  return String(Number(text));
+}
+
+app.put('/api/admin/assignments/:id/submissions/:userId', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const grade = parseGrade(req.body?.grade);
+    const rawFeedback = req.body?.feedback;
+    if (rawFeedback !== undefined && (typeof rawFeedback !== 'string' || rawFeedback.length > 5000)) {
+      throw new AcademicHttpError(400, 'Nhận xét phải là văn bản tối đa 5000 ký tự.');
+    }
+    const submission = await scheduleTransaction(async (tx) => {
+      const assignment = await getManagedAssignment(tx, String(req.params.id), res.locals);
+      const where = { assignmentId_userId: { assignmentId: assignment.id, userId: String(req.params.userId) } };
+      const current = await tx.assignmentSubmission.findUnique({ where });
+      if (!current) throw new AcademicHttpError(404, 'Học viên chưa nộp bài này.');
+      const feedback = rawFeedback === undefined ? current.feedback : rawFeedback.trim();
+      const updated = await tx.assignmentSubmission.update({ where, data: { grade, feedback, status: 'GRADED' } });
+      if (grade !== current.grade || feedback !== current.feedback) {
+        await createScheduleNotification(tx, [{ id: current.userId } as ScheduleRecipient], 'ASSIGNMENT_GRADED',
+          'Bài tập đã được chấm', 'Bài "' + assignment.title + '": ' + grade + '/10.');
+      }
+      return updated;
+    });
+    notificationsCache.clear();
+    res.json({ success: true, submission });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
 async function findStudentAssignments(
   tx: Prisma.TransactionClient, userId: string,
   enrollments: Pick<Prisma.EnrollmentGetPayload<{}>, 'courseId' | 'registeredScheduleId' | 'registeredScheduleIds'>[],
@@ -4772,7 +4808,7 @@ app.get('/api/academic/assignments/:id', authenticateToken, async (req, res) => 
   try {
     const { assignment, submission, active } = await scheduleTransaction((tx) =>
       getStudentAssignment(tx, String(req.params.id), res.locals.userId));
-    res.json({ assignment: assignmentForStudent(assignment, submission), submission, canSubmit: active });
+    res.json({ assignment: assignmentForStudent(assignment, submission), submission, canSubmit: active && submission?.status !== 'GRADED' });
   } catch (error) {
     academicError(res, error);
   }
@@ -4790,6 +4826,10 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, 
       if (!url.ok || (!contentText && !url.value)) {
         throw new AcademicHttpError(400, 'Vui lòng nhập nội dung hoặc link nộp bài HTTP hoặc HTTPS.');
       }
+      const previous = await tx.assignmentSubmission.findUnique({
+        where: { assignmentId_userId: { assignmentId: id, userId } }, select: { status: true },
+      });
+      if (previous?.status === 'GRADED') throw new AcademicHttpError(409, 'Bài đã được chấm nên không thể nộp lại.');
       const submittedAt = new Date();
       const late = submittedAt > assignment.dueAt;
       if (late && !assignment.allowLate) throw new AcademicHttpError(409, 'Bài tập đã hết hạn và không nhận bài nộp muộn.');
@@ -4797,7 +4837,7 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, 
       return tx.assignmentSubmission.upsert({
         where: { assignmentId_userId: { assignmentId: id, userId } },
         create: { ...data, assignmentId: id, userId, scheduleId: assignment.scheduleId },
-        update: { ...data, grade: '', feedback: '' },
+        update: data,
       });
     }, true);
     res.json({ success: true, submission });
