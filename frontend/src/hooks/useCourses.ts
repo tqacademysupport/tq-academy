@@ -51,6 +51,8 @@ export interface Course {
   instructor: string;
   instructorId?: string;
   type: 'single' | 'combo';
+  deliveryMode?: 'SELF_PACED' | 'LIVE_COHORT' | 'HYBRID';
+  categoryId?: string | null;
   tag: string;
   tagColor: string;
   importPrice?: number;

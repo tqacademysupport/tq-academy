@@ -195,6 +195,7 @@ export default function AdminCoursesPage() {
         instructor: role === 'INSTRUCTOR' ? user?.name || '' : currentCourse.instructor || '',
         instructorId: role === 'INSTRUCTOR' ? user?.id : currentCourse.instructorId,
         type: currentCourse.type || 'single',
+        deliveryMode: currentCourse.deliveryMode || 'LIVE_COHORT',
         tag: currentCourse.tag || 'Mới',
         tagColor: currentCourse.tagColor || 'bg-primary-container/30 text-primary',
         importPrice: Number(currentCourse.importPrice) || 0,
@@ -524,6 +525,19 @@ export default function AdminCoursesPage() {
                     >
                       <option value="single">Khóa lẻ</option>
                       <option value="combo">Combo</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-sm text-on-surface-variant font-medium">Hình thức học</label>
+                    <select
+                      className="input-glass w-full px-4 py-2 bg-background/50 border border-on-surface-variant/20 rounded-lg text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                      value={currentCourse.deliveryMode || 'LIVE_COHORT'}
+                      onChange={(e) => setCurrentCourse({ ...currentCourse, deliveryMode: e.target.value as 'SELF_PACED' | 'LIVE_COHORT' | 'HYBRID' })}
+                    >
+                      <option value="LIVE_COHORT">Lớp trực tuyến theo lịch</option>
+                      <option value="SELF_PACED">Video tự học</option>
+                      <option value="HYBRID">Kết hợp video & lớp trực tuyến</option>
                     </select>
                   </div>
 
