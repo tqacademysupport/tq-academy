@@ -2903,6 +2903,148 @@ app.delete('/api/admin/chapters/:id', authenticateToken, requireAdminOrInstructo
   }
 });
 
+// --- PHASE 08: ASSIGNMENTS, SUBMISSIONS, GRADING & COURSE REVIEWS ---
+app.get('/api/courses/:courseId/assignments', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const userId = res.locals.userId as string;
+    const role = res.locals.userRole as string;
+    const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR';
+    if (!isStaff) {
+      const enrolled = await prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId, userId } },
+        select: { id: true },
+      });
+      if (!enrolled) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này' });
+    }
+    const assignments = await prisma.assignment.findMany({
+      where: { courseId, ...(isStaff ? {} : { status: 'PUBLISHED' }) },
+      orderBy: [{ dueAt: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        submissions: isStaff ? true : { where: { studentId: userId } },
+      },
+    });
+    res.json(assignments);
+  } catch (err) {
+    res.status(500).json({ error: 'Không thể tải danh sách bài tập' });
+  }
+});
+
+app.post('/api/admin/courses/:courseId/assignments', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const title = String(req.body?.title || '').trim();
+    if (!title) return res.status(400).json({ error: 'Thiếu tiêu đề bài tập' });
+    const assignment = await prisma.assignment.create({
+      data: {
+        courseId,
+        classId: typeof req.body?.classId === 'string' && req.body.classId.trim() ? req.body.classId.trim() : null,
+        title,
+        description: typeof req.body?.description === 'string' ? req.body.description.trim() : null,
+        attachmentUrl: typeof req.body?.attachmentUrl === 'string' ? req.body.attachmentUrl.trim() : null,
+        dueAt: req.body?.dueAt ? new Date(req.body.dueAt) : null,
+        maxScore: Number.isFinite(Number(req.body?.maxScore)) && Number(req.body.maxScore) > 0 ? Number(req.body.maxScore) : 10,
+        status: req.body?.status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED',
+        createdById: res.locals.userId,
+      },
+    });
+    res.status(201).json({ success: true, assignment });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi tạo bài tập' });
+  }
+});
+
+app.post('/api/assignments/:id/submissions', authenticateToken, async (req, res) => {
+  try {
+    const assignmentId = String(req.params.id);
+    const studentId = res.locals.userId as string;
+    const assignment = await prisma.assignment.findUnique({ where: { id: assignmentId } });
+    if (!assignment) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
+
+    const enrolled = await prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId: assignment.courseId, userId: studentId } },
+      select: { id: true },
+    });
+    if (!enrolled) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này' });
+
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : null;
+    const fileUrl = typeof req.body?.fileUrl === 'string' ? req.body.fileUrl.trim() : null;
+    if (!content && !fileUrl) return res.status(400).json({ error: 'Vui lòng nhập nội dung hoặc đính kèm tệp bài nộp' });
+
+    const submission = await prisma.submission.upsert({
+      where: { assignmentId_studentId: { assignmentId, studentId } },
+      create: { assignmentId, studentId, content, fileUrl, status: 'SUBMITTED' },
+      update: { content, fileUrl, status: 'SUBMITTED', submittedAt: new Date() },
+    });
+    res.status(201).json({ success: true, submission });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi nộp bài tập' });
+  }
+});
+
+app.put('/api/admin/submissions/:id/grade', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const score = Number(req.body?.score);
+    if (!Number.isFinite(score) || score < 0) return res.status(400).json({ error: 'Điểm số không hợp lệ' });
+    const submission = await prisma.submission.update({
+      where: { id },
+      data: {
+        score,
+        feedback: typeof req.body?.feedback === 'string' ? req.body.feedback.trim() : null,
+        status: 'GRADED',
+        gradedById: res.locals.userId,
+        gradedAt: new Date(),
+      },
+    });
+    res.json({ success: true, submission });
+  } catch (err: any) {
+    if (err?.code === 'P2025') return res.status(404).json({ error: 'Không tìm thấy bài nộp' });
+    res.status(500).json({ error: 'Lỗi chấm điểm bài nộp' });
+  }
+});
+
+app.get('/api/courses/:courseId/reviews', async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const reviews = await prisma.courseReview.findMany({
+      where: { courseId, isVisible: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const avgRating = reviews.length
+      ? Number((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1))
+      : 0;
+    res.json({ reviews, total: reviews.length, avgRating });
+  } catch (err) {
+    res.status(500).json({ error: 'Không thể tải đánh giá khóa học' });
+  }
+});
+
+app.post('/api/courses/:courseId/reviews', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const userId = res.locals.userId as string;
+    const rating = Number(req.body?.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Đánh giá phải từ 1 đến 5 sao' });
+    }
+    const enrolled = await prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId, userId } },
+      select: { id: true },
+    });
+    if (!enrolled) return res.status(403).json({ error: 'Chỉ học viên đã ghi danh mới có thể đánh giá khóa học' });
+
+    const review = await prisma.courseReview.upsert({
+      where: { courseId_userId: { courseId, userId } },
+      create: { courseId, userId, rating, comment: typeof req.body?.comment === 'string' ? req.body.comment.trim() : null },
+      update: { rating, comment: typeof req.body?.comment === 'string' ? req.body.comment.trim() : null },
+    });
+    res.status(201).json({ success: true, review });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi gửi đánh giá khóa học' });
+  }
+});
+
 app.delete('/api/admin/courses/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     await prisma.course.delete({ where: { id: String(req.params.id) } });
