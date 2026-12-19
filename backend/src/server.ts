@@ -2612,13 +2612,17 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
   }
 });
 
+const COURSE_DELIVERY_MODES = new Set(['SELF_PACED', 'LIVE_COHORT', 'HYBRID']);
+
 app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
-    const { title, instructor, instructorId: bodyInstructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules } = req.body;
+    const { title, instructor, instructorId: bodyInstructorId, type, deliveryMode, categoryId, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules } = req.body;
     const instructorId = res.locals.userRole === 'INSTRUCTOR' ? res.locals.userId : bodyInstructorId;
+    const normalizedDeliveryMode = typeof deliveryMode === 'string' && COURSE_DELIVERY_MODES.has(deliveryMode) ? deliveryMode : 'LIVE_COHORT';
+    const normalizedCategoryId = typeof categoryId === 'string' && categoryId.trim() ? categoryId.trim() : null;
     const newCourse = await prisma.course.create({
       data: {
-        title, instructor, instructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
+        title, instructor, instructorId, type, deliveryMode: normalizedDeliveryMode, categoryId: normalizedCategoryId, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
         status, thumbnail, videoDemo, description, 
         curriculum: JSON.stringify(curriculum || []),
         schedules: {
@@ -2627,7 +2631,7 @@ app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, asyn
           }))
         }
       },
-      include: { schedules: true }
+      include: { schedules: true, category: true }
     });
     academicStudentsCache.clear();
     publicCoursesCache.clear();
@@ -2640,7 +2644,7 @@ app.post('/api/admin/courses', authenticateToken, requireAdminOrInstructor, asyn
 app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const { title, instructor, instructorId, type, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules, students, lessons, rating } = req.body;
+    const { title, instructor, instructorId, type, deliveryMode, categoryId, tag, tagColor, originalPrice, salePrice, status, thumbnail, videoDemo, description, curriculum, schedules, students, lessons, rating } = req.body;
     
     const course = await prisma.course.findUnique({ where: { id } });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học' });
@@ -2712,13 +2716,16 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
         }
       }
 
+      const normalizedDeliveryMode = typeof deliveryMode === 'string' && COURSE_DELIVERY_MODES.has(deliveryMode) ? deliveryMode : course.deliveryMode;
+      const normalizedCategoryId = categoryId === undefined ? course.categoryId : (typeof categoryId === 'string' && categoryId.trim() ? categoryId.trim() : null);
+
       return tx.course.update({
         where: { id },
         data: {
-          title, instructor, instructorId: effectiveInstructorId, type, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
+          title, instructor, instructorId: effectiveInstructorId, type, deliveryMode: normalizedDeliveryMode, categoryId: normalizedCategoryId, tag, tagColor, originalPrice: Number(originalPrice), salePrice: Number(salePrice),
           status, thumbnail, videoDemo, description, students: students ? String(students) : "0", lessons: Number(lessons) || 0, rating: Number(rating) || 5.0, curriculum: JSON.stringify(curriculum || []),
         },
-        include: { schedules: true }
+        include: { schedules: true, category: true }
       });
     });
     academicStudentsCache.clear();
@@ -2726,6 +2733,173 @@ app.put('/api/admin/courses/:id', authenticateToken, requireAdminOrInstructor, a
     res.json({ success: true, course: { ...updated, curriculum: JSON.parse(updated.curriculum) } });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi cập nhật khóa học' });
+  }
+});
+
+// --- PHASE 02: COURSE CATEGORIES & CHAPTERS ---
+app.get('/api/categories', async (_req, res) => {
+  try {
+    const categories = await prisma.courseCategory.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    res.json(categories);
+  } catch (err) {
+    res.status(500).json({ error: 'Không thể tải danh mục khóa học' });
+  }
+});
+
+app.get('/api/admin/categories', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    const categories = await prisma.courseCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      include: { _count: { select: { courses: true } } },
+    });
+    res.json(categories);
+  } catch (err) {
+    res.status(500).json({ error: 'Không thể tải danh mục khóa học' });
+  }
+});
+
+app.post('/api/admin/categories', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const slug = String(req.body?.slug || '').trim().toLowerCase();
+    if (!name || !slug) return res.status(400).json({ error: 'Thiếu tên hoặc slug danh mục' });
+    const category = await prisma.courseCategory.create({
+      data: {
+        name,
+        slug,
+        description: typeof req.body?.description === 'string' ? req.body.description.trim() : null,
+        sortOrder: Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 0,
+        isActive: req.body?.isActive !== false,
+      },
+    });
+    publicCoursesCache.clear();
+    res.status(201).json({ success: true, category });
+  } catch (err: any) {
+    if (err?.code === 'P2002') return res.status(409).json({ error: 'Slug danh mục đã tồn tại' });
+    res.status(500).json({ error: 'Lỗi tạo danh mục khóa học' });
+  }
+});
+
+app.put('/api/admin/categories/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const data: any = {};
+    if (typeof req.body?.name === 'string' && req.body.name.trim()) data.name = req.body.name.trim();
+    if (typeof req.body?.slug === 'string' && req.body.slug.trim()) data.slug = req.body.slug.trim().toLowerCase();
+    if (req.body?.description !== undefined) data.description = typeof req.body.description === 'string' ? req.body.description.trim() : null;
+    if (req.body?.sortOrder !== undefined && Number.isFinite(Number(req.body.sortOrder))) data.sortOrder = Number(req.body.sortOrder);
+    if (typeof req.body?.isActive === 'boolean') data.isActive = req.body.isActive;
+    const category = await prisma.courseCategory.update({ where: { id }, data });
+    publicCoursesCache.clear();
+    res.json({ success: true, category });
+  } catch (err: any) {
+    if (err?.code === 'P2025') return res.status(404).json({ error: 'Không tìm thấy danh mục' });
+    if (err?.code === 'P2002') return res.status(409).json({ error: 'Slug danh mục đã tồn tại' });
+    res.status(500).json({ error: 'Lỗi cập nhật danh mục' });
+  }
+});
+
+app.delete('/api/admin/categories/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    await prisma.courseCategory.delete({ where: { id: String(req.params.id) } });
+    publicCoursesCache.clear();
+    res.json({ success: true });
+  } catch (err: any) {
+    if (err?.code === 'P2025') return res.status(404).json({ error: 'Không tìm thấy danh mục' });
+    res.status(500).json({ error: 'Lỗi xóa danh mục' });
+  }
+});
+
+app.get('/api/courses/:courseId/chapters', async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const chapters = await prisma.courseChapter.findMany({
+      where: { courseId },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: {
+        lessons: {
+          orderBy: { orderNo: 'asc' },
+          select: { id: true, title: true, summary: true, orderNo: true, durationMinutes: true, isPreview: true, videoUrl: true, status: true },
+        },
+      },
+    });
+    const safeChapters = chapters.map((ch) => ({
+      ...ch,
+      lessons: ch.lessons.map((l) => ({
+        ...l,
+        videoUrl: l.isPreview ? l.videoUrl : null,
+      })),
+    }));
+    res.json(safeChapters);
+  } catch (err) {
+    res.status(500).json({ error: 'Không thể tải danh sách chương học' });
+  }
+});
+
+app.post('/api/admin/courses/:courseId/chapters', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const title = String(req.body?.title || '').trim();
+    if (!title) return res.status(400).json({ error: 'Thiếu tiêu đề chương' });
+    const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true, instructorId: true } });
+    if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học' });
+    if (res.locals.userRole === 'INSTRUCTOR' && course.instructorId !== res.locals.userId) {
+      return res.status(403).json({ error: 'Không có quyền chỉnh sửa khóa học này' });
+    }
+    const chapter = await prisma.courseChapter.create({
+      data: {
+        courseId,
+        title,
+        description: typeof req.body?.description === 'string' ? req.body.description.trim() : null,
+        sortOrder: Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 0,
+      },
+    });
+    res.status(201).json({ success: true, chapter });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi tạo chương học' });
+  }
+});
+
+app.put('/api/admin/chapters/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.courseChapter.findUnique({
+      where: { id },
+      include: { course: { select: { instructorId: true } } },
+    });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy chương học' });
+    if (res.locals.userRole === 'INSTRUCTOR' && existing.course.instructorId !== res.locals.userId) {
+      return res.status(403).json({ error: 'Không có quyền chỉnh sửa chương này' });
+    }
+    const data: any = {};
+    if (typeof req.body?.title === 'string' && req.body.title.trim()) data.title = req.body.title.trim();
+    if (req.body?.description !== undefined) data.description = typeof req.body.description === 'string' ? req.body.description.trim() : null;
+    if (req.body?.sortOrder !== undefined && Number.isFinite(Number(req.body.sortOrder))) data.sortOrder = Number(req.body.sortOrder);
+    const chapter = await prisma.courseChapter.update({ where: { id }, data });
+    res.json({ success: true, chapter });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi cập nhật chương học' });
+  }
+});
+
+app.delete('/api/admin/chapters/:id', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.courseChapter.findUnique({
+      where: { id },
+      include: { course: { select: { instructorId: true } } },
+    });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy chương học' });
+    if (res.locals.userRole === 'INSTRUCTOR' && existing.course.instructorId !== res.locals.userId) {
+      return res.status(403).json({ error: 'Không có quyền xóa chương này' });
+    }
+    await prisma.courseChapter.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi xóa chương học' });
   }
 });
 
