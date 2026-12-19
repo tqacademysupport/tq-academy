@@ -13,7 +13,7 @@ import { io as connect, type Socket } from 'socket.io-client';
 // Chạy từ backend/: npm run test:p01b  (TQ_SCHEDULE_TEST_SOURCE=<đường dẫn dev.db nguồn, chỉ đọc>)
 const backend = fileURLToPath(new URL('../', import.meta.url));
 const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'dev.db');
-const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103500_academic_portal_v2', '20261210110000_session_completion']
+const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103500_academic_portal_v2', '20261210110000_session_completion', '20261219120000_class_teacher_delivery_mode']
   .map((name) => join(backend, 'prisma', 'migrations', name, 'migration.sql'));
 const directory = await mkdtemp(join(tmpdir(), 'tq-p01b-'));
 const database = join(directory, 'p01b.db');
@@ -31,8 +31,9 @@ try {
     'target = sqlite3.connect(sys.argv[2])',
     'source.backup(target)',
     'has = lambda name: target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone()',
-    'for marker, script in zip(("SessionAttendance", "ClassSession", "SessionCompletion"), sys.argv[3:]):',
+    'for marker, script in zip(("SessionAttendance", "ClassSession", "SessionCompletion"), sys.argv[3:6]):',
     '    if not has(marker): target.executescript(pathlib.Path(script).read_text(encoding="utf-8-sig"))',
+    'if not any(c[1] == "teacherId" for c in target.execute("PRAGMA table_info(Schedule)")): target.executescript(pathlib.Path(sys.argv[6]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
   ].join('\n'), resolve(source), database, ...migrations], { stdio: 'inherit' });
 
@@ -174,9 +175,12 @@ try {
   await call('/api/academic/assign-student', admin, { userId: placed.id, courseId: paid.id, notifyEmail: false });
   assert(await enrolled(paid.id, placed.id));
   const taught = await course(500_000, instructor.id);
+  const blocked = await call('/api/academic/assign-student', instructor, { userId: placed.id, courseId: taught.id, notifyEmail: false }, 403);
+  assert.equal(blocked.code, 'ADMIN_APPROVAL_REQUIRED');
+  await call('/api/academic/assign-student', admin, { userId: placed.id, courseId: taught.id, notifyEmail: false });
   await call('/api/academic/assign-student', instructor, { userId: placed.id, courseId: taught.id, notifyEmail: false });
   await call('/api/academic/assign-student', instructor, { userId: placed.id, courseId: free.id, notifyEmail: false }, 403);
-  pass('L2 admin/giảng viên xếp tay vẫn chạy, giảng viên khác khóa bị từ chối');
+  pass('L2 chỉ admin cấp ghi danh mới, giảng viên xếp lớp học viên đã ghi danh, giảng viên khác khóa bị từ chối');
 
   // ---------- L3 ----------
   const registered = await call('/api/auth/register', null, { name: 'p01b new', email: 'p01b-new@example.test', password: 'p01b-password' });

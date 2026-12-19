@@ -195,7 +195,17 @@ try {
   // ---------- lớp đầy, đã được cấp tay, đổi vai trò ----------
   const tiny = await klass(free.id, 1);
   const waiting = (await call('POST', '/api/course-orders', other, { courseId: free.id, scheduleId: tiny.id }, 201)).order;
+  assert.equal((await call('POST', '/api/academic/assign-student', instructor, { userId: third.id, courseId: free.id, scheduleIds: [tiny.id], notifyEmail: false }, 403)).code, 'ADMIN_APPROVAL_REQUIRED');
+  assert.equal(await enrollmentOf(free.id, third.id), null);
+  const bulk = await call('POST', `/api/admin/schedules/${tiny.id}/assign-students`, instructor, { userIds: [third.id], notifyEmail: false });
+  assert.equal(bulk.assignedCount, 0);
+  assert.equal(bulk.skipped[0].code, 'NOT_ENROLLED');
+  assert.equal(await enrollmentOf(free.id, third.id), null);
   await call('POST', '/api/academic/assign-student', admin, { userId: third.id, courseId: free.id, scheduleIds: [tiny.id], notifyEmail: false });
+  const transfer = await klass(free.id, 5);
+  await call('POST', '/api/academic/assign-student', instructor, { userId: third.id, courseId: free.id, scheduleIds: [transfer.id], notifyEmail: false });
+  assert.equal((await enrollmentOf(free.id, third.id))?.registeredScheduleId, transfer.id);
+  await call('POST', '/api/academic/assign-student', instructor, { userId: third.id, courseId: free.id, scheduleIds: [tiny.id], notifyEmail: false });
   assert.equal((await call('POST', `/api/admin/course-orders/${waiting.id}/approve`, admin, {}, 409)).code, 'CLASS_FULL');
   assert.equal((await db.order.findUniqueOrThrow({ where: { id: waiting.id } })).status, 'pending');
   assert.equal(await enrollmentOf(free.id, other.id), null);

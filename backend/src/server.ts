@@ -7695,7 +7695,13 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       const current = await prisma.enrollment.findUnique({
         where: { courseId_userId: { courseId: course.id, userId: student.id } },
       });
-      if (current ? !scope.sees(current) : !scope.owned.has(course.id)) return res.status(403).json(forbidden);
+      if (!current) {
+        return res.status(403).json({
+          code: 'ADMIN_APPROVAL_REQUIRED',
+          error: 'Chỉ quản trị viên được cấp quyền học viên mới vào khóa học.',
+        });
+      }
+      if (!scope.sees(current)) return res.status(403).json(forbidden);
       // Lớp của giảng viên khác: không được thêm, và phần học viên đã có thì giữ nguyên.
       const kept = current ? parseScheduleIds(current).filter((id) => scope.foreign.has(id)) : [];
       if (cleanScheduleIds.some((id) => scope.foreign.has(id) && !kept.includes(id))) return res.status(403).json(forbidden);
@@ -7712,6 +7718,15 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       const existing = await tx.enrollment.findUnique({
         where: { courseId_userId: { courseId: course.id, userId: student.id } },
       });
+      if (!existing && res.locals.userRole !== 'ADMIN') {
+        return {
+          status: 403,
+          body: {
+            code: 'ADMIN_APPROVAL_REQUIRED',
+            error: 'Chỉ quản trị viên được cấp quyền học viên mới vào khóa học.',
+          },
+        };
+      }
       if (!existing && !isEnrollmentStudentRole(student.role)) {
         return { status: 403, body: { error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' } };
       }
