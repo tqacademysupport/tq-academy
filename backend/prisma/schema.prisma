@@ -1487,3 +1487,23 @@ model AuthHandoffCode {
   @@index([userId, createdAt])
   @@index([expiresAt])
 }
+
+model CourseCertificate {
+  id             String    @id @default(uuid())
+  code           String    @unique
+  courseId       String
+  userId         String
+  studentName    String
+  courseTitle    String
+  instructorName String    @default("TQ Academy")
+  status         String    @default("ISSUED") // ISSUED | REVOKED
+  issuedById     String?
+  issuedAt       DateTime  @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([courseId, userId])
+  @@index([userId, issuedAt])
+  @@index([courseId, status])
+}
