@@ -60,3 +60,42 @@ export function signPayosPaymentRequest(request: PayosPaymentRequest, checksumKe
 export function payosConfigHandler(_req: Request, res: Response) {
   res.json({ provider: 'payos', enabled: isPayosConfigured() });
 }
+
+export type PayosLinkResult = {
+  checkoutUrl: string;
+  qrCode: string;
+  paymentLinkId: string;
+};
+
+/** Tạo link thanh toán qua API payOS v2/payment-requests. */
+export async function createPayosPaymentLink(
+  request: PayosPaymentRequest,
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<PayosLinkResult> {
+  const clientId = env.PAYOS_CLIENT_ID?.trim() ?? '';
+  const apiKey = env.PAYOS_API_KEY?.trim() ?? '';
+  const checksumKey = env.PAYOS_CHECKSUM_KEY?.trim() ?? '';
+  if (!clientId || !apiKey || !checksumKey) {
+    throw new Error('payOS chưa được cấu hình đầy đủ.');
+  }
+  const signature = signPayosPaymentRequest(request, checksumKey);
+  const res = await fetchImpl('https://api-merchant.payos.vn/v2/payment-requests', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-client-id': clientId,
+      'x-api-key': apiKey,
+    },
+    body: JSON.stringify({ ...request, signature }),
+  });
+  const body = (await res.json().catch(() => null)) as Record<string, any> | null;
+  if (!res.ok || !body || body.code !== '00' || !body.data?.checkoutUrl) {
+    throw new Error(body?.desc || `Không thể tạo link thanh toán payOS (${res.status}).`);
+  }
+  return {
+    checkoutUrl: String(body.data.checkoutUrl),
+    qrCode: String(body.data.qrCode ?? ''),
+    paymentLinkId: String(body.data.paymentLinkId ?? ''),
+  };
+}

@@ -28,7 +28,7 @@ import {
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
-import { isPayosConfigured, payosConfigHandler, verifyPayosSignature } from './payments/payos.js';
+import { createPayosPaymentLink, isPayosConfigured, payosConfigHandler, verifyPayosSignature } from './payments/payos.js';
 
 const otp = new OTP()
 
@@ -7112,6 +7112,49 @@ app.post('/api/course-orders/:id/cancel', authenticateToken, async (req, res) =>
     if (err instanceof AcademicHttpError) return academicError(res, err);
     console.error('POST /api/course-orders/:id/cancel error:', err);
     res.status(500).json({ error: 'Không thể hủy đơn đặt mua.' });
+  }
+});
+
+app.post('/api/course-orders/:id/payos-link', authenticateToken, async (req, res) => {
+  try {
+    if (!isPayosConfigured()) {
+      return res.status(503).json({ error: 'Cổng thanh toán payOS chưa được cấu hình.' });
+    }
+    const id = String(req.params.id);
+    const owned = await prisma.order.findFirst({
+      where: { id, userId: res.locals.userId, platform: COURSE_ORDER_PLATFORM },
+    });
+    if (!owned) return res.status(404).json({ error: 'Không tìm thấy đơn đặt mua.' });
+    if (owned.status !== 'pending') {
+      return res.status(409).json({ error: ORDER_NOT_PENDING.error, code: ORDER_NOT_PENDING.code });
+    }
+    if (owned.totalNum <= 0) {
+      return res.status(400).json({ error: 'Đơn hàng 0đ không cần thanh toán trực tuyến.' });
+    }
+    const data = courseOrderData(owned);
+    let paymentCode = typeof data.paymentCode === 'number' && Number.isSafeInteger(data.paymentCode) ? data.paymentCode : 0;
+    if (!paymentCode) {
+      paymentCode = Number(`${Date.now().toString().slice(-9)}${Math.floor(100 + Math.random() * 900)}`);
+      await prisma.order.update({
+        where: { id: owned.id },
+        data: { customData: JSON.stringify({ ...data, paymentCode }) },
+      });
+    }
+    const origin = getPublicSiteOrigin();
+    const returnUrl = `${origin}/dashboard/my-courses?payos=success&orderId=${encodeURIComponent(owned.id)}`;
+    const cancelUrl = `${origin}/dashboard/my-courses?payos=cancel&orderId=${encodeURIComponent(owned.id)}`;
+    const description = `TQ ${String(paymentCode).slice(-12)}`.slice(0, 25);
+    const link = await createPayosPaymentLink({
+      orderCode: paymentCode,
+      amount: owned.totalNum,
+      description,
+      returnUrl,
+      cancelUrl,
+    });
+    res.json({ success: true, orderId: owned.id, paymentCode, ...link });
+  } catch (err) {
+    console.error('POST /api/course-orders/:id/payos-link error:', err);
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Không thể khởi tạo link thanh toán payOS.' });
   }
 });
 

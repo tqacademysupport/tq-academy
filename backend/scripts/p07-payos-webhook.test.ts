@@ -60,6 +60,9 @@ try {
   const student = await prisma.user.create({
     data: { email: 'student.p07@test.local', name: 'HV P07', password: 'x', role: 'HOC_VIEN' },
   });
+  const other = await prisma.user.create({
+    data: { email: 'other.p07@test.local', name: 'HV Khac', password: 'x', role: 'HOC_VIEN' },
+  });
   const course = await prisma.course.create({
     data: {
       title: 'Khóa P07 PayOS',
@@ -86,6 +89,38 @@ try {
   assert.equal(orderRes.status, 201, JSON.stringify(orderBody));
   const paymentCode: number = orderBody.order.paymentCode;
   assert.ok(Number.isSafeInteger(paymentCode) && paymentCode > 0);
+
+  // 0. Tạo link thanh toán payOS: người khác -> 404, chủ đơn -> 200 trả checkoutUrl
+  const otherToken = jwt.sign({ id: other.id, role: other.role }, jwtSecret, { expiresIn: '1h' });
+  const linkOther = await fetch(baseUrl + `/api/course-orders/${orderBody.order.id}/payos-link`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${otherToken}` },
+  });
+  assert.equal(linkOther.status, 404);
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).startsWith('https://api-merchant.payos.vn/')) {
+      return new Response(JSON.stringify({
+        code: '00',
+        data: { checkoutUrl: 'https://pay.payos.vn/web/mock-checkout', qrCode: 'mock-qr', paymentLinkId: 'pl-123' },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return origFetch(input, init);
+  }) as typeof fetch;
+  try {
+    const linkOk = await origFetch(baseUrl + `/api/course-orders/${orderBody.order.id}/payos-link`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sToken}` },
+    });
+    const linkBody = await linkOk.json() as any;
+    assert.equal(linkOk.status, 200, JSON.stringify(linkBody));
+    assert.equal(linkBody.checkoutUrl, 'https://pay.payos.vn/web/mock-checkout');
+    assert.equal(linkBody.paymentCode, paymentCode);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  process.stdout.write('PASS POST /api/course-orders/:id/payos-link kiểm quyền chủ đơn và tạo link payOS\n');
 
   // 1. Sai chữ ký -> 401
   const badSig = await fetch(baseUrl + '/api/payments/payos/webhook', {
@@ -134,6 +169,14 @@ try {
   assert.equal(ok2.status, 200);
   assert.equal(ok2Body.alreadyProcessed, true);
   process.stdout.write('PASS webhook payOS lặp lại được xử lý idempotent, không cấp quyền trùng\n');
+
+  // 5. Đơn đã completed không cho tạo lại link payOS -> 409
+  const linkAfter = await fetch(baseUrl + `/api/course-orders/${orderBody.order.id}/payos-link`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${sToken}` },
+  });
+  assert.equal(linkAfter.status, 409);
+  process.stdout.write('PASS chặn tạo link payOS cho đơn đã hoàn tất (409)\n');
 } finally {
   if (io) await io.close().catch(() => {});
   if (httpServer?.listening) await new Promise<void>((r) => httpServer!.close(() => r()));
