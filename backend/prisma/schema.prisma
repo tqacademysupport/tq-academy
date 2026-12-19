@@ -151,9 +151,26 @@ model Transaction {
   @@index([type, createdAt])
 }
 
+model CourseCategory {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  orderNo     Int      @default(0)
+  isActive    Boolean  @default(true)
+  courses     Course[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, orderNo])
+}
+
 model Course {
   id             String          @id @default(uuid())
   title          String
+  slug           String?         @unique
+  categoryId     String?
+  category       CourseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   codePrefix     String          @default("")
   instructor     String
   instructorId   String?
@@ -190,6 +207,7 @@ model Course {
 
   @@index([status, createdAt])
   @@index([instructorId, status])
+  @@index([categoryId, status])
 }
 
 model Schedule {
