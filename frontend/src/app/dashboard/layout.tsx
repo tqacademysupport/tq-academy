@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Sidebar from '@/components/layout/Sidebar'
 import DashboardNav from '@/components/layout/DashboardNav'
@@ -16,7 +16,15 @@ export default function DashboardLayout({
 }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
-  const { isLoading, user, logout } = useRole()
+  const { isLoading, user, logout, refreshUser } = useRole()
+  const [checkingAccess, setCheckingAccess] = useState(false)
+
+  useEffect(() => {
+    if (!user || STAFF_ROLES.has(user.role) || user.hasPurchasedCourse) return
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('payos') === 'success') {
+      void refreshUser()
+    }
+  }, [user, refreshUser])
 
   if (isLoading) {
     return (
@@ -51,12 +59,18 @@ export default function DashboardLayout({
               >
                 Khám phá &amp; mua khóa học
               </Link>
-              <Link
-                href="/"
-                className="rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-variant/40"
+              <button
+                type="button"
+                disabled={checkingAccess}
+                onClick={async () => {
+                  setCheckingAccess(true)
+                  await refreshUser()
+                  setCheckingAccess(false)
+                }}
+                className="rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-variant/40 disabled:opacity-50"
               >
-                Về trang chủ
-              </Link>
+                {checkingAccess ? 'Đang kiểm tra…' : 'Kiểm tra lại quyền học'}
+              </button>
             </div>
             <button
               type="button"
