@@ -60,3 +60,78 @@ export function signPayosPaymentRequest(request: PayosPaymentRequest, checksumKe
 export function payosConfigHandler(_req: Request, res: Response) {
   res.json({ provider: 'payos', enabled: isPayosConfigured() });
 }
+
+const PAYOS_API_BASE = 'https://api-merchant.payos.vn/v2/payment-requests';
+
+export type PayosLinkResult = {
+  checkoutUrl: string;
+  qrCode: string | null;
+  paymentLinkId: string | null;
+};
+
+/** Tạo link thanh toán qua API payOS v2. Chỉ gọi khi isPayosConfigured() === true. */
+export async function createPayosPaymentLink(
+  input: PayosPaymentRequest & { buyerName?: string; buyerEmail?: string; items?: { name: string; quantity: number; price: number }[] },
+  env: NodeJS.ProcessEnv = process.env
+): Promise<PayosLinkResult> {
+  if (!isPayosConfigured(env)) throw new Error('PAYOS_NOT_CONFIGURED');
+  const clientId = env.PAYOS_CLIENT_ID!.trim();
+  const apiKey = env.PAYOS_API_KEY!.trim();
+  const checksumKey = env.PAYOS_CHECKSUM_KEY!.trim();
+  const signature = signPayosPaymentRequest(input, checksumKey);
+  const res = await fetch(PAYOS_API_BASE, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-client-id': clientId,
+      'x-api-key': apiKey,
+    },
+    body: JSON.stringify({
+      orderCode: input.orderCode,
+      amount: input.amount,
+      description: input.description.slice(0, 25),
+      buyerName: input.buyerName,
+      buyerEmail: input.buyerEmail,
+      items: input.items,
+      returnUrl: input.returnUrl,
+      cancelUrl: input.cancelUrl,
+      signature,
+    }),
+  });
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok || body?.code !== '00' || !body?.data?.checkoutUrl) {
+    throw new Error(body?.desc || `payOS HTTP ${res.status}`);
+  }
+  return {
+    checkoutUrl: String(body.data.checkoutUrl),
+    qrCode: typeof body.data.qrCode === 'string' ? body.data.qrCode : null,
+    paymentLinkId: typeof body.data.paymentLinkId === 'string' ? body.data.paymentLinkId : null,
+  };
+}
+
+/** Tra cứu trạng thái đơn thanh toán trên payOS để đối soát. */
+export async function getPayosPaymentStatus(
+  orderCode: number,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<{ status: string; amountPaid: number; providerTxnId: string; raw: unknown }> {
+  if (!isPayosConfigured(env)) throw new Error('PAYOS_NOT_CONFIGURED');
+  const res = await fetch(`${PAYOS_API_BASE}/${orderCode}`, {
+    method: 'GET',
+    headers: {
+      'x-client-id': env.PAYOS_CLIENT_ID!.trim(),
+      'x-api-key': env.PAYOS_API_KEY!.trim(),
+    },
+  });
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok || body?.code !== '00' || !body?.data) {
+    throw new Error(body?.desc || `payOS HTTP ${res.status}`);
+  }
+  const firstTx = Array.isArray(body.data.transactions) ? body.data.transactions[0] : null;
+  const providerTxnId = String(firstTx?.reference || body.data.id || `PAYOS-${orderCode}`);
+  return {
+    status: String(body.data.status || ''),
+    amountPaid: Number(body.data.amountPaid ?? 0),
+    providerTxnId,
+    raw: body,
+  };
+}

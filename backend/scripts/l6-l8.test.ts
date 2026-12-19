@@ -12,7 +12,7 @@ import jwt from 'jsonwebtoken';
 // Chạy từ backend/: npm run test:l6l8  (TQ_SCHEDULE_TEST_SOURCE=<đường dẫn dev.db nguồn, chỉ đọc>)
 const backend = fileURLToPath(new URL('../', import.meta.url));
 const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'dev.db');
-const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103500_academic_portal_v2', '20261210110000_session_completion', '20261219120000_class_teacher_delivery_mode', '20261219163000_lessons_class_docs_grading']
+const migrations = ['20261210094500_schedule_dates_and_attendance', '20261210103500_academic_portal_v2', '20261210110000_session_completion', '20261219120000_class_teacher_delivery_mode', '20261219163000_lessons_class_docs_grading', '20261219170000_cart_course_orders_payos']
   .map((name) => join(backend, 'prisma', 'migrations', name, 'migration.sql'));
 const directory = await mkdtemp(join(tmpdir(), 'tq-l6l8-'));
 const database = join(directory, 'l6l8.db');
@@ -34,6 +34,7 @@ try {
     '    if not has(marker): target.executescript(pathlib.Path(script).read_text(encoding="utf-8-sig"))',
     'if not any(c[1] == "teacherId" for c in target.execute("PRAGMA table_info(Schedule)")): target.executescript(pathlib.Path(sys.argv[6]).read_text(encoding="utf-8-sig"))',
     'if not has("Chapter"): target.executescript(pathlib.Path(sys.argv[7]).read_text(encoding="utf-8-sig"))',
+    'if not has("CourseOrder"): target.executescript(pathlib.Path(sys.argv[8]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
   ].join('\n'), resolve(source), database, ...migrations], { stdio: 'inherit' });
 

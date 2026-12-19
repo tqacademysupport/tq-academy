@@ -28,7 +28,13 @@ import {
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
-import { payosConfigHandler } from './payments/payos.js';
+import {
+  createPayosPaymentLink,
+  getPayosPaymentStatus,
+  isPayosConfigured,
+  payosConfigHandler,
+  verifyPayosSignature,
+} from './payments/payos.js';
 
 const otp = new OTP()
 
@@ -420,6 +426,7 @@ const sanitizeObject = (obj: any) => {
   }
 }
 app.use((req, res, next) => {
+  if (req.path === '/api/webhooks/payos') return next()
   if (req.body) sanitizeObject(req.body)
   if (req.query) sanitizeObject(req.query)
   if (req.params) sanitizeObject(req.params)
@@ -7150,6 +7157,637 @@ app.post('/api/admin/course-orders/:id/reject', authenticateToken, requireAdmin,
     if (err instanceof AcademicHttpError) return academicError(res, err);
     console.error('POST /api/admin/course-orders/:id/reject error:', err);
     res.status(500).json({ error: 'Không thể từ chối đơn đặt mua.' });
+  }
+});
+
+// ============================================================================
+// GIỎ HÀNG SERVER, CHECKOUT ĐƠN KHÓA HỌC & THANH TOÁN PAYOS (BƯỚC 3)
+// ============================================================================
+
+const generatePayosOrderCode = () => {
+  // Số nguyên dương <= 2_147_483_647 (tương thích INTEGER 32-bit trên PostgreSQL & payOS).
+  const base = Math.floor(Date.now() / 1000) % 1_000_000;
+  const rand = crypto.randomInt(100, 999);
+  return base * 1000 + rand;
+};
+
+async function nextUniqueOrderCode(tx: Prisma.TransactionClient): Promise<number> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = generatePayosOrderCode();
+    const exists = await tx.courseOrder.findUnique({ where: { orderCode: candidate }, select: { id: true } });
+    if (!exists) return candidate;
+  }
+  return crypto.randomInt(100_000_000, 2_000_000_000);
+}
+
+const checkoutOrderInclude = {
+  items: true,
+  payments: {
+    select: {
+      id: true,
+      provider: true,
+      providerTxnId: true,
+      amountVnd: true,
+      status: true,
+      paidAt: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'desc' as const },
+  },
+} satisfies Prisma.CourseOrderInclude;
+
+app.get('/api/cart', authenticateToken, requireStudentEnrollment, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const [cartRows, enrollments] = await Promise.all([
+      prisma.cartItem.findMany({
+        where: { userId },
+        include: {
+          course: { include: { schedules: true } },
+          schedule: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+    ]);
+    const enrolledIds = new Set(enrollments.map((e) => e.courseId));
+    const items = cartRows
+      .filter((row) => row.course.status === 'active')
+      .map((row) => {
+        const effectivePriceVnd = Math.max(0, Math.round(effectiveCoursePrice(row.course)));
+        const openClassOptions = row.course.deliveryMode === 'SELF_PACED'
+          ? []
+          : row.course.schedules
+              .filter((s) => s.isPublished && activeClassStatus(s.status) && s.status !== 'FULL')
+              .map((s) => ({
+                id: s.id,
+                name: s.name,
+                code: s.code,
+                days: s.days,
+                time: s.time,
+                maxStudents: s.maxStudents,
+                status: s.status,
+              }));
+        return {
+          id: row.id,
+          courseId: row.courseId,
+          courseTitle: row.course.title,
+          thumbnail: row.course.thumbnail,
+          instructor: row.course.instructor,
+          deliveryMode: row.course.deliveryMode,
+          originalPriceVnd: Math.max(0, Math.round(row.course.originalPrice)),
+          effectivePriceVnd,
+          scheduleId: row.scheduleId,
+          scheduleName: row.schedule?.name ?? null,
+          alreadyEnrolled: enrolledIds.has(row.courseId),
+          openSchedules: openClassOptions,
+        };
+      });
+    const subtotalVnd = items
+      .filter((item) => !item.alreadyEnrolled)
+      .reduce((sum, item) => sum + item.effectivePriceVnd, 0);
+    res.json({ items, subtotalVnd, payosEnabled: isPayosConfigured() });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/cart/items', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = academicText(req.body?.courseId);
+    const scheduleId = academicText(req.body?.scheduleId) || null;
+    if (!courseId) return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
+
+    const saved = await scheduleTransaction(async (tx) => {
+      const course = await tx.course.findUnique({ where: { id: courseId }, include: { schedules: true } });
+      if (!course || course.status !== 'active') throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+      if (enrolled) throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
+      if (scheduleId && course.deliveryMode === 'SELF_PACED') {
+        throw new AcademicHttpError(400, 'Khóa học tự học không chọn lớp học phần.', { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+      }
+      if (scheduleId) {
+        const schedule = course.schedules.find((s) => s.id === scheduleId);
+        if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status)) {
+          throw new AcademicHttpError(400, 'Lớp học phần không hợp lệ hoặc chưa mở đăng ký.', { code: 'CLASS_UNAVAILABLE' });
+        }
+        if (await isClassFull(tx, schedule)) {
+          throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
+        }
+      }
+      return tx.cartItem.upsert({
+        where: { userId_courseId: { userId, courseId } },
+        create: { userId, courseId, scheduleId },
+        update: { scheduleId },
+      });
+    });
+    res.status(201).json({ success: true, item: saved });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.delete('/api/cart/items/:courseId', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = String(req.params.courseId);
+    await prisma.cartItem.deleteMany({ where: { userId, courseId } });
+    res.json({ success: true });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// Cấp quyền nguyên tử + chống lặp cho CourseOrder (dùng chung cho Webhook payOS và Admin đối soát).
+async function fulfillCourseOrderInTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    orderId: string;
+    provider: string;
+    providerTxnId: string;
+    amountVnd: number;
+    rawPayload: string;
+    actorNote: string;
+  }
+) {
+  const existingPayment = await tx.payment.findUnique({
+    where: { provider_providerTxnId: { provider: input.provider, providerTxnId: input.providerTxnId } },
+  });
+  const order = await tx.courseOrder.findUnique({
+    where: { id: input.orderId },
+    include: { items: true },
+  });
+  if (!order) throw new AcademicHttpError(404, 'Không tìm thấy đơn khóa học.');
+
+  if (existingPayment || order.status === 'PAID') {
+    const current = await tx.courseOrder.findUniqueOrThrow({ where: { id: order.id }, include: checkoutOrderInclude });
+    return { order: current, duplicate: true, needsReview: current.status === 'NEEDS_REVIEW' };
+  }
+
+  const paidAt = new Date();
+  if (input.amountVnd < order.totalVnd) {
+    await tx.payment.create({
+      data: {
+        orderId: order.id,
+        provider: input.provider,
+        providerTxnId: input.providerTxnId,
+        amountVnd: input.amountVnd,
+        status: 'FAILED',
+        rawPayload: input.rawPayload.slice(0, 8000),
+        paidAt,
+      },
+    });
+    const flagged = await tx.courseOrder.update({
+      where: { id: order.id },
+      data: { status: 'NEEDS_REVIEW' },
+      include: checkoutOrderInclude,
+    });
+    return { order: flagged, duplicate: false, needsReview: true };
+  }
+
+  await tx.payment.create({
+    data: {
+      orderId: order.id,
+      provider: input.provider,
+      providerTxnId: input.providerTxnId,
+      amountVnd: input.amountVnd,
+      status: 'SUCCEEDED',
+      rawPayload: input.rawPayload.slice(0, 8000),
+      paidAt,
+    },
+  });
+
+  let needsSeatReview = false;
+  for (const item of order.items) {
+    const existingEnr = await tx.enrollment.findUnique({
+      where: { courseId_userId: { courseId: item.courseId, userId: order.userId } },
+    });
+    if (existingEnr) {
+      await tx.courseOrderItem.update({ where: { id: item.id }, data: { enrollmentId: existingEnr.id } });
+      continue;
+    }
+
+    let assignedScheduleId: string | null = item.scheduleId ?? null;
+    if (assignedScheduleId) {
+      const schedule = await tx.schedule.findFirst({ where: { id: assignedScheduleId, courseId: item.courseId } });
+      if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status) || await isClassFull(tx, schedule)) {
+        // Học viên đã thanh toán: vẫn cấp quyền khóa học ngay và gắn cờ để học vụ xếp lớp bù.
+        assignedScheduleId = null;
+        needsSeatReview = true;
+      }
+    }
+
+    const enrollment = await tx.enrollment.create({
+      data: {
+        courseId: item.courseId,
+        userId: order.userId,
+        completedCurriculumIndexes: '[]',
+        registeredScheduleId: assignedScheduleId,
+        registeredScheduleIds: JSON.stringify(assignedScheduleId ? [assignedScheduleId] : []),
+        totalAmount: item.unitPriceVnd,
+        history: JSON.stringify([{
+          time: paidAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+          action: `${input.actorNote} (đơn #${order.orderCode})`,
+        }]),
+      },
+    });
+    await tx.courseOrderItem.update({ where: { id: item.id }, data: { enrollmentId: enrollment.id } });
+
+    const course = await tx.course.findUnique({ where: { id: item.courseId }, select: { students: true } });
+    if (course) {
+      const n = parseInt(course.students, 10);
+      await tx.course.update({
+        where: { id: item.courseId },
+        data: { students: String((Number.isNaN(n) ? 0 : n) + 1) },
+      });
+    }
+  }
+
+  if (order.voucherCode && order.discountVnd > 0) {
+    const voucher = await tx.voucher.findUnique({ where: { code: order.voucherCode } });
+    if (voucher) {
+      const redeemed = await tx.voucherRedemption.findUnique({ where: { orderId: order.id } });
+      if (!redeemed) {
+        await tx.voucherRedemption.create({
+          data: { voucherId: voucher.id, userId: order.userId, orderId: order.id, discountVnd: order.discountVnd },
+        });
+        await tx.voucher.update({ where: { id: voucher.id }, data: { usedCount: { increment: 1 } } });
+      }
+    }
+  }
+
+  const nextStatus = needsSeatReview ? 'NEEDS_REVIEW' : 'PAID';
+  const finalOrder = await tx.courseOrder.update({
+    where: { id: order.id },
+    data: { status: nextStatus, paidAt },
+    include: checkoutOrderInclude,
+  });
+
+  await tx.notification.create({
+    data: {
+      type: ENROLLMENT_NOTIFICATION_TYPE,
+      title: needsSeatReview ? 'Thanh toán thành công · Đang xếp lớp' : 'Thanh toán thành công · Đã cấp quyền học',
+      content: `Đơn #${order.orderCode} (${order.items.map((i) => i.courseTitle).join(', ')}) đã kích hoạt quyền học.`,
+      recipients: { create: { userId: order.userId } },
+    },
+  });
+
+  return { order: finalOrder, duplicate: false, needsReview: needsSeatReview };
+}
+
+app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const rawHeaderKey = req.headers['idempotency-key'];
+    const idempotencyKey = academicText(typeof rawHeaderKey === 'string' ? rawHeaderKey : req.body?.idempotencyKey) || null;
+    if (idempotencyKey && idempotencyKey.length > 120) {
+      return res.status(400).json({ error: 'Idempotency-Key không hợp lệ.' });
+    }
+
+    if (idempotencyKey) {
+      const replay = await prisma.courseOrder.findUnique({
+        where: { idempotencyKey },
+        include: checkoutOrderInclude,
+      });
+      if (replay) {
+        if (replay.userId !== userId) return res.status(409).json({ error: 'Khóa chống lặp đã được sử dụng.' });
+        return res.status(200).json({ success: true, replayed: true, order: replay });
+      }
+    }
+
+    const voucherCode = academicText(req.body?.voucherCode).toUpperCase() || null;
+    const note = academicText(req.body?.note);
+    if (note.length > 1000) return res.status(400).json({ error: 'Ghi chú tối đa 1.000 ký tự.' });
+    const siteOrigin = getPublicSiteOrigin();
+    const rawReturnUrl = academicText(req.body?.returnUrl);
+    const rawCancelUrl = academicText(req.body?.cancelUrl);
+
+    const created = await scheduleTransaction(async (tx) => {
+      const requestedItems: { courseId: string; scheduleId: string | null }[] = [];
+      if (Array.isArray(req.body?.items) && req.body.items.length > 0) {
+        const seen = new Set<string>();
+        for (const raw of req.body.items) {
+          const cid = academicText(raw?.courseId);
+          if (!cid || seen.has(cid)) continue;
+          seen.add(cid);
+          requestedItems.push({ courseId: cid, scheduleId: academicText(raw?.scheduleId) || null });
+        }
+      } else {
+        const cartItems = await tx.cartItem.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
+        for (const ci of cartItems) requestedItems.push({ courseId: ci.courseId, scheduleId: ci.scheduleId ?? null });
+      }
+      if (requestedItems.length === 0) {
+        throw new AcademicHttpError(400, 'Giỏ hàng đang trống. Vui lòng chọn ít nhất một khóa học.');
+      }
+
+      const resolvedItems: {
+        courseId: string;
+        scheduleId: string | null;
+        courseTitle: string;
+        scheduleName: string | null;
+        deliveryMode: string;
+        unitPriceVnd: number;
+      }[] = [];
+
+      for (const reqItem of requestedItems) {
+        const course = await tx.course.findUnique({ where: { id: reqItem.courseId }, include: { schedules: true } });
+        if (!course || course.status !== 'active') {
+          throw new AcademicHttpError(404, 'Một khóa học trong giỏ không còn tồn tại hoặc đã đóng.');
+        }
+        const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: course.id, userId } } });
+        if (enrolled) {
+          throw new AcademicHttpError(409, `Bạn đã ghi danh khóa học "${course.title}" rồi.`, { code: ALREADY_ENROLLED.code });
+        }
+        if (reqItem.scheduleId && course.deliveryMode === 'SELF_PACED') {
+          throw new AcademicHttpError(400, `Khóa tự học "${course.title}" không chọn lớp học phần.`, { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+        }
+        let scheduleName: string | null = null;
+        if (reqItem.scheduleId) {
+          const schedule = course.schedules.find((s) => s.id === reqItem.scheduleId);
+          if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status)) {
+            throw new AcademicHttpError(400, `Lớp học đã chọn cho "${course.title}" không còn mở đăng ký.`, { code: 'CLASS_UNAVAILABLE' });
+          }
+          if (await isClassFull(tx, schedule)) {
+            throw new AcademicHttpError(409, `Lớp "${schedule.name}" đã đủ sĩ số.`, { code: CLASS_FULL.code });
+          }
+          scheduleName = schedule.name;
+        }
+        resolvedItems.push({
+          courseId: course.id,
+          scheduleId: reqItem.scheduleId,
+          courseTitle: course.title,
+          scheduleName,
+          deliveryMode: course.deliveryMode,
+          unitPriceVnd: Math.max(0, Math.round(effectiveCoursePrice(course))),
+        });
+      }
+
+      const subtotalVnd = resolvedItems.reduce((sum, item) => sum + item.unitPriceVnd, 0);
+      let discountVnd = 0;
+      let appliedVoucherCode: string | null = null;
+      if (voucherCode) {
+        const voucher = await tx.voucher.findUnique({ where: { code: voucherCode } });
+        const checked = evaluateVoucher(voucher, subtotalVnd, 'COURSES', resolvedItems[0]?.courseId);
+        if ('error' in checked) throw new AcademicHttpError(400, checked.error);
+        discountVnd = Math.min(subtotalVnd, Math.max(0, Math.round(checked.discountAmount)));
+        appliedVoucherCode = voucher!.code;
+      }
+      const totalVnd = Math.max(0, subtotalVnd - discountVnd);
+      const orderCode = await nextUniqueOrderCode(tx);
+      const paymentMethod = totalVnd > 0 && isPayosConfigured() ? 'PAYOS' : 'MANUAL';
+
+      const order = await tx.courseOrder.create({
+        data: {
+          orderCode,
+          userId,
+          status: 'PENDING',
+          paymentMethod,
+          subtotalVnd,
+          discountVnd,
+          totalVnd,
+          voucherCode: appliedVoucherCode,
+          idempotencyKey,
+          note,
+          items: { create: resolvedItems },
+        },
+        include: checkoutOrderInclude,
+      });
+
+      await tx.cartItem.deleteMany({
+        where: { userId, courseId: { in: resolvedItems.map((i) => i.courseId) } },
+      });
+
+      const student = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+      return { order, student };
+    });
+
+    let order = created.order;
+    if (order.paymentMethod === 'PAYOS' && order.totalVnd > 0) {
+      const defaultReturn = new URL('/checkout/result', siteOrigin);
+      defaultReturn.searchParams.set('orderId', order.id);
+      const defaultCancel = new URL('/checkout/result', siteOrigin);
+      defaultCancel.searchParams.set('orderId', order.id);
+      defaultCancel.searchParams.set('cancelled', '1');
+      const returnUrl = normalizeHttpUrl(rawReturnUrl) || defaultReturn.toString();
+      const cancelUrl = normalizeHttpUrl(rawCancelUrl) || defaultCancel.toString();
+      try {
+        const link = await createPayosPaymentLink({
+          orderCode: order.orderCode,
+          amount: order.totalVnd,
+          description: `TQ${order.orderCode}`,
+          returnUrl,
+          cancelUrl,
+          buyerName: created.student?.name,
+          buyerEmail: created.student?.email,
+          items: order.items.map((item) => ({ name: item.courseTitle.slice(0, 80), quantity: 1, price: item.unitPriceVnd })),
+        });
+        order = await prisma.courseOrder.update({
+          where: { id: order.id },
+          data: { checkoutUrl: link.checkoutUrl, qrCode: link.qrCode, paymentLinkId: link.paymentLinkId },
+          include: checkoutOrderInclude,
+        });
+      } catch (payErr: any) {
+        console.error('payOS createPaymentLink failed:', payErr?.message || payErr);
+        order = await prisma.courseOrder.update({
+          where: { id: order.id },
+          data: { paymentMethod: 'MANUAL' },
+          include: checkoutOrderInclude,
+        });
+        return res.status(502).json({
+          error: 'Không tạo được liên kết thanh toán payOS. Đơn đã được lưu để thử lại hoặc hỗ trợ duyệt.',
+          order,
+        });
+      }
+    }
+
+    res.status(201).json({ success: true, order });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/checkout/orders/mine', authenticateToken, async (_req, res) => {
+  try {
+    const orders = await prisma.courseOrder.findMany({
+      where: { userId: res.locals.userId },
+      include: checkoutOrderInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(orders);
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/checkout/orders/:id', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const dbUser = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
+    const order = await prisma.courseOrder.findUnique({ where: { id }, include: checkoutOrderInclude });
+    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    if (order.userId !== res.locals.userId && dbUser?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Bạn không có quyền xem đơn hàng này.' });
+    }
+    res.json(order);
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/checkout/orders/:id/cancel', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const dbUser = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
+    const order = await prisma.courseOrder.findUnique({ where: { id } });
+    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    if (order.userId !== res.locals.userId && dbUser?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Bạn không có quyền hủy đơn hàng này.' });
+    }
+    if (order.status !== 'PENDING') {
+      return res.status(409).json({ error: 'Chỉ có thể hủy đơn đang chờ thanh toán.', code: 'ORDER_NOT_PENDING' });
+    }
+    const updated = await prisma.courseOrder.update({
+      where: { id },
+      data: { status: 'CANCELLED', cancelledAt: new Date() },
+      include: checkoutOrderInclude,
+    });
+    res.json({ success: true, order: updated });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// Webhook payOS: xác minh chữ ký HMAC-SHA256, chống lặp theo (provider, providerTxnId), cấp quyền nguyên tử.
+app.post('/api/webhooks/payos', async (req, res) => {
+  try {
+    if (!isPayosConfigured()) {
+      return res.status(503).json({ error: 'Thanh toán payOS chưa được cấu hình.' });
+    }
+    const data = req.body?.data;
+    const signature = req.body?.signature;
+    if (!verifyPayosSignature(data, signature)) {
+      return res.status(401).json({ error: 'Chữ ký webhook payOS không hợp lệ.', code: 'INVALID_SIGNATURE' });
+    }
+    const code = String((data as Record<string, unknown>).code ?? '');
+    if (code !== '00') {
+      return res.json({ received: true, ignored: true, code });
+    }
+    const orderCode = Number((data as Record<string, unknown>).orderCode);
+    const amountVnd = Math.round(Number((data as Record<string, unknown>).amount ?? 0));
+    const providerTxnId = String(
+      (data as Record<string, unknown>).reference ||
+      (data as Record<string, unknown>).paymentLinkId ||
+      `PAYOS-${orderCode}`
+    );
+    if (!Number.isInteger(orderCode) || orderCode <= 0) {
+      return res.json({ received: true, ignored: true });
+    }
+    const existingOrder = await prisma.courseOrder.findUnique({ where: { orderCode }, select: { id: true } });
+    if (!existingOrder) {
+      return res.json({ received: true, ignored: true, reason: 'ORDER_NOT_FOUND' });
+    }
+
+    const result = await scheduleTransaction((tx) =>
+      fulfillCourseOrderInTx(tx, {
+        orderId: existingOrder.id,
+        provider: 'PAYOS',
+        providerTxnId,
+        amountVnd,
+        rawPayload: JSON.stringify(req.body ?? {}),
+        actorNote: 'Thanh toán tự động qua payOS',
+      }), true);
+
+    notificationsCache.clear();
+    res.json({
+      received: true,
+      duplicate: result.duplicate,
+      status: result.order.status,
+      orderId: result.order.id,
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.get('/api/admin/checkout/orders', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const status = getQueryString(req.query.status);
+    const where: Prisma.CourseOrderWhereInput = {};
+    if (status && status !== 'ALL') where.status = status;
+    const [orders, paidAgg] = await Promise.all([
+      prisma.courseOrder.findMany({
+        where,
+        include: {
+          ...checkoutOrderInclude,
+          user: { select: { id: true, name: true, email: true, studentCode: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.payment.aggregate({
+        where: { status: 'SUCCEEDED' },
+        _sum: { amountVnd: true },
+        _count: true,
+      }),
+    ]);
+    res.json({
+      items: orders,
+      summary: {
+        totalRevenueVnd: paidAgg._sum.amountVnd ?? 0,
+        succeededPayments: paidAgg._count,
+      },
+    });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+app.post('/api/admin/checkout/orders/:id/reconcile', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const manualConfirm = Boolean(req.body?.manualConfirm);
+    const order = await prisma.courseOrder.findUnique({ where: { id }, include: checkoutOrderInclude });
+    if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    if (order.status === 'PAID') return res.json({ success: true, duplicate: true, order });
+    if (order.status === 'CANCELLED') {
+      return res.status(409).json({ error: 'Đơn hàng đã bị hủy, không thể đối soát cấp quyền.' });
+    }
+
+    let provider = 'MANUAL';
+    let providerTxnId = `MANUAL-${order.orderCode}-${res.locals.userId}`;
+    let amountVnd = order.totalVnd;
+    let rawPayload = JSON.stringify({ reconciledBy: res.locals.userId, manualConfirm: true });
+
+    if (!manualConfirm && order.paymentMethod === 'PAYOS' && isPayosConfigured()) {
+      const statusRes = await getPayosPaymentStatus(order.orderCode);
+      if (statusRes.status !== 'PAID') {
+        return res.status(409).json({
+          error: `Giao dịch trên payOS hiện có trạng thái "${statusRes.status}", chưa thanh toán đủ.`,
+          payosStatus: statusRes.status,
+        });
+      }
+      provider = 'PAYOS';
+      providerTxnId = statusRes.providerTxnId;
+      amountVnd = Math.round(statusRes.amountPaid);
+      rawPayload = JSON.stringify(statusRes.raw);
+    } else if (!manualConfirm) {
+      return res.status(400).json({ error: 'Chưa bật payOS. Truyền manualConfirm=true để xác nhận đối soát thủ công.' });
+    }
+
+    const result = await scheduleTransaction((tx) =>
+      fulfillCourseOrderInTx(tx, {
+        orderId: order.id,
+        provider,
+        providerTxnId,
+        amountVnd,
+        rawPayload,
+        actorNote: provider === 'PAYOS' ? 'Đối soát thanh toán payOS' : 'Admin xác nhận đối soát đơn hàng',
+      }), true);
+
+    notificationsCache.clear();
+    res.json({ success: true, duplicate: result.duplicate, order: result.order });
+  } catch (error) {
+    academicError(res, error);
   }
 });
 
