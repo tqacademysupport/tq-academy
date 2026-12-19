@@ -12,6 +12,7 @@ import { useCourses } from '@/hooks/useCourses';
 import { useRole } from '@/context/RoleContext';
 import { canSelfEnroll, isPaidCourse } from '@/lib/constants';
 import { MY_ORDERS_HREF, useMyCourseOrders } from '@/lib/courseOrders';
+import { DELIVERY_MODE_OPTIONS, type DeliveryMode } from '@/lib/courseDelivery';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
 import { isLearningNotice } from '@/lib/legacyPayments';
 import { fetchCachedJson, fetchNotifications } from '@/lib/clientCache';
@@ -71,6 +72,7 @@ export default function AcademyPage() {
   const [courseFilter, setCourseFilter] = useState<'all' | 'combo' | 'single'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
+  const [deliveryFilter, setDeliveryFilter] = useState<'all' | DeliveryMode>('all');
   const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'title'>('default');
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [posts, setPosts] = useState<BlogPostItem[]>([]);
@@ -120,6 +122,7 @@ export default function AcademyPage() {
     const matched = activeCourses.filter((course) => {
       if (courseFilter !== 'all' && course.type !== courseFilter) return false;
       if (priceFilter !== 'all' && isPaidCourse(course) !== (priceFilter === 'paid')) return false;
+      if (deliveryFilter !== 'all' && (course.deliveryMode || 'LIVE') !== deliveryFilter) return false;
       if (!q) return true;
       return (
         publicCourseTitle(course.title).toLowerCase().includes(q) ||
@@ -133,7 +136,7 @@ export default function AcademyPage() {
         ? publicCourseTitle(a.title).localeCompare(publicCourseTitle(b.title), 'vi')
         : (sortBy === 'price-asc' ? 1 : -1) * (a.salePrice - b.salePrice)
     );
-  }, [activeCourses, courseFilter, priceFilter, sortBy, searchQuery]);
+  }, [activeCourses, courseFilter, priceFilter, deliveryFilter, sortBy, searchQuery]);
 
   const allSchedules = useMemo(() => {
     return activeCourses.flatMap((course) =>
@@ -150,12 +153,13 @@ export default function AcademyPage() {
   const instructors = useMemo(() => groupByInstructor(activeCourses), [activeCourses]);
   const enrolledCount = activeCourses.filter((c) => purchasedCourseIds.has(c.id)).length;
   const loadFailed = coursesError && activeCourses.length === 0;
-  const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all';
+  const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all' || deliveryFilter !== 'all';
 
   const clearFilters = () => {
     setSearchQuery('');
     setCourseFilter('all');
     setPriceFilter('all');
+    setDeliveryFilter('all');
   };
 
   const status = (message: string) => (
@@ -227,6 +231,10 @@ export default function AcademyPage() {
                 <option value="free">Miễn phí</option>
                 <option value="paid">Có phí</option>
               </select>
+              <select className="tqs-field" value={deliveryFilter} onChange={(e) => setDeliveryFilter(e.target.value as typeof deliveryFilter)} aria-label="Lọc theo hình thức học">
+                <option value="all">Mọi hình thức học</option>
+                {DELIVERY_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
               <select className="tqs-field" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sắp xếp">
                 <option value="default">Mặc định</option>
                 <option value="price-asc">Giá tăng dần</option>
@@ -253,7 +261,7 @@ export default function AcademyPage() {
             ) : (
               <div className="tqs-grid">
                 {filteredCourses.map((course) => (
-                  <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} />
+                  <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} pending={pendingCourseIds.has(course.id)} />
                 ))}
               </div>
             )}
