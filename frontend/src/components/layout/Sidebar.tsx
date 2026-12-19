@@ -9,12 +9,12 @@ import {
   MENU_INSTRUCTOR_CAMPUS,
   MENU_ADMIN_ACADEMIC,
   MENU_ADMIN_OPERATIONS,
-  SIDEBAR_FOOTER_ITEMS,
   ROUTES,
   NavItem,
   getAcademicRoleMeta,
 } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
+import { invalidateClientCache } from '@/lib/clientCache'
 
 interface SidebarSection {
   title: string
@@ -35,6 +35,7 @@ export default function Sidebar({
   const pathname = usePathname()
   const { role, user, logout } = useRole()
   const roleMeta = getAcademicRoleMeta(role)
+
   const isActive = (href?: string) => {
     if (!href || href === '#') return false
     if (href === '/dashboard') return pathname === '/dashboard'
@@ -44,164 +45,222 @@ export default function Sidebar({
   const sections: SidebarSection[] =
     roleMeta.key === 'ADMIN'
       ? [
-          { title: 'Quản trị đào tạo', items: MENU_ADMIN_ACADEMIC },
-          { title: 'Vận hành và học vụ', items: MENU_ADMIN_OPERATIONS },
+          { title: 'Đào tạo', items: MENU_ADMIN_ACADEMIC },
+          { title: 'Vận hành', items: MENU_ADMIN_OPERATIONS },
         ]
       : roleMeta.key === 'INSTRUCTOR'
       ? [
           { title: 'Giảng dạy', items: MENU_INSTRUCTOR_TEACH },
-          { title: 'Đào tạo và học vụ', items: MENU_INSTRUCTOR_CAMPUS },
+          { title: 'Học viện', items: MENU_INSTRUCTOR_CAMPUS },
         ]
       : [
           { title: 'Học tập', items: MENU_STUDENT_STUDY },
-          { title: 'Học vụ', items: MENU_STUDENT_ACADEMIC },
+          { title: 'Khám phá & Hỗ trợ', items: MENU_STUDENT_ACADEMIC },
         ]
 
-  const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64 md:w-[240px]'
+  const initials = (user?.name || user?.email || 'TQ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase()
+
+  const widthClass = isCollapsed ? 'w-64 lg:w-[74px]' : 'w-64 lg:w-[252px]'
 
   return (
     <>
       {isMobileOpen && (
         <div
-          className="md:hidden fixed inset-0 bg-black/45 z-40"
+          className="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px]"
           onClick={closeMobile}
         />
       )}
 
-      <nav
+      <aside
         id="dashboard-navigation"
         aria-label="Điều hướng cổng đào tạo"
-        onKeyDown={event => { if (event.key === 'Escape' && isMobileOpen) closeMobile() }}
-        className={`flex flex-col h-[100dvh] py-4 gap-2 bg-surface fixed left-0 top-0 border-r border-outline-variant/70 z-50 motion-safe:transition-transform duration-200 ease-in-out md:static md:z-auto md:h-full md:shrink-0 md:py-4 ${sidebarWidth} ${
-          isMobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full md:visible md:translate-x-0'
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && isMobileOpen) closeMobile()
+        }}
+        className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] flex-col border-r border-outline-variant bg-surface transition-all duration-200 lg:static lg:z-auto lg:h-full lg:shrink-0 ${widthClass} ${
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Brand + Collapse button */}
-        <div className={`px-4 mb-2 flex items-center justify-between md:-mb-2 md:justify-end ${isCollapsed ? 'md:hidden' : ''}`}>
-          <Link href="/" className="flex items-center md:hidden" aria-label="TQ Academy, trang chủ">
-            {isCollapsed && (
-              <div className="hidden size-9 items-center justify-center rounded-md border border-outline-variant bg-primary-container text-sm font-semibold text-on-primary-container md:flex">
-                TQ
+        {/* Top Brand Row */}
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-outline-variant/80 px-4">
+          <Link
+            href="/"
+            className={`flex items-center gap-2.5 min-w-0 ${isCollapsed ? 'lg:mx-auto' : ''}`}
+            aria-label="TQ Academy — Về trang chủ"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-extrabold tracking-tight text-white shadow-xs">
+              TQ
+            </div>
+            <div className={`min-w-0 ${isCollapsed ? 'lg:hidden' : ''}`}>
+              <div className="truncate text-[15px] font-bold tracking-tight text-on-surface leading-none">
+                TQ <span className="text-primary">Academy</span>
               </div>
-            )}
-            <span className={`text-xl font-extrabold tracking-tight ${isCollapsed ? 'md:hidden' : ''}`}><span className="text-[#f05a28]">TQ</span> <span className="text-[#0872b6] dark:text-[#7DB1F5]">Academy</span></span>
+              <div className="mt-0.5 truncate text-[10.5px] font-medium text-on-surface-variant">
+                {roleMeta.key === 'ADMIN'
+                  ? 'Cổng Quản trị'
+                  : roleMeta.key === 'INSTRUCTOR'
+                  ? 'Cổng Giảng viên'
+                  : 'Cổng Học viên'}
+              </div>
+            </div>
           </Link>
 
           {!isCollapsed && (
             <button
+              type="button"
               onClick={toggleSidebar}
-              className="hidden md:flex w-8 h-8 rounded-lg items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/50 transition-colors"
-              title="Thu gọn thanh bên"
+              className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+              title="Thu gọn menu"
+              aria-label="Thu gọn menu"
             >
-              <span className="material-symbols-outlined text-[18px]">dock_to_left</span>
+              <span className="material-symbols-outlined text-[18px]">left_panel_close</span>
             </button>
           )}
-          <button type="button" onClick={closeMobile} aria-label="Đóng thanh điều hướng" className="md:hidden grid size-10 shrink-0 place-items-center rounded-lg hover:bg-surface-container">
-            <span className="material-symbols-outlined" aria-hidden="true">close</span>
+
+          <button
+            type="button"
+            onClick={closeMobile}
+            aria-label="Đóng menu"
+            className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container"
+          >
+            <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
         </div>
 
-        {/* Role Identity Card */}
-          <div className={`mx-3 mb-2 border-y border-outline-variant px-3 py-3 ${isCollapsed ? 'md:hidden' : ''}`}>
-            <div className="truncate text-sm font-semibold text-on-surface">
-              {user?.name || 'Thành viên'}
-            </div>
-            <div className="mt-1 truncate text-xs text-on-surface-variant">{roleMeta.label}</div>
-          </div>
+        {/* Expand Button when Collapsed */}
         {isCollapsed && (
-          <div className="mb-2 hidden justify-center md:flex">
+          <div className="hidden lg:flex justify-center pt-3">
             <button
+              type="button"
               onClick={toggleSidebar}
-              className={`w-10 h-10 rounded-xl border flex items-center justify-center ${roleMeta.badgeClass}`}
-              title={`${roleMeta.label} — Mở rộng thanh bên`}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+              title="Mở rộng menu"
+              aria-label="Mở rộng menu"
             >
-              <span className="material-symbols-outlined text-[18px]">{roleMeta.icon}</span>
+              <span className="material-symbols-outlined text-[19px]">left_panel_open</span>
             </button>
           </div>
         )}
 
-        {/* Role-scoped Navigation */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 flex flex-col gap-1 hide-scrollbar">
-          {sections.map((section, sectionIdx) => (
-            <div key={section.title} className={sectionIdx > 0 ? 'mt-5' : 'mt-1'}>
-                <div className={`mb-2 px-3 ${isCollapsed ? 'md:hidden' : ''}`}>
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-on-surface-variant">
-                    {section.title}
-                  </span>
-                </div>
-              <div className="flex flex-col gap-1">
+        {/* Navigation Sections */}
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 space-y-5 scrollbar-hide">
+          {sections.map((section) => (
+            <div key={section.title}>
+              <div
+                className={`mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant/80 ${
+                  isCollapsed ? 'lg:hidden' : ''
+                }`}
+              >
+                {section.title}
+              </div>
+              <ul className="space-y-0.5">
                 {section.items.map((item) => {
                   const active = isActive(item.href)
                   return (
-                    <Link
-                      key={item.label}
-                      href={item.href || '/dashboard'}
-                      title={isCollapsed ? item.label : undefined}
-                      aria-label={isCollapsed ? item.label : undefined}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={closeMobile}
-                      className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-left text-[13.5px] transition-colors ${isCollapsed ? 'md:justify-center md:px-0' : ''} ${active
-                        ? 'bg-primary/10 font-semibold text-primary'
-                        : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface'}`}
-                    >
-                      <span
-                        className="material-symbols-outlined text-[19px] shrink-0"
-                        style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                    <li key={item.href + item.label}>
+                      <Link
+                        href={item.href || '/dashboard'}
+                        onClick={closeMobile}
+                        title={isCollapsed ? item.label : undefined}
+                        aria-current={active ? 'page' : undefined}
+                        className={`group flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] transition-colors ${
+                          isCollapsed ? 'lg:justify-center lg:px-0' : ''
+                        } ${
+                          active
+                            ? 'bg-primary-container text-on-primary-container font-semibold'
+                            : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                        }`}
                       >
-                        {item.icon}
-                      </span>
-                      <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>
-                        {item.label}
-                      </span>
-                    </Link>
+                        <span
+                          className={`material-symbols-outlined text-[19px] shrink-0 transition-colors ${
+                            active
+                              ? 'text-primary'
+                              : 'text-on-surface-variant/80 group-hover:text-on-surface'
+                          }`}
+                          style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                        >
+                          {item.icon}
+                        </span>
+                        <span className={`truncate ${isCollapsed ? 'lg:hidden' : ''}`}>
+                          {item.label}
+                        </span>
+                      </Link>
+                    </li>
                   )
                 })}
-              </div>
+              </ul>
             </div>
           ))}
-        </div>
+        </nav>
 
-        {/* Footer Items */}
-        <div className="mt-auto px-2 pt-3 pb-2 border-t border-outline-variant/30 flex flex-col gap-1">
-          {SIDEBAR_FOOTER_ITEMS.map((item) => {
-            if (item.icon === 'logout') {
-              return (
-                <button
-                  key={item.label}
-                  onClick={logout}
-                  title={isCollapsed ? item.label : undefined}
-                  className={`grid min-h-10 w-full grid-cols-[22px_minmax(0,1fr)] items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-error transition-colors hover:bg-error-container/35 ${isCollapsed ? 'md:grid-cols-1 md:justify-items-center' : ''}`}
-                >
-                  <div className="w-6 h-6 flex items-center justify-center justify-self-center shrink-0">
-                    <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-                  </div>
-                  <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
-                </button>
-              )
-            }
+        {/* Bottom Store Link + User Card */}
+        <div className="shrink-0 border-t border-outline-variant/80 p-3 space-y-2">
+          <Link
+            href={ROUTES.academy}
+            onClick={closeMobile}
+            title={isCollapsed ? 'Trang khóa học công khai' : undefined}
+            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors ${
+              isCollapsed ? 'lg:justify-center lg:px-0' : ''
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">storefront</span>
+            <span className={`truncate ${isCollapsed ? 'lg:hidden' : ''}`}>
+              Trang bán khóa học
+            </span>
+          </Link>
 
-            const active = isActive(item.href)
-            return (
-              <Link
-                key={item.label}
-                href={item.href!}
-                title={isCollapsed ? item.label : undefined}
-                onClick={closeMobile}
-                className={`grid min-h-10 grid-cols-[22px_minmax(0,1fr)] items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? 'text-on-surface bg-surface-variant/60'
-                    : 'text-on-surface-variant hover:bg-surface-variant/50 hover:text-on-surface'
-                } ${isCollapsed ? 'md:grid-cols-1 md:justify-items-center' : ''}`}
-              >
-                <div className="w-6 h-6 flex items-center justify-center justify-self-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-                </div>
-                <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
-              </Link>
-            )
-          })}
+          <div
+            className={`flex items-center gap-2.5 rounded-xl border border-outline-variant/80 bg-background/70 p-2 ${
+              isCollapsed ? 'lg:justify-center lg:border-0 lg:bg-transparent lg:p-0' : ''
+            }`}
+          >
+            <Link
+              href={ROUTES.profile}
+              onClick={closeMobile}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
+              title="Hồ sơ cá nhân"
+            >
+              {initials}
+            </Link>
+
+            <Link
+              href={ROUTES.profile}
+              onClick={closeMobile}
+              className={`min-w-0 flex-1 ${isCollapsed ? 'lg:hidden' : ''}`}
+            >
+              <div className="truncate text-xs font-semibold text-on-surface leading-tight">
+                {user?.name || 'Thành viên'}
+              </div>
+              <div className="mt-0.5 truncate text-[11px] text-on-surface-variant">
+                {user?.studentCode ? `Mã HV: ${user.studentCode}` : roleMeta.label}
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                closeMobile()
+                invalidateClientCache()
+                localStorage.removeItem('tq_user')
+                logout()
+              }}
+              title="Đăng xuất"
+              aria-label="Đăng xuất"
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-on-surface-variant hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition-colors ${
+                isCollapsed ? 'lg:hidden' : ''
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">logout</span>
+            </button>
+          </div>
         </div>
-      </nav>
+      </aside>
     </>
   )
 }

@@ -1054,26 +1054,63 @@ html:not(.dark) .text-slate-400 {
 
 .academy-dashboard-shell,
 .dark .academy-dashboard-shell,
-.academy-dashboard-content :where(h1) { font-family:'Inter TQ','Segoe UI',Arial,sans-serif; }
-
-html:not(.dark) .academy-dashboard-shell {
-  --color-background:#f7f9fc;
-  --color-surface-container-low:#f7f9fc;
-  --color-surface-dim:#eef2f7;
-  --color-outline-variant:#e5e8ee;
-  --color-surface-container:#f1f5fa;
-  --color-surface-variant:#f1f5fa;
-  --color-on-surface:#182033;
-  --color-on-surface-variant:#5f6b7e;
-  --color-primary:#0872b6;
-  --color-primary-container:#eaf3fb;
-  --color-on-primary-container:#075f98;
-  --academy-accent:#0872b6;
+.academy-dashboard-content :where(h1, h2, h3) {
+  font-family: var(--font-inter), 'Inter TQ', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
-html:not(.dark) .academy-dashboard-shell nav a[aria-current="page"] { background:#eaf3fb; color:#0872b6; }
-html:not(.dark) .academy-dashboard-content [class~="bg-primary"],
-html:not(.dark) .academy-dashboard-content [class~="bg-[#19864C]"] { background-color:#d9480f; border-color:#d9480f; color:#fff; }
-html:not(.dark) .academy-dashboard-content [class~="text-[#19864C]"] { color:#0872b6; }
-html:not(.dark) .academy-dashboard-content [class~="border-[#19864C]"] { border-color:#0872b6; }
-body:has(.academy-dashboard-shell) [class*="bg-[#1A8742]"] { background:#0872b6; }
+/* Unified, calm executive-LMS design tokens for the rebuilt Dashboard */
+html:not(.dark) .academy-dashboard-shell {
+  --color-background: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f8fafc;
+  --color-surface-container: #f1f5f9;
+  --color-surface-container-high: #e2e8f0;
+  --color-surface-variant: #f1f5f9;
+  --color-surface-dim: #e2e8f0;
+  --color-outline: #cbd5e1;
+  --color-outline-variant: #e2e8f0;
+  --color-on-surface: #0f172a;
+  --color-on-background: #0f172a;
+  --color-on-surface-variant: #64748b;
+  --color-primary: #0f4c81;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #eff6ff;
+  --color-on-primary-container: #0f4c81;
+  --academy-accent: #0f4c81;
+}
+
+.dark .academy-dashboard-shell {
+  --color-background: #0b1120;
+  --color-surface: #111827;
+  --color-surface-container-low: #0f172a;
+  --color-surface-container: #1e293b;
+  --color-surface-variant: #1e293b;
+  --color-outline-variant: #1e293b;
+  --color-on-surface: #f8fafc;
+  --color-on-background: #f8fafc;
+  --color-on-surface-variant: #94a3b8;
+  --color-primary: #3b82f6;
+  --color-on-primary: #ffffff;
+  --color-primary-container: rgba(59, 130, 246, 0.16);
+  --color-on-primary-container: #93c5fd;
+  --academy-accent: #3b82f6;
+}
+
+.academy-dashboard-shell .btn-primary {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  border: 1px solid transparent;
+  transition: background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.academy-dashboard-shell .btn-primary:hover {
+  filter: brightness(0.92);
+}
+
+.academy-dashboard-shell .academy-page-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}

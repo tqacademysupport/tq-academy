@@ -3,10 +3,8 @@
 import { isLearningNotice } from '@/lib/legacyPayments'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { ROUTES } from '@/lib/constants'
-
 import { usePathname, useRouter } from 'next/navigation'
-
+import { ROUTES, getAcademicRoleMeta } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
 import { useTheme } from '@/context/ThemeContext'
 import {
@@ -14,224 +12,308 @@ import {
   invalidateClientCache,
 } from '@/lib/clientCache'
 
-export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: () => void; menuOpen?: boolean }) {
+const ROUTE_TITLES: Record<string, string> = {
+  '/dashboard': 'Tổng quan',
+  '/dashboard/my-courses': 'Khóa học của tôi',
+  '/dashboard/courses': 'Khám phá khóa học',
+  '/dashboard/schedule': 'Lịch học',
+  '/dashboard/recordings': 'Video buổi học',
+  '/dashboard/documents': 'Kho tài liệu',
+  '/dashboard/attendance': 'Xin vắng mặt',
+  '/dashboard/notifications': 'Thông báo',
+  '/dashboard/orders': 'Đơn hàng',
+  '/dashboard/profile': 'Hồ sơ cá nhân',
+  '/dashboard/instructor/schedule': 'Lịch dạy',
+  '/dashboard/admin/courses': 'Quản lý khóa học',
+  '/dashboard/admin/schedules': 'Lịch học & Lớp học phần',
+  '/dashboard/admin/enrollments': 'Ghi danh học viên',
+  '/dashboard/admin/users': 'Thành viên',
+  '/dashboard/admin/vouchers': 'Mã giảm giá',
+  '/dashboard/admin/blog': 'Bài viết',
+  '/dashboard/admin/supports': 'Hỗ trợ & Email',
+  '/dashboard/admin/live-chat': 'Live Chat',
+  '/dashboard/admin/settings': 'Cài đặt hệ thống',
+  '/dashboard/admin/orders': 'Quản lý đơn hàng',
+}
+
+export default function DashboardNav({
+  onMenuClick,
+  menuOpen,
+}: {
+  onMenuClick?: () => void
+  menuOpen?: boolean
+}) {
   const pathname = usePathname()
   const router = useRouter()
   const { role, user, logout } = useRole()
   const { theme, toggleTheme } = useTheme()
+  const roleMeta = getAcademicRoleMeta(role)
+
+  const [searchText, setSearchText] = useState('')
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
+
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
-  const initials = (user?.name || user?.email || 'TQ').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+
+  const initials = (user?.name || user?.email || 'TQ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+
+  const pageTitle = ROUTE_TITLES[pathname] || 'Cổng đào tạo'
 
   const loadNotifications = async () => {
     try {
-      const token = localStorage.getItem('tq_token');
-      if (!token) return;
+      const token = localStorage.getItem('tq_token')
+      if (!token) return
+      const adminData = await fetchCachedNotifications({ token })
+      if (!Array.isArray(adminData)) return
 
-      const adminData = await fetchCachedNotifications({ token });
-      if (!adminData) return;
+      const allNotifs = adminData
+        .filter(isLearningNotice)
+        .map((a: any) => ({
+          ...a,
+          desc: a.title,
+          type: a.type || 'ADMIN_PROMO',
+          dateObj: new Date(a.createdAt),
+          time: new Intl.DateTimeFormat('vi-VN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          }).format(new Date(a.createdAt)),
+        }))
+        .sort((a: any, b: any) => b.dateObj.getTime() - a.dateObj.getTime())
 
-      const allNotifs = adminData.filter(isLearningNotice).map((a: any) => ({
-        ...a,
-        desc: a.title, // Map title to desc for display
-        type: a.type || 'ADMIN_PROMO',
-        dateObj: new Date(a.createdAt),
-        time: new Intl.DateTimeFormat('vi-VN', {
-          day: '2-digit', month: '2-digit', year: 'numeric',
-          hour: '2-digit', minute: '2-digit'
-        }).format(new Date(a.createdAt))
-      }));
-
-      // Sort descending by date
-      allNotifs.sort((a, b) => b.dateObj.getTime() - a.dateObj.getTime());
-
-      setNotifications(allNotifs.slice(0, 10)); // Show latest 10
+      setNotifications(allNotifs.slice(0, 8))
     } catch (err) {
-      console.error(err);
+      console.error(err)
     }
-  };
+  }
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotifs(false)
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setShowProfileMenu(false)
+      if (profileRef.current && !profileRef.current.contains(e.target as Node))
+        setShowProfileMenu(false)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-      return (
-        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 md:px-[max(24px,calc((100vw-1272px)/2))]">
-          <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
-            {pathname !== '/dashboard' && (
-              <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
-                <span className="material-symbols-outlined">arrow_back</span>
-              </button>
-            )}
-            <button type="button" aria-label="Mở thanh điều hướng" aria-controls="dashboard-navigation" aria-expanded={menuOpen} onClick={onMenuClick} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
-              <span className="material-symbols-outlined">menu</span>
-            </button>
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    const target = roleMeta.key === 'ADMIN' ? ROUTES.admin_courses : ROUTES.courses
+    const q = searchText.trim()
+    router.push(q ? `${target}?q=${encodeURIComponent(q)}` : target)
+  }
 
-            <Link href="/" aria-label="TQ Academy, trang chủ" className="hidden shrink-0 whitespace-nowrap text-xl font-extrabold tracking-tight md:block md:w-[199px]">
-              <span className="text-[#f05a28]">TQ</span> <span className="text-[#0872b6] dark:text-[#7DB1F5]">Academy</span>
-            </Link>
+  return (
+    <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center justify-between gap-4 border-b border-outline-variant/80 bg-surface/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
+      {/* Left: Mobile Menu + Breadcrumb Title */}
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
+          aria-label="Mở thanh điều hướng"
+          aria-controls="dashboard-navigation"
+          aria-expanded={menuOpen}
+          onClick={onMenuClick}
+          className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant text-on-surface-variant hover:bg-surface-container"
+        >
+          <span className="material-symbols-outlined text-[20px]">menu</span>
+        </button>
 
-            {/* Aurora Pill Search Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                router.push('/dashboard/courses')
-              }}
-              className="hidden sm:flex items-center gap-2.5 w-full max-w-[380px] h-10 rounded-full bg-[#EBF2F5] dark:bg-[#172130] px-4 text-sm text-[#4D595E] dark:text-slate-300"
-            >
-              <span className="material-symbols-outlined text-[18px] text-[#77878F]">search</span>
-              <input
-                type="search"
-                placeholder="Tìm lớp học, lịch dạy, tài liệu..."
-                className="w-full bg-transparent border-0 p-0 text-sm text-[#1B2124] dark:text-white placeholder:text-[#77878F] focus:ring-0 focus:outline-none"
-              />
-            </form>
-          </div>
-          <div className="flex items-center gap-2.5">
-        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
-          <span className="material-symbols-outlined text-[20px] text-on-surface-variant hover:text-on-surface transition-colors">
+        <div className="flex items-center gap-2 min-w-0 text-sm">
+          <Link
+            href={ROUTES.dashboard}
+            className="hidden sm:inline text-on-surface-variant hover:text-on-surface transition-colors"
+          >
+            TQ Academy
+          </Link>
+          <span className="hidden sm:inline text-outline">/</span>
+          <span className="truncate font-semibold text-on-surface">{pageTitle}</span>
+        </div>
+      </div>
+
+      {/* Right: Search + Controls */}
+      <div className="flex items-center gap-2 sm:gap-2.5">
+        <form
+          onSubmit={handleSearch}
+          className="hidden md:flex items-center gap-2 h-9 w-64 lg:w-72 rounded-lg border border-outline-variant bg-background px-3 text-sm focus-within:border-primary transition-colors"
+        >
+          <span className="material-symbols-outlined text-[17px] text-on-surface-variant">
+            search
+          </span>
+          <input
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Tìm khóa học, tài liệu..."
+            className="w-full border-0 bg-transparent p-0 text-[13px] text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-0"
+          />
+        </form>
+
+        <button
+          type="button"
+          aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant/80 bg-surface text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+        >
+          <span className="material-symbols-outlined text-[19px]">
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
           </span>
         </button>
 
+        {/* Notifications */}
         <div className="relative" ref={notifRef}>
-          <button 
+          <button
+            type="button"
             aria-label="Thông báo"
             aria-expanded={showNotifs}
             onClick={() => {
               if (typeof window !== 'undefined' && window.innerWidth < 640) {
-                router.push('/dashboard/notifications');
-                return;
+                router.push('/dashboard/notifications')
+                return
               }
               if (!showNotifs) loadNotifications()
               setShowNotifs(!showNotifs)
-            }} 
-            className="relative flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors"
+            }}
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant/80 bg-surface text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
           >
-            <span className="material-symbols-outlined text-[20px] text-on-surface-variant">notifications</span>
+            <span className="material-symbols-outlined text-[19px]">notifications</span>
           </button>
-          {showNotifs && (
-            <div className="fixed left-4 right-4 top-[72px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-surface border border-outline-variant/50 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.2)] overflow-hidden z-50">
-              <div className="px-5 py-4 border-b border-outline-variant/30 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-on-surface">Thông báo</h3>
-                <span className="text-[10px] font-bold bg-secondary/20 text-secondary px-2 py-0.5 rounded-full">{notifications.length} mới</span>
-              </div>
-              <div className="max-h-80 overflow-y-auto custom-scrollbar">
-                {notifications.length === 0 ? (
-                  <div className="px-5 py-8 text-center text-on-surface-variant text-sm">
-                    Không có thông báo nào.
-                  </div>
-                ) : notifications.map((n: any, i: number) => {
-                  const isAdminPromo = n.type === 'ADMIN' || n.type === 'ADMIN_PROMO';
-                  const isAdminInfo = n.type === 'ADMIN_INFO';
-                  const isAdminWarn = n.type === 'ADMIN_WARN';
-                  const isAdminSuccess = n.type === 'ADMIN_SUCCESS';
-                  const isAdmin = isAdminPromo || isAdminInfo || isAdminWarn || isAdminSuccess;
-                  
-                  let icon = 'notifications';
-                  let color = 'text-gray-600 dark:text-gray-400';
-                  let bg = 'bg-gray-500/10';
-                  let sideColor = 'bg-orange-500';
-                  let titleColor = 'text-orange-600 dark:text-orange-400';
-                  
-                  if (isAdminPromo) {
-                    icon = 'campaign'; color = 'text-orange-600 dark:text-orange-400'; bg = 'bg-orange-500/10'; sideColor = 'bg-orange-500'; titleColor = 'text-orange-600 dark:text-orange-400';
-                  } else if (isAdminInfo) {
-                    icon = 'info'; color = 'text-blue-600 dark:text-blue-400'; bg = 'bg-blue-500/10'; sideColor = 'bg-blue-500'; titleColor = 'text-blue-600 dark:text-blue-400';
-                  } else if (isAdminWarn) {
-                    icon = 'warning'; color = 'text-yellow-600 dark:text-yellow-400'; bg = 'bg-yellow-500/10'; sideColor = 'bg-yellow-500'; titleColor = 'text-yellow-600 dark:text-yellow-400';
-                  } else if (isAdminSuccess) {
-                    icon = 'check_circle'; color = 'text-emerald-600 dark:text-emerald-400'; bg = 'bg-emerald-500/10'; sideColor = 'bg-emerald-500'; titleColor = 'text-emerald-600 dark:text-emerald-400';
-                  }
 
-                  return (
-                    <div 
-                      key={i} 
-                      onClick={() => {
-                        setShowNotifs(false);
-                        router.push('/dashboard/notifications');
-                      }}
-                      className="px-5 py-3.5 hover:bg-surface-variant/50 transition-colors cursor-pointer flex items-start gap-3 border-b border-outline-variant/20 last:border-0 relative"
-                    >
-                      {isAdmin && <span className={`absolute left-0 top-0 bottom-0 w-1 ${sideColor} rounded-r-md`}></span>}
-                      <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
-                        <span className={`material-symbols-outlined text-[18px] ${color}`}>{icon}</span>
-                      </div>
-                      <div className="flex-1 min-w-0 flex flex-col">
-                        <p className={`text-sm font-medium truncate ${isAdmin ? titleColor : 'text-on-surface/90'}`}>{n.desc}</p>
-                        {isAdmin && <p className="text-xs text-on-surface mt-1 line-clamp-2">{n.content}</p>}
-                        <p className="text-xs text-on-surface-variant mt-1">{n.time}</p>
-                      </div>
-                    </div>
-                  );
-                })}
+          {showNotifs && (
+            <div className="absolute right-0 top-full mt-2 w-80 overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-lg z-50">
+              <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
+                <h3 className="text-sm font-semibold text-on-surface">Thông báo học vụ</h3>
+                <span className="rounded-full bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container">
+                  {notifications.length} tin
+                </span>
               </div>
-              <div className="px-5 py-3 border-t border-outline-variant/30">
-                <Link href="/dashboard/notifications" onClick={() => setShowNotifs(false)} className="block w-full text-center text-xs font-semibold text-secondary hover:brightness-110 transition-colors">Xem tất cả thông báo</Link>
+              <div className="max-h-80 overflow-y-auto divide-y divide-outline-variant/60">
+                {notifications.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-on-surface-variant">
+                    Chưa có thông báo mới.
+                  </div>
+                ) : (
+                  notifications.map((n: any, i: number) => (
+                    <button
+                      key={n.id || i}
+                      type="button"
+                      onClick={() => {
+                        setShowNotifs(false)
+                        router.push('/dashboard/notifications')
+                      }}
+                      className="w-full px-4 py-3 text-left hover:bg-surface-container/60 transition-colors"
+                    >
+                      <p className="text-[13px] font-semibold text-on-surface line-clamp-1">
+                        {n.desc}
+                      </p>
+                      {n.content && (
+                        <p className="mt-0.5 text-xs text-on-surface-variant line-clamp-2">
+                          {n.content}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[11px] text-on-surface-variant/80">{n.time}</p>
+                    </button>
+                  ))
+                )}
+              </div>
+              <div className="border-t border-outline-variant px-4 py-2.5 text-center">
+                <Link
+                  href="/dashboard/notifications"
+                  onClick={() => setShowNotifs(false)}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Xem tất cả thông báo
+                </Link>
               </div>
             </div>
           )}
         </div>
+
+        {/* Account Menu */}
         <div className="relative" ref={profileRef}>
-          <button type="button" aria-label="Tùy chọn tài khoản" aria-expanded={showProfileMenu} onClick={() => setShowProfileMenu(!showProfileMenu)} className="grid size-10 place-items-center rounded-full bg-primary-container text-sm font-semibold text-on-primary-container hover:ring-2 hover:ring-primary/30">
-            <span aria-hidden="true">{initials}</span>
+          <button
+            type="button"
+            aria-label="Tùy chọn tài khoản"
+            aria-expanded={showProfileMenu}
+            onClick={() => setShowProfileMenu(!showProfileMenu)}
+            className="flex h-9 items-center gap-2 rounded-lg border border-outline-variant/80 bg-surface pl-1.5 pr-2.5 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+          >
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-[11px] font-bold text-white">
+              {initials}
+            </span>
+            <span className="hidden sm:inline max-w-[110px] truncate">
+              {user?.name?.trim().split(/\s+/).pop() || 'Tài khoản'}
+            </span>
+            <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
+              expand_more
+            </span>
           </button>
-          
+
           {showProfileMenu && (
-            <div className="absolute right-0 top-full mt-3 w-56 glass-panel rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] overflow-hidden z-50 border border-outline-variant/30">
-              <div className="py-2">
-                <Link href={ROUTES.profile} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                  <span className="material-symbols-outlined text-[20px] text-on-surface-variant">account_circle</span>
-                  <span className="text-[15px] text-on-surface">Hồ sơ cá nhân</span>
-                </Link>
-                {role === 'INSTRUCTOR' ? (
-                  <>
-                    <Link href={ROUTES.instructor_schedule} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">event_available</span>
-                      <span className="text-[15px] text-on-surface">Lịch dạy của tôi</span>
-                    </Link>
-                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_view_week</span>
-                      <span className="text-[15px] text-on-surface">Quản lý Ca học</span>
-                    </Link>
-                  </>
-                ) : role === 'ADMIN' ? (
-                  <>
-                    <Link href={ROUTES.admin_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">play_lesson</span>
-                      <span className="text-[15px] text-on-surface">Quản lý khóa học</span>
-                    </Link>
-                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_view_week</span>
-                      <span className="text-[15px] text-on-surface">Quản lý Ca học</span>
-                    </Link>
-                  </>
-                ) : (
-                  <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                    <span className="material-symbols-outlined text-[20px] text-on-surface-variant">local_library</span>
-                    <span className="text-[15px] text-on-surface">Lớp học của tôi</span>
-                  </Link>
-                )}
+            <div className="absolute right-0 top-full mt-2 w-60 overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-lg z-50">
+              <div className="border-b border-outline-variant px-4 py-3">
+                <div className="truncate text-sm font-semibold text-on-surface">
+                  {user?.name || 'Thành viên'}
+                </div>
+                <div className="truncate text-xs text-on-surface-variant">{user?.email}</div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <span className="inline-flex rounded-md bg-primary-container px-2 py-0.5 text-[10.5px] font-semibold text-on-primary-container">
+                    {roleMeta.label}
+                  </span>
+                  {user?.studentCode && (
+                    <span className="inline-flex rounded-md bg-surface-container px-2 py-0.5 text-[10.5px] font-mono font-semibold text-on-surface-variant">
+                      {user.studentCode}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="py-2 border-t border-outline-variant/30">
-                <button 
-                  onClick={() => {
-                    invalidateClientCache();
-                    localStorage.removeItem('tq_user');
-                    logout();
-                  }}
-                  className="w-full flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors"
+
+              <div className="p-1.5">
+                <Link
+                  href={ROUTES.profile}
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-container transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[20px] text-on-surface-variant">logout</span>
-                  <span className="text-[15px] text-on-surface">Đăng xuất</span>
+                  <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                    account_circle
+                  </span>
+                  Hồ sơ cá nhân
+                </Link>
+                <Link
+                  href={ROUTES.academy}
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-container transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                    storefront
+                  </span>
+                  Trang bán khóa học
+                </Link>
+              </div>
+
+              <div className="border-t border-outline-variant p-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    invalidateClientCache()
+                    localStorage.removeItem('tq_user')
+                    logout()
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]">logout</span>
+                  Đăng xuất
                 </button>
               </div>
             </div>
