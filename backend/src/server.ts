@@ -29,6 +29,7 @@ import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/auth
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import { createPayosPaymentLink, isPayosConfigured, payosConfigHandler, verifyPayosSignature } from './payments/payos.js';
+import { buildSepayQrInfo, extractSepayPaymentCode, isSepayConfigured, isSepayQrConfigured, verifySepayApiKey } from './payments/sepay.js';
 
 const otp = new OTP()
 
@@ -444,7 +445,76 @@ const globalLimiter = rateLimit({
 app.use('/api', globalLimiter)
 
 // Công khai: frontend hỏi xem đã bật thanh toán trực tuyến chưa.
-app.get('/api/payments/config', payosConfigHandler)
+app.get('/api/payments/config', (_req, res) => {
+  res.json({
+    provider: 'payos',
+    enabled: isPayosConfigured(),
+    sepay: { enabled: isSepayConfigured(), qrEnabled: isSepayQrConfigured() },
+  });
+})
+
+// Webhook SePay: xác thực Authorization: Apikey <key>, đối chiếu số tiền và cấp quyền học idempotent.
+app.post('/api/payments/sepay/webhook', async (req, res) => {
+  try {
+    if (!isSepayConfigured()) {
+      return res.status(503).json({ error: 'Cổng thanh toán SePay chưa được cấu hình.' });
+    }
+    if (!verifySepayApiKey(req.headers.authorization)) {
+      return res.status(401).json({ error: 'API Key webhook SePay không hợp lệ.' });
+    }
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if (String(body.transferType || '').toLowerCase() !== 'in') {
+      return res.json({ success: true, ignored: true, reason: 'NOT_INCOMING_TRANSFER' });
+    }
+    const paymentCode = extractSepayPaymentCode(body);
+    if (!paymentCode) {
+      return res.json({ success: true, ignored: true, reason: 'NO_PAYMENT_CODE' });
+    }
+    const transferAmount = Number(body.transferAmount);
+    if (!Number.isFinite(transferAmount) || transferAmount < 0) {
+      return res.status(400).json({ error: 'Số tiền giao dịch không hợp lệ.' });
+    }
+
+    const candidates = await prisma.order.findMany({
+      where: {
+        platform: COURSE_ORDER_PLATFORM,
+        customData: { contains: `"paymentCode":${paymentCode}` },
+      },
+    });
+    const matched = candidates.find((row) => courseOrderData(row).paymentCode === paymentCode);
+    if (!matched) {
+      return res.json({ success: true, ignored: true, reason: 'ORDER_NOT_FOUND' });
+    }
+    if (matched.status === 'completed') {
+      return res.json({ success: true, alreadyProcessed: true, orderId: matched.id });
+    }
+    if (matched.status !== 'pending') {
+      return res.json({ success: true, ignored: true, reason: 'ORDER_NOT_PENDING' });
+    }
+    if (transferAmount < matched.totalNum) {
+      return res.status(400).json({ error: 'Số tiền chuyển khoản không khớp giá trị đơn hàng.' });
+    }
+
+    const approved = await scheduleTransaction(
+      (tx) => approveCourseOrderInTx(tx, matched.id, 'SEPAY_WEBHOOK'),
+      true,
+    );
+    invalidateAdminStatsCache();
+    academicStudentsCache.clear();
+    notificationsCache.clear();
+    publicCoursesCache.clear();
+    return res.json({ success: true, orderId: approved.order.id, enrollmentId: approved.enrollment.id });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) {
+      if (err.status === 409 && err.message === ORDER_NOT_PENDING.error) {
+        return res.json({ success: true, alreadyProcessed: true });
+      }
+      return academicError(res, err);
+    }
+    console.error('POST /api/payments/sepay/webhook error:', err);
+    return res.status(500).json({ error: 'Không thể xử lý webhook SePay.' });
+  }
+})
 
 // Webhook payOS: xác minh chữ ký HMAC-SHA256, đối chiếu số tiền và cấp quyền học idempotent.
 app.post('/api/payments/payos/webhook', async (req, res) => {
@@ -7176,6 +7246,38 @@ app.post('/api/course-orders/:id/payos-link', authenticateToken, async (req, res
   } catch (err) {
     console.error('POST /api/course-orders/:id/payos-link error:', err);
     res.status(502).json({ error: err instanceof Error ? err.message : 'Không thể khởi tạo link thanh toán payOS.' });
+  }
+});
+
+app.get('/api/course-orders/:id/sepay-qr', authenticateToken, async (req, res) => {
+  try {
+    if (!isSepayQrConfigured()) {
+      return res.status(503).json({ error: 'Chưa cấu hình tài khoản ngân hàng SePay.' });
+    }
+    const id = String(req.params.id);
+    const owned = await prisma.order.findFirst({
+      where: { id, userId: res.locals.userId, platform: COURSE_ORDER_PLATFORM },
+    });
+    if (!owned) return res.status(404).json({ error: 'Không tìm thấy đơn đặt mua.' });
+    if (owned.status !== 'pending') {
+      return res.status(409).json({ error: ORDER_NOT_PENDING.error, code: ORDER_NOT_PENDING.code });
+    }
+    if (owned.totalNum <= 0) {
+      return res.status(400).json({ error: 'Đơn hàng 0đ không cần chuyển khoản.' });
+    }
+    const data = courseOrderData(owned);
+    let paymentCode = typeof data.paymentCode === 'number' && Number.isSafeInteger(data.paymentCode) ? data.paymentCode : 0;
+    if (!paymentCode) {
+      paymentCode = Number(`${Date.now().toString().slice(-9)}${Math.floor(100 + Math.random() * 900)}`);
+      await prisma.order.update({
+        where: { id: owned.id },
+        data: { customData: JSON.stringify({ ...data, paymentCode }) },
+      });
+    }
+    res.json({ success: true, orderId: owned.id, paymentCode, ...buildSepayQrInfo(paymentCode, owned.totalNum) });
+  } catch (err) {
+    console.error('GET /api/course-orders/:id/sepay-qr error:', err);
+    res.status(500).json({ error: 'Không thể tạo mã QR thanh toán SePay.' });
   }
 });
 
