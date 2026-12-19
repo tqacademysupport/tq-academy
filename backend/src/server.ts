@@ -3045,6 +3045,91 @@ app.post('/api/courses/:courseId/reviews', authenticateToken, async (req, res) =
   }
 });
 
+// --- PHASE 08: COURSE & CLASS DISCUSSIONS (Q&A) ---
+app.get('/api/courses/:courseId/discussions', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const userId = res.locals.userId as string;
+    const role = res.locals.userRole as string;
+    const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR';
+    if (!isStaff) {
+      const enrolled = await prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId, userId } },
+        select: { id: true },
+      });
+      if (!enrolled) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này' });
+    }
+    const classId = typeof req.query.classId === 'string' && req.query.classId.trim() ? req.query.classId.trim() : undefined;
+    const lessonId = typeof req.query.lessonId === 'string' && req.query.lessonId.trim() ? req.query.lessonId.trim() : undefined;
+    const threads = await prisma.discussionThread.findMany({
+      where: { courseId, ...(classId ? { classId } : {}), ...(lessonId ? { lessonId } : {}) },
+      orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+      include: { replies: { orderBy: { createdAt: 'asc' } } },
+    });
+    res.json(threads);
+  } catch (err) {
+    res.status(500).json({ error: 'Không thể tải danh sách hỏi đáp' });
+  }
+});
+
+app.post('/api/courses/:courseId/discussions', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const userId = res.locals.userId as string;
+    const role = res.locals.userRole as string;
+    const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR';
+    if (!isStaff) {
+      const enrolled = await prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId, userId } },
+        select: { id: true },
+      });
+      if (!enrolled) return res.status(403).json({ error: 'Chỉ học viên đã ghi danh mới có thể đặt câu hỏi' });
+    }
+    const title = String(req.body?.title || '').trim();
+    const content = String(req.body?.content || '').trim();
+    if (!title || !content) return res.status(400).json({ error: 'Thiếu tiêu đề hoặc nội dung câu hỏi' });
+    const thread = await prisma.discussionThread.create({
+      data: {
+        courseId,
+        classId: typeof req.body?.classId === 'string' && req.body.classId.trim() ? req.body.classId.trim() : null,
+        lessonId: typeof req.body?.lessonId === 'string' && req.body.lessonId.trim() ? req.body.lessonId.trim() : null,
+        authorId: userId,
+        title,
+        content,
+      },
+    });
+    res.status(201).json({ success: true, thread });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi tạo câu hỏi thảo luận' });
+  }
+});
+
+app.post('/api/discussions/:threadId/replies', authenticateToken, async (req, res) => {
+  try {
+    const threadId = String(req.params.threadId);
+    const userId = res.locals.userId as string;
+    const role = res.locals.userRole as string;
+    const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR';
+    const thread = await prisma.discussionThread.findUnique({ where: { id: threadId } });
+    if (!thread) return res.status(404).json({ error: 'Không tìm thấy chủ đề thảo luận' });
+    if (!isStaff) {
+      const enrolled = await prisma.enrollment.findUnique({
+        where: { courseId_userId: { courseId: thread.courseId, userId } },
+        select: { id: true },
+      });
+      if (!enrolled) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này' });
+    }
+    const content = String(req.body?.content || '').trim();
+    if (!content) return res.status(400).json({ error: 'Thiếu nội dung phản hồi' });
+    const reply = await prisma.discussionReply.create({
+      data: { threadId, authorId: userId, content },
+    });
+    res.status(201).json({ success: true, reply });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi gửi phản hồi thảo luận' });
+  }
+});
+
 app.delete('/api/admin/courses/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     await prisma.course.delete({ where: { id: String(req.params.id) } });
