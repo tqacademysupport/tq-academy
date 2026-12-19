@@ -6376,6 +6376,130 @@ app.delete('/api/admin/support-tickets/:id', authenticateToken, requireAdmin, as
   }
 });
 
+// --- COURSE Q&A (HỎI ĐÁP VỚI GIẢNG VIÊN) ---
+async function canAccessCourseQa(courseId: string, userId: string, userRole: string): Promise<{ allowed: boolean; canReply: boolean }> {
+  if (userRole === 'ADMIN') return { allowed: true, canReply: true };
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { instructorId: true, schedules: { select: { teacherId: true } } },
+  });
+  if (!course) return { allowed: false, canReply: false };
+  const isCourseStaff =
+    userRole === 'INSTRUCTOR' &&
+    (course.instructorId === userId || course.schedules.some((s) => s.teacherId === userId));
+  if (isCourseStaff) return { allowed: true, canReply: true };
+  const enrolled = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+  return { allowed: Boolean(enrolled), canReply: false };
+}
+
+app.get('/api/courses/:courseId/qa', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const access = await canAccessCourseQa(courseId, res.locals.userId, res.locals.userRole);
+    if (!access.allowed) {
+      return res.status(403).json({ error: 'Chỉ học viên đã ghi danh hoặc giảng viên phụ trách mới xem được mục Hỏi đáp.' });
+    }
+    const rows = await prisma.supportTicket.findMany({
+      where: { subject: `COURSE_QA:${courseId}` },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({
+      canReply: access.canReply,
+      items: rows.map((r) => ({
+        id: r.id,
+        authorName: r.name,
+        question: r.message,
+        reply: r.replyMessage ?? null,
+        status: r.status,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      })),
+    });
+  } catch (err) {
+    console.error('GET /api/courses/:courseId/qa error:', err);
+    res.status(500).json({ error: 'Không thể tải danh sách hỏi đáp.' });
+  }
+});
+
+app.post('/api/courses/:courseId/qa', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const access = await canAccessCourseQa(courseId, res.locals.userId, res.locals.userRole);
+    if (!access.allowed) {
+      return res.status(403).json({ error: 'Chỉ học viên đã ghi danh khóa học mới được đặt câu hỏi.' });
+    }
+    const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    if (!question || question.length > 2000) {
+      return res.status(400).json({ error: 'Nội dung câu hỏi cần từ 1 đến 2.000 ký tự.' });
+    }
+    const user = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { name: true, email: true } });
+    if (!user) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+    const created = await prisma.supportTicket.create({
+      data: {
+        name: user.name,
+        email: user.email,
+        subject: `COURSE_QA:${courseId}`,
+        message: question,
+        status: 'pending',
+      },
+    });
+    res.status(201).json({
+      success: true,
+      item: {
+        id: created.id,
+        authorName: created.name,
+        question: created.message,
+        reply: null,
+        status: created.status,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+      },
+    });
+  } catch (err) {
+    console.error('POST /api/courses/:courseId/qa error:', err);
+    res.status(500).json({ error: 'Không thể gửi câu hỏi.' });
+  }
+});
+
+app.put('/api/courses/:courseId/qa/:qaId/reply', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const qaId = String(req.params.qaId);
+    const access = await canAccessCourseQa(courseId, res.locals.userId, res.locals.userRole);
+    if (!access.canReply) {
+      return res.status(403).json({ error: 'Chỉ quản trị viên hoặc giảng viên phụ trách khóa học mới được trả lời.' });
+    }
+    const reply = typeof req.body?.reply === 'string' ? req.body.reply.trim() : '';
+    if (!reply || reply.length > 3000) {
+      return res.status(400).json({ error: 'Nội dung trả lời cần từ 1 đến 3.000 ký tự.' });
+    }
+    const existing = await prisma.supportTicket.findFirst({
+      where: { id: qaId, subject: `COURSE_QA:${courseId}` },
+    });
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy câu hỏi.' });
+    const updated = await prisma.supportTicket.update({
+      where: { id: existing.id },
+      data: { replyMessage: reply, status: 'resolved' },
+    });
+    res.json({
+      success: true,
+      item: {
+        id: updated.id,
+        authorName: updated.name,
+        question: updated.message,
+        reply: updated.replyMessage ?? null,
+        status: updated.status,
+        createdAt: updated.createdAt,
+        updatedAt: updated.updatedAt,
+      },
+    });
+  } catch (err) {
+    console.error('PUT /api/courses/:courseId/qa/:qaId/reply error:', err);
+    res.status(500).json({ error: 'Không thể lưu câu trả lời.' });
+  }
+});
+
 
 import cron from 'node-cron';
 
