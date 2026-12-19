@@ -365,9 +365,17 @@ function StudentAssignmentsContent() {
                           className="inline-flex items-center gap-1 rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
                         >
                           <span className="material-symbols-outlined text-[15px]">
-                            {sub ? 'edit_note' : 'upload_file'}
+                            {sub && (sub.status === 'GRADED' || Boolean(sub.grade?.trim()))
+                              ? 'grading'
+                              : sub
+                                ? 'edit_note'
+                                : 'upload_file'}
                           </span>
-                          {sub ? 'Xem / Sửa bài nộp' : 'Mở đề & Nộp bài'}
+                          {sub && (sub.status === 'GRADED' || Boolean(sub.grade?.trim()))
+                            ? 'Xem kết quả'
+                            : sub
+                              ? 'Xem / Sửa bài nộp'
+                              : 'Mở đề & Nộp bài'}
                         </button>
                       </div>
                     </div>
@@ -534,7 +542,38 @@ function StudentAssignmentsContent() {
                     )}
                   </div>
 
+                  {/* Graded Result Banner */}
+                  {(() => {
+                    const activeSub = detailAssignment.mySubmission || detailAssignment.submission
+                    const isGraded = Boolean(activeSub && (activeSub.status === 'GRADED' || activeSub.grade?.trim()))
+                    if (!isGraded && !activeSub?.feedback?.trim()) return null
+                    return (
+                      <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-950/35 p-4 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                            Kết quả chấm điểm
+                          </span>
+                          {activeSub?.grade?.trim() && (
+                            <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-bold text-white tabular-nums">
+                              Điểm: {activeSub.grade}
+                            </span>
+                          )}
+                        </div>
+                        {activeSub?.feedback?.trim() && (
+                          <p className="text-xs sm:text-sm text-emerald-950 dark:text-emerald-100 whitespace-pre-wrap leading-relaxed">
+                            {activeSub.feedback}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  })()}
+
                   {/* Submission Form */}
+                  {(() => {
+                    const activeSub = detailAssignment.mySubmission || detailAssignment.submission
+                    const isGraded = Boolean(activeSub && (activeSub.status === 'GRADED' || activeSub.grade?.trim()))
+                    const canEditSubmission = detailCanSubmit && !isGraded
+                    return (
                   <form onSubmit={handleSubmitAssignment} className="space-y-3">
                     <h3 className="text-sm font-bold text-[#1B2124] dark:text-white">
                       Bài nộp của bạn
@@ -559,8 +598,9 @@ function StudentAssignmentsContent() {
                         rows={4}
                         value={contentText}
                         onChange={(e) => setContentText(e.target.value)}
+                        disabled={!canEditSubmission}
                         placeholder="Nhập câu trả lời trực tiếp hoặc ghi chú gửi giảng viên..."
-                        className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none"
+                        className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
                       />
                     </div>
 
@@ -572,12 +612,13 @@ function StudentAssignmentsContent() {
                         type="url"
                         value={submissionUrl}
                         onChange={(e) => setSubmissionUrl(e.target.value)}
+                        disabled={!canEditSubmission}
                         placeholder="https://drive.google.com/..."
-                        className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none"
+                        className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
                       />
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
                       <button
                         type="button"
                         onClick={closeAssignment}
@@ -585,7 +626,7 @@ function StudentAssignmentsContent() {
                       >
                         Đóng
                       </button>
-                      {detailCanSubmit ? (
+                      {canEditSubmission ? (
                         <button
                           type="submit"
                           disabled={submitting}
@@ -594,17 +635,19 @@ function StudentAssignmentsContent() {
                           <span className="material-symbols-outlined text-[16px]">send</span>
                           {submitting
                             ? 'Đang nộp bài...'
-                            : detailAssignment.mySubmission || detailAssignment.submission
+                            : activeSub
                               ? 'Cập nhật bài nộp'
                               : 'Nộp bài'}
                         </button>
                       ) : (
-                        <span className="text-xs font-semibold text-[#77878F]">
-                          Chỉ xem (bài tập lớp cũ)
+                        <span className="text-xs font-semibold text-[#77878F] dark:text-slate-400">
+                          {isGraded ? 'Bài tập đã được chấm điểm' : 'Chỉ xem (bài tập lớp cũ)'}
                         </span>
                       )}
                     </div>
                   </form>
+                    )
+                  })()}
                 </>
               ) : null}
             </div>

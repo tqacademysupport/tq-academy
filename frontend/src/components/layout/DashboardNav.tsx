@@ -22,6 +22,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
   const initials = (user?.name || user?.email || 'TQ').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
@@ -55,6 +56,14 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   };
 
   useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (pathname === '/dashboard/courses') {
+      const q = new URLSearchParams(window.location.search).get('q') || ''
+      setSearchQuery(q)
+    }
+  }, [pathname])
+
+  useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotifs(false)
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setShowProfileMenu(false)
@@ -79,14 +88,18 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                router.push('/dashboard/courses')
+                const trimmed = searchQuery.trim()
+                router.push(trimmed ? `/dashboard/courses?q=${encodeURIComponent(trimmed)}` : '/dashboard/courses')
               }}
               className="hidden sm:flex items-center gap-2.5 w-full max-w-[380px] h-10 rounded-full bg-[#EBF2F5] dark:bg-[#172130] px-4 text-sm text-[#4D595E] dark:text-slate-300"
             >
               <span className="material-symbols-outlined text-[18px] text-[#77878F]">search</span>
               <input
                 type="search"
-                placeholder="Tìm lớp học, lịch dạy, tài liệu..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Tìm khóa học"
+                placeholder="Tìm khóa học, giảng viên..."
                 className="w-full bg-transparent border-0 p-0 text-sm text-[#1B2124] dark:text-white placeholder:text-[#77878F] focus:ring-0 focus:outline-none"
               />
             </form>

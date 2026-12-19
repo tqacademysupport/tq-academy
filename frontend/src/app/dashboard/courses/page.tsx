@@ -9,13 +9,24 @@ import { canSelfEnroll } from '@/lib/constants';
 import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders';
 import { formatVnd } from '@/components/store/CourseCard';
 
-function CourseQuerySync({ onCourseId }: { onCourseId: (courseId: string | null) => void }) {
+function CourseQuerySync({
+  onCourseId,
+  onSearchQuery,
+}: {
+  onCourseId: (courseId: string | null) => void;
+  onSearchQuery: (q: string) => void;
+}) {
   const searchParams = useSearchParams();
   const courseId = searchParams.get('courseId');
+  const q = searchParams.get('q') || '';
 
   useEffect(() => {
     onCourseId(courseId);
   }, [courseId, onCourseId]);
+
+  useEffect(() => {
+    onSearchQuery(q);
+  }, [q, onSearchQuery]);
 
   return null;
 }
@@ -35,6 +46,7 @@ export default function CoursesStorePage() {
   const { pendingCourseIds, reload: reloadOrders } = useMyCourseOrders(user);
 
   const [queryCourseId, setQueryCourseId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
   const handledQueryCourseRef = useRef<string | null>(null);
 
@@ -55,13 +67,22 @@ export default function CoursesStorePage() {
     () => courses.filter((c) => c.status === 'active'),
     [courses]
   );
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleCourses = useMemo(() => {
+    if (!normalizedQuery) return activeCourses;
+    return activeCourses.filter((c) =>
+      [c.title, c.instructor, c.description, c.tag]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(normalizedQuery))
+    );
+  }, [activeCourses, normalizedQuery]);
   const combos = useMemo(
-    () => activeCourses.filter((c) => c.type === 'combo'),
-    [activeCourses]
+    () => visibleCourses.filter((c) => c.type === 'combo'),
+    [visibleCourses]
   );
   const singles = useMemo(
-    () => activeCourses.filter((c) => c.type === 'single'),
-    [activeCourses]
+    () => visibleCourses.filter((c) => c.type === 'single'),
+    [visibleCourses]
   );
 
   useEffect(() => {
@@ -162,18 +183,18 @@ export default function CoursesStorePage() {
   return (
     <>
       <Suspense fallback={null}>
-        <CourseQuerySync onCourseId={setQueryCourseId} />
+        <CourseQuerySync onCourseId={setQueryCourseId} onSearchQuery={setSearchQuery} />
       </Suspense>
 
       {/* Header */}
       <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="academy-page-title text-on-surface">{canEnroll ? 'Đặt mua khóa học' : 'Danh mục khóa học'}</h1>
           <p className="text-on-surface-variant font-body-md mt-2">
             {canEnroll ? 'Chọn khóa học và lớp phù hợp, quản trị viên sẽ duyệt cấp quyền.' : 'Chỉ tài khoản học viên mới đặt mua được khóa học.'}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => router.push('/dashboard/my-courses')}
@@ -269,8 +290,47 @@ export default function CoursesStorePage() {
         </div>
       ) : (
         <>
+      {normalizedQuery && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm">
+          <span className="min-w-0 break-words text-on-surface">
+            Kết quả tìm kiếm cho <strong className="font-bold">&ldquo;{searchQuery.trim()}&rdquo;</strong> ({visibleCourses.length} khóa học)
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              router.replace('/dashboard/courses');
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-outline-variant/50 px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-variant transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+            Xóa từ khóa
+          </button>
+        </div>
+      )}
+
+      {visibleCourses.length === 0 ? (
+        <div className="glass-card rounded-3xl border border-outline-variant/40 p-10 text-center space-y-3 mb-12">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant">search_off</span>
+          <h2 className="text-lg font-bold text-on-surface">Không tìm thấy khóa học phù hợp</h2>
+          <p className="text-sm text-on-surface-variant">
+            Thử từ khóa khác hoặc xóa bộ lọc để xem toàn bộ danh sách khóa học đang mở.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              router.replace('/dashboard/courses');
+            }}
+            className="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            Xem tất cả khóa học
+          </button>
+        </div>
+      ) : (
+        <>
       {/* Hero Banner (Feature Course) */}
-      {activeCourses.length > 0 && (
+      {!normalizedQuery && activeCourses.length > 0 && (
         <div
           id={`course-card-${activeCourses[0].id}`}
           className={`relative glass-card rounded-3xl overflow-hidden mb-12 border shadow-2xl group cursor-pointer transition-all ${
@@ -586,6 +646,8 @@ export default function CoursesStorePage() {
           })}
         </div>
       </div>
+      )}
+        </>
       )}
         </>
       )}
