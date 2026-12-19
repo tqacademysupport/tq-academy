@@ -257,6 +257,12 @@ export default function MyCoursesPage() {
                     </div>
 
                     <div className="flex sm:flex-col gap-2 w-full sm:w-auto shrink-0">
+                      <Link
+                        href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-[#0872b6] hover:bg-[#065d95] text-white text-xs sm:text-sm font-bold transition-colors text-center no-underline"
+                      >
+                        Vào học bài
+                      </Link>
                       <button
                         type="button"
                         onClick={() => toggleExpand(course.id)}

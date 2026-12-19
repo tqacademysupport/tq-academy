@@ -11,6 +11,7 @@ import { useRole } from '@/context/RoleContext';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import PaginationControls from '@/components/PaginationControls';
+import CurriculumManagerModal from '@/components/CurriculumManagerModal';
 import { useDebouncedSearch } from '@/hooks/usePaginatedList';
 import { fetchAllItems, parsePageResult } from '@/lib/pagination';
 import { fetchCachedJson } from '@/lib/clientCache';
@@ -24,6 +25,7 @@ export default function AdminCoursesPage() {
   const { role, user } = useRole();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [curriculumCourse, setCurriculumCourse] = useState<Course | null>(null);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [currentCourse, setCurrentCourse] = useState<Partial<Course>>({});
   const [instructors, setInstructors] = useState<any[]>([]);
@@ -412,6 +414,15 @@ export default function AdminCoursesPage() {
                   </td>
                   <td className="p-4">
                     <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCurriculumCourse(course)}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+                        title="Quản lý Chương & Bài giảng video"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">play_lesson</span>
+                        <span>Bài giảng</span>
+                      </button>
                       <Link
                         href={`/dashboard/instructor/schedule?courseId=${encodeURIComponent(course.id)}&tab=timetable`}
                         className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-primary/30 bg-primary-container/50 px-2.5 py-1 text-xs font-semibold text-on-primary-container hover:bg-primary-container transition-colors"
@@ -451,6 +462,15 @@ export default function AdminCoursesPage() {
         )}
         {!coursesError && <PaginationControls result={coursePage} onPageChange={setCurrentPage} busy={coursesLoading} />}
       </div>
+
+      {/* Curriculum Manager Modal */}
+      {curriculumCourse && (
+        <CurriculumManagerModal
+          courseId={curriculumCourse.id}
+          courseTitle={curriculumCourse.title}
+          onClose={() => setCurriculumCourse(null)}
+        />
+      )}
 
       {/* Modal Overlay */}
       {isModalOpen && (
