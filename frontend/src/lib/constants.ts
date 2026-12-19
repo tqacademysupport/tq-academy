@@ -8,6 +8,8 @@ export const ROUTES = {
   schedule: '/dashboard/schedule',
   assignments: '/dashboard/assignments',
   grades: '/dashboard/grades',
+  exams: '/dashboard/exams',
+  questions: '/dashboard/questions',
   recordings: '/dashboard/recordings',
   attendance: '/dashboard/attendance',
   courses: '/dashboard/courses',
@@ -23,6 +25,7 @@ export const ROUTES = {
   affiliate: '/dashboard/affiliate',
   instructor_schedule: '/dashboard/instructor/schedule',
   instructor_grading: '/dashboard/instructor/grading',
+  instructor_exams: '/dashboard/instructor/exams',
   // Admin academic routes
   users: '/dashboard/admin/users',
   admin_courses: '/dashboard/admin/courses',
@@ -95,6 +98,7 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
   { label: 'Tổng quan Học tập', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Lịch học của tôi', href: ROUTES.schedule, icon: 'calendar_month' },
   { label: 'Bài tập của tôi', href: ROUTES.assignments, icon: 'assignment' },
+  { label: 'Thi thử & Kiểm tra', href: ROUTES.exams, icon: 'quiz' },
   { label: 'Điểm số của tôi', href: ROUTES.grades, icon: 'grading' },
   { label: 'Lớp học của tôi', href: ROUTES.my_courses, icon: 'local_library' },
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
@@ -104,6 +108,7 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
 ]
 
 export const MENU_STUDENT_ACADEMIC: NavItem[] = [
+  { label: 'Hỏi đáp học tập', href: ROUTES.questions, icon: 'help_center' },
   { label: 'Đơn hàng của tôi', href: ROUTES.orders, icon: 'receipt_long' },
   { label: 'Bài viết học thuật', href: ROUTES.blog, icon: 'article' },
   { label: 'Thông báo & Hỗ trợ', href: ROUTES.notifications, icon: 'campaign' },
@@ -114,6 +119,8 @@ export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
   { label: 'Tổng quan Giảng dạy', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Lịch dạy Hôm nay', href: ROUTES.instructor_schedule, icon: 'event_available' },
   { label: 'Chấm bài & Sổ điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+  { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+  { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'help_center' },
   { label: 'Quản lý Ca học', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
   { label: 'Xếp lớp & Ca học', href: ROUTES.schedule, icon: 'calendar_month' },
   { label: 'Video buổi học (Recording)', href: ROUTES.recordings, icon: 'video_library' },
@@ -139,6 +146,8 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
   { label: 'Đăng tài liệu học thuật', href: ROUTES.dashboard_documents, icon: 'upload_file' },
   { label: 'Ghi danh & Tiến độ', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
   { label: 'Chấm bài & Sổ điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+  { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+  { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'help_center' },
   { label: 'Lịch dạy Toàn trường', href: ROUTES.instructor_schedule, icon: 'event_available' },
   { label: 'Học viên & Giảng viên', href: ROUTES.users, icon: 'groups' },
 ]
