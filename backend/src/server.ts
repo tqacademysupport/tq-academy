@@ -4791,11 +4791,18 @@ async function getStudentAssignment(tx: Prisma.TransactionClient, id: string, us
   return { assignment, submission, active };
 }
 
+const isGradedSubmission = (submission: { status?: string | null; grade?: string | null } | null | undefined) =>
+  Boolean(submission && (submission.status === 'GRADED' || Boolean(submission.grade?.trim())));
+
 app.get('/api/academic/assignments/:id', authenticateToken, async (req, res) => {
   try {
     const { assignment, submission, active } = await scheduleTransaction((tx) =>
       getStudentAssignment(tx, String(req.params.id), res.locals.userId));
-    res.json({ assignment: assignmentForStudent(assignment, submission), submission, canSubmit: active });
+    res.json({
+      assignment: assignmentForStudent(assignment, submission),
+      submission,
+      canSubmit: active && !isGradedSubmission(submission),
+    });
   } catch (error) {
     academicError(res, error);
   }
@@ -4808,8 +4815,11 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, 
     const contentText = academicText(req.body?.contentText);
     const url = normalizeScheduleMeetUrl(req.body?.submissionUrl);
     const submission = await scheduleTransaction(async (tx) => {
-      const { assignment, active } = await getStudentAssignment(tx, id, userId);
+      const { assignment, submission: existingSubmission, active } = await getStudentAssignment(tx, id, userId);
       if (!active) throw new AcademicHttpError(403, 'Chỉ học viên đang ở lớp mới có thể nộp bài.');
+      if (isGradedSubmission(existingSubmission)) {
+        throw new AcademicHttpError(409, 'Bài tập đã được chấm điểm nên không thể nộp lại.', { code: 'ALREADY_GRADED' });
+      }
       if (!url.ok || (!contentText && !url.value)) {
         throw new AcademicHttpError(400, 'Vui lòng nhập nội dung hoặc link nộp bài HTTP hoặc HTTPS.');
       }
@@ -4820,7 +4830,7 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, 
       return tx.assignmentSubmission.upsert({
         where: { assignmentId_userId: { assignmentId: id, userId } },
         create: { ...data, assignmentId: id, userId, scheduleId: assignment.scheduleId },
-        update: { ...data, grade: '', feedback: '' },
+        update: data,
       });
     }, true);
     res.json({ success: true, submission });
@@ -6286,9 +6296,14 @@ async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: str
   if (existing) throw new AcademicHttpError(409, ALREADY_ENROLLED.error, { code: ALREADY_ENROLLED.code });
 
   const scheduleId: string | null = data.scheduleId || null;
+  if (scheduleId && course.deliveryMode === 'SELF_PACED') {
+    throw new AcademicHttpError(409, 'Khóa học tự học không xếp lớp học phần.', { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+  }
   if (scheduleId) {
     const schedule = await tx.schedule.findFirst({ where: { id: scheduleId, courseId: course.id } });
-    if (!schedule) throw new AcademicHttpError(409, 'Lớp đã chọn không còn tồn tại.', { code: 'CLASS_UNAVAILABLE' });
+    if (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status)) {
+      throw new AcademicHttpError(409, 'Lớp đã chọn không còn mở hoặc chưa công bố.', { code: 'CLASS_UNAVAILABLE' });
+    }
     if (await isClassFull(tx, schedule)) throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
   }
 
@@ -6346,9 +6361,12 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
         throw new AcademicHttpError(409, 'Bạn đã có đơn đang chờ duyệt cho khóa học này.',
           { code: 'ORDER_PENDING', order: courseOrderView(pending) });
       }
+      if (selectedScheduleId && course.deliveryMode === 'SELF_PACED') {
+        throw new AcademicHttpError(400, 'Khóa học tự học không chọn lớp học phần.', { code: 'CLASS_NOT_ALLOWED_FOR_SELF_PACED' });
+      }
       const schedule = selectedScheduleId ? course.schedules.find((item) => item.id === selectedScheduleId) : null;
-      if (selectedScheduleId && (!schedule || schedule.status === 'CANCELLED' || schedule.status === 'COMPLETED')) {
-        throw new AcademicHttpError(400, 'Ca học không hợp lệ cho khóa học này.');
+      if (selectedScheduleId && (!schedule || !schedule.isPublished || !activeClassStatus(schedule.status))) {
+        throw new AcademicHttpError(400, 'Ca học không hợp lệ hoặc chưa mở đăng ký.', { code: 'CLASS_UNAVAILABLE' });
       }
       if (schedule && await isClassFull(tx, schedule)) {
         throw new AcademicHttpError(409, CLASS_FULL.error, { code: CLASS_FULL.code });
@@ -7176,8 +7194,10 @@ app.get('/api/cron/remind-schedules', async (req, res) => {
 app.get('/api/recordings', authenticateToken, async (req, res) => {
   try {
     const courseIdFilter = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
-    const userRole = res.locals.userRole;
     const userId = res.locals.userId;
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!dbUser) return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' });
+    const userRole = effectiveRole(dbUser.role);
 
     const where: any = {};
     if (courseIdFilter && courseIdFilter !== 'ALL') {
@@ -7363,8 +7383,10 @@ app.delete('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, a
 // --- 2. HỌC VIÊN XIN VẮNG MẶT & GIẢNG VIÊN XÁC NHẬN ---
 app.get('/api/absence-requests', authenticateToken, async (req, res) => {
   try {
-    const userRole = res.locals.userRole;
     const userId = res.locals.userId;
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!dbUser) return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' });
+    const userRole = effectiveRole(dbUser.role);
     const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
     const courseIdFilter = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
 

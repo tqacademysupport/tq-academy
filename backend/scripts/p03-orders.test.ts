@@ -245,6 +245,76 @@ try {
     await call('POST', '/api/admin/courses', admin, { ...body, ...bad }, 400);
   }
   pass('POST /api/admin/courses thiếu/sai trường trả 400');
+
+  // ---------- F03: SELF_PACED không nhận lớp & lớp chưa công bố bị chặn ----------
+  const selfPaced = await course(200_000, { deliveryMode: 'SELF_PACED' });
+  const spRoom = await klass(selfPaced.id, 10);
+  const f03Buyer = await actor();
+  const spErr = await call('POST', '/api/course-orders', f03Buyer, { courseId: selfPaced.id, scheduleId: spRoom.id }, 400);
+  assert.equal(spErr.code, 'CLASS_NOT_ALLOWED_FOR_SELF_PACED');
+  const draftRoom = await db.schedule.create({
+    data: { courseId: paid.id, name: 'Lớp nháp chưa công bố', days: 'Thứ 4', time: '19:00 - 20:30', meetLink: link, maxStudents: 10, isPublished: false },
+  });
+  const draftErr = await call('POST', '/api/course-orders', f03Buyer, { courseId: paid.id, scheduleId: draftRoom.id }, 400);
+  assert.equal(draftErr.code, 'CLASS_UNAVAILABLE');
+  pass('F03: khóa SELF_PACED từ chối scheduleId (400) và lớp chưa công bố bị chặn (400)');
+
+  // ---------- F02: duyệt đơn kiểm lại status và isPublished của lớp ----------
+  const closingRoom = await klass(paid.id, 10);
+  const f02Order = (await call('POST', '/api/course-orders', f03Buyer, { courseId: paid.id, scheduleId: closingRoom.id }, 201)).order;
+  await db.schedule.update({ where: { id: closingRoom.id }, data: { status: 'CANCELLED' } });
+  assert.equal((await call('POST', `/api/admin/course-orders/${f02Order.id}/approve`, admin, {}, 409)).code, 'CLASS_UNAVAILABLE');
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: f02Order.id } })).status, 'pending');
+  assert.equal(await enrollmentOf(paid.id, f03Buyer.id), null);
+  await db.schedule.update({ where: { id: closingRoom.id }, data: { status: 'OPEN', isPublished: false } });
+  assert.equal((await call('POST', `/api/admin/course-orders/${f02Order.id}/approve`, admin, {}, 409)).code, 'CLASS_UNAVAILABLE');
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: f02Order.id } })).status, 'pending');
+  await db.schedule.update({ where: { id: closingRoom.id }, data: { isPublished: true } });
+  await call('POST', `/api/admin/course-orders/${f02Order.id}/approve`, admin, {}, 200);
+  assert.equal((await enrollmentOf(paid.id, f03Buyer.id))?.registeredScheduleId, closingRoom.id);
+  pass('F02: duyệt đơn chặn lớp đã hủy/ẩn (409 CLASS_UNAVAILABLE) và giữ pending');
+
+  // ---------- F01: chặn nộp lại bài đã chấm & không xóa điểm/nhận xét ----------
+  const assignment = await db.classAssignment.create({
+    data: {
+      courseId: paid.id, scheduleId: room.id, title: 'Bài tập F01', description: 'Mô tả',
+      dueAt: new Date(Date.now() + 86_400_000), isPublished: true, allowLate: true, createdById: instructor.id,
+    },
+  });
+  await call('POST', `/api/academic/assignments/${assignment.id}/submit`, student, { contentText: 'Bài nộp lần 1' }, 200);
+  assert.equal((await call('GET', `/api/academic/assignments/${assignment.id}`, student)).canSubmit, true);
+  await db.assignmentSubmission.update({
+    where: { assignmentId_userId: { assignmentId: assignment.id, userId: student.id } },
+    data: { status: 'GRADED', grade: '9.5/10', feedback: 'Làm rất tốt' },
+  });
+  assert.equal((await call('GET', `/api/academic/assignments/${assignment.id}`, student)).canSubmit, false);
+  const resubmit = await call('POST', `/api/academic/assignments/${assignment.id}/submit`, student, { contentText: 'Ghi đè sau chấm' }, 409);
+  assert.equal(resubmit.code, 'ALREADY_GRADED');
+  const kept = await db.assignmentSubmission.findUniqueOrThrow({
+    where: { assignmentId_userId: { assignmentId: assignment.id, userId: student.id } },
+  });
+  assert.deepEqual([kept.status, kept.grade, kept.feedback, kept.contentText], ['GRADED', '9.5/10', 'Làm rất tốt', 'Bài nộp lần 1']);
+  pass('F01: bài đã chấm trả canSubmit=false, nộp lại 409 ALREADY_GRADED và giữ nguyên điểm/nhận xét');
+
+  // ---------- F07: GET recordings & absence-requests đọc vai trò từ DB, không tin JWT cũ ----------
+  await db.sessionRecording.create({
+    data: {
+      courseId: paid.id, courseTitle: paid.title, scheduleId: room.id, instructorId: instructor.id,
+      title: 'Recording mật', sessionDate: '2026-12-19', videoUrl: 'https://example.test/rec',
+    },
+  });
+  await db.absenceRequest.create({
+    data: {
+      userId: student.id, studentName: student.name, studentEmail: student.email,
+      courseId: paid.id, courseTitle: paid.title, scheduleId: room.id,
+      sessionDate: '2026-12-20', reason: 'Bận việc riêng',
+    },
+  });
+  const demoted = await actor('HOC_VIEN');
+  const staleAdminTokenUser = { id: demoted.id, role: 'ADMIN' };
+  assert.deepEqual(await call('GET', '/api/recordings', staleAdminTokenUser), []);
+  assert.deepEqual(await call('GET', '/api/absence-requests', staleAdminTokenUser), []);
+  pass('F07: token mang role ADMIN cũ nhưng DB là HOC_VIEN không đọc được recordings/absence-requests người khác');
 } finally {
   globalThis.fetch = originalFetch;
   await io?.close();

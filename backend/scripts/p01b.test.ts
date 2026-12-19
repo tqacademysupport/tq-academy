@@ -93,7 +93,7 @@ try {
     },
   });
   const klass = (courseId: string, maxStudents: number) => db.schedule.create({
-    data: { courseId, name: `p01b class ${++serial}`, time: '19:00 - 20:30', days: 'Thứ 2', meetLink: '', maxStudents },
+    data: { courseId, name: `p01b class ${++serial}`, time: '19:00 - 20:30', days: 'Thứ 2', meetLink: '', maxStudents, isPublished: true },
   });
   const balanceOf = async (id: string) => (await db.user.findUniqueOrThrow({ where: { id } })).balance;
   const enrolled = (courseId: string, userId: string) => db.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
