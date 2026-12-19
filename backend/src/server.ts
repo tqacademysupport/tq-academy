@@ -26,6 +26,7 @@ import {
   getPublicSiteOrigin,
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
+import { createGoogleLogin } from './security/googleLogin.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 
 const otp = new OTP()
@@ -791,6 +792,51 @@ app.post('/api/auth/reset-password', verifyTurnstile, async (req: Request, res: 
   }
 });
 
+// Shared by password registration and Google sign-up.
+async function afterUserRegistered(newUser: { id: string; name: string; email: string; referredById: string | null }, ip: string) {
+  invalidateAdminStatsCache();
+  academicStudentsCache.clear();
+
+  // Process Referral Milestone Reward
+  if (newUser.referredById) {
+    const settings = await prisma.setting.findMany({
+      where: { key: { in: ['affiliate_enabled', 'affiliate_milestone_count', 'affiliate_milestone_reward'] } }
+    });
+    const sMap = settings.reduce((acc: any, s: any) => ({ ...acc, [s.key]: s.value }), {});
+    
+    if (sMap['affiliate_enabled'] !== 'false') {
+      const milestoneCount = parseInt(sMap['affiliate_milestone_count'] || '3');
+      const milestoneReward = parseInt(sMap['affiliate_milestone_reward'] || '50000');
+      
+      const totalValidReferrals = await prisma.user.count({ where: { referredById: newUser.referredById } });
+      
+      if (totalValidReferrals > 0 && totalValidReferrals % milestoneCount === 0) {
+        
+        // Send Telegram Notification for Affiliate Milestone
+        const referrer = await prisma.user.findUnique({ where: { id: newUser.referredById } });
+        if (referrer) {
+          sendTelegramNotification(`<b>[YÊU CẦU DUYỆT HOA HỒNG]</b>\n👤 Đại lý: ${referrer.name} (${referrer.email})\n🎁 Yêu cầu duyệt thưởng mốc ${totalValidReferrals} giới thiệu\n💰 Số tiền thưởng: ${milestoneReward.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👉 Vui lòng vào trang Quản trị -> Hoa hồng để duyệt.`);
+        }
+
+        await prisma.referralReward.create({
+          data: {
+            referrerId: newUser.referredById,
+            referredUserId: newUser.id,
+            amount: milestoneReward,
+            reason: `Thưởng mốc ${totalValidReferrals} lượt giới thiệu thành công`,
+            status: 'PENDING',
+            ipAddress: ip
+          }
+        });
+      }
+    }
+  }
+
+  
+  // Send Telegram Notification
+  sendTelegramNotification(`<b>[ĐĂNG KÝ MỚI]</b>\n👤 Tên: ${newUser.name}\n📧 Email: ${newUser.email}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
+}
+
 app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Response) => {
   try {
     const { name, email, password, ref } = req.body
@@ -816,47 +862,8 @@ app.post('/api/auth/register', verifyTurnstile, async (req: Request, res: Respon
     const newUser = await prisma.user.create({
       data: createData
     })
-    invalidateAdminStatsCache();
-    academicStudentsCache.clear();
-
-    // Process Referral Milestone Reward
-    if (newUser.referredById) {
-      const settings = await prisma.setting.findMany({
-        where: { key: { in: ['affiliate_enabled', 'affiliate_milestone_count', 'affiliate_milestone_reward'] } }
-      });
-      const sMap = settings.reduce((acc: any, s: any) => ({ ...acc, [s.key]: s.value }), {});
-      
-      if (sMap['affiliate_enabled'] !== 'false') {
-        const milestoneCount = parseInt(sMap['affiliate_milestone_count'] || '3');
-        const milestoneReward = parseInt(sMap['affiliate_milestone_reward'] || '50000');
-        
-        const totalValidReferrals = await prisma.user.count({ where: { referredById: newUser.referredById } });
-        
-        if (totalValidReferrals > 0 && totalValidReferrals % milestoneCount === 0) {
-          
-          // Send Telegram Notification for Affiliate Milestone
-          const referrer = await prisma.user.findUnique({ where: { id: newUser.referredById } });
-          if (referrer) {
-            sendTelegramNotification(`<b>[YÊU CẦU DUYỆT HOA HỒNG]</b>\n👤 Đại lý: ${referrer.name} (${referrer.email})\n🎁 Yêu cầu duyệt thưởng mốc ${totalValidReferrals} giới thiệu\n💰 Số tiền thưởng: ${milestoneReward.toLocaleString('vi-VN')} ₫\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👉 Vui lòng vào trang Quản trị -> Hoa hồng để duyệt.`);
-          }
-
-          await prisma.referralReward.create({
-            data: {
-              referrerId: newUser.referredById,
-              referredUserId: newUser.id,
-              amount: milestoneReward,
-              reason: `Thưởng mốc ${totalValidReferrals} lượt giới thiệu thành công`,
-              status: 'PENDING',
-              ipAddress: Array.isArray(req.headers['x-forwarded-for']) ? req.headers['x-forwarded-for'][0] : req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Unknown'
-            }
-          });
-        }
-      }
-    }
-
-    
-    // Send Telegram Notification
-    sendTelegramNotification(`<b>[ĐĂNG KÝ MỚI]</b>\n👤 Tên: ${newUser.name}\n📧 Email: ${newUser.email}\n🕒 Thời gian: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`);
+    const ip = Array.isArray(req.headers['x-forwarded-for']) ? req.headers['x-forwarded-for'][0] : req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Unknown'
+    await afterUserRegistered(newUser, ip)
     
     try {
       await sendVerificationEmail(newUser.id, newUser.email, newUser.name)
@@ -916,6 +923,36 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
   } catch (err) {
     if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
+    res.status(500).json({ error: 'Lỗi server' })
+  }
+})
+
+// --- GOOGLE SIGN-IN ---
+const googleLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { error: 'Quá nhiều lần thử. Vui lòng thử lại sau 15 phút.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
+const googleLogin = createGoogleLogin({
+  prisma,
+  jwtSecret: JWT_SECRET,
+  getClientId: () => process.env.GOOGLE_CLIENT_ID?.trim() || '',
+  onUserCreated: afterUserRegistered,
+})
+
+// No Turnstile here: the Google ID token is the proof of a real sign-in.
+app.post('/api/auth/google', googleLimiter, async (req: Request, res: Response) => {
+  try {
+    const { credential, ref } = req.body || {}
+    const forwarded = req.headers['x-forwarded-for']
+    const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded) || req.socket.remoteAddress || 'Unknown'
+    const result = await googleLogin({ credential, ref, ip, device: req.headers['user-agent'] || 'Unknown Device' })
+    res.status(result.status).json(result.body)
+  } catch (err) {
+    console.error('Google Login Error:', err)
     res.status(500).json({ error: 'Lỗi server' })
   }
 })
