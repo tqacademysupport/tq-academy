@@ -30,6 +30,17 @@ type LessonsResponse = {
   summary?: { completedCount: number; totalCount: number; percent: number };
 };
 
+type CourseExamItem = {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  maxAttempts: number;
+  passingScore: number;
+  questionCount: number;
+  canAttempt?: boolean;
+  attempts?: Array<{ id: string; attemptNo: number; score: number | null; passed: boolean | null }>;
+};
+
 function toEmbedUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
@@ -53,6 +64,7 @@ export default function LearnCoursePage() {
   const params = useParams();
   const courseId = String(params?.courseId || '');
   const [lessons, setLessons] = useState<LessonItem[]>([]);
+  const [exams, setExams] = useState<CourseExamItem[]>([]);
   const [summary, setSummary] = useState<{ completedCount: number; totalCount: number; percent: number } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,8 +76,12 @@ export default function LearnCoursePage() {
     setLoading(true);
     setError('');
     try {
-      const data = await apiFetch<LessonsResponse>(`/api/courses/${encodeURIComponent(courseId)}/lessons`);
+      const [data, examData] = await Promise.all([
+        apiFetch<LessonsResponse>(`/api/courses/${encodeURIComponent(courseId)}/lessons`),
+        apiFetch<{ exams: CourseExamItem[] }>(`/api/courses/${encodeURIComponent(courseId)}/exams`).catch(() => ({ exams: [] })),
+      ]);
       setLessons(data.lessons || []);
+      setExams(examData.exams || []);
       setSummary(data.summary ?? null);
       setActiveId((prev) => (prev && data.lessons.some((l) => l.id === prev) ? prev : data.lessons[0]?.id ?? null));
     } catch (err) {
@@ -243,6 +259,38 @@ export default function LearnCoursePage() {
                     <div className="text-xs text-on-surface-variant mt-1">{lesson.durationMinutes} phút</div>
                   ) : null}
                 </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {exams.length > 0 && (
+        <div className="bg-surface rounded-xl border border-outline-variant/60 p-4 sm:p-5 space-y-3">
+          <h2 className="text-base font-bold text-on-surface">Đề thi thử ({exams.length})</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {exams.map((exam) => {
+              const latest = exam.attempts?.[0];
+              return (
+                <div key={exam.id} className="p-3.5 rounded-xl border border-outline-variant/60 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-on-surface truncate">{exam.title}</div>
+                    <div className="text-xs text-on-surface-variant mt-0.5">
+                      {exam.questionCount} câu · {exam.durationMinutes} phút · {exam.attempts?.length ?? 0}/{exam.maxAttempts} lượt
+                    </div>
+                    {latest && (
+                      <div className={`text-xs font-semibold mt-1 ${latest.passed ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        Lần gần nhất: {latest.score} điểm ({latest.passed ? 'Đạt' : 'Chưa đạt'})
+                      </div>
+                    )}
+                  </div>
+                  <Link
+                    href={`/dashboard/exams/${exam.id}`}
+                    className="shrink-0 px-3.5 py-2 rounded-xl bg-[#146B34] hover:bg-[#0F5428] text-white text-xs font-bold"
+                  >
+                    {exam.canAttempt === false ? 'Xem đề' : 'Làm bài thi'}
+                  </Link>
+                </div>
               );
             })}
           </div>

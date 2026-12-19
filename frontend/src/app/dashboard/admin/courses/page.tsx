@@ -12,6 +12,7 @@ import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import PaginationControls from '@/components/PaginationControls';
 import CourseLessonsModal from '@/components/courses/CourseLessonsModal';
+import CourseExamsModal from '@/components/courses/CourseExamsModal';
 import { useDebouncedSearch } from '@/hooks/usePaginatedList';
 import { fetchAllItems, parsePageResult } from '@/lib/pagination';
 import { fetchCachedJson } from '@/lib/clientCache';
@@ -26,6 +27,7 @@ export default function AdminCoursesPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [lessonsCourse, setLessonsCourse] = useState<{ id: string; title: string } | null>(null);
+  const [examsCourse, setExamsCourse] = useState<{ id: string; title: string } | null>(null);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [currentCourse, setCurrentCourse] = useState<Partial<Course>>({});
   const [instructors, setInstructors] = useState<any[]>([]);
@@ -432,6 +434,14 @@ export default function AdminCoursesPage() {
                         title="Bài video tự học"
                       >
                         <span className="material-symbols-outlined text-xl">ondemand_video</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExamsCourse({ id: course.id, title: course.title })}
+                        className="p-1 text-on-surface-variant hover:text-primary transition-colors"
+                        title="Đề thi thử"
+                      >
+                        <span className="material-symbols-outlined text-xl">quiz</span>
                       </button>
                       {role === 'ADMIN' && (
                         <>
@@ -879,6 +889,13 @@ export default function AdminCoursesPage() {
           courseId={lessonsCourse.id}
           courseTitle={lessonsCourse.title}
           onClose={() => setLessonsCourse(null)}
+        />
+      )}
+      {examsCourse && (
+        <CourseExamsModal
+          courseId={examsCourse.id}
+          courseTitle={examsCourse.title}
+          onClose={() => setExamsCourse(null)}
         />
       )}
     </div>
