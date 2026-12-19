@@ -8893,6 +8893,634 @@ app.post('/api/admin/outbox/process', authenticateToken, requireAdmin, async (_r
   }
 });
 
+// ============================================================================
+// THI THỬ TRẮC NGHIỆM ĐẾM GIỜ, ĐÁNH GIÁ KHÓA HỌC & HỎI ĐÁP (BƯỚC 5)
+// ============================================================================
+
+app.get('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = getQueryString(req.query.courseId);
+    const where: Prisma.ExamWhereInput = {};
+    if (courseId && courseId !== 'ALL') where.courseId = courseId;
+    if (res.locals.userRole === 'INSTRUCTOR') {
+      const scope = await instructorScope(res.locals.userId);
+      where.courseId = courseId && courseId !== 'ALL'
+        ? (scope.courseIds.has(courseId) ? courseId : '__none__')
+        : { in: [...scope.courseIds] };
+    }
+    const exams = await prisma.exam.findMany({
+      where,
+      include: {
+        course: { select: { id: true, title: true } },
+        _count: { select: { questions: true, attempts: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(exams);
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const courseId = academicText(req.body?.courseId);
+    const title = academicText(req.body?.title);
+    const description = academicText(req.body?.description) || null;
+    const durationMinutes = Number(req.body?.durationMinutes ?? 30);
+    const maxAttempts = Number(req.body?.maxAttempts ?? 1);
+    const passingScore = Number(req.body?.passingScore ?? 5);
+    const status = req.body?.status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
+
+    if (!courseId || !title || title.length > 250) {
+      return res.status(400).json({ error: 'Vui lòng chọn khóa học và nhập tên đề thi (tối đa 250 ký tự).' });
+    }
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 360) {
+      return res.status(400).json({ error: 'Thời lượng thi phải từ 1 đến 360 phút.' });
+    }
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
+      return res.status(400).json({ error: 'Số lần làm tối đa phải từ 1 đến 20.' });
+    }
+    if (!Number.isFinite(passingScore) || passingScore < 0) {
+      return res.status(400).json({ error: 'Điểm đạt không hợp lệ.' });
+    }
+    await assertCourseManageAccess(courseId, res.locals);
+    const exam = await prisma.exam.create({
+      data: { courseId, title, description, durationMinutes, maxAttempts, passingScore, status },
+    });
+    res.status(201).json({ success: true, exam });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
+  try {
+    const examId = String(req.params.id);
+    const exam = await prisma.exam.findUnique({ where: { id: examId } });
+    if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
+    await assertCourseManageAccess(exam.courseId, res.locals);
+
+    const prompt = academicText(req.body?.prompt);
+    const explanation = academicText(req.body?.explanation) || null;
+    const points = Number(req.body?.points ?? 1);
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    if (!prompt || prompt.length > 2000) return res.status(400).json({ error: 'Vui lòng nhập nội dung câu hỏi.' });
+    if (!Number.isFinite(points) || points <= 0 || points > 100) return res.status(400).json({ error: 'Điểm câu hỏi không hợp lệ.' });
+
+    const options = rawOptions
+      .map((opt: any, idx: number) => ({
+        content: academicText(opt?.content),
+        isCorrect: Boolean(opt?.isCorrect),
+        orderNo: idx + 1,
+      }))
+      .filter((opt: { content: string }) => opt.content.length > 0);
+    if (options.length < 2) return res.status(400).json({ error: 'Câu hỏi trắc nghiệm cần ít nhất 2 lựa chọn.' });
+    if (options.filter((o: { isCorrect: boolean }) => o.isCorrect).length !== 1) {
+      return res.status(400).json({ error: 'Câu hỏi trắc nghiệm phải có đúng 1 đáp án đúng.' });
+    }
+
+    const created = await scheduleTransaction(async (tx) => {
+      const last = await tx.examQuestion.findFirst({
+        where: { examId },
+        orderBy: { orderNo: 'desc' },
+        select: { orderNo: true },
+      });
+      const orderNo = (last?.orderNo ?? 0) + 1;
+      const question = await tx.question.create({
+        data: {
+          bankKey: `Q-${crypto.randomUUID()}`,
+          type: 'SINGLE_CHOICE',
+          prompt,
+          explanation,
+          status: 'PUBLISHED',
+          options: { create: options },
+        },
+        include: { options: { orderBy: { orderNo: 'asc' } } },
+      });
+      const link = await tx.examQuestion.create({
+        data: { examId, questionId: question.id, orderNo, points },
+      });
+      return { link, question };
+    });
+    res.status(201).json({ success: true, ...created });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/my/exams', authenticateToken, async (_req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const enrollments = await prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } });
+    const courseIds = enrollments.map((e) => e.courseId);
+    if (!courseIds.length) return res.json([]);
+
+    const exams = await prisma.exam.findMany({
+      where: { courseId: { in: courseIds }, status: 'PUBLISHED' },
+      include: {
+        course: { select: { id: true, title: true } },
+        questions: { select: { points: true } },
+        attempts: { where: { userId }, orderBy: { attemptNo: 'desc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const items = exams.map((exam) => {
+      const totalPoints = exam.questions.reduce((sum, q) => sum + q.points, 0);
+      const activeAttempt = exam.attempts.find((a) => a.status === 'IN_PROGRESS') || null;
+      const submitted = exam.attempts.filter((a) => a.status === 'SUBMITTED');
+      const bestScore = submitted.length ? Math.max(...submitted.map((a) => a.score ?? 0)) : null;
+      return {
+        id: exam.id,
+        courseId: exam.courseId,
+        courseTitle: exam.course.title,
+        title: exam.title,
+        description: exam.description,
+        durationMinutes: exam.durationMinutes,
+        maxAttempts: exam.maxAttempts,
+        passingScore: exam.passingScore,
+        questionCount: exam.questions.length,
+        totalPoints,
+        attemptsUsed: exam.attempts.length,
+        activeAttemptId: activeAttempt?.id ?? null,
+        bestScore,
+        passed: submitted.some((a) => a.passed === true),
+        attempts: exam.attempts.map((a) => ({
+          id: a.id,
+          attemptNo: a.attemptNo,
+          status: a.status,
+          score: a.score,
+          passed: a.passed,
+          startedAt: a.startedAt,
+          submittedAt: a.submittedAt,
+        })),
+      };
+    });
+    res.json(items);
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+async function shapeExamAttemptForStudent(attemptId: string) {
+  const attempt = await prisma.examAttempt.findUniqueOrThrow({
+    where: { id: attemptId },
+    include: {
+      exam: {
+        include: {
+          course: { select: { id: true, title: true } },
+          questions: {
+            orderBy: { orderNo: 'asc' },
+            include: { question: { include: { options: { orderBy: { orderNo: 'asc' } } } } },
+          },
+        },
+      },
+      answers: true,
+    },
+  });
+  const reveal = attempt.status === 'SUBMITTED';
+  const answerByQ = new Map(attempt.answers.map((a) => [a.questionId, a]));
+  const expiresAt = new Date(attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000);
+  const totalPoints = attempt.exam.questions.reduce((s, q) => s + q.points, 0);
+  return {
+    id: attempt.id,
+    examId: attempt.examId,
+    attemptNo: attempt.attemptNo,
+    status: attempt.status,
+    startedAt: attempt.startedAt,
+    expiresAt,
+    submittedAt: attempt.submittedAt,
+    score: attempt.score,
+    totalPoints,
+    passingScore: attempt.exam.passingScore,
+    passed: attempt.passed,
+    exam: {
+      id: attempt.exam.id,
+      title: attempt.exam.title,
+      description: attempt.exam.description,
+      courseId: attempt.exam.courseId,
+      courseTitle: attempt.exam.course.title,
+      durationMinutes: attempt.exam.durationMinutes,
+    },
+    questions: attempt.exam.questions.map((eq) => {
+      const ans = answerByQ.get(eq.questionId) || null;
+      return {
+        questionId: eq.questionId,
+        orderNo: eq.orderNo,
+        points: eq.points,
+        type: eq.question.type,
+        prompt: eq.question.prompt,
+        explanation: reveal ? eq.question.explanation : null,
+        selectedOptionId: ans?.selectedOptionId ?? null,
+        textAnswer: ans?.textAnswer ?? null,
+        isCorrect: reveal ? (ans?.isCorrect ?? false) : null,
+        earnedScore: reveal ? (ans?.score ?? 0) : null,
+        options: eq.question.options.map((opt) => ({
+          id: opt.id,
+          orderNo: opt.orderNo,
+          content: opt.content,
+          ...(reveal ? { isCorrect: opt.isCorrect } : {}),
+        })),
+      };
+    }),
+  };
+}
+
+app.post('/api/exams/:id/attempts', authenticateToken, async (req, res) => {
+  try {
+    const examId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const attemptId = await scheduleTransaction(async (tx) => {
+      const exam = await tx.exam.findUnique({ where: { id: examId }, include: { questions: { select: { questionId: true } } } });
+      if (!exam || exam.status !== 'PUBLISHED') throw new AcademicHttpError(404, 'Không tìm thấy đề thi đang mở.');
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Bạn cần ghi danh khóa học để làm bài thi thử này.');
+      if (exam.questions.length === 0) throw new AcademicHttpError(400, 'Đề thi chưa có câu hỏi.');
+
+      const existing = await tx.examAttempt.findMany({
+        where: { examId, userId },
+        orderBy: { attemptNo: 'desc' },
+      });
+      const inProgress = existing.find((a) => a.status === 'IN_PROGRESS');
+      if (inProgress) return inProgress.id;
+      if (existing.length >= exam.maxAttempts) {
+        throw new AcademicHttpError(409, 'Bạn đã dùng hết số lượt làm bài cho đề thi này.', { code: 'MAX_ATTEMPTS_REACHED' });
+      }
+      const created = await tx.examAttempt.create({
+        data: { examId, userId, attemptNo: existing.length + 1, status: 'IN_PROGRESS' },
+      });
+      return created.id;
+    });
+    res.status(201).json({ success: true, attempt: await shapeExamAttemptForStudent(attemptId) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.get('/api/exam-attempts/:id', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const attempt = await prisma.examAttempt.findUnique({ where: { id }, select: { id: true, userId: true } });
+    if (!attempt) return res.status(404).json({ error: 'Không tìm thấy lượt thi.' });
+    if (attempt.userId !== res.locals.userId) return res.status(403).json({ error: 'Không có quyền xem lượt thi này.' });
+    res.json({ attempt: await shapeExamAttemptForStudent(id) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.put('/api/exam-attempts/:id/answers', authenticateToken, async (req, res) => {
+  try {
+    const attemptId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+
+    await scheduleTransaction(async (tx) => {
+      const attempt = await tx.examAttempt.findUnique({
+        where: { id: attemptId },
+        include: { exam: { include: { questions: { include: { question: { include: { options: true } } } } } } },
+      });
+      if (!attempt) throw new AcademicHttpError(404, 'Không tìm thấy lượt thi.');
+      if (attempt.userId !== userId) throw new AcademicHttpError(403, 'Không có quyền thao tác lượt thi này.');
+      if (attempt.status !== 'IN_PROGRESS') throw new AcademicHttpError(409, 'Lượt thi đã nộp, không thể sửa đáp án.');
+      const deadline = attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000 + 30_000;
+      if (Date.now() > deadline) {
+        throw new AcademicHttpError(409, 'Đã hết thời gian làm bài.', { code: 'EXAM_TIME_EXPIRED' });
+      }
+
+      const validQuestions = new Map(attempt.exam.questions.map((eq) => [eq.questionId, eq.question]));
+      for (const item of rawAnswers) {
+        const qid = academicText(item?.questionId);
+        const question = validQuestions.get(qid);
+        if (!question) continue;
+        const optionId = academicText(item?.selectedOptionId) || null;
+        if (optionId && !question.options.some((o) => o.id === optionId)) {
+          throw new AcademicHttpError(400, 'Lựa chọn không thuộc câu hỏi tương ứng.');
+        }
+        const textAnswer = item?.textAnswer !== undefined && item?.textAnswer !== null ? String(item.textAnswer).slice(0, 4000) : null;
+        await tx.attemptAnswer.upsert({
+          where: { attemptId_questionId: { attemptId, questionId: qid } },
+          create: { attemptId, questionId: qid, selectedOptionId: optionId, textAnswer },
+          update: { selectedOptionId: optionId, textAnswer, answeredAt: new Date() },
+        });
+      }
+    });
+    res.json({ success: true });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/exam-attempts/:id/submit', authenticateToken, async (req, res) => {
+  try {
+    const attemptId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+
+    const outcome = await scheduleTransaction(async (tx) => {
+      const attempt = await tx.examAttempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          exam: { include: { questions: { include: { question: { include: { options: true } } } } } },
+          answers: true,
+        },
+      });
+      if (!attempt) throw new AcademicHttpError(404, 'Không tìm thấy lượt thi.');
+      if (attempt.userId !== userId) throw new AcademicHttpError(403, 'Không có quyền nộp lượt thi này.');
+      if (attempt.status === 'SUBMITTED') return { duplicate: true };
+
+      const validQuestions = new Map(attempt.exam.questions.map((eq) => [eq.questionId, eq.question]));
+      const deadline = attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000 + 30_000;
+      // Chỉ lưu thêm đáp án mới gửi kèm nếu chưa quá hạn; quá hạn vẫn chấm dựa trên đáp án đã lưu trước đó.
+      if (Date.now() <= deadline) {
+        for (const item of rawAnswers) {
+          const qid = academicText(item?.questionId);
+          const question = validQuestions.get(qid);
+          if (!question) continue;
+          const optionId = academicText(item?.selectedOptionId) || null;
+          if (optionId && !question.options.some((o) => o.id === optionId)) continue;
+          const textAnswer = item?.textAnswer !== undefined && item?.textAnswer !== null ? String(item.textAnswer).slice(0, 4000) : null;
+          await tx.attemptAnswer.upsert({
+            where: { attemptId_questionId: { attemptId, questionId: qid } },
+            create: { attemptId, questionId: qid, selectedOptionId: optionId, textAnswer },
+            update: { selectedOptionId: optionId, textAnswer, answeredAt: new Date() },
+          });
+        }
+      }
+
+      const savedAnswers = await tx.attemptAnswer.findMany({ where: { attemptId } });
+      const answerByQ = new Map(savedAnswers.map((a) => [a.questionId, a]));
+      let totalScore = 0;
+
+      for (const eq of attempt.exam.questions) {
+        const ans = answerByQ.get(eq.questionId);
+        if (!ans) continue;
+        const correctOpt = eq.question.options.find((o) => o.isCorrect);
+        const isCorrect = Boolean(correctOpt && ans.selectedOptionId === correctOpt.id);
+        const earned = isCorrect ? eq.points : 0;
+        totalScore += earned;
+        await tx.attemptAnswer.update({
+          where: { id: ans.id },
+          data: { isCorrect, score: earned },
+        });
+      }
+
+      const finalScore = Number(totalScore.toFixed(2));
+      const passed = finalScore >= attempt.exam.passingScore;
+      await tx.examAttempt.update({
+        where: { id: attemptId },
+        data: { status: 'SUBMITTED', submittedAt: new Date(), score: finalScore, passed },
+      });
+      return { duplicate: false };
+    }, true);
+
+    res.json({ success: true, duplicate: outcome.duplicate, attempt: await shapeExamAttemptForStudent(attemptId) });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+// --- ĐÁNH GIÁ KHÓA HỌC (COURSE REVIEW) ---
+async function recalculateCourseRating(tx: Prisma.TransactionClient, courseId: string) {
+  const agg = await tx.courseReview.aggregate({
+    where: { courseId, status: 'APPROVED' },
+    _avg: { rating: true },
+    _count: true,
+  });
+  const avg = agg._count > 0 && agg._avg.rating ? Number(agg._avg.rating.toFixed(1)) : 5.0;
+  await tx.course.update({ where: { id: courseId }, data: { rating: avg } });
+  return { averageRating: avg, reviewCount: agg._count };
+}
+
+app.get('/api/courses/:id/reviews', async (req, res) => {
+  try {
+    const courseId = String(req.params.id);
+    const [reviews, agg] = await Promise.all([
+      prisma.courseReview.findMany({
+        where: { courseId, status: 'APPROVED' },
+        include: { user: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.courseReview.aggregate({
+        where: { courseId, status: 'APPROVED' },
+        _avg: { rating: true },
+        _count: true,
+      }),
+    ]);
+    res.json({
+      items: reviews.map((r) => ({
+        id: r.id,
+        courseId: r.courseId,
+        userId: r.userId,
+        authorName: r.user.name,
+        rating: r.rating,
+        comment: r.comment,
+        createdAt: r.createdAt,
+      })),
+      averageRating: agg._count > 0 && agg._avg.rating ? Number(agg._avg.rating.toFixed(1)) : null,
+      reviewCount: agg._count,
+    });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/courses/:id/reviews', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const rating = Number(req.body?.rating);
+    const comment = academicText(req.body?.comment);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Số sao đánh giá phải là số nguyên từ 1 đến 5.' });
+    }
+    if (comment.length > 1000) return res.status(400).json({ error: 'Nhận xét tối đa 1.000 ký tự.' });
+
+    const result = await scheduleTransaction(async (tx) => {
+      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+      if (!enrolled) throw new AcademicHttpError(403, 'Chỉ học viên đã ghi danh khóa học mới có thể đánh giá.');
+      const review = await tx.courseReview.upsert({
+        where: { courseId_userId: { courseId, userId } },
+        create: { courseId, userId, rating, comment, status: 'APPROVED' },
+        update: { rating, comment },
+      });
+      const stats = await recalculateCourseRating(tx, courseId);
+      return { review, stats };
+    });
+    publicCoursesCache.clear();
+    res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.patch('/api/admin/reviews/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const status = req.body?.status === 'HIDDEN' ? 'HIDDEN' : req.body?.status === 'APPROVED' ? 'APPROVED' : '';
+    if (!status) return res.status(400).json({ error: 'Trạng thái phải là APPROVED hoặc HIDDEN.' });
+    const result = await scheduleTransaction(async (tx) => {
+      const existing = await tx.courseReview.findUnique({ where: { id } });
+      if (!existing) throw new AcademicHttpError(404, 'Không tìm thấy đánh giá.');
+      const review = await tx.courseReview.update({ where: { id }, data: { status } });
+      const stats = await recalculateCourseRating(tx, existing.courseId);
+      return { review, stats };
+    });
+    publicCoursesCache.clear();
+    res.json({ success: true, ...result });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+// --- HỎI ĐÁP HỌC TẬP THEO KHÓA / BÀI HỌC (DISCUSSION) ---
+app.get('/api/discussions', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = getQueryString(req.query.courseId);
+    const lessonId = getQueryString(req.query.lessonId);
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    const role = effectiveRole(dbUser?.role);
+
+    let allowedCourseIds: string[] | null = null;
+    if (courseId && courseId !== 'ALL') {
+      const access = await resolveCourseLearnerAccess(courseId, userId);
+      if (!access || !access.canLearn) {
+        return res.status(403).json({ error: 'Bạn không có quyền xem hỏi đáp của khóa học này.' });
+      }
+      allowedCourseIds = [courseId];
+    } else if (role !== 'ADMIN') {
+      const [enrs, scope] = await Promise.all([
+        prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+        role === 'INSTRUCTOR' ? instructorScope(userId) : Promise.resolve(null),
+      ]);
+      const set = new Set<string>(enrs.map((e) => e.courseId));
+      if (scope) for (const id of scope.courseIds) set.add(id);
+      allowedCourseIds = [...set];
+      if (!allowedCourseIds.length) return res.json([]);
+    }
+
+    const where: Prisma.DiscussionWhereInput = {};
+    if (allowedCourseIds) where.courseId = { in: allowedCourseIds };
+    if (lessonId && lessonId !== 'ALL') where.lessonId = lessonId;
+
+    const list = await prisma.discussion.findMany({
+      where,
+      include: {
+        course: { select: { id: true, title: true } },
+        lesson: { select: { id: true, title: true, orderNo: true } },
+        author: { select: { id: true, name: true, role: true } },
+        posts: {
+          include: { author: { select: { id: true, name: true, role: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json(list);
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/discussions', authenticateToken, async (req, res) => {
+  try {
+    const userId = res.locals.userId as string;
+    const courseId = academicText(req.body?.courseId);
+    const lessonId = academicText(req.body?.lessonId) || null;
+    const title = academicText(req.body?.title);
+    const content = academicText(req.body?.content);
+    if (!courseId || !title || !content) {
+      return res.status(400).json({ error: 'Vui lòng chọn khóa học, nhập tiêu đề và nội dung câu hỏi.' });
+    }
+    if (title.length > 250 || content.length > 3000) {
+      return res.status(400).json({ error: 'Tiêu đề tối đa 250 ký tự, nội dung tối đa 3.000 ký tự.' });
+    }
+    const access = await resolveCourseLearnerAccess(courseId, userId);
+    if (!access || !access.canLearn) {
+      return res.status(403).json({ error: 'Bạn cần ghi danh hoặc phụ trách khóa học để đặt câu hỏi.' });
+    }
+    if (lessonId) {
+      const lesson = await prisma.lesson.findFirst({ where: { id: lessonId, courseId }, select: { id: true } });
+      if (!lesson) return res.status(400).json({ error: 'Bài học không thuộc khóa học đã chọn.' });
+    }
+    const created = await prisma.discussion.create({
+      data: { courseId, lessonId, authorId: userId, title, content },
+      include: {
+        course: { select: { id: true, title: true } },
+        lesson: { select: { id: true, title: true, orderNo: true } },
+        author: { select: { id: true, name: true, role: true } },
+        posts: true,
+      },
+    });
+    res.status(201).json({ success: true, discussion: created });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.post('/api/discussions/:id/posts', authenticateToken, async (req, res) => {
+  try {
+    const discussionId = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const content = academicText(req.body?.content);
+    if (!content || content.length > 3000) {
+      return res.status(400).json({ error: 'Nội dung trả lời không được rỗng và tối đa 3.000 ký tự.' });
+    }
+    const discussion = await prisma.discussion.findUnique({ where: { id: discussionId } });
+    if (!discussion) return res.status(404).json({ error: 'Không tìm thấy chủ đề hỏi đáp.' });
+    const access = await resolveCourseLearnerAccess(discussion.courseId, userId);
+    if (!access || !access.canLearn) {
+      return res.status(403).json({ error: 'Bạn không có quyền trả lời chủ đề này.' });
+    }
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true } });
+    const isInstructorReply = dbUser?.role === 'ADMIN' || dbUser?.role === 'INSTRUCTOR';
+
+    const post = await scheduleTransaction(async (tx) => {
+      const created = await tx.discussionPost.create({
+        data: { discussionId, authorId: userId, content, isInstructorReply },
+        include: { author: { select: { id: true, name: true, role: true } } },
+      });
+      if (discussion.authorId !== userId) {
+        await tx.notification.create({
+          data: {
+            type: 'DISCUSSION_REPLY',
+            title: isInstructorReply ? 'Giảng viên đã trả lời câu hỏi của bạn' : 'Có phản hồi mới trong hỏi đáp',
+            content: `${discussion.title} · ${dbUser?.name || 'Thành viên'}: ${content.slice(0, 120)}`,
+            recipients: { create: { userId: discussion.authorId } },
+          },
+        });
+      }
+      return created;
+    });
+    notificationsCache.clear();
+    res.status(201).json({ success: true, post });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
+app.patch('/api/discussions/:id/resolve', authenticateToken, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const userId = res.locals.userId as string;
+    const discussion = await prisma.discussion.findUnique({ where: { id } });
+    if (!discussion) return res.status(404).json({ error: 'Không tìm thấy chủ đề hỏi đáp.' });
+    const access = await resolveCourseLearnerAccess(discussion.courseId, userId);
+    if (!access || (!access.canManage && discussion.authorId !== userId)) {
+      return res.status(403).json({ error: 'Chỉ người hỏi hoặc giảng viên/admin phụ trách mới đánh dấu đã giải quyết.' });
+    }
+    const isResolved = typeof req.body?.isResolved === 'boolean' ? req.body.isResolved : !discussion.isResolved;
+    const updated = await prisma.discussion.update({ where: { id }, data: { isResolved } });
+    res.json({ success: true, discussion: updated });
+  } catch (err) {
+    academicError(res, err);
+  }
+});
+
 // --- 1. VIDEO RECORDING BUỔI HỌC ---
 app.get('/api/recordings', authenticateToken, async (req, res) => {
   try {
