@@ -71,7 +71,7 @@ export function getAcademicRoleMeta(role?: string | null): RoleMeta {
       key: 'ADMIN',
       label: 'Ban Đào tạo',
       shortLabel: 'Quản trị',
-      badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+      badgeClass: 'bg-[#fff0e7] text-[#c9471a] border-[#f05a28]/25 dark:bg-[#f05a28]/15 dark:text-[#ff9c78]',
       icon: 'admin_panel_settings',
     }
   }
@@ -80,7 +80,7 @@ export function getAcademicRoleMeta(role?: string | null): RoleMeta {
       key: 'INSTRUCTOR',
       label: 'Giảng viên',
       shortLabel: 'Giảng viên',
-      badgeClass: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+      badgeClass: 'bg-primary-container text-primary border-primary/25',
       icon: 'cast_for_education',
     }
   }
@@ -88,7 +88,7 @@ export function getAcademicRoleMeta(role?: string | null): RoleMeta {
     key: 'STUDENT',
     label: 'Học viên',
     shortLabel: 'Học viên',
-    badgeClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+    badgeClass: 'bg-primary-container text-primary border-primary/25',
     icon: 'school',
   }
 }

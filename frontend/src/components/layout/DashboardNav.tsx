@@ -61,6 +61,7 @@ export default function DashboardNav({
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
 
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -73,37 +74,111 @@ export default function DashboardNav({
     .join('')
     .toUpperCase()
 
-  const pageTitle = ROUTE_TITLES[pathname] || 'Cổng đào tạo'
+  const pageTitle =
+    ROUTE_TITLES[pathname] ||
+    (pathname.startsWith('/dashboard/learn/')
+      ? 'Phòng học trực tuyến'
+      : pathname.startsWith('/dashboard/blog/')
+        ? 'Chi tiết bài viết'
+        : 'Cổng đào tạo')
 
   const loadNotifications = async () => {
     try {
       const token = localStorage.getItem('tq_token')
       if (!token) return
-      const adminData = await fetchCachedNotifications({ token })
-      if (!Array.isArray(adminData)) return
+      const res = await fetch('/api/my/notifications?limit=10', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      })
+      if (!res.ok) {
+        const adminData = await fetchCachedNotifications({ token })
+        if (!Array.isArray(adminData)) return
+        const fallback = adminData
+          .filter(isLearningNotice)
+          .map((a: any) => ({
+            ...a,
+            desc: a.title,
+            type: a.type || 'ADMIN_PROMO',
+            isRead: Boolean(a.isRead),
+            dateObj: new Date(a.createdAt),
+            time: new Intl.DateTimeFormat('vi-VN', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }).format(new Date(a.createdAt)),
+          }))
+          .sort((a: any, b: any) => b.dateObj.getTime() - a.dateObj.getTime())
+        setNotifications(fallback.slice(0, 8))
+        return
+      }
 
-      const allNotifs = adminData
-        .filter(isLearningNotice)
-        .map((a: any) => ({
-          ...a,
-          desc: a.title,
-          type: a.type || 'ADMIN_PROMO',
-          dateObj: new Date(a.createdAt),
-          time: new Intl.DateTimeFormat('vi-VN', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          }).format(new Date(a.createdAt)),
-        }))
-        .sort((a: any, b: any) => b.dateObj.getTime() - a.dateObj.getTime())
-
-      setNotifications(allNotifs.slice(0, 8))
+      const payload = await res.json()
+      const rawItems = Array.isArray(payload?.items) ? payload.items : []
+      const formatted = rawItems.filter(isLearningNotice).map((a: any) => ({
+        ...a,
+        desc: a.title,
+        type: a.type || 'ADMIN_PROMO',
+        isRead: Boolean(a.isRead),
+        time: new Intl.DateTimeFormat('vi-VN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(a.createdAt)),
+      }))
+      setNotifications(formatted.slice(0, 8))
+      setUnreadCount(
+        typeof payload?.unreadCount === 'number'
+          ? payload.unreadCount
+          : formatted.filter((n: any) => !n.isRead).length
+      )
     } catch (err) {
       console.error(err)
     }
   }
+
+  const markNotificationRead = async (notificationId: string) => {
+    const token = localStorage.getItem('tq_token')
+    if (!token) return
+    try {
+      const res = await fetch(`/api/my/notifications/${encodeURIComponent(notificationId)}/read`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n))
+        )
+        if (typeof data?.unreadCount === 'number') setUnreadCount(data.unreadCount)
+        else setUnreadCount((prev) => Math.max(0, prev - 1))
+        invalidateClientCache('/api/notifications')
+      }
+    } catch {}
+  }
+
+  const markAllRead = async () => {
+    const token = localStorage.getItem('tq_token')
+    if (!token) return
+    try {
+      const res = await fetch('/api/my/notifications/read-all', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
+        setUnreadCount(0)
+        invalidateClientCache('/api/notifications')
+      }
+    } catch {}
+  }
+
+  useEffect(() => {
+    if (user?.id) void loadNotifications()
+  }, [user?.id])
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -190,21 +265,40 @@ export default function DashboardNav({
                 router.push('/dashboard/notifications')
                 return
               }
-              if (!showNotifs) loadNotifications()
+              if (!showNotifs) void loadNotifications()
               setShowNotifs(!showNotifs)
             }}
             className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant/80 bg-surface text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
           >
             <span className="material-symbols-outlined text-[19px]">notifications</span>
+            {unreadCount > 0 && (
+              <span
+                aria-label={`${unreadCount} thông báo chưa đọc`}
+                className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f05a28] px-1 text-[10px] font-bold text-white tabular-nums"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
 
           {showNotifs && (
             <div className="absolute right-0 top-full mt-2 w-80 overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-lg z-50">
-              <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
-                <h3 className="text-sm font-semibold text-on-surface">Thông báo học vụ</h3>
-                <span className="rounded-full bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container">
-                  {notifications.length} tin
-                </span>
+              <div className="flex items-center justify-between gap-2 border-b border-outline-variant px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-on-surface">Thông báo học vụ</h3>
+                  <span className="rounded-full bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container tabular-nums">
+                    {unreadCount} chưa đọc
+                  </span>
+                </div>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void markAllRead()}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    Đọc tất cả
+                  </button>
+                )}
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-outline-variant/60">
                 {notifications.length === 0 ? (
@@ -217,20 +311,28 @@ export default function DashboardNav({
                       key={n.id || i}
                       type="button"
                       onClick={() => {
+                        if (!n.isRead && n.id) void markNotificationRead(n.id)
                         setShowNotifs(false)
                         router.push('/dashboard/notifications')
                       }}
-                      className="w-full px-4 py-3 text-left hover:bg-surface-container/60 transition-colors"
+                      className={`w-full px-4 py-3 text-left hover:bg-surface-container/60 transition-colors ${!n.isRead ? 'bg-primary-container/35' : ''}`}
                     >
-                      <p className="text-[13px] font-semibold text-on-surface line-clamp-1">
-                        {n.desc}
-                      </p>
-                      {n.content && (
-                        <p className="mt-0.5 text-xs text-on-surface-variant line-clamp-2">
-                          {n.content}
-                        </p>
-                      )}
-                      <p className="mt-1 text-[11px] text-on-surface-variant/80">{n.time}</p>
+                      <div className="flex items-start gap-2">
+                        {!n.isRead && (
+                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-semibold text-on-surface line-clamp-1">
+                            {n.desc}
+                          </p>
+                          {n.content && (
+                            <p className="mt-0.5 text-xs text-on-surface-variant line-clamp-2">
+                              {n.content}
+                            </p>
+                          )}
+                          <p className="mt-1 text-[11px] text-on-surface-variant/80">{n.time}</p>
+                        </div>
+                      </div>
                     </button>
                   ))
                 )}
