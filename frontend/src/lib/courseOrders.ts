@@ -102,6 +102,29 @@ export async function cancelCourseOrder(id: string): Promise<{ ok: boolean; erro
   }
 }
 
+export async function fetchPayosEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/payments/config', { cache: 'no-store' })
+    if (!res.ok) return false
+    const data = await res.json().catch(() => null)
+    return Boolean(data?.enabled)
+  } catch {
+    return false
+  }
+}
+
+export async function createPayosOrderLink(id: string): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: string }> {
+  try {
+    const { res, data } = await orderRequest(`/api/course-orders/${encodeURIComponent(id)}/payos-link`)
+    if (res.ok && typeof data?.checkoutUrl === 'string' && data.checkoutUrl) {
+      return { ok: true, checkoutUrl: data.checkoutUrl }
+    }
+    return { ok: false, error: data?.error || 'Chưa thể khởi tạo link thanh toán payOS.' }
+  } catch {
+    return { ok: false, error: 'Lỗi kết nối máy chủ. Vui lòng thử lại.' }
+  }
+}
+
 // Đơn của chính học viên đang đăng nhập; vai trò khác không gọi API.
 export function useMyCourseOrders(user?: { id: string; role?: string | null } | null) {
   const userId = user && canSelfEnroll(user.role) ? user.id : null

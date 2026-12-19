@@ -4,13 +4,19 @@ import { useEffect, useState } from 'react'
 import Swal from 'sweetalert2'
 import { formatVnd } from '@/components/store/CourseCard'
 import { useRole } from '@/context/RoleContext'
-import { cancelCourseOrder, courseOrderStatus, useMyCourseOrders, type CourseOrder } from '@/lib/courseOrders'
+import { cancelCourseOrder, courseOrderStatus, createPayosOrderLink, fetchPayosEnabled, useMyCourseOrders, type CourseOrder } from '@/lib/courseOrders'
 
 export default function MyCourseOrders() {
   const { user } = useRole()
   const { orders, error, reload } = useMyCourseOrders(user)
   const [busyId, setBusyId] = useState('')
+  const [payingId, setPayingId] = useState('')
+  const [payosEnabled, setPayosEnabled] = useState(false)
   const hasOrders = orders.length > 0
+
+  useEffect(() => {
+    void fetchPayosEnabled().then(setPayosEnabled)
+  }, [])
 
   // Danh sách tải sau trang nên tự cuộn tới khi mở bằng liên kết #don-dat-mua.
   useEffect(() => {
@@ -36,6 +42,17 @@ export default function MyCourseOrders() {
     if (!result.ok) await Swal.fire({ icon: 'error', title: 'Chưa hủy được đơn', text: result.error })
   }
 
+  const payOnline = async (order: CourseOrder) => {
+    setPayingId(order.id)
+    const result = await createPayosOrderLink(order.id)
+    setPayingId('')
+    if (result.ok) {
+      window.location.href = result.checkoutUrl
+      return
+    }
+    await Swal.fire({ icon: 'error', title: 'Chưa thể mở cổng thanh toán', text: result.error })
+  }
+
   if (!hasOrders && !error) return null
 
   return (
@@ -59,19 +76,36 @@ export default function MyCourseOrders() {
                 <p className="text-sm font-bold text-on-surface">{order.courseTitle}</p>
                 <p>
                   Lớp dự kiến: {order.scheduleName || 'Chưa chọn'} · Số tiền: <strong className="text-on-surface">{formatVnd(order.totalNum)}</strong>
+                  {order.voucherCode && (order.discountAmount ?? 0) > 0 && (
+                    <span className="ml-1.5 text-emerald-700 dark:text-emerald-300 font-semibold">
+                      (Mã {order.voucherCode}: -{formatVnd(order.discountAmount ?? 0)})
+                    </span>
+                  )}
                 </p>
                 {order.rejectReason && <p className="text-red-700 dark:text-red-300">Lý do: {order.rejectReason}</p>}
                 <p className="font-mono break-all">Mã đơn: {order.id}</p>
               </div>
               {order.status === 'pending' && (
-                <button
-                  type="button"
-                  disabled={busyId === order.id}
-                  onClick={() => void cancel(order)}
-                  className="shrink-0 rounded-xl border border-red-500/40 px-4 py-2 text-xs font-bold text-red-700 dark:text-red-300 hover:bg-red-500/10 disabled:opacity-50"
-                >
-                  {busyId === order.id ? 'Đang hủy…' : 'Hủy đơn'}
-                </button>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  {payosEnabled && order.totalNum > 0 && (
+                    <button
+                      type="button"
+                      disabled={payingId === order.id || busyId === order.id}
+                      onClick={() => void payOnline(order)}
+                      className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary hover:opacity-90 disabled:opacity-50"
+                    >
+                      {payingId === order.id ? 'Đang mở payOS…' : 'Thanh toán payOS'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busyId === order.id || payingId === order.id}
+                    onClick={() => void cancel(order)}
+                    className="rounded-xl border border-red-500/40 px-4 py-2 text-xs font-bold text-red-700 dark:text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+                  >
+                    {busyId === order.id ? 'Đang hủy…' : 'Hủy đơn'}
+                  </button>
+                </div>
               )}
             </li>
           )
