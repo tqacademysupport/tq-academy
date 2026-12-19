@@ -15,6 +15,7 @@
     "test:p04-lessons": "tsx scripts/p04-lessons.test.ts",
     "test:p05-exams": "tsx scripts/p05-exams.test.ts",
     "test:p06-voucher": "tsx scripts/p06-course-voucher.test.ts",
+    "test:p07-payos-webhook": "tsx scripts/p07-payos-webhook.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",

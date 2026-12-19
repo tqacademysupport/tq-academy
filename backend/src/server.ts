@@ -28,7 +28,7 @@ import {
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
-import { payosConfigHandler } from './payments/payos.js';
+import { isPayosConfigured, payosConfigHandler, verifyPayosSignature } from './payments/payos.js';
 
 const otp = new OTP()
 
@@ -445,6 +445,68 @@ app.use('/api', globalLimiter)
 
 // Công khai: frontend hỏi xem đã bật thanh toán trực tuyến chưa.
 app.get('/api/payments/config', payosConfigHandler)
+
+// Webhook payOS: xác minh chữ ký HMAC-SHA256, đối chiếu số tiền và cấp quyền học idempotent.
+app.post('/api/payments/payos/webhook', async (req, res) => {
+  try {
+    if (!isPayosConfigured()) {
+      return res.status(503).json({ error: 'Cổng thanh toán payOS chưa được cấu hình.' });
+    }
+    const body = req.body ?? {};
+    const data = body.data;
+    const signature = body.signature;
+    if (!verifyPayosSignature(data, signature)) {
+      return res.status(401).json({ error: 'Chữ ký webhook không hợp lệ.' });
+    }
+    if (body.code !== '00' || body.success === false) {
+      return res.json({ success: true, ignored: true });
+    }
+    const orderCode = Number(data?.orderCode);
+    const paidAmount = Number(data?.amount);
+    if (!Number.isSafeInteger(orderCode) || orderCode <= 0 || !Number.isFinite(paidAmount) || paidAmount < 0) {
+      return res.status(400).json({ error: 'Dữ liệu giao dịch không hợp lệ.' });
+    }
+
+    const candidates = await prisma.order.findMany({
+      where: {
+        platform: COURSE_ORDER_PLATFORM,
+        customData: { contains: `"paymentCode":${orderCode}` },
+      },
+    });
+    const matched = candidates.find((row) => courseOrderData(row).paymentCode === orderCode);
+    if (!matched) {
+      return res.json({ success: true, ignored: true, reason: 'ORDER_NOT_FOUND' });
+    }
+    if (matched.status === 'completed') {
+      return res.json({ success: true, alreadyProcessed: true, orderId: matched.id });
+    }
+    if (matched.status !== 'pending') {
+      return res.json({ success: true, ignored: true, reason: 'ORDER_NOT_PENDING' });
+    }
+    if (paidAmount < matched.totalNum) {
+      return res.status(400).json({ error: 'Số tiền thanh toán không khớp giá trị đơn hàng.' });
+    }
+
+    const approved = await scheduleTransaction(
+      (tx) => approveCourseOrderInTx(tx, matched.id, 'PAYOS_WEBHOOK'),
+      true,
+    );
+    invalidateAdminStatsCache();
+    academicStudentsCache.clear();
+    notificationsCache.clear();
+    publicCoursesCache.clear();
+    return res.json({ success: true, orderId: approved.order.id, enrollmentId: approved.enrollment.id });
+  } catch (err) {
+    if (err instanceof AcademicHttpError) {
+      if (err.status === 409 && err.message === ORDER_NOT_PENDING.error) {
+        return res.json({ success: true, alreadyProcessed: true });
+      }
+      return academicError(res, err);
+    }
+    console.error('POST /api/payments/payos/webhook error:', err);
+    return res.status(500).json({ error: 'Không thể xử lý webhook thanh toán.' });
+  }
+})
 
 // 5. Auth Rate Limiting (Anti-Brute Force for auth routes)
 const authLimiter = rateLimit({
@@ -6838,6 +6900,7 @@ function courseOrderView(order: CourseOrderRow) {
     unitPrice: order.unitPrice,
     discountAmount: typeof data.discountAmount === 'number' ? data.discountAmount : 0,
     voucherCode: data.voucherCode ?? null,
+    paymentCode: typeof data.paymentCode === 'number' ? data.paymentCode : null,
     totalNum: order.totalNum,
     total: order.total,
     approvedAt: data.approvedAt ?? null,
@@ -6987,6 +7050,7 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
         });
       }
       const finalPrice = Math.max(0, price - discountAmount);
+      const paymentCode = Number(`${Date.now().toString().slice(-9)}${Math.floor(100 + Math.random() * 900)}`);
       const order = await tx.order.create({
         data: {
           id: 'ORD-C-' + crypto.randomUUID(),
@@ -7003,6 +7067,7 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
             kind: 'COURSE_PURCHASE', courseId: course.id, courseTitle: course.title, deliveryMode: course.deliveryMode,
             scheduleId: schedule?.id ?? null, scheduleName: schedule?.name ?? null, note: academicText(note),
             voucherId: appliedVoucherId, voucherCode: appliedVoucherCode, discountAmount, voucherReleased: false,
+            paymentCode,
             approvedBy: null, approvedAt: null, rejectedBy: null, rejectedAt: null, rejectReason: null,
           }),
         },
