@@ -6500,6 +6500,91 @@ app.put('/api/courses/:courseId/qa/:qaId/reply', authenticateToken, requireAdmin
   }
 });
 
+// --- COURSE REVIEWS (ĐÁNH GIÁ KHÓA HỌC) ---
+app.get('/api/courses/:courseId/reviews', async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const rows = await prisma.supportTicket.findMany({
+      where: { subject: `COURSE_REVIEW:${courseId}` },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const items = rows.map((r) => {
+      const parsed = Number(r.phone);
+      const rating = Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed : 5;
+      return {
+        id: r.id,
+        authorName: r.name,
+        rating,
+        comment: r.message,
+        createdAt: r.createdAt,
+      };
+    });
+    const totalReviews = items.length;
+    const averageRating = totalReviews
+      ? Math.round((items.reduce((sum, item) => sum + item.rating, 0) / totalReviews) * 10) / 10
+      : 0;
+    res.json({ averageRating, totalReviews, items });
+  } catch (err) {
+    console.error('GET /api/courses/:courseId/reviews error:', err);
+    res.status(500).json({ error: 'Không thể tải đánh giá khóa học.' });
+  }
+});
+
+app.post('/api/courses/:courseId/reviews', authenticateToken, async (req, res) => {
+  try {
+    const courseId = String(req.params.courseId);
+    const userId = res.locals.userId as string;
+    const enrolled = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
+    if (!enrolled) {
+      return res.status(403).json({ error: 'Chỉ học viên đã mua hoặc được cấp quyền khóa học mới được đánh giá.' });
+    }
+    const rating = Number(req.body?.rating);
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'Số sao đánh giá phải là số nguyên từ 1 đến 5.' });
+    }
+    if (!comment || comment.length > 1000) {
+      return res.status(400).json({ error: 'Nhận xét cần từ 1 đến 1.000 ký tự.' });
+    }
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+    if (!user) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+
+    const subject = `COURSE_REVIEW:${courseId}`;
+    const existing = await prisma.supportTicket.findFirst({ where: { subject, email: user.email } });
+    const saved = existing
+      ? await prisma.supportTicket.update({
+          where: { id: existing.id },
+          data: { name: user.name, phone: String(rating), message: comment, status: 'resolved' },
+        })
+      : await prisma.supportTicket.create({
+          data: { name: user.name, email: user.email, phone: String(rating), subject, message: comment, status: 'resolved' },
+        });
+
+    const allReviews = await prisma.supportTicket.findMany({ where: { subject }, select: { phone: true } });
+    const avg = allReviews.length
+      ? Math.round((allReviews.reduce((s, r) => s + (Number(r.phone) || 5), 0) / allReviews.length) * 10) / 10
+      : 5;
+    await prisma.course.update({ where: { id: courseId }, data: { rating: avg } }).catch(() => {});
+    publicCoursesCache.clear();
+
+    res.status(existing ? 200 : 201).json({
+      success: true,
+      averageRating: avg,
+      item: {
+        id: saved.id,
+        authorName: saved.name,
+        rating,
+        comment: saved.message,
+        createdAt: saved.createdAt,
+      },
+    });
+  } catch (err) {
+    console.error('POST /api/courses/:courseId/reviews error:', err);
+    res.status(500).json({ error: 'Không thể lưu đánh giá khóa học.' });
+  }
+});
+
 
 import cron from 'node-cron';
 

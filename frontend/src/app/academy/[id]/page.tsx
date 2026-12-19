@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
+import CourseReviewsSection from '@/components/courses/CourseReviewsSection'
 import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
@@ -213,6 +214,8 @@ export default function CourseDetailPage() {
                   <p className="tqs-muted">Chương trình đang được cập nhật.</p>
                 )}
               </section>
+
+              <CourseReviewsSection courseId={course.id} canReview={enrolled} />
 
               <section className="tqs-section">
                 <h2>Lịch học</h2>
