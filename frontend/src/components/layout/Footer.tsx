@@ -76,7 +76,7 @@ export default function Footer() {
 
   const columns = [
     { title: 'Về TQ Academy', links: [['Khám phá khóa học', '/academy'], ['Đội ngũ giảng viên', '/about'], ['Liên hệ và hỗ trợ', '/contact'], ['Điều khoản', '/terms'], ['Bảo mật', '/privacy']] },
-    { title: 'Học tập', links: [['Khóa học của tôi', '/dashboard/my-courses'], ['Lịch học trực tuyến', '/dashboard/schedule'], ['Video buổi học', '/dashboard/recordings'], ['Kho tài liệu', '/documents'], ['Affiliate', '/dashboard/affiliate']] },
+    { title: 'Cổng LMS học tập', links: [['Khóa học của tôi', '/dashboard/my-courses'], ['Lịch học trực tuyến', '/dashboard/schedule'], ['Video buổi học', '/dashboard/recordings'], ['Kho tài liệu', '/documents']] },
   ]
 
   return (

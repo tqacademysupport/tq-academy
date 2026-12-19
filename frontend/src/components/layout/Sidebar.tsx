@@ -41,9 +41,9 @@ export default function Sidebar({
   const isStudentSchedule = roleMeta.key === 'STUDENT' && pathname === ROUTES.schedule
   const [affiliateEnabled, setAffiliateEnabled] = useState(false)
 
-  // Trang giới thiệu tự chuyển về tổng quan khi tính năng tắt, nên chỉ hiện liên kết khi đang bật.
+  // Chỉ hiện mục Affiliate / Hoa hồng giới thiệu khi tính năng đang bật trong cài đặt.
   useEffect(() => {
-    if (roleMeta.key !== 'STUDENT') return
+    if (roleMeta.key !== 'STUDENT' && roleMeta.key !== 'ADMIN') return
     fetchPublicSettings()
       .then(settings => setAffiliateEnabled(settings?.affiliate_enabled === 'true'))
       .catch(() => {})
@@ -59,7 +59,7 @@ export default function Sidebar({
     roleMeta.key === 'ADMIN'
       ? [
           { title: 'Quản trị đào tạo', items: MENU_ADMIN_ACADEMIC },
-          { title: 'Vận hành và học vụ', items: MENU_ADMIN_OPERATIONS },
+          { title: 'Vận hành và học vụ', items: MENU_ADMIN_OPERATIONS.filter(item => affiliateEnabled || item.href !== ROUTES.admin_referrals) },
         ]
       : roleMeta.key === 'INSTRUCTOR'
       ? [
@@ -186,28 +186,6 @@ export default function Sidebar({
             </div>
           ))}
         </div>
-
-        {/* Aurora Bottom Mascot Academy Support Card */}
-        {!isCollapsed && !isStudentSchedule && (
-          <div data-promo className="mx-3 mt-2 mb-1 rounded-2xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/65 dark:bg-emerald-950/30 p-3.5 text-center space-y-2 hidden md:block">
-            <p className="text-xs font-bold text-[#1B2124] dark:text-white">Lịch học &amp; Học liệu</p>
-            <img
-              src="/images/aurora/5.webp"
-              alt=""
-              className="mx-auto h-14 w-auto object-contain"
-            />
-            <p className="text-[11px] text-[#4D595E] dark:text-slate-300 leading-snug">
-              Nhắc ca học tự động qua Gmail &amp; lưu trữ video 24/7
-            </p>
-            <Link
-              href="/dashboard/documents"
-              className="block w-full rounded-lg bg-[#1B2124] hover:bg-[#262D30] py-1.5 text-xs font-bold text-white no-underline transition-colors"
-              style={{ color: '#FFFFFF' }}
-            >
-              Mở Kho Tài Liệu
-            </Link>
-          </div>
-        )}
 
         {/* Footer Items */}
         <div className="mt-auto px-2 pt-3 pb-2 border-t border-outline-variant/30 flex flex-col gap-1">

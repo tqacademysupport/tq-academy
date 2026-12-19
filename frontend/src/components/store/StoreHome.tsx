@@ -21,14 +21,11 @@ import SampleIcon, { type SampleIconName } from './SampleIcon'
 const keepAdsTogether = (text: string) => text.replace(/(Facebook|TikTok|Google) Ads/g, '$1\u00a0Ads')
 
 const SHORTCUTS: [SampleIconName, string, string][] = [
-  ['affiliate', 'Affiliate', '/dashboard/affiliate'],
   ['courses', 'Khóa học', '/academy'],
-  ['live', 'Trực tuyến', '/dashboard/recordings'],
-  ['study', 'Học tập', '/dashboard'],
-  ['calendar', 'Lịch học', '/dashboard/schedule'],
-  ['community', 'Hỏi đáp', '/contact'],
+  ['calendar', 'Lịch khai giảng', '/academy?tab=schedule'],
   ['instructors', 'Giảng viên', '/about'],
-  ['materials', 'Tài liệu', '/documents'],
+  ['materials', 'Học liệu', '/documents'],
+  ['study', 'Cổng LMS', '/dashboard'],
 ]
 
 const BENEFITS: [SampleIconName, string, string][] = [
@@ -196,8 +193,8 @@ export default function StoreHome() {
           <section className="section learning-benefits" aria-labelledby="learning-benefits-title">
             <div className="benefits-copy">
               <span className="benefits-kicker">Khám phá TQ Academy</span>
-              <h2 id="learning-benefits-title">Nền tảng <em>2 trong 1</em></h2>
-              <p className="benefits-description">Khám phá khóa học và quản lý hành trình học tập trên cùng một nền tảng. Từ bài học đầu tiên đến thực hành, luôn có không gian để bạn tiến bộ.</p>
+              <h2 id="learning-benefits-title">Tách gọn <em>bán khóa &amp; LMS</em></h2>
+              <p className="benefits-description">Xem chương trình, học thử và đặt mua tại www.tqacademy.click; học video, lịch trực tuyến, bài tập và thi thử chuyên sâu tại lms.tqacademy.click.</p>
               <div className="benefits-grid">
                 {BENEFITS.map(([icon, title, description]) => (
                   <article key={title} className="benefit-item">

@@ -259,8 +259,6 @@ export default function LoginPage() {
     }
   }
 
-  const fillTestCredentials = (testEmail: string) => { setEmail(testEmail); setPassword('123') }
-
   return (
     <main className="academy-dashboard-shell min-h-[100dvh] bg-white dark:bg-[#0B1017] text-[#182033] dark:text-slate-100 grid md:grid-cols-12">
       {/* Left Aurora Split Panel: Top-left Logo + Centered Pastel Illustration */}
@@ -276,12 +274,13 @@ export default function LoginPage() {
               className="h-8 w-auto object-contain dark:rounded dark:bg-white dark:px-2 dark:py-1"
             />
           </SurfaceLink>
-          <Link
+          <SurfaceLink
+            surface="storefront"
             href="/academy"
             className="text-xs font-semibold text-[#5f6b7e] dark:text-slate-300 hover:text-[#0872b6] no-underline"
           >
             ← Xem chương trình học
-          </Link>
+          </SurfaceLink>
         </div>
 
         <div className="my-auto py-6 flex flex-col items-center text-center max-w-sm mx-auto">
@@ -314,7 +313,7 @@ export default function LoginPage() {
       {/* Right Aurora Form Column */}
       <section lang={lang} className="md:col-span-6 flex flex-col justify-between p-6 sm:p-10 lg:p-14 bg-white dark:bg-[#0B1017]">
         <div className="flex items-center justify-between">
-          <Link href="/" className="md:hidden inline-flex items-center" aria-label="TQ Academy, trang chủ">
+          <SurfaceLink surface="storefront" href="/" className="md:hidden inline-flex items-center" aria-label="TQ Academy, trang chủ">
             <Image
               src={settings?.ui_logo || '/tq-academy-header.svg'}
               alt="TQ Academy"
@@ -323,7 +322,7 @@ export default function LoginPage() {
               priority
               className="h-7 w-auto object-contain dark:rounded dark:bg-white dark:px-2"
             />
-          </Link>
+          </SurfaceLink>
           <div className="ms-auto flex items-center gap-1 rounded-full bg-[#eef5fc] dark:bg-[#172130] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button
               type="button"

@@ -15,34 +15,24 @@ import { canSelfEnroll, isPaidCourse } from '@/lib/constants';
 import { MY_ORDERS_HREF, useMyCourseOrders } from '@/lib/courseOrders';
 import { DELIVERY_MODE_OPTIONS, type DeliveryMode } from '@/lib/courseDelivery';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
-import { isLearningNotice } from '@/lib/legacyPayments';
-import { fetchCachedJson, fetchNotifications } from '@/lib/clientCache';
+import { fetchCachedJson } from '@/lib/clientCache';
+import { isLmsPath } from '@/lib/siteSurface';
 
-type SchoolTab = 'classes' | 'schedule' | 'instructors' | 'notices';
+type SchoolTab = 'classes' | 'schedule' | 'instructors';
 
-interface NoticeItem {
-  id: string;
-  title: string;
-  content: string;
-  type?: string;
-  createdAt: string;
-}
-
-interface BlogPostItem {
-  id: string;
-  title: string;
-  category: string;
-  thumbnail?: string;
-  views?: number;
-  createdAt: string;
-}
-
-// Liên kết cũ /academy?course=ID chuyển sang trang chi tiết; ?q= đến từ ô tìm ở header.
-function AcademyQuerySync({ onSearch }: { onSearch: (q: string) => void }) {
+// Liên kết cũ /academy?course=ID chuyển sang trang chi tiết; ?q= đến từ ô tìm ở header, ?tab= mở đúng tab.
+function AcademyQuerySync({
+  onSearch,
+  onTab,
+}: {
+  onSearch: (q: string) => void;
+  onTab: (tab: SchoolTab) => void;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const courseId = searchParams.get('course');
   const q = searchParams.get('q');
+  const tab = searchParams.get('tab');
 
   useEffect(() => {
     if (courseId) router.replace(`/academy/${encodeURIComponent(courseId)}`);
@@ -51,6 +41,12 @@ function AcademyQuerySync({ onSearch }: { onSearch: (q: string) => void }) {
   useEffect(() => {
     onSearch(q ?? '');
   }, [q, onSearch]);
+
+  useEffect(() => {
+    if (tab === 'classes' || tab === 'schedule' || tab === 'instructors') {
+      onTab(tab);
+    }
+  }, [tab, onTab]);
 
   return null;
 }
@@ -77,8 +73,6 @@ export default function AcademyPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; activeCourseCount: number }>>([]);
   const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'title'>('default');
-  const [notices, setNotices] = useState<NoticeItem[]>([]);
-  const [posts, setPosts] = useState<BlogPostItem[]>([]);
 
   const isCatalogLoading = coursesLoading || !isLoaded;
 
@@ -88,20 +82,9 @@ export default function AcademyPage() {
   }, []);
 
   useEffect(() => {
-    const loadCampusFeeds = async () => {
+    const loadCategories = async () => {
       try {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
-        const [notifsData, postsData, catsData] = await Promise.all([
-          fetchNotifications({ token }),
-          fetchCachedJson<BlogPostItem[]>('/api/posts', { ttlMs: 30_000 }),
-          fetchCachedJson<{ items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }> }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
-        ]);
-        if (Array.isArray(notifsData)) {
-          setNotices(notifsData.filter(isLearningNotice).slice(0, 6));
-        }
-        if (Array.isArray(postsData)) {
-          setPosts(postsData.slice(0, 6));
-        }
+        const catsData = await fetchCachedJson<{ items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }> }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] }));
         if (Array.isArray(catsData?.items)) {
           setCategories(catsData.items);
         }
@@ -109,7 +92,7 @@ export default function AcademyPage() {
         // Ignore if offline
       }
     };
-    loadCampusFeeds();
+    loadCategories();
   }, []);
 
   const activeCourses = useMemo(
@@ -186,7 +169,7 @@ export default function AcademyPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <Suspense fallback={null}>
-        <AcademyQuerySync onSearch={handleSearchQuery} />
+        <AcademyQuerySync onSearch={handleSearchQuery} onTab={setActiveTab} />
       </Suspense>
       <TopNavbar />
 
@@ -204,9 +187,8 @@ export default function AcademyPage() {
         <div className="tqs-tabs" role="group" aria-label="Nội dung">
           {[
             { id: 'classes' as SchoolTab, label: 'Khóa học', count: activeCourses.length },
-            { id: 'schedule' as SchoolTab, label: 'Lịch học trực tuyến', count: allSchedules.length },
+            { id: 'schedule' as SchoolTab, label: 'Lịch khai giảng', count: allSchedules.length },
             { id: 'instructors' as SchoolTab, label: 'Giảng viên', count: instructors.length },
-            { id: 'notices' as SchoolTab, label: 'Bảng tin học vụ', count: notices.length + posts.length },
           ].map((tab) => (
             <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-pressed={activeTab === tab.id}>
               {tab.label}
@@ -302,14 +284,16 @@ export default function AcademyPage() {
                         <p>{item.status === 'FULL' || item.availableSlots <= 0 ? 'Lớp đã đủ sĩ số' : `Còn ${item.availableSlots} chỗ`}</p>
                       )}
                     </div>
-                    {(item.isEnrolled || showEnrollmentLink) && (
-                      <Link
-                        href={getEnrollHref(item.courseId, item.isEnrolled)}
-                        className={`tqs-btn small ${item.isEnrolled ? 'green' : ''}`}
-                      >
-                        {item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang chờ duyệt' : 'Đặt mua'}
-                      </Link>
-                    )}
+                    {(item.isEnrolled || showEnrollmentLink) && (() => {
+                      const href = getEnrollHref(item.courseId, item.isEnrolled);
+                      const label = item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang chờ duyệt' : 'Đặt mua';
+                      const cls = `tqs-btn small ${item.isEnrolled ? 'green' : ''}`;
+                      return isLmsPath(href) ? (
+                        <SurfaceLink surface="lms" href={href} className={cls}>{label}</SurfaceLink>
+                      ) : (
+                        <Link href={href} className={cls}>{label}</Link>
+                      );
+                    })()}
                   </li>
                 ))}
               </ul>
@@ -321,48 +305,6 @@ export default function AcademyPage() {
             : loadFailed ? failure('Không tải được thông tin giảng viên.')
             : instructors.length === 0 ? status('Chưa có thông tin giảng viên.')
             : <InstructorGrid instructors={instructors} />
-        )}
-
-        {activeTab === 'notices' && (
-          <div className="tqs-duo" style={{ alignItems: 'start' }}>
-            <section>
-              <div className="tqs-section-head">
-                <h3>Thông báo học vụ</h3>
-                <SurfaceLink surface="lms" href="/dashboard/notifications">Xem tất cả</SurfaceLink>
-              </div>
-              {notices.length === 0 ? status('Chưa có thông báo mới.') : (
-                <ul className="tqs-rows">
-                  {notices.map((n) => (
-                    <li key={n.id} className="tqs-row">
-                      <div>
-                        <h3>{n.title}</h3>
-                        <p>{new Date(n.createdAt).toLocaleDateString('vi-VN')}</p>
-                        <p className="line-clamp-2">{n.content}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            <section>
-              <div className="tqs-section-head">
-                <h3>Bài viết học thuật</h3>
-                <SurfaceLink surface="lms" href="/dashboard/blog">Mở thư viện</SurfaceLink>
-              </div>
-              {posts.length === 0 ? status('Chưa có bài viết mới.') : (
-                <ul className="tqs-rows">
-                  {posts.map((p) => (
-                    <li key={p.id} className="tqs-row">
-                      <div>
-                        <h3><SurfaceLink surface="lms" href={`/dashboard/blog/${p.id}`}>{p.title}</SurfaceLink></h3>
-                        <p>{[p.category, new Date(p.createdAt).toLocaleDateString('vi-VN')].filter(Boolean).join(' · ')}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </div>
         )}
       </main>
 

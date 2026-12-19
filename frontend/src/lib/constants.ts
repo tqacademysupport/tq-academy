@@ -105,7 +105,6 @@ export const MENU_STUDENT_STUDY: NavItem[] = [
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Xin vắng mặt', href: ROUTES.attendance, icon: 'event_busy' },
   { label: 'Tài liệu học tập', href: ROUTES.dashboard_documents, icon: 'folder_copy' },
-  { label: 'Khóa học & Ghi danh', href: ROUTES.courses, icon: 'menu_book' },
 ]
 
 export const MENU_STUDENT_ACADEMIC: NavItem[] = [
@@ -123,7 +122,6 @@ export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
   { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
   { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'help_center' },
   { label: 'Quản lý Ca học', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
-  { label: 'Xếp lớp & Ca học', href: ROUTES.schedule, icon: 'calendar_month' },
   { label: 'Video buổi học (Recording)', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Duyệt đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
   { label: 'Đăng tài liệu học thuật', href: ROUTES.dashboard_documents, icon: 'upload_file' },
@@ -132,7 +130,6 @@ export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
 ]
 
 export const MENU_INSTRUCTOR_CAMPUS: NavItem[] = [
-  { label: 'Cổng Học viện', href: ROUTES.academy, icon: 'account_balance' },
   { label: 'Bài viết học thuật', href: ROUTES.blog, icon: 'article' },
   { label: 'Thông báo học vụ', href: ROUTES.notifications, icon: 'campaign' },
 ]
@@ -141,7 +138,6 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
   { label: 'Tổng quan Học viện', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Khóa học & Giáo trình', href: ROUTES.admin_courses, icon: 'play_lesson' },
   { label: 'Quản lý Ca học', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
-  { label: 'Xếp lớp & Ca học', href: ROUTES.schedule, icon: 'calendar_month' },
   { label: 'Video buổi học (Recording)', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Duyệt đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
   { label: 'Đăng tài liệu học thuật', href: ROUTES.dashboard_documents, icon: 'upload_file' },
