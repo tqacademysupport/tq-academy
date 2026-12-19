@@ -6836,6 +6836,8 @@ function courseOrderView(order: CourseOrderRow) {
     note: data.note ?? '',
     status: order.status,
     unitPrice: order.unitPrice,
+    discountAmount: typeof data.discountAmount === 'number' ? data.discountAmount : 0,
+    voucherCode: data.voucherCode ?? null,
     totalNum: order.totalNum,
     total: order.total,
     approvedAt: data.approvedAt ?? null,
@@ -6857,11 +6859,24 @@ async function findPendingCourseOrder(tx: Prisma.TransactionClient, id: string) 
 async function closeCourseOrder(
   tx: Prisma.TransactionClient, order: CourseOrderRow, status: 'completed' | 'cancelled', extra: Record<string, unknown>,
 ) {
+  const existingData = courseOrderData(order);
+  const shouldReleaseVoucher = status === 'cancelled' && typeof existingData.voucherId === 'string' && existingData.voucherId && !existingData.voucherReleased;
+  const nextData = {
+    ...existingData,
+    ...extra,
+    ...(shouldReleaseVoucher ? { voucherReleased: true } : {}),
+  };
   const changed = await tx.order.updateMany({
     where: { id: order.id, status: 'pending' },
-    data: { status, customData: JSON.stringify({ ...courseOrderData(order), ...extra }) },
+    data: { status, customData: JSON.stringify(nextData) },
   });
   if (!changed.count) throw new AcademicHttpError(409, ORDER_NOT_PENDING.error, { code: ORDER_NOT_PENDING.code });
+  if (shouldReleaseVoucher) {
+    await tx.voucher.updateMany({
+      where: { id: existingData.voucherId, usedCount: { gt: 0 } },
+      data: { usedCount: { decrement: 1 } },
+    });
+  }
   return tx.order.findUniqueOrThrow({ where: { id: order.id } });
 }
 
@@ -6918,7 +6933,7 @@ async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: str
 
 app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, async (req, res) => {
   try {
-    const { courseId, scheduleId, note } = req.body ?? {};
+    const { courseId, scheduleId, note, voucherCode } = req.body ?? {};
     if (typeof courseId !== 'string' || !courseId.trim()) return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
     if (scheduleId !== undefined && scheduleId !== null && typeof scheduleId !== 'string') {
       return res.status(400).json({ error: 'Ca học không hợp lệ cho khóa học này.' });
@@ -6926,8 +6941,12 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
     if (note !== undefined && note !== null && (typeof note !== 'string' || note.trim().length > 1000)) {
       return res.status(400).json({ error: 'Ghi chú phải là văn bản tối đa 1.000 ký tự.' });
     }
+    if (voucherCode !== undefined && voucherCode !== null && (typeof voucherCode !== 'string' || voucherCode.trim().length > 64)) {
+      return res.status(400).json({ error: 'Mã giảm giá không hợp lệ.' });
+    }
     const userId: string = res.locals.userId;
     const selectedScheduleId = academicText(scheduleId) || null;
+    const normalizedVoucherCode = typeof voucherCode === 'string' && voucherCode.trim() ? voucherCode.trim() : null;
 
     const result = await scheduleTransaction(async (tx) => {
       const course = await tx.course.findUnique({ where: { id: courseId.trim() }, include: { schedules: true } });
@@ -6950,6 +6969,24 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
       }
       // Giá luôn lấy từ server; mọi giá client gửi đều bị bỏ qua.
       const price = effectiveCoursePrice(course);
+      let discountAmount = 0;
+      let appliedVoucherId: string | null = null;
+      let appliedVoucherCode: string | null = null;
+      if (normalizedVoucherCode) {
+        const voucher = await tx.voucher.findUnique({ where: { code: normalizedVoucherCode } });
+        const checked = evaluateVoucher(voucher, price, 'COURSE', course.id);
+        if ('error' in checked) {
+          throw new AcademicHttpError(400, checked.error, { code: 'INVALID_VOUCHER' });
+        }
+        discountAmount = Math.min(price, Math.round(checked.discountAmount));
+        appliedVoucherId = voucher!.id;
+        appliedVoucherCode = voucher!.code;
+        await tx.voucher.update({
+          where: { id: voucher!.id },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+      const finalPrice = Math.max(0, price - discountAmount);
       const order = await tx.order.create({
         data: {
           id: 'ORD-C-' + crypto.randomUUID(),
@@ -6958,13 +6995,14 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
           service: course.title,
           target: course.id,
           status: 'pending',
-          total: price.toLocaleString('vi-VN') + ' ₫',
-          totalNum: price,
+          total: finalPrice.toLocaleString('vi-VN') + ' ₫',
+          totalNum: finalPrice,
           unitPrice: price,
           quantity: 1,
           customData: JSON.stringify({
             kind: 'COURSE_PURCHASE', courseId: course.id, courseTitle: course.title, deliveryMode: course.deliveryMode,
             scheduleId: schedule?.id ?? null, scheduleName: schedule?.name ?? null, note: academicText(note),
+            voucherId: appliedVoucherId, voucherCode: appliedVoucherCode, discountAmount, voucherReleased: false,
             approvedBy: null, approvedAt: null, rejectedBy: null, rejectedAt: null, rejectReason: null,
           }),
         },
