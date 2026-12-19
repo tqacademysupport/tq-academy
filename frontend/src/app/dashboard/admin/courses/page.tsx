@@ -238,52 +238,67 @@ export default function AdminCoursesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline-variant pb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="academy-page-title text-on-surface">Quản lý Khóa học</h1>
-          <p className="text-on-surface-variant font-body-md mt-1">Quản lý thông tin và trạng thái các khóa học</p>
+          <p className="text-on-surface-variant text-sm mt-1">Tạo khóa học, hình thức học, học phí và trạng thái mở bán.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
           <Link
             href={ROUTES.admin_schedules}
-            className="inline-flex items-center gap-2 rounded-md border border-outline-variant bg-surface px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
           >
-            <span className="material-symbols-outlined text-[19px]">calendar_view_week</span>
-            Quản lý Ca học
+            <span className="material-symbols-outlined text-[18px] text-primary">calendar_view_week</span>
+            Lịch học &amp; Lớp
           </Link>
           {role === 'ADMIN' && (
             <button
               onClick={openAddModal}
-              className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold"
+              className="btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold"
             >
-              <span className="material-symbols-outlined">add</span>
-              Thêm Khóa học
+              <span className="material-symbols-outlined text-[18px]">add</span>
+              Thêm khóa học
             </button>
           )}
         </div>
       </div>
 
       {/* KPI Cards */}
-      <dl className={`grid divide-y divide-outline-variant overflow-hidden rounded-lg border border-outline-variant bg-surface sm:divide-x sm:divide-y-0 ${role === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-        <div className="min-w-0 p-4 sm:p-5">
-          <dt className="text-sm text-on-surface-variant">{role === 'ADMIN' ? 'Tổng khóa học' : 'Khóa học đang quản lý'}</dt>
-          <dd className="mt-2 text-3xl font-medium tabular-nums text-on-surface">{totalCourses ?? '—'}</dd>
+      <dl className={`grid gap-3 sm:gap-4 ${role === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+        <div className="flex items-center gap-4 rounded-2xl border border-outline-variant bg-surface p-5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
+            <span className="material-symbols-outlined text-[22px]">play_lesson</span>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-on-surface-variant">{role === 'ADMIN' ? 'Tổng khóa học' : 'Khóa học đang quản lý'}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{totalCourses ?? '—'}</dd>
+          </div>
         </div>
-        <div className="min-w-0 p-4 sm:p-5">
-          <dt className="text-sm text-on-surface-variant">{role === 'ADMIN' ? 'Học viên ghi danh' : 'Số học viên quản lý'}</dt>
-          <dd className="mt-2 text-3xl font-medium tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</dd>
+        <div className="flex items-center gap-4 rounded-2xl border border-outline-variant bg-surface p-5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
+            <span className="material-symbols-outlined text-[22px]">groups</span>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-on-surface-variant">{role === 'ADMIN' ? 'Học viên ghi danh' : 'Số học viên quản lý'}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</dd>
+          </div>
         </div>
         {role === 'ADMIN' && (
-          <div className="min-w-0 p-4 sm:p-5">
-            <dt className="text-sm text-on-surface-variant">Doanh thu khóa học</dt>
-            <dd className="mt-2 text-3xl font-medium tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</dd>
+          <div className="flex items-center gap-4 rounded-2xl border border-outline-variant bg-surface p-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524]">
+              <span className="material-symbols-outlined text-[22px]">payments</span>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-on-surface-variant">Doanh thu khóa học</dt>
+              <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</dd>
+            </div>
           </div>
         )}
       </dl>
 
       {/* Table Section */}
-      <div className="glass-panel bg-surface/40 border border-on-surface-variant/20 rounded-2xl overflow-hidden">
-        <div className="p-4 border-b border-on-surface-variant/20 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+      <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
+        <div className="p-4 border-b border-outline-variant flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-md">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
             <input
@@ -292,15 +307,15 @@ export default function AdminCoursesPage() {
               onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }}
               placeholder="Tìm theo tên khóa học hoặc giảng viên"
               aria-label="Tìm khóa học"
-              className="w-full rounded-lg border border-on-surface-variant/30 bg-surface pl-10 pr-4 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
+              className="w-full rounded-xl border border-outline-variant bg-background pl-10 pr-4 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
             />
           </div>
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col sm:flex-row gap-2.5">
             <select
               value={statusFilter}
               onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setCurrentPage(1); }}
               aria-label="Lọc theo trạng thái"
-              className="rounded-lg border border-on-surface-variant/30 bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+              className="rounded-xl border border-outline-variant bg-background px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="active">Đang bán</option>
@@ -310,7 +325,7 @@ export default function AdminCoursesPage() {
               value={sortBy}
               onChange={(event) => { setSortBy(event.target.value as typeof sortBy); setCurrentPage(1); }}
               aria-label="Sắp xếp khóa học"
-              className="rounded-lg border border-on-surface-variant/30 bg-surface px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+              className="rounded-xl border border-outline-variant bg-background px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
             >
               <option value="title">Tên A–Z</option>
               <option value="price-asc">Giá tăng dần</option>

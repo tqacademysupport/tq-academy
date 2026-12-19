@@ -130,38 +130,38 @@ const handleRoleChange = async (userId: string, newRole: string) => {
   }
 
   return (
-    <div className="w-full space-y-6 animate-fade-in-up">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="w-full space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="academy-page-title text-on-surface">Quản lý Thành viên</h1>
-          <p className="text-on-surface-variant text-sm mt-1">Quản lý tài khoản thành viên và phân quyền.</p>
+          <h1 className="academy-page-title text-on-surface">Thành viên &amp; Phân quyền</h1>
+          <p className="text-on-surface-variant text-sm mt-1">Quản lý tài khoản học viên, mã số học viên và giảng viên.</p>
         </div>
-        <div className="flex gap-3 items-center">
+        <div className="flex flex-wrap gap-2.5 items-center">
           <div className="relative w-full sm:w-64">
-            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant/50">search</span>
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
             <input 
               type="text" 
               placeholder="Tìm tên, email, SĐT, mã HV..." 
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
-              className="w-full pl-10 pr-4 py-2.5 bg-surface-variant/30 border border-outline-variant/30 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-on-surface-variant/50 transition-colors"
+              className="w-full h-10 pl-9 pr-4 bg-surface border border-outline-variant rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-on-surface-variant/70 transition-colors"
             />
           </div>
           <button 
             onClick={openCreateModal}
-            className="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all whitespace-nowrap"
+            className="btn-primary h-10 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap"
           >
-            <span className="material-symbols-outlined text-[20px]">person_add</span>
-            Thêm
+            <span className="material-symbols-outlined text-[18px]">person_add</span>
+            Thêm thành viên
           </button>
         </div>
       </div>
 
-      <div className="bg-surface border border-outline-variant rounded-xl p-3 sm:p-5 w-full overflow-hidden">
+      <div className="bg-surface border border-outline-variant rounded-2xl p-4 sm:p-5 w-full overflow-hidden">
         {loading ? (
           <div className="text-center py-20 text-on-surface-variant flex flex-col items-center gap-3">
-            <span className="material-symbols-outlined text-4xl animate-spin text-cyan-400">progress_activity</span>
-            <span>Đang tải dữ liệu...</span>
+            <span className="material-symbols-outlined text-3xl animate-spin text-primary">progress_activity</span>
+            <span className="text-sm">Đang tải dữ liệu...</span>
           </div>
         ) : error ? (
           <p role="alert" className="py-12 text-center">Không thể tải thành viên. <button onClick={fetchUsers} className="underline">Thử lại</button></p>
@@ -196,20 +196,24 @@ const handleRoleChange = async (userId: string, newRole: string) => {
                       </div>
                     </td>
                     <td className="py-4 pr-4">
-                      <span className="text-on-surface-variant text-xs font-mono">
-                        {user.studentCode || '-'}
-                      </span>
+                      {user.studentCode ? (
+                        <span className="inline-flex rounded-md bg-[#eaf2ff] px-2 py-0.5 font-mono text-xs font-semibold text-[#086fb5] dark:bg-primary-container dark:text-on-primary-container">
+                          {user.studentCode}
+                        </span>
+                      ) : (
+                        <span className="text-on-surface-variant text-xs">—</span>
+                      )}
                     </td>
                     <td className="py-4 pr-4">
                       <span className="text-on-surface-variant text-sm font-medium">
-                        {user.phone || '-'}
+                        {user.phone || '—'}
                       </span>
                     </td>
                     <td className="py-4 pr-4">
                       <select 
                         value={user.role}
                         onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                        className="bg-surface-variant border border-outline-variant text-on-surface text-xs font-semibold tracking-wide rounded-lg px-3 py-2 focus:outline-none focus:border-primary cursor-pointer shadow-sm hover:border-cyan-500/50 transition-colors"
+                        className="bg-background border border-outline-variant text-on-surface text-xs font-semibold tracking-wide rounded-lg px-3 py-2 focus:outline-none focus:border-primary cursor-pointer transition-colors"
                       >
                         {ROLES.map(role => (
                           <option key={role} value={role}>{role}</option>
@@ -218,17 +222,17 @@ const handleRoleChange = async (userId: string, newRole: string) => {
                     </td>
                     {role !== 'TECHNICIAN' && (
                       <td className="py-4 pr-4 text-right">
-                        <div className="flex items-center justify-end gap-2 opacity-70 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-2">
                           <button 
                             onClick={() => openEditModal(user)}
-                            className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center hover:bg-blue-500 hover:text-white transition-colors"
+                            className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center hover:brightness-95 transition-all"
                             title="Sửa thông tin"
                           >
                             <span className="material-symbols-outlined text-[16px]">edit</span>
                           </button>
                           <button 
                             onClick={() => handleDelete(user.id)}
-                            className="w-8 h-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors"
+                            className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 flex items-center justify-center hover:bg-rose-100 transition-colors disabled:opacity-40"
                             title="Xóa thành viên"
                             disabled={user.email === 'admin@tqmedia.com'}
                           >
