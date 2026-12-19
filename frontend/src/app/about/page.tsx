@@ -65,7 +65,17 @@ export default function AboutPage() {
 
   const editClass = isEditing ? 'outline-none ring-2 ring-primary/30 ring-dashed rounded px-1 cursor-text transition-all bg-primary/5' : '';
 
-  if (loading) return <div className="min-h-screen bg-background flex items-center justify-center">Loading...</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col relative bg-background">
+        <TopNavbar />
+        <main className="flex-1 flex items-center justify-center py-24 text-sm text-on-surface-variant">
+          Đang tải nội dung giới thiệu...
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col relative">
