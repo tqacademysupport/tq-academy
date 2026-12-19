@@ -1,6 +1,8 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRole } from '@/context/RoleContext'
+import { teachableCourses } from '@/lib/teachableCourses'
 import {
   AdminScheduleItem,
   BatchCreateClassesResponse,
@@ -35,6 +37,7 @@ export default function BatchCreateClassesModal({
 }: BatchCreateClassesModalProps) {
   const [availableCourses, setAvailableCourses] = useState<CourseBrief[]>(courses)
   const [coursesLoading, setCoursesLoading] = useState(false)
+  const { role, user } = useRole()
 
   const [courseId, setCourseId] = useState<string>('')
   const [count, setCount] = useState<number>(2)
@@ -74,7 +77,7 @@ export default function BatchCreateClassesModal({
               ? res.courses
               : []
         setAvailableCourses(
-          list.map((c) => ({
+          teachableCourses(list, role, user?.id).map((c) => ({
             id: c.id,
             title: c.title,
             instructor: c.instructor,
@@ -93,7 +96,7 @@ export default function BatchCreateClassesModal({
     return () => {
       cancelled = true
     }
-  }, [open, courses])
+  }, [open, courses, role, user?.id])
 
   // Reset form when modal opens
   useEffect(() => {

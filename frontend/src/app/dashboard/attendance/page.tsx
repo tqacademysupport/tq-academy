@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
-import { useCourses } from '@/hooks/useCourses'
+import { useCourses, type Course, type Enrollment } from '@/hooks/useCourses'
 
 interface AbsenceItem {
   id: string
@@ -24,7 +24,7 @@ interface AbsenceItem {
 
 export default function AttendancePage() {
   const { role } = useRole()
-  const { courses, purchasedCourseIds } = useCourses()
+  const { enrollments } = useCourses()
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
 
   const [requests, setRequests] = useState<AbsenceItem[]>([])
@@ -48,15 +48,28 @@ export default function AttendancePage() {
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  const studentCourses = useMemo(() => {
-    const enrolled = courses.filter((c) => purchasedCourseIds.has(c.id))
-    return enrolled.length > 0 ? enrolled : courses.filter((c) => c.status === 'active')
-  }, [courses, purchasedCourseIds])
+  // Chỉ khóa đã ghi danh và ca học đã được xếp (backend trả 403 cho phần còn lại).
+  const studentCourses = useMemo(
+    () =>
+      (enrollments as (Enrollment & { course?: Course })[]).flatMap((enrollment) => {
+        const course = enrollment.course
+        if (!course) return []
+        const assigned = new Set<unknown>([
+          enrollment.registeredScheduleId,
+          ...(enrollment.registeredSchedules || []),
+        ])
+        return [{ ...course, schedules: (course.schedules || []).filter((s) => assigned.has(s.id)) }]
+      }),
+    [enrollments]
+  )
 
   const selectedCourse = useMemo(
     () => studentCourses.find((c) => c.id === courseId) || null,
     [studentCourses, courseId]
   )
+  // Giá trị từ URL chỉ có hiệu lực khi thuộc danh sách được phép.
+  const validCourseId = selectedCourse?.id ?? ''
+  const validScheduleId = selectedCourse?.schedules.some((s) => s.id === scheduleId) ? scheduleId : ''
 
   const fetchRequests = useCallback(async () => {
     const token = localStorage.getItem('tq_token')
@@ -114,7 +127,7 @@ export default function AttendancePage() {
   const handleSubmitAbsence = async (e: React.FormEvent) => {
     e.preventDefault()
     setFeedback(null)
-    if (!courseId || !sessionDate || !reason.trim()) {
+    if (!validCourseId || !sessionDate || !reason.trim()) {
       setFeedback({ type: 'error', text: 'Vui lòng chọn lớp, ngày nghỉ và nhập lý do xin vắng.' })
       return
     }
@@ -126,8 +139,8 @@ export default function AttendancePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          courseId,
-          scheduleId: scheduleId || null,
+          courseId: validCourseId,
+          scheduleId: validScheduleId || null,
           sessionDate,
           reason: reason.trim(),
         }),
@@ -250,7 +263,7 @@ export default function AttendancePage() {
                 Lớp học *
               </label>
               <select
-                value={courseId}
+                value={validCourseId}
                 onChange={(e) => {
                   setCourseId(e.target.value)
                   setScheduleId('')
@@ -272,7 +285,7 @@ export default function AttendancePage() {
                 Ca học (nếu có)
               </label>
               <select
-                value={scheduleId}
+                value={validScheduleId}
                 onChange={(e) => setScheduleId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
                 disabled={!selectedCourse || !selectedCourse.schedules?.length}

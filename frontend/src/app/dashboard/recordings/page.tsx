@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { teachableCourses } from '@/lib/teachableCourses'
 
 interface RecordingItem {
   id: string
@@ -36,6 +37,7 @@ export default function RecordingsPage() {
   const { user, role } = useRole()
   const { courses } = useCourses()
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
+  const ownCourses = teachableCourses(courses, role, user?.id)
 
   const [recordings, setRecordings] = useState<RecordingItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -110,7 +112,9 @@ export default function RecordingsPage() {
 
   const openCreate = () => {
     setEditing(null)
-    setCourseId(selectedCourseFilter !== 'ALL' ? selectedCourseFilter : courses[0]?.id || '')
+    setCourseId(
+      ownCourses.some((c) => c.id === selectedCourseFilter) ? selectedCourseFilter : ownCourses[0]?.id || ''
+    )
     setTitle('')
     setSessionDate(dateParam || new Date().toISOString().slice(0, 10))
     setVideoUrl('')
@@ -148,7 +152,10 @@ export default function RecordingsPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           courseId,
-          scheduleId: scheduleIdParam || undefined,
+          // Ca học lấy từ URL chỉ gửi khi thuộc đúng khóa đang chọn.
+          scheduleId: courses.find((c) => c.id === courseId)?.schedules?.some((s) => s.id === scheduleIdParam)
+            ? scheduleIdParam
+            : undefined,
           title,
           sessionDate,
           videoUrl,
@@ -203,7 +210,7 @@ export default function RecordingsPage() {
 
   const canModify = (rec: RecordingItem) => {
     if (role === 'ADMIN') return true
-    if (role === 'INSTRUCTOR' && (!rec.instructorId || rec.instructorId === user?.id)) return true
+    if (role === 'INSTRUCTOR' && rec.instructorId === user?.id) return ownCourses.some((c) => c.id === rec.courseId)
     return false
   }
 
@@ -222,7 +229,7 @@ export default function RecordingsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {courses.length > 0 && (
+          {ownCourses.length > 0 && (
             <select
               value={selectedCourseFilter}
               onChange={(event) => {
@@ -235,7 +242,7 @@ export default function RecordingsPage() {
               className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
             >
               <option value="ALL">Tất cả lớp học</option>
-              {courses.map((c) => (
+              {ownCourses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
                 </option>
@@ -456,12 +463,15 @@ export default function RecordingsPage() {
                   </label>
                   <select
                     value={courseId}
-                    onChange={(e) => setCourseId(e.target.value)}
+                    onChange={(e) => {
+                      setCourseId(e.target.value)
+                      setScheduleIdParam('')
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
                     required
                   >
                     <option value="">-- Chọn khóa học --</option>
-                    {courses.map((c) => (
+                    {ownCourses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
                       </option>

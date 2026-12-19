@@ -4,6 +4,7 @@ import React, { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { teachableCourses } from '@/lib/teachableCourses'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import PaginationControls from '@/components/PaginationControls'
 import { useDebouncedSearch, usePaginatedList } from '@/hooks/usePaginatedList'
@@ -108,6 +109,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
   const { courses } = useCourses()
 
   const canPublish = role === 'ADMIN' || role === 'INSTRUCTOR'
+  const publishCourses = teachableCourses(courses, role, user?.id)
 
   const [page, setPage] = useState(1)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -290,7 +292,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
 
   const canModifyDoc = (doc: StudyDocumentItem) => {
     if (role === 'ADMIN') return true
-    if (role === 'INSTRUCTOR' && (!doc.authorId || doc.authorId === user?.id)) return true
+    if (role === 'INSTRUCTOR' && doc.authorId === user?.id) return true
     return false
   }
 
@@ -883,7 +885,12 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#16202C] border border-[#DBE6EB] dark:border-white/15 text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#102A4C]"
                   >
                     <option value="">Tài liệu chung toàn trung tâm</option>
-                    {courses.map((c) => (
+                    {formCourseId && !publishCourses.some((c) => c.id === formCourseId) && (
+                      <option value={formCourseId} disabled>
+                        {editingDoc?.courseTitle || 'Khóa học khác'} (bạn không phụ trách)
+                      </option>
+                    )}
+                    {publishCourses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
                       </option>

@@ -4,6 +4,7 @@ import { isLearningNotice } from '@/lib/legacyPayments'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { useCourses } from '@/hooks/useCourses'
+import { teachableCourses } from '@/lib/teachableCourses'
 import EmailTemplatePreview from '@/components/EmailTemplatePreview'
 import { fetchNotifications, invalidateClientCache } from '@/lib/clientCache'
 
@@ -18,7 +19,7 @@ interface EmailLogItem {
 }
 
 export default function NotificationsPage() {
-  const { role } = useRole()
+  const { role, user } = useRole()
   const { courses } = useCourses()
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
 
@@ -36,6 +37,15 @@ export default function NotificationsPage() {
   const [smtpEmailMasked, setSmtpEmailMasked] = useState('')
   const [emailLogs, setEmailLogs] = useState<EmailLogItem[]>([])
   const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false)
+
+  const isInstructor = role === 'INSTRUCTOR'
+  const targetCourses = teachableCourses(courses, role, user?.id)
+  // Giảng viên không được gửi toàn trung tâm: mặc định là khóa đầu tiên mình phụ trách.
+  const effectiveTarget = !isInstructor
+    ? targetCourseId
+    : targetCourses.some((c) => c.id === targetCourseId)
+      ? targetCourseId
+      : targetCourses[0]?.id ?? ''
 
   const loadAll = useCallback(async (force = false) => {
     try {
@@ -91,7 +101,7 @@ export default function NotificationsPage() {
 
   const handleSendAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !content.trim()) return
+    if (!title.trim() || !content.trim() || !effectiveTarget) return
     const token = localStorage.getItem('tq_token')
     if (!token) return
     setIsSending(true)
@@ -103,7 +113,7 @@ export default function NotificationsPage() {
         body: JSON.stringify({
           title: title.trim(),
           content: content.trim(),
-          courseId: targetCourseId,
+          courseId: effectiveTarget,
           sendEmail,
         }),
       })
@@ -201,12 +211,15 @@ export default function NotificationsPage() {
                   Phạm vi gửi
                 </label>
                 <select
-                  value={targetCourseId}
+                  value={effectiveTarget}
                   onChange={(e) => setTargetCourseId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
                 >
-                  <option value="ALL">Toàn bộ học viên trung tâm</option>
-                  {courses.map((c) => (
+                  {!isInstructor && <option value="ALL">Toàn bộ học viên trung tâm</option>}
+                  {isInstructor && targetCourses.length === 0 && (
+                    <option value="">Bạn chưa được phân công khóa học nào</option>
+                  )}
+                  {targetCourses.map((c) => (
                     <option key={c.id} value={c.id}>
                       Chỉ học viên lớp: {c.title}
                     </option>
@@ -253,7 +266,7 @@ export default function NotificationsPage() {
               </div>
               <button
                 type="submit"
-                disabled={isSending}
+                disabled={isSending || !effectiveTarget}
                 style={{ color: '#FFFFFF' }}
                 className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-sm font-bold disabled:opacity-50"
               >
@@ -278,9 +291,9 @@ export default function NotificationsPage() {
                   }
                   calloutTitle="Phạm vi áp dụng"
                   calloutContent={
-                    targetCourseId === 'ALL'
+                    effectiveTarget === 'ALL'
                       ? 'Toàn bộ học viên đang theo học tại TQ Academy'
-                      : `Học viên lớp: ${courses.find((c) => c.id === targetCourseId)?.title || targetCourseId}`
+                      : `Học viên lớp: ${targetCourses.find((c) => c.id === effectiveTarget)?.title || 'chưa chọn'}`
                   }
                   ctaLabel="Mở Cổng Học viên TQ Academy"
                   ctaHref="https://tqacademy.click/dashboard"
