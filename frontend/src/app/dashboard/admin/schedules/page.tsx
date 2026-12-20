@@ -1655,8 +1655,8 @@ function AdminSchedulesContent() {
       {activeTab === 'classes' && (
         <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden shadow-xs">
           {/* Shift chips + View Mode Switch */}
-          <div className="border-b border-outline-variant bg-surface-container-low px-4 pt-3 pb-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0 hide-scrollbar">
+          <div className="border-b border-outline-variant bg-surface-container-low px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
