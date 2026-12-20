@@ -130,7 +130,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   }, [])
 
       return (
-        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 md:px-7">
+        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#E6EEF5] dark:border-white/10 bg-white/95 dark:bg-[#111822]/95 backdrop-blur-md px-4 md:px-7">
           <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
             {pathname !== '/dashboard' && (
               <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
@@ -162,8 +162,8 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             </form>
           </div>
           <div className="flex items-center gap-2.5">
-        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background active:scale-95 transition-[background-color,transform] duration-150" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
-          <span className="material-symbols-outlined text-[20px] text-on-surface-variant hover:text-on-surface transition-colors">
+        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-full border border-[#E6EEF5] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] active:scale-95 transition-[background-color,transform] duration-150" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
+          <span className="material-symbols-outlined text-[19px] text-on-surface-variant hover:text-on-surface transition-colors" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
           </span>
         </button>
@@ -180,9 +180,9 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               if (!showNotifs) loadNotifications()
               setShowNotifs(!showNotifs)
             }} 
-            className="relative flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors"
+            className="relative flex items-center justify-center h-9 w-9 rounded-full border border-[#E6EEF5] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] transition-colors"
           >
-            <span className="material-symbols-outlined text-[20px] text-on-surface-variant">notifications</span>
+            <span className="material-symbols-outlined text-[19px] text-on-surface-variant" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>notifications</span>
             {unreadCount > 0 && (
               <span
                 aria-label={`${unreadCount} thông báo chưa đọc`}
@@ -372,9 +372,9 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
           }}
           title="Đăng xuất tài khoản"
           aria-label="Đăng xuất"
-          className="inline-flex items-center gap-1.5 h-10 px-3 rounded-full border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#172130] text-[#425260] dark:text-slate-200 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 text-[13px] font-semibold transition-colors active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#E6EEF5] dark:border-white/10 bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-200 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold transition-colors active:scale-[0.98]"
         >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+          <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }} aria-hidden="true">logout</span>
           <span className="hidden sm:inline">Đăng xuất</span>
         </button>
       </div>

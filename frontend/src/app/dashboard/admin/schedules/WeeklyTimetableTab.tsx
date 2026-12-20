@@ -607,35 +607,27 @@ export default function WeeklyTimetableTab({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => void loadTimetable()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            Làm mới
-          </button>
-          <button
-            type="button"
             onClick={openStandaloneMakeupModal}
             disabled={activeNonCancelledSchedules.length === 0}
-            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-3.5 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-50"
           >
-            <span className="material-symbols-outlined text-[17px]">add_circle</span>
-            + Xếp buổi học bù
+            <span className="material-symbols-outlined text-[16px]">add</span>
+            Xếp buổi bù
           </button>
         </div>
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs text-on-surface-variant">
-        <span className="font-medium text-on-surface">Bấm vào một ô buổi học để xem chi tiết, đổi giờ, dời buổi, xếp bù, đăng Recording hoặc duyệt xin vắng.</span>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/80 dark:bg-amber-500/20 dark:border-amber-500/40 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+      {/* Compact Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-on-surface-variant">
+        <span>Chọn buổi học để xem chi tiết, điều chỉnh giờ/ngày hoặc duyệt đơn vắng.</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100/80 dark:bg-amber-500/20 dark:border-amber-500/40 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
             Đổi giờ
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-violet-100/80 dark:bg-violet-500/20 dark:border-violet-500/40 px-2 py-0.5 text-[11px] font-semibold text-violet-800 dark:text-violet-200">
+          <span className="inline-flex items-center rounded-full border border-violet-300 bg-violet-100/80 dark:bg-violet-500/20 dark:border-violet-500/40 px-2 py-0.5 text-[11px] font-semibold text-violet-800 dark:text-violet-200">
             Dời buổi
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-100/80 dark:bg-sky-500/20 dark:border-sky-500/40 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
+          <span className="inline-flex items-center rounded-full border border-sky-300 bg-sky-100/80 dark:bg-sky-500/20 dark:border-sky-500/40 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
             Học bù
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100/80 dark:bg-rose-500/20 dark:border-rose-500/40 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:text-rose-200">

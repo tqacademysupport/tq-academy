@@ -246,65 +246,39 @@ export default function AdminCoursesPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="space-y-4">
+      {/* Compact Header + Inline Summary */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="academy-page-title text-on-surface">Quản lý Khóa học</h1>
-          <p className="text-on-surface-variant text-sm mt-1">Tạo khóa học, hình thức học, học phí và trạng thái mở bán.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
-          <Link
-            href={ROUTES.admin_schedules}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
-          >
-            <span className="material-symbols-outlined text-[18px] text-primary">calendar_view_week</span>
-            Lịch học &amp; Lớp
-          </Link>
-          {role === 'ADMIN' && (
-            <button
-              onClick={openAddModal}
-              className="btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold"
-            >
-              <span className="material-symbols-outlined text-[18px]">add</span>
-              Thêm khóa học
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <dl className={`grid gap-3.5 ${role === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-        <div className="tq-kpi flex items-center gap-4 p-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
-            <span className="material-symbols-outlined text-[20px]">play_lesson</span>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-xs font-semibold text-on-surface-variant">{role === 'ADMIN' ? 'Tổng khóa học' : 'Khóa học đang quản lý'}</dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{totalCourses ?? '—'}</dd>
-          </div>
-        </div>
-        <div className="tq-kpi flex items-center gap-4 p-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
-            <span className="material-symbols-outlined text-[20px]">groups</span>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-xs font-semibold text-on-surface-variant">{role === 'ADMIN' ? 'Học viên ghi danh' : 'Số học viên quản lý'}</dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</dd>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
+            <span>
+              <strong className="font-semibold text-on-surface tabular-nums">{totalCourses ?? '—'}</strong> khóa học
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold text-on-surface tabular-nums">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</strong> học viên
+            </span>
+            {role === 'ADMIN' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Doanh thu <strong className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
         {role === 'ADMIN' && (
-          <div className="tq-kpi flex items-center gap-4 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#ff9c78]">
-              <span className="material-symbols-outlined text-[20px]">payments</span>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-xs font-semibold text-on-surface-variant">Doanh thu khóa học</dt>
-              <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</dd>
-            </div>
-          </div>
+          <button
+            onClick={openAddModal}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 text-xs font-semibold text-white transition-colors self-start sm:self-auto"
+          >
+            <span className="material-symbols-outlined text-[17px]">add</span>
+            Thêm khóa học
+          </button>
         )}
-      </dl>
+      </div>
 
       {/* Table Section */}
       <div className="tq-card overflow-hidden">

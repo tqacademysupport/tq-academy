@@ -45,27 +45,13 @@ export default function DashboardLayout({
         <div className="min-h-[100dvh] flex flex-col bg-[#F6F9FC] dark:bg-[#0B111A] text-on-background">
           <TopNavbar />
           <main className="flex-1 w-full max-w-[1100px] mx-auto px-4 py-6 sm:px-6 lg:px-8 flex flex-col gap-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-5 py-3.5 text-sm shadow-xs">
-              <p className="text-[#4D595E] dark:text-slate-300 leading-relaxed">
-                Tài khoản <strong className="text-[#1B2124] dark:text-white">{user.name || user.email}</strong> chưa kích hoạt giao diện Học viên. Hoàn tất mua khóa hoặc chờ Ban Đào tạo cấp khóa để mở Cổng LMS.
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[#D6E6FA] dark:border-sky-500/25 bg-[#F2F7FF] dark:bg-sky-950/25 px-4 py-3 text-xs sm:text-sm text-[#334155] dark:text-slate-200">
+              <span className="material-symbols-outlined text-[18px] text-[#0A54C2] dark:text-sky-400 shrink-0" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
+                info
+              </span>
+              <p className="leading-relaxed">
+                Tài khoản <strong className="text-[#0F2350] dark:text-white">{user.name || user.email}</strong> chưa kích hoạt Cổng Học viên. Hoàn tất mua khóa hoặc chờ Ban Đào tạo cấp khóa để bắt đầu học.
               </p>
-              <div className="flex items-center gap-2 shrink-0">
-                <SurfaceLink
-                  surface="storefront"
-                  href="/academy"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0872b6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065d96] no-underline whitespace-nowrap"
-                >
-                  Xem khóa học
-                </SurfaceLink>
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/50 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">logout</span>
-                  Đăng xuất
-                </button>
-              </div>
             </div>
             {children}
           </main>

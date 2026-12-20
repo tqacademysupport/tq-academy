@@ -278,73 +278,52 @@ export default function DashboardPage() {
           {roleMeta.key === 'ADMIN' ? (
             <>
               <Link
+                href={ROUTES.admin_schedules}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>calendar_month</span>
+                Lịch &amp; Lớp học
+              </Link>
+              <Link
                 href={ROUTES.admin_operations}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface border border-outline-variant text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-container transition-colors"
               >
-                <span className="material-symbols-outlined text-[18px]">monitoring</span>
-                Vận hành &amp; Doanh thu
-              </Link>
-              <Link
-                href={ROUTES.admin_courses}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">play_lesson</span>
-                Khóa học &amp; Giáo trình
-              </Link>
-              <Link
-                href={ROUTES.admin_enrollments}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">assignment_ind</span>
-                Ghi danh &amp; Tiến độ
+                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>monitoring</span>
+                Doanh thu &amp; Đơn hàng
               </Link>
             </>
           ) : roleMeta.key === 'INSTRUCTOR' ? (
             <>
               <Link
                 href={ROUTES.instructor_schedule}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-primary text-sm font-semibold"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-sm font-semibold transition-colors"
               >
-                <span className="material-symbols-outlined text-[18px]">event_available</span>
-                Lịch dạy Hôm nay
+                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>event_note</span>
+                Lịch dạy hôm nay
               </Link>
               <Link
                 href={ROUTES.instructor_grading}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface border border-outline-variant text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-container transition-colors"
               >
-                <span className="material-symbols-outlined text-[18px]">grading</span>
-                Chấm bài &amp; Sổ điểm
-              </Link>
-              <Link
-                href={ROUTES.instructor_exams}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">quiz</span>
-                Đề thi &amp; Câu hỏi
+                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>grading</span>
+                Chấm bài
               </Link>
             </>
           ) : (
             <>
               <Link
-                href={ROUTES.exams}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-variant transition-colors"
+                href={ROUTES.my_courses}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-sm font-semibold transition-colors"
               >
-                <span className="material-symbols-outlined text-[17px]">quiz</span>
-                Thi thử
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>local_library</span>
+                Vào lớp học
               </Link>
               <Link
                 href={ROUTES.grades}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-variant transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface border border-outline-variant text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-container transition-colors"
               >
-                <span className="material-symbols-outlined text-[17px]">grading</span>
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>grading</span>
                 Bảng điểm
-              </Link>
-              <Link
-                href={ROUTES.questions}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-variant/50 border border-outline-variant/40 text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-variant transition-colors"
-              >
-                <span className="material-symbols-outlined text-[17px]">help_center</span>
-                Hỏi đáp
               </Link>
             </>
           )}
@@ -354,59 +333,66 @@ export default function DashboardPage() {
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
 
       {roleMeta.key === 'INSTRUCTOR' && (
-        <section aria-label="Việc giảng dạy hôm nay" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           {[
             { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, href: ROUTES.instructor_schedule },
             { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, href: '/dashboard/instructor/grading' },
             { label: 'Câu hỏi chưa trả lời', value: teaching?.unresolvedQuestionsCount, href: '/dashboard/questions' },
-          ].map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="rounded-lg border border-outline-variant bg-surface p-4 hover:border-primary"
-            >
-              <span className="block text-sm text-on-surface-variant">{item.label}</span>
-              <span className="mt-1 block text-2xl font-semibold tabular-nums text-on-surface">
-                {typeof item.value === 'number' ? fmt(item.value) : '—'}
-              </span>
-            </Link>
-          ))}
-        </section>
-      )}
-
-      {roleMeta.key === 'ADMIN' && (
-        <section aria-label="Việc cần xử lý" className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-semibold text-on-surface">Việc cần xử lý</h2>
-            <p className="mb-0 text-sm text-on-surface-variant">
-              Doanh thu đã thu:{' '}
-              <strong className="tabular-nums text-on-surface">
-                {typeof adminStats?.revenueVnd === 'number'
-                  ? new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(adminStats.revenueVnd)
-                  : '—'}
-              </strong>
-            </p>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              { label: 'Chờ xếp lớp', value: adminStats?.waitingClassCount, href: `${ROUTES.admin_schedules}?tab=unassigned` },
-              { label: 'Phản hồi lịch chưa xử lý', value: adminStats?.openScheduleConflictsCount, href: `${ROUTES.admin_schedules}?tab=conflicts` },
-              { label: 'Buổi sắp diễn ra thiếu link', value: adminStats?.upcomingMissingLinkCount, href: `${ROUTES.admin_schedules}?tab=timetable` },
-              { label: 'Giao dịch cần đối soát', value: adminStats?.needsReviewOrdersCount, href: `${ROUTES.admin_operations}?status=NEEDS_REVIEW` },
-            ].map((item) => (
+          ].map((item) => {
+            const count = typeof item.value === 'number' ? item.value : 0
+            return (
               <Link
                 key={item.label}
                 href={item.href}
-                className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 transition-colors hover:border-[#3385F0]"
+                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-medium transition-colors ${
+                  count > 0
+                    ? 'border-amber-200 dark:border-amber-500/35 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70'
+                    : 'border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-[#111822] text-[#475569] dark:text-slate-300 hover:border-[#0A54C2]/40'
+                }`}
               >
-                <span className="block text-xs sm:text-[13px] font-bold text-[#4D595E] dark:text-slate-300">{item.label}</span>
-                <span className="mt-2 block text-2xl font-bold tabular-nums text-[#1B2124] dark:text-white">
-                  {typeof item.value === 'number' ? item.value.toLocaleString('vi-VN') : '—'}
-                </span>
+                <span>{item.label}</span>
+                <strong className="tabular-nums font-bold">{typeof item.value === 'number' ? fmt(item.value) : '—'}</strong>
               </Link>
-            ))}
+            )
+          })}
+        </div>
+      )}
+
+      {roleMeta.key === 'ADMIN' && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { label: 'Chờ xếp lớp', value: adminStats?.waitingClassCount, href: `${ROUTES.admin_schedules}?tab=unassigned` },
+              { label: 'Phản hồi lịch', value: adminStats?.openScheduleConflictsCount, href: `${ROUTES.admin_schedules}?tab=conflicts` },
+              { label: 'Thiếu link học', value: adminStats?.upcomingMissingLinkCount, href: `${ROUTES.admin_schedules}?tab=timetable` },
+              { label: 'Cần đối soát', value: adminStats?.needsReviewOrdersCount, href: `${ROUTES.admin_operations}?status=NEEDS_REVIEW` },
+            ].map((item) => {
+              const count = typeof item.value === 'number' ? item.value : 0
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-medium transition-colors ${
+                    count > 0
+                      ? 'border-amber-200 dark:border-amber-500/35 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70'
+                      : 'border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-[#111822] text-[#475569] dark:text-slate-300 hover:border-[#0A54C2]/40'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <strong className="tabular-nums font-bold">{typeof item.value === 'number' ? item.value.toLocaleString('vi-VN') : '—'}</strong>
+                </Link>
+              )
+            })}
           </div>
-        </section>
+          <p className="mb-0 text-xs text-on-surface-variant">
+            Doanh thu:{' '}
+            <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
+              {typeof adminStats?.revenueVnd === 'number'
+                ? new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(adminStats.revenueVnd)
+                : '—'}
+            </strong>
+          </p>
+        </div>
       )}
 
       {/* AURORA 4-COLUMN BORDERED KPI GRID — Calibrated Dense Metrics */}
