@@ -101,11 +101,11 @@ export default function PortalCommandBar() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Mở điều hướng nhanh (Ctrl+K)"
-        className="inline-flex items-center gap-2 h-9 rounded-xl border border-[#E6EEF5] dark:border-white/10 bg-[#F4F7FB] dark:bg-[#172130] px-3 text-[13px] text-[#64748B] dark:text-slate-300 hover:border-[#0A54C2]/40 transition-colors"
+        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-9 rounded-xl border border-[#E6EEF5] dark:border-white/10 bg-[#F4F7FB] dark:bg-[#172130] px-2.5 text-[12.5px] font-medium text-[#64748B] dark:text-slate-300 hover:border-[#0A54C2]/40 transition-colors"
       >
-        <span className="material-symbols-outlined text-[17px]" aria-hidden="true">bolt</span>
-        <span className="hidden md:inline">Điều hướng nhanh</span>
-        <kbd className="hidden md:inline rounded border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-white/5 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#64748B] dark:text-slate-300">Ctrl K</kbd>
+        <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">bolt</span>
+        <span className="hidden xl:inline whitespace-nowrap">Đi nhanh</span>
+        <kbd className="hidden md:inline whitespace-nowrap shrink-0 rounded border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B] dark:text-slate-300">Ctrl K</kbd>
       </button>
 
       {open && (

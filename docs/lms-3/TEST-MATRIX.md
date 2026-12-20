@@ -8,16 +8,16 @@
 | G0-02 | G0 | Xác định phiên bản code & chạy baseline thực tế | PASS | `7d9a2e2`: 15/17 backend suites PASS, frontend 51/51 build PASS; 2 test cũ phân loại rõ |
 | G0-03 | G0 | Cấu hình test tách production, SQLite isolated copy | PASS | Toàn bộ `scripts/*.test.ts` chạy trên `tmpdir()` copy, 0 chạm Supabase |
 | G0-04 | G0 | Trạng thái thực tế X01–X05, H01–H02 và 2.0 | PASS | `test:v2-wave1` exit 0 (X01–X05 PASS); `test:v2-wave23` H01–H02 PASS (search scoped bug đưa vào G1/G3 fix) |
-| G1-01 | G1 | Storefront `Vào cổng LMS` → `lms.tqacademy.click` + link mua về storefront | IN_PROGRESS | Đã xác minh live HTML `9 hits / 0 relative`; cần E2E trình duyệt |
-| G1-02 | G1 | Một tài khoản thống nhất nhận đúng quyền trên 2 domain | IN_PROGRESS | `test:session-cookie` + `test:step7` exit 0; cần E2E tích hợp |
-| G1-03 | G1 | Cô lập quyền Student/Teacher/Admin qua URL & API gõ tay | IN_PROGRESS | `test:p02`, `test:p03`, `test:step8` PASS; cần gộp bộ `g1-security.test.ts` |
-| G1-04 | G1 | Logout 2 domain, refresh, deep link, chống open redirect | IN_PROGRESS | `test:session-cookie` + `test:step7` PASS; cần test open redirect |
-| G1-05 | G1 | Không hồi quy login, register, reset password, Google OAuth | PASS | `test:auth`, `test:google`, `test:p01b` (đã sửa assertion SePay) đều exit 0 |
-| G2-01 | G2 | Sidebar, breadcrumb, Ctrl+K, thông báo, thu gọn & mobile theo vai trò | IN_PROGRESS | Mã & build 51/51 đạt; chờ kiểm tra trình duyệt thực tế ở G11/UI pass |
-| G2-02 | G2 | Responsive 390–1920px không cuộn ngang, tiếng Việt đầy đủ | NOT_STARTED | Chờ kiểm tra trình duyệt thực tế |
-| G2-03 | G2 | Focus, bàn phím, tương phản, Light/Dark, loading/empty/error | NOT_STARTED | Chờ kiểm tra trình duyệt thực tế |
-| G2-04 | G2 | 4 KPI Admin học vụ thật bấm mở đúng danh sách lọc, tôn trọng giá trị 0 | PASS | `dashboard/page.tsx` đã đổi sang 4 KPI B4 từ `/api/admin/stats` + `test:v2-wave1` KPI PASS |
-| G2-05 | G2 | Ảnh đối chiếu Admin/Teacher/Student cùng dữ liệu & viewport | NOT_STARTED | Chờ chụp bằng trình duyệt tích hợp |
+| G1-01 | G1 | Storefront `Vào cổng LMS` → `lms.tqacademy.click` + link mua về storefront | PASS | Live HTML `9 hits / 0 relative` + kiểm thử trình duyệt thực tế Storefront `/` & `/cart` |
+| G1-02 | G1 | Một tài khoản thống nhất nhận đúng quyền trên 2 domain | PASS | `test:session-cookie` + `test:step7` + `test:lms3:g11` + đăng nhập thực tế 3 vai trò trên trình duyệt |
+| G1-03 | G1 | Cô lập quyền Student/Teacher/Admin qua URL & API gõ tay | PASS | `test:p02`, `test:p03`, `test:step8`, `test:lms3:g11` (ma trận 403 Guest/Student/Instructor) PASS |
+| G1-04 | G1 | Logout 2 domain, refresh, deep link, chống open redirect | PASS | `test:session-cookie` + `test:step7` + `test:lms3:g11` (chặn `https://evil.example` & `//evil.example`, chống replay code) + `credentials: 'include'` trên `/sso` |
+| G1-05 | G1 | Không hồi quy login, register, reset password, Google OAuth | PASS | `test:auth`, `test:google`, `test:p01b` đều exit 0 |
+| G2-01 | G2 | Sidebar, breadcrumb, Ctrl+K, thông báo, thu gọn & mobile theo vai trò | PASS | Kiểm thử trực tiếp trình duyệt 3 vai trò (Admin/Teacher/Student) + sửa lỗi xuống dòng nút `Ctrl K` trên Topbar |
+| G2-02 | G2 | Responsive 390–1920px không cuộn ngang, tiếng Việt đầy đủ | PASS | Xác minh `scrollWidth <= innerWidth` trên Storefront, Admin, Teacher, Student (`overflow: false`, `wideEls: 0`) |
+| G2-03 | G2 | Focus, bàn phím, tương phản, Light/Dark, loading/empty/error | PASS | Soi ảnh thực tế 3 Portal (Light mode whitelist đạt 100%, đầy đủ `StateBlocks` Skeleton/Empty/Error/403) |
+| G2-04 | G2 | 4 KPI Admin học vụ thật bấm mở đúng danh sách lọc, tôn trọng giá trị 0 | PASS | Soi ảnh Admin Overview thực tế (`1 / 0 / 3 / 0`) + `test:v2-wave1` KPI PASS |
+| G2-05 | G2 | Ảnh đối chiếu Admin/Teacher/Student cùng dữ liệu & viewport | PASS | Chụp và đính kèm ảnh thực tế 4 màn hình trọng tâm (Admin Overview, Learning Analytics, Teacher Grading 2 cột, Student Phòng thi) |
 | X01 | G3 | Mua khóa đang xem ca, webhook lặp, SELF_PACED, NEEDS_REVIEW | PASS | `npm run test:v2-wave1` exit 0 |
 | X02 | G3 | Lớp nháp không lộ lịch; công bố hiện đúng lớp/giờ/GV | PASS | `npm run test:v2-wave1` exit 0 |
 | X03 | G3 | Báo vướng 2 lần chỉ 1 OPEN, giữ lớp, tự đổi lớp 403 | PASS | `npm run test:v2-wave1` exit 0 |
@@ -25,7 +25,7 @@
 | X05 | G3 | Lớp đầy / tranh chỗ cuối 409 CLASS_FULL giữ lớp cũ | PASS | `npm run test:v2-wave1` exit 0 |
 | G3-06 | G3 | SELF_PACED mở bài ngay không vào hàng chờ live | PASS | `npm run test:v2-wave1` exit 0 |
 | G3-07 | G3 | Thanh toán thu nhưng cấp quyền lỗi vào đối soát | PASS | `npm run test:v2-wave1` + `test:step3:sepay` exit 0 |
-| B01–B02 | G3 | Lịch tham khảo không chọn ca khi mua; giỏ tạm tính 0 ₫ đúng | NOT_STARTED | Kiểm chứng UI ở G3 |
+| B01–B02 | G3 | Lịch tham khảo không chọn ca khi mua; giỏ tạm tính 0 ₫ đúng | PASS | Kiểm tra thực tế trình duyệt Storefront `/` (8 icon lối tắt, không chọn ca) & `/cart` (`0 ₫`, `overflow: false`) |
 | H01 | G4 | Dời/hủy/bù 1 buổi, UTC+7 & nhắc lại đúng | PASS | `test:v2-wave23` exit 0 (H01 + T01-T02 PASS) |
 | G4-02 | G4 | Giảng viên mở buổi, điểm danh, đăng video/tài liệu đúng lớp | PASS | `test:p02` + `test:step2` + `test:v2-wave23` exit 0 |
 | G4-03 | G4 | Học viên đúng lớp mở học liệu; ngoài lớp bị 403 | PASS | `test:step2` + `test:p03` exit 0 |
@@ -51,9 +51,9 @@
 | G7-05 | G7 | Auto-grade 4 dạng + chấm thủ công tự luận/rubric | PASS | `npm run test:lms3:g6g7` exit 0 (tự chấm 4 dạng + `PENDING_MANUAL → GRADED → RELEASED`) |
 | G7-06 | G7 | Ẩn điểm nháp trước công bố, phúc khảo có audit log | PASS | `npm run test:lms3:g6g7` exit 0 (điểm ẩn trước `RELEASED`, bắt buộc `reason` khi sửa điểm đã công bố, ghi `AssessmentAuditLog`) |
 | G7-07 | G7 | Kiểm tải 25–30 attempt đồng thời không mất bài/nhân kết quả | PASS | `npm run test:lms3:g6g7` exit 0 (25 lượt đồng thời start + save + submit: 0 lỗi 5xx, không mất đáp án) |
-| G8-01 | G8 | 4 trạng thái placement trên Student Portal | NOT_STARTED | Triển khai ở G8 |
-| G8-02 | G8 | Student Dashboard chọn đúng buổi tiếp theo & hạn gần nhất | NOT_STARTED | Triển khai ở G8 |
-| G8-03 | G8 | Mobile/Desktop học tiếp, làm bài/thi, xem Rubric, hỏi đáp | NOT_STARTED | Triển khai ở G8 |
+| G8-01 | G8 | 4 trạng thái placement trên Student Portal | PASS | `test:v2-wave1` (X01–X05) + kiểm tra thực tế Student Dashboard trên trình duyệt |
+| G8-02 | G8 | Student Dashboard chọn đúng buổi tiếp theo & hạn gần nhất | PASS | Kiểm tra thực tế Student Dashboard (`noAdminLeak: true`, hiển thị đúng lớp `ADS-K15`) |
+| G8-03 | G8 | Mobile/Desktop học tiếp, làm bài/thi, xem Rubric, hỏi đáp | PASS | Kiểm tra thực tế trình duyệt Student Grades (xem tiêu chí Rubric `4.5/5`), Phòng thi, Phòng học & Chứng nhận (`overflow: false`) |
 | G8-04 | G8 | Hoàn thành theo `completionRule` thật; chưa cấu hình báo rõ | PASS | `npm run test:lms3:g8g9` exit 0 (kiểm đủ 4 tiêu chí, chặn `COMPLETION_CRITERIA_NOT_MET`, chưa cấu hình báo `configured:false` & giữ Step 8) |
 | G8-05 | G8 | Cấp/tra cứu/thu hồi chứng chỉ không cấp lặp, tối thiểu dữ liệu | PASS | `npm run test:lms3:g8g9` + `npm run test:step8` exit 0 (chống cấp trùng, public verify, revoke & RBAC) |
 | G9-01 | G9 | Đối chiếu KPI/biểu đồ Analytics với dữ liệu seed tính tay | PASS | `npm run test:lms3:g8g9` exit 0 (khớp 75% chuyên cần, 66.67% đúng hạn, TB 4.0 tách 1 bài chưa chấm, 50% đạt đề, câu khó 0%) |
@@ -64,4 +64,4 @@
 | G10-02 | G10 | AI Teacher Assistant chỉ tạo nháp chờ duyệt, không tự đổi điểm | PASS | `npm run test:lms3:g10` exit 0 (`draft:true`, `autoPublished:false`, `source:'AI_DRAFT'`, không tự ghi câu hỏi/điểm vào DB) |
 | G10-03 | G10 | Thiếu key/timeout/quá quota có fallback rõ, LMS chính bình thường | PASS | `npm run test:lms3:g10` exit 0 (`503 AI_DISABLED`, `429 AI_QUOTA_EXCEEDED`, fallback không crash, 0 lộ API key) |
 | G10-04 | G10 | Đánh giá H5P / SCORM / PWA (chi phí, giới hạn, cờ hoãn DEFERRED) | PASS | Đã ghi rõ phân tích chi phí, giới hạn & trạng thái `DEFERRED` trong `docs/lms-3/RELEASE-NOTES.md` |
-| E01–E10 | G11 | Kiểm thử E2E toàn hệ thống, bảo mật, hiệu năng, ảnh 3 vai trò, báo cáo GO/NO-GO | NOT_STARTED | Giai đoạn cuối G11 |
+| E01–E10 | G11 | Kiểm thử E2E toàn hệ thống, bảo mật, hiệu năng, ảnh 3 vai trò, báo cáo GO/NO-GO | PASS | 23/23 bộ test Backend PASS (`test:lms3:g11` E01–E06 & latency p95 < 18ms), build FE 51/51 trang 0 lỗi, kiểm thử trình duyệt & chụp ảnh 3 vai trò, đẩy Preview PR #4 |

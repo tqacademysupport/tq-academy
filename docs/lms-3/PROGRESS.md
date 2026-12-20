@@ -8,21 +8,36 @@
 | Gate | Tên giai đoạn | Phụ thuộc | Trạng thái | Checkpoint Commit | Ghi chú thực tế |
 |---|---|---|---|---|---|
 | **G0** | Khảo sát & bảo toàn phiên bản cũ | — | **PASS** | `7d9a2e2` (+ hồ sơ G0) | Đã đối chiếu 51 route, 85 model Prisma, chạy 17 bộ test (15 PASS, 2 test cũ lệch seed/SePay đã phân loại rõ), khởi tạo trọn bộ `docs/lms-3/`. |
-| **G1** | Hai domain & danh tính thống nhất | G0 | **IN_PROGRESS** | `7d9a2e2` | Đã xong Hybrid Cookie SSO `tq_session`, `POST /api/auth/logout`, `SurfaceLink` trỏ thẳng `lms.tqacademy.click`; đang hoàn tất test bảo mật G1-03/G1-04 & sửa 2 test baseline. |
-| **G2** | UI System, điều hướng & 3 Portal Dashboard | G0, G1 | **IN_PROGRESS** | `7d9a2e2` | Đã có 3 Portal Sidebar, Breadcrumb, `Ctrl+K`, `/dashboard/admin/analytics`; đang chỉnh Admin Overview theo 4 KPI học vụ B4, nâng cấp Teacher/Student Dashboard & kiểm thử giao diện. |
-| **G3** | Tuyển sinh, quyền học & vận hành lớp (2.0) | G1, G2 | **IN_PROGRESS** | `bb049ef` | X01–X05, G3-06, G3-07 đã PASS (`test:v2-wave1`, `test:step3:sepay`); chờ kiểm UI B01–B02 sau G2. |
-| **G4** | Chương trình đào tạo & giảng dạy theo buổi | G3 | **IN_PROGRESS** | `bb049ef` | H01, G4-02, G4-03, G4-05, G4-06 đã PASS; cần bổ sung lưu/khôi phục `lastPositionSec` trong Phòng học (`G4-04`). |
-| **G5** | Bài tập, dự án, Rubric & sổ điểm 3.0 | G4 | **PASS** | `c4d4901` | Rubric CRUD (`409 RUBRIC_IN_USE`), chấm 2 cột + nháp/công bố, `GradeHistory`, sổ điểm trọng số tách `null` vs `0`, xuất CSV UTF-8 BOM, học viên xem Rubric (`test:lms3:g5` 6/6 PASS). |
-| **G6** | Assessment Center: Ngân hàng câu hỏi & đề thi | G4 | **PASS** | `c4d4901` | Ngân hàng 6 dạng câu hỏi + import từng dòng, rút câu ngẫu nhiên (`400 INSUFFICIENT_QUESTIONS`), xem trước học viên, đóng băng `snapshotJson` khi `PUBLISHED` (`test:lms3:g6g7` PASS). |
-| **G7** | Phòng thi, chấm thi & công bố kết quả | G5, G6 | **PASS** | `c4d4901` | Phòng thi giữ thứ tự/hạn server, chống lộ đáp án, `revision` conflict, nộp idempotent, tự chấm 4 dạng + chấm tự luận `AuditLog` + stress 25 lượt đồng thời 0 lỗi (`test:lms3:g6g7` 8/8 PASS). |
-| **G8** | Student Portal hoàn chỉnh & chứng chỉ | G4, G5, G7 | **PASS** | *(Wave 3)* | `completionRule` thật (bài học, chuyên cần, điểm TB, đề bắt buộc), báo thiếu từng tiêu chí (`COMPLETION_CRITERIA_NOT_MET`), tương thích ngược Step 8, không cấp trùng (`test:lms3:g8g9` + `test:step8` PASS). |
-| **G9** | Learning Analytics & báo cáo vận hành | G3–G8 | **PASS** | *(Wave 3)* | Analytics 3 vai trò khớp số seed tính tay (75% / 66.67% / TB 4.0 tách nháp / 50% / câu khó 0%), tôn trọng `0` vs `null`, cô lập lớp 403, xuất CSV có BOM & chống injection (`test:lms3:g8g9` PASS). |
-| **G10** | AI & công nghệ giáo dục mở rộng | G4, G5–G7 | **PASS** | *(Wave 3)* | AI Tutor trích nguồn + khóa `403 EXAM_IN_PROGRESS` khi đang thi, AI Teacher Assist chỉ bản nháp (`AI_DRAFT`), feature flags mặc định TẮT, quota + `AiUsageLog`, fallback an toàn (`test:lms3:g10` 8/8 PASS); H5P/SCORM/PWA đánh giá `DEFERRED`. |
-| **G11** | Kiểm thử toàn hệ thống, hiệu năng & bàn giao | G0–G9, G10 | **IN_PROGRESS** | — | Bắt đầu chạy E01–E10 tích hợp, khởi chạy local an toàn, kiểm thử trình duyệt thực tế Desktop + Mobile 3 vai trò, chụp ảnh, đẩy Preview & lập báo cáo GO/NO-GO. |
+| **G1** | Hai domain & danh tính thống nhất | G0 | **PASS** | `7d9a2e2` + G11 | Hybrid Cookie SSO `tq_session` (`HttpOnly; SameSite=Lax; Secure`; `Domain=.tqacademy.click`), `POST /api/auth/logout`, `SurfaceLink` 9/9 trỏ thẳng `lms.tqacademy.click`, chống open redirect & replay (`test:session-cookie`, `test:step7`, `test:lms3:g11` PASS). |
+| **G2** | UI System, điều hướng & 3 Portal Dashboard | G0, G1 | **PASS** | `1aa836e` + G11 | 3 Portal tách biệt, Breadcrumb + `Ctrl+K` (đã sửa chống xuống dòng topbar), 4 KPI học vụ Admin B4, Teacher Workspace, Student Dashboard; kiểm tra trực tiếp trình duyệt 3 vai trò 0 lỗi tràn ngang & chụp ảnh đối chiếu. |
+| **G3** | Tuyển sinh, quyền học & vận hành lớp (2.0) | G1, G2 | **PASS** | `bb049ef` + G11 | X01–X05, G3-06, G3-07 PASS (`test:v2-wave1`, `test:step3:sepay`); B01–B02 kiểm chứng thực tế trên Storefront & Giỏ hàng (0 ₫, không chọn ca khi mua). |
+| **G4** | Chương trình đào tạo & giảng dạy theo buổi | G3 | **PASS** | `1aa836e` + G11 | H01, G4-02..G4-06 PASS (`test:v2-wave23`, `test:p02`, `test:p03`, `test:step2`, `test:step4`, `test:lms3:g11` xác nhận `lastPositionSec` lưu & khôi phục). |
+| **G5** | Bài tập, dự án, Rubric & sổ điểm 3.0 | G4 | **PASS** | `c4d4901` | Rubric CRUD (`409 RUBRIC_IN_USE`), chấm 2 cột + nháp/công bố, `GradeHistory`, sổ điểm trọng số tách `null` vs `0`, xuất CSV UTF-8 BOM, học viên xem Rubric (`test:lms3:g5` 6/6 PASS + kiểm UI thực tế). |
+| **G6** | Assessment Center: Ngân hàng câu hỏi & đề thi | G4 | **PASS** | `c4d4901` | Ngân hàng 6 dạng câu hỏi + import từng dòng, rút câu ngẫu nhiên (`400 INSUFFICIENT_QUESTIONS`), xem trước học viên, đóng băng `snapshotJson` khi `PUBLISHED` (`test:lms3:g6g7` PASS + kiểm UI thực tế). |
+| **G7** | Phòng thi, chấm thi & công bố kết quả | G5, G6 | **PASS** | `c4d4901` | Phòng thi giữ thứ tự/hạn server, chống lộ đáp án, `revision` conflict, nộp idempotent, tự chấm 4 dạng + chấm tự luận `AuditLog` + stress 25 lượt đồng thời 0 lỗi (`test:lms3:g6g7` 8/8 PASS + kiểm UI phòng thi thực tế). |
+| **G8** | Student Portal hoàn chỉnh & chứng chỉ | G4, G5, G7 | **PASS** | `7887869` | `completionRule` thật (bài học, chuyên cần, điểm TB, đề bắt buộc), báo thiếu từng tiêu chí (`COMPLETION_CRITERIA_NOT_MET`), tương thích ngược Step 8, không cấp trùng (`test:lms3:g8g9` + `test:step8` PASS + kiểm UI thực tế). |
+| **G9** | Learning Analytics & báo cáo vận hành | G3–G8 | **PASS** | `7887869` | Analytics 3 vai trò khớp số seed tính tay (75% / 66.67% / TB 4.0 tách nháp / 50% / câu khó 0%), tôn trọng `0` vs `null`, cô lập lớp 403, xuất CSV có BOM & chống injection (`test:lms3:g8g9` PASS + kiểm UI thực tế). |
+| **G10** | AI & công nghệ giáo dục mở rộng | G4, G5–G7 | **PASS** | `7887869` | AI Tutor trích nguồn + khóa `403 EXAM_IN_PROGRESS` khi đang thi, AI Teacher Assist chỉ bản nháp (`AI_DRAFT`), feature flags mặc định TẮT, quota + `AiUsageLog`, fallback an toàn (`test:lms3:g10` 8/8 PASS); H5P/SCORM/PWA đánh giá `DEFERRED`. |
+| **G11** | Kiểm thử toàn hệ thống, hiệu năng & bàn giao | G0–G9, G10 | **PASS** | *(G11 Final)* | **23/23 bộ kiểm thử Backend PASS** (gồm `test:lms3:g11` E01–E06, bảo mật & đo độ trễ p95 < 18ms local), dựng Frontend **51/51 trang 0 lỗi**, kiểm thử trình duyệt thực tế 3 vai trò + chụp ảnh nghiệm thu, đẩy Preview PR #4 sẵn sàng duyệt GO/NO-GO. |
 
 ---
 
 ## Nhật ký Checkpoint
+
+### Checkpoint G11 — Nghiệm thu Toàn hệ thống, Bảo mật, Hiệu năng & Kiểm thử Trình duyệt 3 Vai trò (2026-12-21 04:36 +07:00)
+- **Kiểm thử tự động toàn cục (23/23 bộ Backend PASS, exit 0):**
+  - Toàn bộ 17 bộ hồi quy 2.0 (`auth`, `google`, `query-options`, `session-cookie`, `sepay`, `v2-wave1`, `v2-wave23`, `p01b`, `p02`, `p03`, `step2`, `step3:sepay`, `step4`, `step5`, `step6`, `step7`, `step8`) + `lms3-migration` + 5 bộ LMS 3.0 (`test:lms3:g5`, `test:lms3:g6g7`, `test:lms3:g8g9`, `test:lms3:g10`, `test:lms3:g11`) đều **PASS 100%**.
+- **Đo hiệu năng local thực tế (`test:lms3:g11`, SQLite cô lập):**
+  - `GET /api/analytics/overview`: `p50=8.4ms, p95=16.5ms`
+  - `GET /api/admin/schedules/:id/gradebook`: `p50=4.9ms, p95=17.3ms`
+  - `GET /api/admin/question-bank`: `p50=4.2ms, p95=4.9ms`
+  - `GET /api/my/grades`: `p50=4.0ms, p95=4.2ms`
+  - `GET /api/my/exams`: `p50=3.7ms, p95=5.4ms`
+- **Kiểm thử trình duyệt thực tế (Storefront + Admin + Teacher + Student trên DB QA cô lập):**
+  - Xác nhận Storefront giữ nguyên 8 icon lối tắt cam nhạt, Giỏ hàng hiển thị 0 ₫ chính xác, không cho chọn ca khi mua.
+  - Xác nhận Admin Overview (4 KPI học vụ B4), Learning Analytics (6 KPI + tiến độ theo khóa + CSV), Cài đặt AI Feature Flags, Điều kiện hoàn thành khóa học; Teacher Grading 2 cột + Rubric + Sổ điểm + Assessment Center 3 tab; Student Dashboard + Bảng điểm Rubric + Phòng thi trực tuyến (đếm giờ, huy hiệu Đã lưu, bảng lưới câu hỏi, gắn cờ) + Chứng nhận + Phòng học bài giảng & AI Tutor.
+  - Phát hiện và sửa trực tiếp 2 lỗi thẩm mỹ khi soi ảnh thực tế: (1) nút `Điều hướng nhanh Ctrl K` trên Topbar bị xuống dòng ở 1280px → sửa thành 1 dòng gọn `Đi nhanh Ctrl K` (`whitespace-nowrap shrink-0` trong `PortalCommandBar.tsx`), (2) dấu `/ 5` trong `GradingWorkspace.tsx` xuống dòng → thêm `whitespace-nowrap`.
+- **Dựng bản cuối:** Frontend `npx tsc --noEmit` (0) + `npm run build` (**51/51 trang, 0 lỗi**); đã đẩy nhánh Preview `feat/tq-3.0-phase-1` ([PR #4](https://github.com/tqacademysupport/tq-academy/pull/4)), **KHÔNG đụng `main` và DB production**.
 
 ### Checkpoint Wave 3 — G8 Completion/Certificates, G9 Learning Analytics & G10 AI Copilot (2026-12-21 04:24 +07:00)
 - **Phạm vi:** Backend dựng `lms3AnalyticsAndCompletionRoutes.ts` (G8 + G9) và `lms3AiRoutes.ts` (G10) + 2 bộ test `lms3-g8-g9-analytics.test.ts` (9 PASS) & `lms3-g10-ai.test.ts` (8 PASS). Frontend dựng `CompletionRuleModal.tsx`, nâng cấp `certificates/page.tsx`, viết lại `admin/analytics/page.tsx` cho 3 vai trò, bổ sung `CourseAiTutorPanel.tsx`, `TeacherAiDraftButton.tsx` và `AiFeatureFlagsCard.tsx`.

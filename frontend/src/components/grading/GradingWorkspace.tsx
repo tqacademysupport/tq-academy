@@ -242,7 +242,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                         <p className="text-xs font-bold text-[#1B2124] dark:text-white">{c.title}</p>
                         {c.description && <p className="text-[11px] text-[#5f6b7e] dark:text-slate-400">{c.description}</p>}
                       </div>
-                      <label className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[#4D595E] dark:text-slate-300">
+                      <label className="flex shrink-0 whitespace-nowrap items-center gap-1.5 text-xs font-semibold tabular-nums text-[#4D595E] dark:text-slate-300">
                         <input
                           type="number"
                           min={0}
@@ -253,7 +253,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                           aria-label={`Điểm tiêu chí ${c.title}`}
                           className={`${inputCls} w-20 tabular-nums`}
                         />
-                        / {c.maxPoints}
+                        <span className="shrink-0 whitespace-nowrap">/ {c.maxPoints}</span>
                       </label>
                     </div>
                     <input
