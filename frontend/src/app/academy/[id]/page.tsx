@@ -78,7 +78,7 @@ export default function CourseDetailPage() {
   const placeOrder = async () => {
     setSubmitting(true)
     setNotice(null)
-    const result = await createCourseOrder({ courseId: id, scheduleId: selectedClass, voucherCode })
+    const result = await createCourseOrder({ courseId: id, voucherCode })
     if (result.ok) {
       setNotice({ courseId: id, error: false, text: ORDER_SENT_MESSAGE, code: 'ORDER_PENDING' })
       cart.remove(id)
@@ -158,15 +158,7 @@ export default function CourseDetailPage() {
               ) : (
                 <>
                   {classes.length > 0 && (
-                    <label className="tqs-choice">
-                      Lớp muốn học (không bắt buộc)
-                      <select className="tqs-field" value={selectedClass} onChange={(e) => setScheduleId(e.target.value)}>
-                        <option value="">Để học vụ xếp lớp</option>
-                        {classes.map((s) => (
-                          <option key={s.id} value={s.id}>{[s.name, s.days, s.time].filter(Boolean).join(' · ')}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <p className="tqs-muted">Ca học/lớp học sẽ do trung tâm sắp xếp sau khi bạn đăng ký khóa học.</p>
                   )}
                   {user ? (
                     <>

@@ -7328,8 +7328,11 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
   try {
     const { courseId, scheduleId, note, voucherCode } = req.body ?? {};
     if (typeof courseId !== 'string' || !courseId.trim()) return res.status(400).json({ error: 'Vui lòng chọn khóa học.' });
-    if (scheduleId !== undefined && scheduleId !== null && typeof scheduleId !== 'string') {
-      return res.status(400).json({ error: 'Ca học không hợp lệ cho khóa học này.' });
+    if (scheduleId !== undefined && scheduleId !== null && (typeof scheduleId !== 'string' || scheduleId.trim())) {
+      return res.status(400).json({
+        code: 'SCHEDULE_ASSIGNED_BY_CENTER',
+        error: 'Ca học/lớp học sẽ do trung tâm sắp xếp sau khi bạn đăng ký khóa học.',
+      });
     }
     if (note !== undefined && note !== null && (typeof note !== 'string' || note.trim().length > 1000)) {
       return res.status(400).json({ error: 'Ghi chú phải là văn bản tối đa 1.000 ký tự.' });

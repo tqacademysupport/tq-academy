@@ -143,7 +143,7 @@ export default function CoursesStorePage() {
     setIsSubmitting(true);
     setEnrollError('');
     try {
-      const result = await createCourseOrder({ courseId: course.id, scheduleId: selectedScheduleId, note: enrollNote, voucherCode });
+      const result = await createCourseOrder({ courseId: course.id, note: enrollNote, voucherCode });
       await reloadOrders();
       if (!result.ok) {
         setEnrollError(result.error);
