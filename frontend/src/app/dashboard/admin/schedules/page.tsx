@@ -1,6 +1,7 @@
 'use client'
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { writeQuery } from '@/lib/urlQuery'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Swal from 'sweetalert2'
@@ -94,23 +95,34 @@ function AdminSchedulesContent() {
   )
   const [openConflictCount, setOpenConflictCount] = useState<number | null>(null)
 
+  const urlTab = searchParams.get('tab')
   useEffect(() => {
-    const tab = searchParams.get('tab')
-    if (tab === 'classes' || tab === 'timetable' || tab === 'unassigned' || tab === 'conflicts') setActiveTab(tab)
-  }, [searchParams])
+    if (urlTab === 'classes' || urlTab === 'timetable' || urlTab === 'unassigned' || urlTab === 'conflicts') setActiveTab(urlTab)
+  }, [urlTab])
 
 
   // Top 3 filters (shared across tabs)
-  const [semesterFilter, setSemesterFilter] = useState<string>('ALL')
+  // Khởi tạo bộ lọc từ URL để Back/F5 khôi phục đúng màn hình.
+  const [semesterFilter, setSemesterFilter] = useState<string>(() => searchParams.get('semester') || 'ALL')
   const [courseFilter, setCourseFilter] = useState<string>(initialCourseIdFromUrl)
-  const [scheduleFilter, setScheduleFilter] = useState<string>('ALL')
+  const [scheduleFilter, setScheduleFilter] = useState<string>(() => searchParams.get('scheduleId') || 'ALL')
 
   // Tab 1 sub-filters
-  const [shiftFilter, setShiftFilter] = useState<'ALL' | ShiftType>('ALL')
-  const [statusFilter, setStatusFilter] = useState<'ALL' | ScheduleStatus>('ALL')
-  const [publishFilter, setPublishFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>('ALL')
-  const [searchInput, setSearchInput] = useState('')
-  const [viewMode, setViewMode] = useState<GroupViewMode>('shift')
+  const [shiftFilter, setShiftFilter] = useState<'ALL' | ShiftType>(
+    () => (searchParams.get('shift') as ShiftType | null) || 'ALL'
+  )
+  const [statusFilter, setStatusFilter] = useState<'ALL' | ScheduleStatus>(
+    () => (searchParams.get('status') as ScheduleStatus | null) || 'ALL'
+  )
+  const [publishFilter, setPublishFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>(() => {
+    const value = searchParams.get('publish')
+    return value === 'PUBLISHED' || value === 'DRAFT' ? value : 'ALL'
+  })
+  const [searchInput, setSearchInput] = useState(() => searchParams.get('q') || '')
+  const [viewMode, setViewMode] = useState<GroupViewMode>(() => {
+    const value = searchParams.get('view')
+    return value === 'semester' || value === 'table' ? value : 'shift'
+  })
   const [page, setPage] = useState(1)
   const debouncedSearch = useDebouncedSearch(searchInput)
 
@@ -171,15 +183,33 @@ function AdminSchedulesContent() {
   const [removingStudentId, setRemovingStudentId] = useState<string | null>(null)
   const [quickPublishingId, setQuickPublishingId] = useState<string | null>(null)
 
-  // Sync URL courseId param
+  // Sync URL courseId param (chỉ khi giá trị trên URL thực sự đổi)
+  const urlCourseId = searchParams.get('courseId')
+  const lastUrlCourseId = useRef(urlCourseId)
   useEffect(() => {
-    const paramCourseId = searchParams.get('courseId')
-    if (paramCourseId) {
-      setCourseFilter(paramCourseId)
+    if (urlCourseId === lastUrlCourseId.current) return
+    lastUrlCourseId.current = urlCourseId
+    if (urlCourseId && urlCourseId !== courseFilter) {
+      setCourseFilter(urlCourseId)
       setScheduleFilter('ALL')
       setPage(1)
     }
-  }, [searchParams])
+  }, [urlCourseId, courseFilter])
+
+  useEffect(() => {
+    const pick = (value: string, fallback = 'ALL') => (value === fallback ? null : value)
+    writeQuery({
+      tab: pick(activeTab, 'classes'),
+      semester: pick(semesterFilter),
+      courseId: pick(courseFilter),
+      scheduleId: pick(scheduleFilter),
+      shift: pick(shiftFilter),
+      status: pick(statusFilter),
+      publish: pick(publishFilter),
+      q: searchInput || null,
+      view: pick(viewMode, 'shift'),
+    })
+  }, [activeTab, semesterFilter, courseFilter, scheduleFilter, shiftFilter, statusFilter, publishFilter, searchInput, viewMode])
 
   useEffect(() => {
     if (!isRoleLoading && !canManage) {
@@ -366,10 +396,142 @@ function AdminSchedulesContent() {
     setPublishFilter('ALL')
     setSearchInput('')
     setPage(1)
-    if (searchParams.get('courseId')) {
-      router.replace(ROUTES.admin_schedules)
-    }
   }
+
+  // Các khối nội dung dùng chung cho bảng (>= md) và thẻ lớp trên điện thoại.
+  const renderClassInfo = (item: AdminScheduleItem) => {
+    const shiftInfo = SHIFT_META[item.shiftType] || SHIFT_META.TOI
+    return (
+      <div className="min-w-0">
+        <p className="font-semibold text-on-surface leading-snug">{item.name}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <span className="rounded-md border border-outline-variant bg-surface-container px-1.5 py-0.5 font-mono text-[11px] font-bold text-on-surface">
+            {item.code || 'CHƯA MÃ'}
+          </span>
+          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${shiftInfo.badgeClass}`}>
+            {shiftInfo.shortLabel}
+          </span>
+          <span className="text-[11px] font-medium text-on-surface-variant">{item.semester || 'HK1-2026'}</span>
+        </div>
+        <p className="mt-1 text-xs text-on-surface-variant">{item.course?.title || 'Khóa học'}</p>
+        <p className="mt-0.5 text-xs text-on-surface-variant">GV: {item.effectiveInstructor || '—'}</p>
+        {item.note ? (
+          <p className="mt-0.5 text-[11px] italic text-on-surface-variant/80 line-clamp-1" title={item.note}>
+            {item.note}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  const renderClassTime = (item: AdminScheduleItem) => (
+    <div className="min-w-0">
+      <p className="text-xs font-medium tabular-nums text-on-surface">{item.time || '—'}</p>
+      <p className="mt-1 text-xs text-on-surface-variant">{item.days || 'Chưa xếp thứ'}</p>
+      <p className="mt-0.5 text-[11px] text-on-surface-variant">{item.room || 'Online · Google Meet'}</p>
+    </div>
+  )
+
+  const renderCapacity = (item: AdminScheduleItem) => {
+    const maxCap = Math.max(1, item.maxStudents || 30)
+    const pct = Math.min(100, Math.round((item.enrolledCount / maxCap) * 100))
+    const barColor = pct >= 100 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500'
+    return (
+      <div>
+        <p className="whitespace-nowrap text-xs font-semibold tabular-nums text-on-surface">
+          {item.enrolledCount} / {item.maxStudents}
+        </p>
+        <div className="mt-1.5 h-1.5 w-full max-w-[96px] overflow-hidden rounded-full bg-surface-container">
+          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mt-1 text-[11px] text-on-surface-variant">còn {item.availableSlots}</p>
+      </div>
+    )
+  }
+
+  const renderStatus = (item: AdminScheduleItem) => {
+    const statusInfo = STATUS_MAP[item.status] || STATUS_MAP.OPEN
+    return (
+      <div className="flex flex-col items-start gap-1.5">
+        {item.isPublished ? (
+          <span
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
+            title={item.publishedAt ? `Công bố ngày ${formatDateVi(item.publishedAt)}` : undefined}
+          >
+            <span className="material-symbols-outlined text-[13px]">verified</span>
+            Đã công bố
+          </span>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              <span className="material-symbols-outlined text-[13px]">edit_note</span>
+              Bản nháp
+            </span>
+            {item.status !== 'CANCELLED' && (
+              <button
+                type="button"
+                onClick={() => openSinglePublishModal(item)}
+                className="whitespace-nowrap text-[11px] font-semibold text-primary hover:underline"
+              >
+                Công bố nhanh →
+              </button>
+            )}
+          </>
+        )}
+        <select
+          value={item.status}
+          disabled={updatingStatusId === item.id}
+          onChange={(e) => void handleQuickStatusChange(item, e.target.value as ScheduleStatus)}
+          aria-label={`Trạng thái lớp ${item.name}`}
+          className={`w-full min-w-[8.5rem] max-w-[12rem] whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 ${statusInfo.badgeClass}`}
+        >
+          {STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value} className="bg-surface text-on-surface">
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    )
+  }
+
+  const renderActions = (item: AdminScheduleItem) => (
+    <div className="flex flex-wrap items-start gap-1.5 md:justify-end">
+      <button
+        type="button"
+        onClick={() => openStudentsModal(item, 'assign')}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-primary/35 bg-primary-container/45 px-2.5 py-1.5 text-xs font-semibold text-on-primary-container hover:opacity-90"
+        title="Quản lý học viên của lớp"
+      >
+        <span className="material-symbols-outlined text-[15px]">group</span>
+        Quản lý
+      </button>
+      <details className="text-right">
+        <summary
+          className="inline-flex cursor-pointer list-none rounded-lg border border-outline-variant p-1.5 text-on-surface-variant hover:bg-surface-container [&::-webkit-details-marker]:hidden"
+          aria-label={`Thao tác khác cho lớp ${item.name}`}
+        >
+          <span className="material-symbols-outlined text-[16px]">more_horiz</span>
+        </summary>
+        <div className="mt-1 flex flex-col items-stretch rounded-lg border border-outline-variant bg-surface p-1 text-left">
+          <button
+            type="button"
+            onClick={() => openEditModal(item)}
+            className="whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-on-surface hover:bg-surface-container"
+          >
+            Sửa lớp
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDeleteSchedule(item)}
+            className="whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-error hover:bg-error-container/30"
+          >
+            Xóa lớp
+          </button>
+        </div>
+      </details>
+    </div>
+  )
 
   // Group schedules for Tab 1 sectioned views
   const groupedSections = useMemo(() => {
@@ -1711,233 +1873,52 @@ function AdminSchedulesContent() {
                     </div>
                   )}
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-[1060px]">
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-surface-container-low/50 border-b border-outline-variant text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                          <th className="px-4 py-3 w-[135px]">Mã lớp / Đợt</th>
-                          <th className="px-4 py-3 min-w-[205px]">Lớp &amp; Khóa học</th>
-                          <th className="px-4 py-3 min-w-[175px]">Lịch học &amp; Phòng</th>
-                          <th className="px-4 py-3 min-w-[135px]">Giảng viên</th>
-                          <th className="px-4 py-3 w-[135px]">Sĩ số</th>
-                          <th className="px-4 py-3 w-[135px]">Trạng thái lịch</th>
-                          <th className="px-4 py-3 w-[140px]">Trạng thái lớp</th>
-                          <th className="px-4 py-3 w-[160px] text-right">Thao tác</th>
+                          <th className="px-3 py-3">Lớp học</th>
+                          <th className="px-3 py-3">Giờ học</th>
+                          <th className="px-3 py-3 w-[96px]">Sĩ số</th>
+                          <th className="px-3 py-3 w-[150px]">Trạng thái</th>
+                          <th className="px-3 py-3 w-[120px] text-right">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-outline-variant/60 text-sm">
-                        {section.items.map((item) => {
-                          const shiftInfo = SHIFT_META[item.shiftType] || SHIFT_META.TOI
-                          const statusInfo = STATUS_MAP[item.status] || STATUS_MAP.OPEN
-                          const maxCap = Math.max(1, item.maxStudents || 30)
-                          const pct = Math.min(100, Math.round((item.enrolledCount / maxCap) * 100))
-                          const barColor =
-                            pct >= 100
-                              ? 'bg-rose-500'
-                              : pct >= 75
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500'
-
-                          return (
-                            <tr
-                              key={item.id}
-                              onClick={() => openStudentsModal(item, 'assign')}
-                              className="hover:bg-surface-container-low/70 transition-colors align-top cursor-pointer"
-                            >
-                              {/* Code, shift badge, semester */}
-                              <td className="px-4 py-3.5">
-                                <div className="flex flex-col gap-1.5 items-start">
-                                  <span className="inline-flex items-center rounded-md bg-surface-container px-2 py-0.5 font-mono text-xs font-bold text-on-surface border border-outline-variant">
-                                    {item.code || 'CHƯA MÃ'}
-                                  </span>
-                                  <div className="flex flex-wrap items-center gap-1">
-                                    <span
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${shiftInfo.badgeClass}`}
-                                    >
-                                      {shiftInfo.shortLabel}
-                                    </span>
-                                    <span className="text-[11px] font-medium text-on-surface-variant">
-                                      {item.semester || 'HK1-2026'}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-
-                              {/* Name & Course */}
-                              <td className="px-4 py-3.5">
-                                <p className="font-semibold text-on-surface leading-snug">
-                                  {item.name}
-                                </p>
-                                <p className="mt-0.5 text-xs text-on-surface-variant line-clamp-1">
-                                  {item.course?.title || 'Khóa học'}
-                                </p>
-                                {item.note ? (
-                                  <p
-                                    className="mt-1 text-[11px] text-on-surface-variant/80 italic line-clamp-1"
-                                    title={item.note}
-                                  >
-                                    {item.note}
-                                  </p>
-                                ) : null}
-                              </td>
-
-                              {/* Days, Time, Room */}
-                              <td className="px-4 py-3.5">
-                                <div className="flex items-center gap-1.5 text-on-surface font-medium text-xs">
-                                  <span className="material-symbols-outlined text-[15px] text-primary shrink-0">
-                                    schedule
-                                  </span>
-                                  <span className="tabular-nums">{item.time || '—'}</span>
-                                </div>
-                                <p className="mt-1 text-xs text-on-surface-variant">
-                                  {item.days || 'Chưa xếp thứ'}
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-on-surface-variant truncate max-w-[190px]">
-                                  {item.room || 'Online · Google Meet'}
-                                </p>
-                              </td>
-
-                              {/* Instructor */}
-                              <td className="px-4 py-3.5">
-                                <p className="text-sm font-medium text-on-surface">
-                                  {item.effectiveInstructor || '—'}
-                                </p>
-                              </td>
-
-                              {/* Capacity */}
-                              <td className="px-4 py-3.5">
-                                <div className="flex items-baseline justify-between text-xs font-semibold tabular-nums">
-                                  <span className="text-on-surface">
-                                    {item.enrolledCount} / {item.maxStudents}
-                                  </span>
-                                  <span className="text-[11px] font-normal text-on-surface-variant">
-                                    còn {item.availableSlots}
-                                  </span>
-                                </div>
-                                <div className="mt-1.5 h-1.5 w-full rounded-full bg-surface-container overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all ${barColor}`}
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                              </td>
-
-                              {/* Schedule Publication Status */}
-                              <td
-                                className="px-4 py-3.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {item.isPublished ? (
-                                  <div className="space-y-1">
-                                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                                      <span className="material-symbols-outlined text-[13px]">
-                                        verified
-                                      </span>
-                                      Đã công bố
-                                    </span>
-                                    {item.publishedAt && (
-                                      <p className="text-[10px] text-on-surface-variant tabular-nums">
-                                        {formatDateVi(item.publishedAt)}
-                                      </p>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-col items-start gap-1">
-                                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                                      <span className="material-symbols-outlined text-[13px]">
-                                        edit_note
-                                      </span>
-                                      Bản nháp
-                                    </span>
-                                    {item.status !== 'CANCELLED' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openSinglePublishModal(item)}
-                                        className="text-[11px] font-semibold text-primary hover:underline"
-                                      >
-                                        Công bố nhanh →
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-
-                              {/* Quick Class Status Select */}
-                              <td
-                                className="px-4 py-3.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <select
-                                  value={item.status}
-                                  disabled={updatingStatusId === item.id}
-                                  onChange={(e) =>
-                                    void handleQuickStatusChange(
-                                      item,
-                                      e.target.value as ScheduleStatus
-                                    )
-                                  }
-                                  aria-label={`Trạng thái lớp ${item.name}`}
-                                  className={`w-full rounded-lg border px-2 py-1.5 text-xs font-semibold cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 ${statusInfo.badgeClass}`}
-                                >
-                                  {STATUS_OPTIONS.map((opt) => (
-                                    <option
-                                      key={opt.value}
-                                      value={opt.value}
-                                      className="bg-surface text-on-surface"
-                                    >
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-
-                              {/* Row Actions */}
-                              <td
-                                className="px-4 py-3.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="flex items-center justify-end gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => openStudentsModal(item, 'assign')}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-primary/35 bg-primary-container/45 px-2.5 py-1.5 text-xs font-semibold text-on-primary-container hover:opacity-90 transition-opacity"
-                                    title="Mở lớp để thêm nhiều học viên cùng lúc"
-                                  >
-                                    <span className="material-symbols-outlined text-[15px]">
-                                      person_add
-                                    </span>
-                                    <span>Học viên</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditModal(item)}
-                                    className="rounded-lg p-1.5 text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
-                                    title="Sửa lớp học phần"
-                                    aria-label={`Sửa lớp ${item.name}`}
-                                  >
-                                    <span className="material-symbols-outlined text-[18px]">
-                                      edit
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteSchedule(item)}
-                                    className="rounded-lg p-1.5 text-on-surface-variant hover:text-error hover:bg-error-container/30 transition-colors"
-                                    title="Xóa lớp học phần"
-                                    aria-label={`Xóa lớp ${item.name}`}
-                                  >
-                                    <span className="material-symbols-outlined text-[18px]">
-                                      delete
-                                    </span>
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
+                        {section.items.map((item) => (
+                          <tr
+                            key={item.id}
+                            onClick={() => openStudentsModal(item, 'assign')}
+                            className="hover:bg-surface-container-low/70 transition-colors align-top cursor-pointer"
+                          >
+                            <td className="px-3 py-3.5 break-words">{renderClassInfo(item)}</td>
+                            <td className="px-3 py-3.5">{renderClassTime(item)}</td>
+                            <td className="px-3 py-3.5">{renderCapacity(item)}</td>
+                            <td className="px-3 py-3.5" onClick={(e) => e.stopPropagation()}>
+                              {renderStatus(item)}
+                            </td>
+                            <td className="px-3 py-3.5" onClick={(e) => e.stopPropagation()}>
+                              {renderActions(item)}
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
+
+                  <ul className="md:hidden divide-y divide-outline-variant/60">
+                    {section.items.map((item) => (
+                      <li key={item.id} className="space-y-3 p-4 text-sm break-words">
+                        {renderClassInfo(item)}
+                        <div className="grid grid-cols-2 gap-3">
+                          {renderClassTime(item)}
+                          {renderCapacity(item)}
+                        </div>
+                        {renderStatus(item)}
+                        {renderActions(item)}
+                      </li>
+                    ))}
+                  </ul>
                 </section>
               ))}
             </div>

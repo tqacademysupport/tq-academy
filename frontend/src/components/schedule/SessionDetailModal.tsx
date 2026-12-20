@@ -21,6 +21,7 @@ import {
   invalidateAllScheduleCaches,
   parseTimeRange,
 } from './types'
+import { SessionAssignmentsTab, SessionDocumentsTab } from './SessionResourceTabs'
 
 interface SessionDetailModalProps {
   session: TimetableSession | null
@@ -28,7 +29,7 @@ interface SessionDetailModalProps {
   onMutated: () => void
 }
 
-type DetailTab = 'attendance' | 'completion' | 'recordings' | 'absences' | 'override'
+type DetailTab = 'attendance' | 'completion' | 'recordings' | 'documents' | 'assignments' | 'absences' | 'override'
 
 interface AttendanceDraftRow {
   status: AttendanceStatus
@@ -463,7 +464,7 @@ function SessionDetailPanel({
         </div>
 
         {/* Action Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-outline-variant px-5 pt-2">
+        <div className="flex flex-wrap items-center gap-x-1 border-b border-outline-variant px-5 pt-2">
           {(
             [
               {
@@ -482,6 +483,18 @@ function SessionDetailPanel({
                 label: 'Video buổi học',
                 icon: 'video_library',
                 count: detail?.recordings?.length ?? 0,
+              },
+              {
+                id: 'documents',
+                label: 'Tài liệu',
+                icon: 'folder',
+                count: detail?.documents?.length,
+              },
+              {
+                id: 'assignments',
+                label: 'Bài tập',
+                icon: 'assignment',
+                count: detail?.assignments?.length,
               },
               {
                 id: 'absences',
@@ -510,7 +523,7 @@ function SessionDetailPanel({
               disabled={(savingCompletion && tab.id !== 'completion') ||
                 (tab.id === 'completion' && (savingAttendance || savingRec || Boolean(reviewingId) || savingOverride || deletingOverride))}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-bold transition-colors ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-xs font-bold transition-colors ${
                 activeTab === tab.id
                   ? 'border-primary text-primary'
                   : 'border-transparent text-on-surface-variant hover:text-on-surface'
@@ -977,6 +990,28 @@ function SessionDetailPanel({
                 ))
               )}
             </div>
+          ) : activeTab === 'documents' ? (
+            <SessionDocumentsTab
+              documents={detail?.documents}
+              courseId={activeSchedule?.courseId || activeSession.courseId || ''}
+              scheduleId={activeSession.scheduleId}
+              classLabel={activeSchedule?.code || activeSchedule?.name || 'lớp này'}
+              onSaved={(text) => {
+                setBanner({ tone: 'success', text })
+                void loadDetail(activeSession.scheduleId, displayDate, true)
+              }}
+            />
+          ) : activeTab === 'assignments' ? (
+            <SessionAssignmentsTab
+              assignments={detail?.assignments}
+              scheduleId={activeSession.scheduleId}
+              classLabel={activeSchedule?.code || activeSchedule?.name || 'lớp này'}
+              sessionDate={displayDate}
+              onSaved={(text) => {
+                setBanner({ tone: 'success', text })
+                void loadDetail(activeSession.scheduleId, displayDate, true)
+              }}
+            />
           ) : (
             <div className="space-y-5">
               {activeSession.overrideId && (

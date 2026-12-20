@@ -1,13 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, type FormEvent } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { Suspense, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import SurfaceLink from '@/components/SurfaceLink'
 import '@/components/store/store.css'
 import '@/components/store/sample.css'
+
+// Ô tìm ở header hiển thị đúng ?q= khi đang ở trang khóa học.
+function HeaderSearchSync({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }) {
+  const pathname = usePathname()
+  const q = useSearchParams().get('q') || ''
+
+  useEffect(() => {
+    if (pathname === '/academy' && inputRef.current) inputRef.current.value = q
+  }, [pathname, q, inputRef])
+
+  return null
+}
 
 export default function TopNavbar() {
   const pathname = usePathname()
@@ -15,6 +27,7 @@ export default function TopNavbar() {
   const cart = useCart()
   const { user, hasLmsAccess, settings } = useRole()
   const [menuOpen, setMenuOpen] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -53,11 +66,14 @@ export default function TopNavbar() {
             </nav>
           </div>
           <form className="header-search" role="search" onSubmit={search}>
-            <input name="q" type="search" maxLength={200} placeholder="Tìm khóa học, giảng viên" aria-label="Tìm khóa học hoặc giảng viên" autoComplete="off" />
+            <input ref={searchRef} name="q" type="search" maxLength={200} placeholder="Tìm khóa học, giảng viên" aria-label="Tìm khóa học hoặc giảng viên" autoComplete="off" />
             <button type="submit" aria-label="Tìm">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
             </button>
           </form>
+          <Suspense fallback={null}>
+            <HeaderSearchSync inputRef={searchRef} />
+          </Suspense>
           <nav className="reference-primary-nav" aria-label="Điều hướng chính">
             <SurfaceLink surface="storefront" href="/academy" aria-current={current('/academy')}>Khóa học</SurfaceLink>
             {hasLmsAccess && <SurfaceLink surface="lms" href="/dashboard">Cổng LMS</SurfaceLink>}

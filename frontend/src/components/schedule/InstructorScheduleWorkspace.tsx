@@ -1,6 +1,7 @@
 'use client'
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { writeQuery } from '@/lib/urlQuery'
 import { useSearchParams } from 'next/navigation'
 import {
   AdminScheduleItem,
@@ -67,10 +68,12 @@ function InstructorScheduleWorkspaceInner() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => resolveTabFromQuery(urlTab))
 
   // Top toolbar filters
-  const [semesterFilter, setSemesterFilter] = useState<string>('ALL')
+  const [semesterFilter, setSemesterFilter] = useState<string>(() => searchParams.get('semester') || 'ALL')
   const [courseFilter, setCourseFilter] = useState<string>(() => urlCourseId || 'ALL')
-  const [scheduleFilter, setScheduleFilter] = useState<string>('ALL')
-  const [statusFilter, setStatusFilter] = useState<PublishFilterValue>('ALL')
+  const [scheduleFilter, setScheduleFilter] = useState<string>(() => searchParams.get('scheduleId') || 'ALL')
+  const [statusFilter, setStatusFilter] = useState<PublishFilterValue>(
+    () => (searchParams.get('status') as PublishFilterValue | null) || 'ALL'
+  )
   const [onlyNeedsClassAssignment, setOnlyNeedsClassAssignment] = useState(false)
 
   useEffect(() => {
@@ -79,12 +82,15 @@ function InstructorScheduleWorkspaceInner() {
     }
   }, [urlTab])
 
+  const lastUrlCourseId = useRef(urlCourseId)
   useEffect(() => {
-    if (urlCourseId) {
+    if (urlCourseId === lastUrlCourseId.current) return
+    lastUrlCourseId.current = urlCourseId
+    if (urlCourseId && urlCourseId !== courseFilter) {
       setCourseFilter(urlCourseId)
       setScheduleFilter('ALL')
     }
-  }, [urlCourseId])
+  }, [urlCourseId, courseFilter])
 
   // Reference options from server
   const [semesters, setSemesters] = useState<string[]>([])
@@ -105,7 +111,10 @@ function InstructorScheduleWorkspaceInner() {
 
   // TAB 2: Timetable state
   const todayVn = useMemo(() => getTodayVnIso(), [])
-  const [weekStart, setWeekStart] = useState<string>(() => getMondayOfWeekIso(getTodayVnIso()))
+  const [weekStart, setWeekStart] = useState<string>(() => {
+    const fromUrl = searchParams.get('week')
+    return getMondayOfWeekIso(fromUrl && /^\d{4}-\d{2}-\d{2}$/.test(fromUrl) ? fromUrl : getTodayVnIso())
+  })
   const [timetable, setTimetable] = useState<AdminTimetableResponse | null>(null)
   const [timetableLoading, setTimetableLoading] = useState(true)
   const [timetableLoaded, setTimetableLoaded] = useState(false)
@@ -153,6 +162,17 @@ function InstructorScheduleWorkspaceInner() {
     const timer = window.setTimeout(() => setDebouncedSearch(waitingSearch.trim()), 260)
     return () => window.clearTimeout(timer)
   }, [waitingSearch])
+
+  useEffect(() => {
+    writeQuery({
+      tab: activeTab === 'classes' ? null : activeTab,
+      week: weekStart === getMondayOfWeekIso(getTodayVnIso()) ? null : weekStart,
+      semester: semesterFilter === 'ALL' ? null : semesterFilter,
+      courseId: courseFilter === 'ALL' ? null : courseFilter,
+      scheduleId: scheduleFilter === 'ALL' ? null : scheduleFilter,
+      status: statusFilter === 'ALL' ? null : statusFilter,
+    })
+  }, [activeTab, weekStart, semesterFilter, courseFilter, scheduleFilter, statusFilter])
 
   const filterParams = useMemo(() => {
     const publishStatus =

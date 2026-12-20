@@ -22,6 +22,7 @@ import {
   type StudentTimetableCourse,
   type StudentTimetableResponse,
   type TimetableSession,
+  getAssignmentStatusMeta,
 } from './types'
 
 const timeZone = 'Asia/Ho_Chi_Minh'
@@ -235,6 +236,9 @@ function TimelineRow({ item, open }: { item: TimelineItem; open: (session: Timet
               <p className="break-words text-[15px] font-semibold leading-snug">{deadline.title}</p>
               <p className="mt-1 flex min-w-0 items-baseline gap-1.5 text-[13px] text-on-surface-variant">
                 <span className={`shrink-0 font-semibold ${deadlineLabel}`}>Hạn nộp</span>
+                <span className={`shrink-0 rounded-full border px-1.5 text-[11px] font-semibold ${getAssignmentStatusMeta(deadline.submissionStatus).badgeClass}`}>
+                  {getAssignmentStatusMeta(deadline.submissionStatus).label}
+                </span>
                 {(deadline.scheduleCode || deadline.courseTitle) && <span className="truncate">· {[deadline.scheduleCode, deadline.courseTitle].filter(Boolean).join(' · ')}</span>}
               </p>
             </div>

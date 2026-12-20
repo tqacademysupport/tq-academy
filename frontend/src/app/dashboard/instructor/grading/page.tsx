@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { readQuery, writeQuery } from '@/lib/urlQuery'
 
 interface ScheduleOption {
   id: string
@@ -77,7 +78,11 @@ export default function InstructorGradingPage() {
       const list: ScheduleOption[] = Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : []
       setSchedules(list)
       if (list.length > 0) {
-        setSelectedScheduleId((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0].id))
+        const fromUrl = readQuery('scheduleId')
+        setSelectedScheduleId((prev) => {
+          const wanted = prev || fromUrl
+          return wanted && list.some((s) => s.id === wanted) ? wanted : list[0].id
+        })
       }
     } catch (err: any) {
       setError(err?.message || 'Không thể tải danh sách lớp.')
@@ -114,7 +119,9 @@ export default function InstructorGradingPage() {
   }, [loadSchedules])
 
   useEffect(() => {
-    if (selectedScheduleId) void loadGradebook(selectedScheduleId)
+    if (!selectedScheduleId) return
+    writeQuery({ scheduleId: selectedScheduleId })
+    void loadGradebook(selectedScheduleId)
   }, [selectedScheduleId, loadGradebook])
 
   const openGrading = (student: GradebookStudent, assignmentTitle: string, cell: GradebookCell) => {
@@ -126,8 +133,10 @@ export default function InstructorGradingPage() {
     setModalError('')
   }
 
-  const handleSaveGrade = async (e: React.FormEvent) => {
+  const handleSaveGrade = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+    const publish = submitter?.value !== 'draft'
     if (!target?.cell.submissionId || saving) return
     setSaving(true)
     setModalError('')
@@ -140,6 +149,7 @@ export default function InstructorGradingPage() {
           score: Number(score),
           maxScore: Number(maxScore || 10),
           feedback: feedback.trim(),
+          publish,
         }),
       })
       const payload = await res.json().catch(() => ({}))
@@ -248,6 +258,7 @@ export default function InstructorGradingPage() {
                       {student.items.map((cell, idx) => {
                         const asgTitle = gradebook.assignments[idx]?.title || 'Bài tập'
                         const isGraded = cell.status === 'GRADED'
+                        const isDraft = !isGraded && cell.score !== null
                         return (
                           <td key={cell.assignmentId} className="px-3 py-3">
                             {cell.submissionId ? (
@@ -257,10 +268,19 @@ export default function InstructorGradingPage() {
                                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
                                   isGraded
                                     ? 'border-emerald-300 dark:border-emerald-700/50 bg-emerald-50 dark:bg-emerald-950/50 text-[#146B34] dark:text-emerald-300 hover:brightness-95'
-                                    : 'border-amber-300 dark:border-amber-600/40 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:brightness-95'
+                                    : isDraft
+                                      ? 'border-dashed border-[#086fb5] bg-[#eaf2ff] text-[#086fb5] dark:bg-sky-950/40 dark:text-sky-300 hover:brightness-95'
+                                      : 'border-amber-300 dark:border-amber-600/40 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:brightness-95'
                                 }`}
+                                title={isGraded ? 'Đã công bố điểm' : isDraft ? 'Đã chấm nháp (chưa công bố)' : undefined}
                               >
-                                {isGraded ? (cell.grade || 'Đã chấm') : 'Chấm bài'}
+                                {isGraded ? (
+                                  <span>{cell.grade || 'Đã chấm'} · Đã công bố điểm</span>
+                                ) : isDraft ? (
+                                  <span>{cell.grade || cell.score} · Đã chấm nháp (chưa công bố)</span>
+                                ) : (
+                                  'Chấm bài'
+                                )}
                               </button>
                             ) : (
                               <span className="text-xs text-[#77878F] dark:text-slate-500">
@@ -386,7 +406,16 @@ export default function InstructorGradingPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
+              <p className="text-xs font-semibold text-[#5f6b7e] dark:text-slate-400">
+                Trạng thái:{' '}
+                {target.cell.status === 'GRADED'
+                  ? 'Đã công bố điểm'
+                  : target.cell.score !== null
+                    ? 'Đã chấm nháp (chưa công bố)'
+                    : 'Chưa chấm'}
+              </p>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => setTarget(null)}
@@ -394,12 +423,24 @@ export default function InstructorGradingPage() {
                 >
                   Hủy
                 </button>
+                {/* Điểm đã công bố thì không quay về nháp được. */}
+                {target.cell.status !== 'GRADED' && (
+                  <button
+                    type="submit"
+                    value="draft"
+                    disabled={saving}
+                    className="rounded-xl border border-[#086fb5] px-4 py-2 text-xs font-bold text-[#086fb5] dark:text-sky-300 disabled:opacity-50"
+                  >
+                    Lưu nháp
+                  </button>
+                )}
                 <button
                   type="submit"
+                  value="publish"
                   disabled={saving}
                   className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  {saving ? 'Đang lưu...' : 'Lưu điểm & Gửi thông báo'}
+                  {saving ? 'Đang lưu...' : 'Công bố điểm'}
                 </button>
               </div>
             </form>

@@ -15,6 +15,8 @@ import { canSelfEnroll, isPaidCourse } from '@/lib/constants';
 import { MY_ORDERS_HREF, useMyCourseOrders } from '@/lib/courseOrders';
 import { DELIVERY_MODE_OPTIONS, type DeliveryMode } from '@/lib/courseDelivery';
 import { publicCourseTitle } from '@/lib/publicCourseTitle';
+import { matchesCourseSearch } from '@/lib/searchNormalize';
+import { writeQuery } from '@/lib/urlQuery';
 import { fetchCachedJson } from '@/lib/clientCache';
 import { isLmsPath } from '@/lib/siteSurface';
 
@@ -81,6 +83,12 @@ export default function AcademyPage() {
     if (q) setActiveTab('classes');
   }, []);
 
+  // Ô nhập và ?q= luôn khớp nhau để F5 ra đúng danh sách.
+  const updateSearchQuery = (q: string) => {
+    setSearchQuery(q);
+    writeQuery({ q: q || null });
+  };
+
   useEffect(() => {
     const loadCategories = async () => {
       try {
@@ -108,17 +116,15 @@ export default function AcademyPage() {
   };
 
   const filteredCourses = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const matched = activeCourses.filter((course) => {
       if (courseFilter !== 'all' && course.type !== courseFilter) return false;
       if (priceFilter !== 'all' && isPaidCourse(course) !== (priceFilter === 'paid')) return false;
       if (deliveryFilter !== 'all' && (course.deliveryMode || 'LIVE') !== deliveryFilter) return false;
       if (categoryFilter !== 'all' && course.categoryId !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        publicCourseTitle(course.title).toLowerCase().includes(q) ||
-        course.instructor.toLowerCase().includes(q) ||
-        (course.tag || '').toLowerCase().includes(q)
+      return matchesCourseSearch(
+        { ...course, title: publicCourseTitle(course.title) },
+        searchQuery,
+        [categories.find((c) => c.id === course.categoryId)?.name]
       );
     });
     if (sortBy === 'default') return matched;
@@ -127,7 +133,7 @@ export default function AcademyPage() {
         ? publicCourseTitle(a.title).localeCompare(publicCourseTitle(b.title), 'vi')
         : (sortBy === 'price-asc' ? 1 : -1) * (a.salePrice - b.salePrice)
     );
-  }, [activeCourses, courseFilter, priceFilter, deliveryFilter, categoryFilter, sortBy, searchQuery]);
+  }, [activeCourses, courseFilter, priceFilter, deliveryFilter, categoryFilter, sortBy, searchQuery, categories]);
 
   const allSchedules = useMemo(() => {
     return activeCourses.flatMap((course) =>
@@ -147,7 +153,7 @@ export default function AcademyPage() {
   const hasFilter = Boolean(searchQuery.trim()) || courseFilter !== 'all' || priceFilter !== 'all' || deliveryFilter !== 'all' || categoryFilter !== 'all';
 
   const clearFilters = () => {
-    setSearchQuery('');
+    updateSearchQuery('');
     setCourseFilter('all');
     setPriceFilter('all');
     setDeliveryFilter('all');
@@ -205,7 +211,7 @@ export default function AcademyPage() {
                 className="tqs-field"
                 value={searchQuery}
                 maxLength={200}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => updateSearchQuery(e.target.value)}
                 placeholder="Tìm khóa học, giảng viên…"
                 aria-label="Lọc khóa học theo tên hoặc giảng viên"
               />

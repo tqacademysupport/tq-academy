@@ -256,6 +256,31 @@ export interface SessionDetailResponse {
   recordings: SessionRecording[]
   absenceRequests: SessionAbsenceRequest[]
   recentEmailLogs?: SessionEmailLog[]
+  documents?: SessionDocument[]
+  assignments?: SessionAssignment[]
+}
+
+export interface SessionDocument {
+  id: string
+  title: string
+  category?: string
+  fileUrl: string
+  fileType?: string
+  scheduleId?: string | null
+  scope?: 'CLASS' | 'COURSE'
+  createdAt?: string
+}
+
+export interface SessionAssignment {
+  id: string
+  title: string
+  description?: string
+  dueAt: string
+  allowLate?: boolean
+  isPublished?: boolean
+  attachmentUrl?: string | null
+  submissionCount?: number
+  gradedCount?: number
 }
 
 export interface OverridePayload {

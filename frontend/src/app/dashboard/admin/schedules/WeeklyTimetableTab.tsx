@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
 import { invalidateClientCache } from '@/lib/clientCache'
+import { readQuery, writeQuery } from '@/lib/urlQuery'
 import type {
   AdminScheduleItem,
   OverrideType,
@@ -56,7 +57,14 @@ export default function WeeklyTimetableTab({
   onDataMutated,
   onOpenStudentsForSchedule,
 }: WeeklyTimetableTabProps) {
-  const [weekStart, setWeekStart] = useState<string>(() => getCurrentWeekStartIso())
+  const [weekStart, setWeekStart] = useState<string>(() => {
+    const fromUrl = readQuery('week')
+    return fromUrl && /^\d{4}-\d{2}-\d{2}$/.test(fromUrl) ? fromUrl : getCurrentWeekStartIso()
+  })
+
+  useEffect(() => {
+    writeQuery({ week: weekStart === getCurrentWeekStartIso() ? null : weekStart })
+  }, [weekStart])
   const [timetable, setTimetable] = useState<TimetableResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

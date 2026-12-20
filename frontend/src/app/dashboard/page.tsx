@@ -16,6 +16,11 @@ export default function DashboardPage() {
   const { courses, purchasedCourseIds, enrollments, isLoaded } = useCourses()
   const [notifications, setNotifications] = useState<any[]>([])
   const [adminStats, setAdminStats] = useState<any>(null)
+  const [teaching, setTeaching] = useState<{
+    todayClassesCount?: number
+    pendingGradingCount?: number
+    unresolvedQuestionsCount?: number
+  } | null>(null)
 
   const roleMeta = getAcademicRoleMeta(role)
 
@@ -42,6 +47,17 @@ export default function DashboardPage() {
       }
     }
     loadDashboardData()
+  }, [role])
+
+  useEffect(() => {
+    if (role !== 'INSTRUCTOR') return
+    const token = localStorage.getItem('tq_token')
+    if (!token) return
+    // Lỗi tải thì để "—", không hiển thị số giả.
+    fetch('/api/instructor/dashboard-summary', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setTeaching)
+      .catch(() => setTeaching(null))
   }, [role])
 
   const activeCourses = useMemo(
@@ -155,16 +171,6 @@ export default function DashboardPage() {
             hintPrefix: 'Xem ',
             hintLabel: 'Giáo trình lớp',
             hintHref: ROUTES.admin_courses,
-          },
-          {
-            label: 'Ca dạy hôm nay',
-            value: fmt(todaySchedules.length),
-            icon: 'event_available',
-            toneBg: 'bg-[#FEEFE1] dark:bg-amber-950/60',
-            toneText: 'text-[#F68D2A] dark:text-amber-400',
-            hintPrefix: 'Mở ',
-            hintLabel: 'Lịch giảng dạy',
-            hintHref: ROUTES.instructor_schedule,
           },
           {
             label: 'Tổng ca học Live',
@@ -347,6 +353,27 @@ export default function DashboardPage() {
 
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
 
+      {roleMeta.key === 'INSTRUCTOR' && (
+        <section aria-label="Việc giảng dạy hôm nay" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, href: ROUTES.instructor_schedule },
+            { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, href: '/dashboard/instructor/grading' },
+            { label: 'Câu hỏi chưa trả lời', value: teaching?.unresolvedQuestionsCount, href: '/dashboard/questions' },
+          ].map((item) => (
+            <Link
+              key={item.label}
+              href={item.href}
+              className="rounded-lg border border-outline-variant bg-surface p-4 hover:border-primary"
+            >
+              <span className="block text-sm text-on-surface-variant">{item.label}</span>
+              <span className="mt-1 block text-2xl font-semibold tabular-nums text-on-surface">
+                {typeof item.value === 'number' ? fmt(item.value) : '—'}
+              </span>
+            </Link>
+          ))}
+        </section>
+      )}
+
       {roleMeta.key === 'ADMIN' && (
         <section aria-label="Việc cần xử lý" className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -383,7 +410,7 @@ export default function DashboardPage() {
       )}
 
       {/* AURORA 4-COLUMN BORDERED KPI GRID — Calibrated Dense Metrics */}
-      <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] divide-y sm:divide-y-0 sm:divide-x divide-[#DBE6EB] dark:divide-white/10">
+      <dl className={`grid grid-cols-1 overflow-hidden rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] divide-y sm:divide-y-0 sm:divide-x divide-[#DBE6EB] dark:divide-white/10 ${statCards.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4'}`}>
         {statCards.map((card, idx) => (
           <div
             key={card.label}

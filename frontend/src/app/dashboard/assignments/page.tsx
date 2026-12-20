@@ -304,7 +304,7 @@ function StudentAssignmentsContent() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredActive.map((asg) => {
-                  const stMeta = getAssignmentStatusMeta(asg.submissionStatus)
+                  const stMeta = getAssignmentStatusMeta(displayStatus(asg))
                   const isSelected = selectedId === asg.id
                   const sub = asg.mySubmission || asg.submission
                   return (
@@ -351,7 +351,7 @@ function StudentAssignmentsContent() {
                       <div className="pt-2 border-t border-[#EBF2F5] dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs text-[#4D595E] dark:text-slate-300 tabular-nums">
                           <span className="font-semibold text-amber-700 dark:text-amber-300">
-                            Hạn: {formatDateTimeVi(asg.dueAt)}
+                            {asg.dueAt ? `Hạn: ${formatDateTimeVi(asg.dueAt)}` : 'Không có hạn nộp'}
                           </span>
                           {sub?.submittedAt && (
                             <div className="text-[11px] text-[#77878F] dark:text-slate-400">
@@ -511,13 +511,13 @@ function StudentAssignmentsContent() {
                     )}
                     <span
                       className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                        getAssignmentStatusMeta(detailAssignment.submissionStatus).badgeClass
+                        getAssignmentStatusMeta(displayStatus(detailAssignment)).badgeClass
                       }`}
                     >
-                      {getAssignmentStatusMeta(detailAssignment.submissionStatus).label}
+                      {getAssignmentStatusMeta(displayStatus(detailAssignment)).label}
                     </span>
                     <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                      Hạn nộp: {formatDateTimeVi(detailAssignment.dueAt)}
+                      {detailAssignment.dueAt ? `Hạn nộp: ${formatDateTimeVi(detailAssignment.dueAt)}` : 'Không có hạn nộp'}
                     </span>
                   </div>
 
@@ -656,6 +656,15 @@ function StudentAssignmentsContent() {
       )}
     </div>
   )
+}
+
+// Điểm đã công bố thì hiển thị "Đã chấm"; còn lại theo trạng thái nộp từ API.
+function displayStatus(asg: {
+  submissionStatus?: string | null
+  mySubmission?: { status?: string | null } | null
+  submission?: { status?: string | null } | null
+}) {
+  return (asg.mySubmission || asg.submission)?.status === 'GRADED' ? 'GRADED' : asg.submissionStatus
 }
 
 export default function StudentAssignmentsPage() {
