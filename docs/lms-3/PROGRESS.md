@@ -24,6 +24,13 @@
 
 ## Nhật ký Checkpoint
 
+### Checkpoint Wave 1 — Schema G5–G10, G2 Dashboards & Regression 18/18 (2026-12-21 03:53 +07:00)
+- **Phạm vi:** Data hoàn thiện migration cộng dồn `20261221040000_lms3_rubric_assessment_ai` (SQLite + PG idempotent, 5 bảng mới + cột/index mở rộng, 0 breaking change); Frontend hoàn thiện G2 (Admin Overview 4 KPI B4, Teacher Workspace, Student Dashboard, Cookie SSO `clientCache`/`useCourses`) và G4-04 (`lastPositionSec`); Main sửa 2 test baseline (`v2-wave23` scoped search ID, `p01b` SePay config).
+- **Lệnh xác minh thực tế (Main tự chạy):**
+  - `backend`: `npx prisma validate` (0), `npx tsx scripts/lms3-migration.test.ts` (0), `npx tsc --noEmit` (0), `test:session-cookie` (0), `test:v2-wave1` (0), `test:v2-wave23` (0), `test:p01b` (0), `test:step2` (0), `test:step5` (0), `test:step7` (0), `test:step8` (0).
+  - `frontend`: `npx tsc --noEmit` (0), `npm run build` (0, 51/51 trang).
+- **Quyết định chuyển bước:** Schema G5–G10 đã ổn định, chuyển sang **Wave 2 song song (Backend + Frontend)** triển khai trọn bộ **G5 (Rubric, Sổ điểm 3.0)** + **G6 & G7 (Ngân hàng câu hỏi, Đề thi snapshot & Phòng thi trực tuyến)**.
+
 ### Checkpoint G0 (2026-12-21 03:45 +07:00)
 - **Base commit:** `7d9a2e2` (`feat/tq-3.0-phase-1`)
 - **Phạm vi:** Nhập đặc tả chính thức `BLUEPRINT.md`, lập `CURRENT-STATE.md`, `UI-SPEC.md`, `DATA-MAP.md`, `API-CONTRACT.md`, `TEST-MATRIX.md`, `PROGRESS.md`, `RELEASE-NOTES.md`; chạy đủ 17 bộ test baseline + typecheck + build 51/51 trang.

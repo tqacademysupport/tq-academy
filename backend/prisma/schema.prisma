@@ -73,6 +73,9 @@ model User {
 
   @@index([role])
   @@index([createdAt])
+  rubricsCreated Rubric[] @relation("RubricCreator")
+  gradeChanges   GradeHistory[] @relation("GradeHistoryChanger")
+  aiUsageLogs    AiUsageLog[] @relation("AiUsageActor")
 }
 
 model LoginLog {
@@ -210,6 +213,9 @@ model Course {
   @@index([status, createdAt])
   @@index([instructorId, status])
   @@index([categoryId, status])
+  completionRule String @default("")
+  rubrics        Rubric[]
+  questions      Question[]
 }
 
 model Schedule {
@@ -257,6 +263,7 @@ model Schedule {
   @@index([semester])
   @@index([shiftType])
   @@index([isPublished])
+  exams          Exam[]
 }
 
 model ClassSession {
@@ -345,6 +352,14 @@ model ClassAssignment {
 
   @@index([scheduleId, dueAt])
   @@index([courseId, dueAt])
+  rubricId       String?
+  rubric         Rubric? @relation(fields: [rubricId], references: [id], onDelete: SetNull)
+  maxScore       Float   @default(10)
+  weight         Float   @default(1)
+  maxAttempts    Int     @default(1)
+  submissionType String  @default("ANY")
+  status         String  @default("PUBLISHED") // DRAFT | PUBLISHED | CLOSED
+  @@index([rubricId])
 }
 
 model AssignmentSubmission {
@@ -371,6 +386,13 @@ model AssignmentSubmission {
   @@index([userId, submittedAt])
   @@index([assignmentId, status])
   @@index([gradedById])
+  version           Int     @default(1)
+  submissionHistory String  @default("[]")
+  isDraftGrade      Boolean @default(false)
+  rubricScores      SubmissionRubricScore[]
+  gradeHistory      GradeHistory[]
+  @@index([scheduleId, status])
+  @@index([userId, status])
 }
 
 model SessionAttendance {
@@ -389,6 +411,7 @@ model SessionAttendance {
   @@unique([scheduleId, sessionDate, userId])
   @@index([scheduleId, sessionDate])
   @@index([userId, sessionDate])
+  @@index([userId, status])
 }
 
 model ScheduleSessionOverride {
@@ -1044,6 +1067,15 @@ model Question {
   @@unique([bankKey, version])
   @@index([categoryId, status])
   @@index([type, difficulty])
+  courseId     String?
+  course       Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  tags         String  @default("[]")
+  answerKey    String  @default("")
+  rubricGuide  String  @default("")
+  archivedAt   DateTime?
+  createdById  String?
+  source       String  @default("MANUAL") // MANUAL | AI_DRAFT
+  @@index([courseId, status])
 }
 
 model QuestionOption {
@@ -1078,6 +1110,16 @@ model Exam {
 
   @@index([courseId, status])
   @@index([availableFrom, availableUntil])
+  purpose          String    @default("PRACTICE") // PLACEMENT | PRACTICE | MIDTERM | FINAL
+  scheduleId       String?
+  schedule         Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  shuffleQuestions Boolean   @default(false)
+  shuffleOptions   Boolean   @default(false)
+  showExplanation  String    @default("AFTER_SUBMIT") // NEVER | AFTER_SUBMIT | AFTER_RELEASE
+  releasePolicy    String    @default("IMMEDIATE") // IMMEDIATE | MANUAL
+  drawRule         String    @default("")
+  snapshotJson     String    @default("")
+  @@index([scheduleId])
 }
 
 model ExamQuestion {
@@ -1114,6 +1156,13 @@ model ExamAttempt {
   @@unique([examId, userId, attemptNo])
   @@index([userId, createdAt])
   @@index([examId, status])
+  questionOrder      String @default("[]")
+  optionOrders       String @default("{}")
+  flaggedQuestionIds String @default("[]")
+  revision           Int    @default(0)
+  gradingStatus      String @default("AUTO_GRADED") // AUTO_GRADED | PENDING_MANUAL | GRADED | RELEASED
+  clientEvents       String @default("[]")
+  @@index([userId, status])
 }
 
 model AttemptAnswer {
@@ -1132,6 +1181,11 @@ model AttemptAnswer {
   @@unique([attemptId, questionId])
   @@index([questionId])
   @@index([selectedOptionId])
+  selectedOptionIds String    @default("[]")
+  manualScore       Float?
+  manualFeedback    String    @default("")
+  gradedById        String?
+  gradedAt         DateTime?
 }
 
 model AssessmentAuditLog {
@@ -1541,4 +1595,93 @@ model CourseCertificate {
   @@unique([courseId, userId])
   @@index([userId, issuedAt])
   @@index([courseId, status])
+}
+
+// ===== LMS 3.0 (G5/G10): Rubric, lịch sử sửa điểm, AI audit — chỉ cộng dồn =====
+model Rubric {
+  id          String   @id @default(uuid())
+  courseId    String?
+  course      Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  title       String
+  description String   @default("")
+  maxPoints   Float    @default(10)
+  isArchived  Boolean  @default(false)
+  createdById String?
+  createdBy   User?    @relation("RubricCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  criteria    RubricCriterion[]
+  assignments ClassAssignment[]
+
+  @@index([courseId, isArchived])
+  @@index([createdById])
+}
+
+model RubricCriterion {
+  id          String   @id @default(uuid())
+  rubricId    String
+  rubric      Rubric   @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @default("")
+  maxPoints   Float
+  weight      Float    @default(1)
+  orderNo     Int
+  levels      String   @default("[]") // JSON [{label,points,desc}]
+  scores      SubmissionRubricScore[]
+
+  @@unique([rubricId, orderNo])
+}
+
+model SubmissionRubricScore {
+  id           String               @id @default(uuid())
+  submissionId String
+  submission   AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  criterionId  String
+  criterion    RubricCriterion      @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  points       Float
+  comment      String               @default("")
+  gradedById   String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([submissionId, criterionId])
+  @@index([criterionId])
+}
+
+model GradeHistory {
+  id             String               @id @default(uuid())
+  submissionId   String
+  submission     AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  previousScore  Float?
+  newScore       Float?
+  maxScore       Float?
+  previousStatus String               @default("")
+  newStatus      String               @default("")
+  reason         String               @default("")
+  changedById    String?
+  changedBy      User?                @relation("GradeHistoryChanger", fields: [changedById], references: [id], onDelete: SetNull)
+  changedByName  String               @default("")
+  createdAt      DateTime             @default(now())
+
+  @@index([submissionId, createdAt])
+  @@index([changedById])
+}
+
+model AiUsageLog {
+  id        String   @id @default(uuid())
+  actorId   String
+  actor     User     @relation("AiUsageActor", fields: [actorId], references: [id], onDelete: Cascade)
+  role      String   @default("")
+  feature   String   // STUDENT_TUTOR | TEACHER_QUESTIONS | TEACHER_RUBRIC | TEACHER_LESSON
+  courseId  String?
+  model     String   @default("")
+  tokensIn  Int      @default(0)
+  tokensOut Int      @default(0)
+  status    String   @default("SUCCESS") // SUCCESS | BLOCKED | QUOTA_EXCEEDED | ERROR
+  errorCode String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([feature, createdAt])
+  @@index([status, createdAt])
 }

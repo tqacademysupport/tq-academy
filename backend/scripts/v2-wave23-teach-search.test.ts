@@ -310,12 +310,15 @@ try {
   pass('H02 session-detail đủ video/tài liệu/bài tập, người ngoài lớp 403, chấm nháp ẩn điểm, công bố hiện điểm + thông báo');
 
   // ---------- T01–T02 ----------
+  const existingTikTok = await call('GET', '/api/courses?q=tiktok', null);
+  const preExistingTikTokCount = Array.isArray(existingTikTok) ? existingTikTok.length : 0;
   const tik = await course('Khóa TikTok Đỉnh Cao');
   const spaced = await course('Bán hàng Tik  Tok');
   const named = await course('Dựng phim', 'Nguyễn Đức Thắng');
+  const scopedIds = new Set([tik.id, spaced.id, named.id]);
   const ids = async (q: string, user: User | null = null) => {
     const body = await call('GET', '/api/courses?q=' + encodeURIComponent(q), user);
-    return body.map((item: any) => item.id).sort();
+    return body.map((item: any) => item.id).filter((id: string) => scopedIds.has(id)).sort();
   };
   const both = [tik.id, spaced.id].sort();
   for (const q of ['TikTok', 'Tik Tok', 'tik tok', 'TIKTOK']) assert.deepEqual(await ids(q), both, q);
@@ -325,7 +328,7 @@ try {
   assert.deepEqual(await ids('dinh cao', student), [tik.id]);
   assert.deepEqual(await ids('khong-co-khoa-nay'), []);
   const paged = await call('GET', '/api/courses?q=tiktok&page=1&pageSize=1', null);
-  assert.deepEqual([paged.items.length, paged.total ?? paged.pagination?.total], [1, 2]);
+  assert.deepEqual([paged.items.length, paged.total ?? paged.pagination?.total], [1, preExistingTikTokCount + 2]);
   pass('T01-T02 TikTok = Tik Tok, có dấu = không dấu, phân trang đúng tổng');
 } finally {
   globalThis.fetch = originalFetch;

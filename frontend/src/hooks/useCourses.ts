@@ -187,6 +187,7 @@ export function useCourses(query: CourseQuery = {}) {
       if (!payloadPromise) {
         const requestOptions: RequestInit = {
           cache: force || Boolean(token) ? 'no-store' : 'default',
+          credentials: 'include',
           headers,
         };
         payloadPromise = (async () => {
@@ -227,20 +228,19 @@ export function useCourses(query: CourseQuery = {}) {
 
   const fetchEnrollments = useCallback(async () => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
-    if (!token) {
-      setEnrollments([]);
-      setPurchasedCourseIds(new Set());
-      return;
-    }
     try {
       const res = await fetch('/api/enrollments', {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
         cache: 'no-store'
       });
       if (res.ok) {
         const data = await res.json();
         setEnrollments(data);
         setPurchasedCourseIds(new Set(data.map((e: any) => e.courseId)));
+      } else if (res.status === 401 || res.status === 403) {
+        setEnrollments([]);
+        setPurchasedCourseIds(new Set());
       }
     } catch (err) {
       console.error('Failed to fetch enrollments:', err);
@@ -279,11 +279,11 @@ export function useCourses(query: CourseQuery = {}) {
 
   const addCourse = async (course: Course) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return 'Phiên đăng nhập đã hết hạn.';
     try {
       const res = await fetch('/api/admin/courses', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(course)
       });
       if (res.ok) {
@@ -304,11 +304,11 @@ export function useCourses(query: CourseQuery = {}) {
 
   const updateCourse = async (updatedCourse: Course) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return 'Phiên đăng nhập đã hết hạn.';
     try {
       const res = await fetch(`/api/admin/courses/${updatedCourse.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(updatedCourse)
       });
       if (res.ok) {
@@ -329,11 +329,11 @@ export function useCourses(query: CourseQuery = {}) {
 
   const deleteCourse = async (id: string) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return;
     try {
       const res = await fetch(`/api/admin/courses/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
+        credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       });
       if (res.ok) {
         invalidateClientCache('/api/courses');
@@ -349,11 +349,11 @@ export function useCourses(query: CourseQuery = {}) {
 
   const updateEnrollmentProgress = async (courseId: string, userId: string, completedIndexes: number[]) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return;
     try {
       const res = await fetch('/api/enrollments/progress', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ courseId, userId, completedIndexes })
       });
       if (res.ok) {

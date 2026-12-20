@@ -60,6 +60,10 @@ function resolveCacheKey(url: string, options: CachedFetchOptions = {}): string 
   return `${scopePrefix}${baseKey}`
 }
 
+function isPrivateUrl(url: string): boolean {
+  return /^\/api\/(admin|academic|notifications|enrollments|learn|instructor)/.test(url)
+}
+
 function stripScopePrefix(key: string): string {
   return key.replace(SCOPE_PREFIX_RE, '')
 }
@@ -99,7 +103,7 @@ export async function fetchCachedJson<T>(
 
   const requestId = ++nextRequestId
   const hasAuth = Boolean(getHeaderCaseInsensitive(headers, 'authorization'))
-  const requestCache = cache ?? (force || hasAuth ? 'no-store' : undefined)
+  const requestCache = cache ?? (force || hasAuth || isPrivateUrl(url) ? 'no-store' : undefined)
 
   const requestPromise = (async (): Promise<T | null> => {
     const controller = new AbortController()
@@ -108,7 +112,7 @@ export async function fetchCachedJson<T>(
         ? window.setTimeout(() => controller.abort(), timeoutMs)
         : undefined
     try {
-      const fetchInit: RequestInit = { signal: controller.signal }
+      const fetchInit: RequestInit = { signal: controller.signal, credentials: 'include' }
       if (headers && Object.keys(headers).length > 0) {
         fetchInit.headers = headers
       }
@@ -120,7 +124,7 @@ export async function fetchCachedJson<T>(
       if (res.ok) {
         const data = (await res.json()) as T
         if (inFlightRequests.get(key)?.id === requestId) {
-          responseCache.set(key, { value: data, expiresAt: Date.now() + ttlMs })
+          responseCache.set(key, { value: data, expiresAt: Date.now() + (hasAuth || !isPrivateUrl(url) ? ttlMs : 0) })
         }
         return data
       }
@@ -255,15 +259,14 @@ export interface AdminStatsPayload {
 }
 
 export function fetchAdminStats(
-  token: string,
+  token: string | null,
   options: { force?: boolean; ttlMs?: number; timeoutMs?: number } = {}
 ): Promise<AdminStatsPayload | null> {
-  if (!token) return Promise.resolve(null)
   return fetchCachedJson<AdminStatsPayload>('/api/admin/stats', {
     ttlMs: options.ttlMs ?? DEFAULT_PRIVATE_TTL_MS,
     timeoutMs: options.timeoutMs,
     force: options.force,
-    headers: { Authorization: `Bearer ${token}` },
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
 }
 
@@ -275,10 +278,9 @@ export interface AcademicStudentsPayload {
 }
 
 export function fetchAcademicStudents(
-  token: string,
+  token: string | null,
   options: { limit?: number; force?: boolean; ttlMs?: number; timeoutMs?: number } = {}
 ): Promise<AcademicStudentsPayload | null> {
-  if (!token) return Promise.resolve(null)
   const url =
     options.limit !== undefined
       ? `/api/academic/students?limit=${Math.max(1, Math.min(500, Math.floor(options.limit)))}`
@@ -287,6 +289,6 @@ export function fetchAcademicStudents(
     ttlMs: options.ttlMs ?? DEFAULT_PRIVATE_TTL_MS,
     timeoutMs: options.timeoutMs,
     force: options.force,
-    headers: { Authorization: `Bearer ${token}` },
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
 }

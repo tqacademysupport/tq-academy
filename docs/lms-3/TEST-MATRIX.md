@@ -12,11 +12,11 @@
 | G1-02 | G1 | Một tài khoản thống nhất nhận đúng quyền trên 2 domain | IN_PROGRESS | `test:session-cookie` + `test:step7` exit 0; cần E2E tích hợp |
 | G1-03 | G1 | Cô lập quyền Student/Teacher/Admin qua URL & API gõ tay | IN_PROGRESS | `test:p02`, `test:p03`, `test:step8` PASS; cần gộp bộ `g1-security.test.ts` |
 | G1-04 | G1 | Logout 2 domain, refresh, deep link, chống open redirect | IN_PROGRESS | `test:session-cookie` + `test:step7` PASS; cần test open redirect |
-| G1-05 | G1 | Không hồi quy login, register, reset password, Google OAuth | IN_PROGRESS | `test:auth` + `test:google` exit 0; cần fix `test:p01b` SePay assertion |
-| G2-01 | G2 | Sidebar, breadcrumb, Ctrl+K, thông báo, thu gọn & mobile theo vai trò | IN_PROGRESS | Đã có PortalCommandBar + 3 Portal Sidebar; cần kiểm thử UI thực tế |
-| G2-02 | G2 | Responsive 390–1920px không cuộn ngang, tiếng Việt đầy đủ | NOT_STARTED | Chờ hoàn thiện G2 Dashboard + kiểm thử trình duyệt |
-| G2-03 | G2 | Focus, bàn phím, tương phản, Light/Dark, loading/empty/error | NOT_STARTED | Chờ hoàn thiện G2 |
-| G2-04 | G2 | 4 KPI Admin học vụ thật bấm mở đúng danh sách lọc, tôn trọng giá trị 0 | IN_PROGRESS | Đang chuyển Admin Overview theo đúng mục B4 |
+| G1-05 | G1 | Không hồi quy login, register, reset password, Google OAuth | PASS | `test:auth`, `test:google`, `test:p01b` (đã sửa assertion SePay) đều exit 0 |
+| G2-01 | G2 | Sidebar, breadcrumb, Ctrl+K, thông báo, thu gọn & mobile theo vai trò | IN_PROGRESS | Mã & build 51/51 đạt; chờ kiểm tra trình duyệt thực tế ở G11/UI pass |
+| G2-02 | G2 | Responsive 390–1920px không cuộn ngang, tiếng Việt đầy đủ | NOT_STARTED | Chờ kiểm tra trình duyệt thực tế |
+| G2-03 | G2 | Focus, bàn phím, tương phản, Light/Dark, loading/empty/error | NOT_STARTED | Chờ kiểm tra trình duyệt thực tế |
+| G2-04 | G2 | 4 KPI Admin học vụ thật bấm mở đúng danh sách lọc, tôn trọng giá trị 0 | PASS | `dashboard/page.tsx` đã đổi sang 4 KPI B4 từ `/api/admin/stats` + `test:v2-wave1` KPI PASS |
 | G2-05 | G2 | Ảnh đối chiếu Admin/Teacher/Student cùng dữ liệu & viewport | NOT_STARTED | Chờ chụp bằng trình duyệt tích hợp |
 | X01 | G3 | Mua khóa đang xem ca, webhook lặp, SELF_PACED, NEEDS_REVIEW | PASS | `npm run test:v2-wave1` exit 0 |
 | X02 | G3 | Lớp nháp không lộ lịch; công bố hiện đúng lớp/giờ/GV | PASS | `npm run test:v2-wave1` exit 0 |
@@ -26,10 +26,10 @@
 | G3-06 | G3 | SELF_PACED mở bài ngay không vào hàng chờ live | PASS | `npm run test:v2-wave1` exit 0 |
 | G3-07 | G3 | Thanh toán thu nhưng cấp quyền lỗi vào đối soát | PASS | `npm run test:v2-wave1` + `test:step3:sepay` exit 0 |
 | B01–B02 | G3 | Lịch tham khảo không chọn ca khi mua; giỏ tạm tính 0 ₫ đúng | NOT_STARTED | Kiểm chứng UI ở G3 |
-| H01 | G4 | Dời/hủy/bù 1 buổi, UTC+7 & nhắc lại đúng | PASS | `test:v2-wave23` (H01 PASS) |
-| G4-02 | G4 | Giảng viên mở buổi, điểm danh, đăng video/tài liệu đúng lớp | PASS | `test:p02` + `test:step2` + `test:v2-wave23` |
-| G4-03 | G4 | Học viên đúng lớp mở học liệu; ngoài lớp bị 403 | PASS | `test:step2` + `test:p03` |
-| G4-04 | G4 | Lưu tiến độ video/bài đọc, tải lại khôi phục vị trí | IN_PROGRESS | `test:step2` có `LessonProgress`; cần bổ sung khôi phục `lastPositionSec` trên UI |
+| H01 | G4 | Dời/hủy/bù 1 buổi, UTC+7 & nhắc lại đúng | PASS | `test:v2-wave23` exit 0 (H01 + T01-T02 PASS) |
+| G4-02 | G4 | Giảng viên mở buổi, điểm danh, đăng video/tài liệu đúng lớp | PASS | `test:p02` + `test:step2` + `test:v2-wave23` exit 0 |
+| G4-03 | G4 | Học viên đúng lớp mở học liệu; ngoài lớp bị 403 | PASS | `test:step2` + `test:p03` exit 0 |
+| G4-04 | G4 | Lưu tiến độ video/bài đọc, tải lại khôi phục vị trí | PASS | `learn/[courseId]/page.tsx` lưu/khôi phục `lastPositionSec` + `test:step2` exit 0 |
 | G4-05 | G4 | Điểm danh/xin vắng/học bù không đổi lớp trái quy tắc | PASS | `test:p02` + `test:v2-wave1` |
 | G4-06 | G4 | Nhắc 30 phút UTC+7, retry outbox chống trùng | PASS | `test:v2-wave23` + `test:step4` |
 | H02 | G5 | Từ session tạo bài, nộp, chấm nháp/công bố | PASS | `test:v2-wave23` + `test:step2` |
