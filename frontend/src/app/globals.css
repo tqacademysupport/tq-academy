@@ -781,6 +781,7 @@
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -788,12 +789,20 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #6b7b72;
-  border-radius: 10px;
+  background: #cbd5e1;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #285943;
+  background: #94a3b8;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }
 
 /* Material Symbols - ensure proper rendering */
@@ -879,7 +888,7 @@ html:not(.dark) .bg-\[\#4cd7f6\]\/5 { background-color: rgba(2, 132, 199, 0.05) 
 html:not(.dark) .bg-\[\#ffb784\]\/5 { background-color: rgba(194, 65, 12, 0.05) !important; }
 
 /* Academic institution palette: keep legacy utility classes visually consistent
-   while older feature screens are migrated to the shared design tokens. */
+   with the TQ Academy index blue palette (#086fb5 / #eaf2ff). */
 html:not(.dark) .text-blue-400,
 html:not(.dark) .text-blue-600,
 html:not(.dark) .text-blue-700,
@@ -888,18 +897,18 @@ html:not(.dark) .text-cyan-500,
 html:not(.dark) .text-cyan-600,
 html:not(.dark) .text-teal-400,
 html:not(.dark) .text-teal-500,
-html:not(.dark) .text-teal-600 { color: #285943 !important; }
+html:not(.dark) .text-teal-600 { color: #086fb5 !important; }
 
-.bg-blue-600, .bg-blue-700, .bg-cyan-600, .bg-teal-600 { background-color: #285943 !important; }
+.bg-blue-600, .bg-blue-700, .bg-cyan-600, .bg-teal-600 { background-color: #086fb5 !important; }
 .hover\:bg-blue-500:hover, .hover\:bg-blue-600:hover, .hover\:bg-blue-700:hover,
 .hover\:bg-cyan-500:hover, .hover\:bg-cyan-600:hover,
-.hover\:bg-teal-500:hover, .hover\:bg-teal-600:hover { background-color: #1f4936 !important; }
-.border-blue-500, .border-blue-600, .border-cyan-500, .border-teal-500 { border-color: #527b66 !important; }
-.bg-blue-50, .bg-cyan-50, .bg-teal-50 { background-color: #eef4f0 !important; }
+.hover\:bg-teal-500:hover, .hover\:bg-teal-600:hover { background-color: #065a94 !important; }
+.border-blue-500, .border-blue-600, .border-cyan-500, .border-teal-500 { border-color: #086fb5 !important; }
+.bg-blue-50, .bg-cyan-50, .bg-teal-50 { background-color: #eaf2ff !important; }
 .dark .dark\:text-blue-300, .dark .dark\:text-blue-400,
 .dark .dark\:text-cyan-300, .dark .dark\:text-cyan-400,
-.dark .dark\:text-teal-300, .dark .dark\:text-teal-400 { color: #9bc8ad !important; }
-.dark .dark\:bg-blue-600, .dark .dark\:bg-cyan-600, .dark .dark\:bg-teal-600 { background-color: #3f765b !important; }
+.dark .dark\:text-teal-300, .dark .dark\:text-teal-400 { color: #7dc1ff !important; }
+.dark .dark\:bg-blue-600, .dark .dark\:bg-cyan-600, .dark .dark\:bg-teal-600 { background-color: #086fb5 !important; }
 
 .bg-gradient-to-r, .bg-gradient-to-l, .bg-gradient-to-tr, .bg-gradient-to-br {
   background-image: none !important;
@@ -987,6 +996,18 @@ html:not(.dark) .bg-\[\#2EC1AC\].text-white,
 html:not(.dark) .bg-\[\#E97171\] .text-white,
 html:not(.dark) .bg-\[\#E97171\].text-white,
 html:not(.dark) .bg-\[\#3A3A3A\]\/75 .text-white,
+html:not(.dark) .bg-\[\#086fb5\] .text-white,
+html:not(.dark) .bg-\[\#086fb5\].text-white,
+html:not(.dark) .bg-\[\#065a94\] .text-white,
+html:not(.dark) .bg-\[\#065a94\].text-white,
+html:not(.dark) .bg-\[\#f05a28\] .text-white,
+html:not(.dark) .bg-\[\#f05a28\].text-white,
+html:not(.dark) .bg-\[\#ec6a31\] .text-white,
+html:not(.dark) .bg-\[\#ec6a31\].text-white,
+html:not(.dark) .bg-\[\#0068FF\] .text-white,
+html:not(.dark) .bg-\[\#0068FF\].text-white,
+html:not(.dark) .btn-primary,
+html:not(.dark) .btn-primary .text-white,
 html:not(.dark) .bg-primary .text-white,
 html:not(.dark) .bg-primary.text-white {
   color: #ffffff !important;
@@ -1103,18 +1124,49 @@ html:not(.dark) .academy-dashboard-shell {
 
 .academy-dashboard-shell .btn-primary {
   background-color: var(--color-primary);
-  color: var(--color-on-primary);
+  color: #ffffff !important;
   border: 1px solid transparent;
-  transition: background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  box-shadow: 0 1px 2px rgba(8, 111, 181, 0.22);
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease, opacity 150ms ease;
 }
 
 .academy-dashboard-shell .btn-primary:hover {
-  filter: brightness(0.92);
+  background-color: #065a94;
+  box-shadow: 0 4px 12px -2px rgba(8, 111, 181, 0.34);
+}
+
+.dark .academy-dashboard-shell .btn-primary:hover {
+  background-color: #2589ee;
+}
+
+.academy-dashboard-shell .tq-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(24, 32, 51, 0.04), 0 6px 18px -10px rgba(24, 32, 51, 0.06);
+}
+
+.dark .academy-dashboard-shell .tq-card {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.academy-dashboard-shell .tq-kpi {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(24, 32, 51, 0.035);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.academy-dashboard-shell .tq-kpi:hover {
+  border-color: rgba(8, 111, 181, 0.38);
+  box-shadow: 0 8px 20px -12px rgba(8, 111, 181, 0.22);
+  transform: translateY(-1px);
 }
 
 .academy-dashboard-shell .academy-page-title {
   font-size: 1.5rem;
   line-height: 2rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }

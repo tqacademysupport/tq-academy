@@ -33,7 +33,6 @@ const ROUTE_TITLES: Record<string, string> = {
   '/dashboard/instructor/exams': 'Đề thi & Câu hỏi',
   '/dashboard/admin/courses': 'Quản lý khóa học',
   '/dashboard/admin/schedules': 'Lịch học & Lớp học phần',
-  '/dashboard/admin/enrollments': 'Ghi danh & Duyệt đơn',
   '/dashboard/admin/operations': 'Doanh thu & Vận hành',
   '/dashboard/admin/referrals': 'Hoa hồng giới thiệu',
   '/dashboard/admin/users': 'Thành viên',
@@ -198,8 +197,8 @@ export default function DashboardNav({
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center justify-between gap-4 border-b border-outline-variant/80 bg-surface/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
-      {/* Left: Mobile Menu + Breadcrumb Title */}
+    <header className="sticky top-0 z-30 flex h-[60px] w-full shrink-0 items-center justify-between gap-4 border-b border-outline-variant/80 bg-surface/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+      {/* Left: Mobile Menu + Breadcrumb */}
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -207,19 +206,19 @@ export default function DashboardNav({
           aria-controls="dashboard-navigation"
           aria-expanded={menuOpen}
           onClick={onMenuClick}
-          className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant text-on-surface-variant hover:bg-surface-container"
+          className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant bg-surface text-on-surface-variant hover:bg-surface-container"
         >
           <span className="material-symbols-outlined text-[20px]">menu</span>
         </button>
 
-        <div className="flex items-center gap-2 min-w-0 text-sm">
+        <div className="flex items-center gap-2 min-w-0 text-[13.5px]">
           <Link
             href={ROUTES.dashboard}
-            className="hidden sm:inline text-on-surface-variant hover:text-on-surface transition-colors"
+            className="hidden sm:inline font-medium text-on-surface-variant hover:text-primary transition-colors"
           >
             TQ Academy
           </Link>
-          <span className="hidden sm:inline text-outline">/</span>
+          <span className="hidden sm:inline text-outline-variant">/</span>
           <span className="truncate font-semibold text-on-surface">{pageTitle}</span>
         </div>
       </div>
@@ -228,9 +227,9 @@ export default function DashboardNav({
       <div className="flex items-center gap-2 sm:gap-2.5">
         <form
           onSubmit={handleSearch}
-          className="hidden md:flex items-center gap-2 h-9 w-64 lg:w-72 rounded-lg border border-outline-variant bg-background px-3 text-sm focus-within:border-primary transition-colors"
+          className="hidden md:flex items-center gap-2 h-9 w-64 lg:w-72 rounded-xl border border-outline-variant/90 bg-background/90 px-3 text-sm focus-within:border-primary focus-within:bg-surface transition-all"
         >
-          <span className="material-symbols-outlined text-[17px] text-on-surface-variant">
+          <span className="material-symbols-outlined text-[17px] text-on-surface-variant/80">
             search
           </span>
           <input
@@ -247,7 +246,7 @@ export default function DashboardNav({
           aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
           onClick={toggleTheme}
           title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant/80 bg-surface text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/80 bg-surface text-on-surface-variant hover:border-primary/40 hover:bg-surface-container/60 hover:text-on-surface transition-colors"
         >
           <span className="material-symbols-outlined text-[19px]">
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
@@ -268,13 +267,13 @@ export default function DashboardNav({
               if (!showNotifs) void loadNotifications()
               setShowNotifs(!showNotifs)
             }}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant/80 bg-surface text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-outline-variant/80 bg-surface text-on-surface-variant hover:border-primary/40 hover:bg-surface-container/60 hover:text-on-surface transition-colors"
           >
             <span className="material-symbols-outlined text-[19px]">notifications</span>
             {unreadCount > 0 && (
               <span
                 aria-label={`${unreadCount} thông báo chưa đọc`}
-                className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f05a28] px-1 text-[10px] font-bold text-white tabular-nums"
+                className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f05a28] px-1 text-[10px] font-bold !text-white tabular-nums ring-2 ring-surface"
               >
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
@@ -282,10 +281,10 @@ export default function DashboardNav({
           </button>
 
           {showNotifs && (
-            <div className="absolute right-0 top-full mt-2 w-80 overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-lg z-50">
-              <div className="flex items-center justify-between gap-2 border-b border-outline-variant px-4 py-3">
+            <div className="absolute right-0 top-full mt-2 w-[340px] overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-xl z-50">
+              <div className="flex items-center justify-between gap-2 border-b border-outline-variant/80 px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-on-surface">Thông báo học vụ</h3>
+                  <h3 className="text-[13.5px] font-bold text-on-surface">Thông báo học vụ</h3>
                   <span className="rounded-full bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container tabular-nums">
                     {unreadCount} chưa đọc
                   </span>
@@ -294,7 +293,7 @@ export default function DashboardNav({
                   <button
                     type="button"
                     onClick={() => void markAllRead()}
-                    className="text-[11px] font-semibold text-primary hover:underline"
+                    className="text-[11.5px] font-semibold text-primary hover:underline"
                   >
                     Đọc tất cả
                   </button>
@@ -315,18 +314,18 @@ export default function DashboardNav({
                         setShowNotifs(false)
                         router.push('/dashboard/notifications')
                       }}
-                      className={`w-full px-4 py-3 text-left hover:bg-surface-container/60 transition-colors ${!n.isRead ? 'bg-primary-container/35' : ''}`}
+                      className={`w-full px-4 py-3 text-left hover:bg-surface-container/60 transition-colors ${!n.isRead ? 'bg-primary-container/30' : ''}`}
                     >
-                      <div className="flex items-start gap-2">
+                      <div className="flex items-start gap-2.5">
                         {!n.isRead && (
-                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#086fb5]" />
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="text-[13px] font-semibold text-on-surface line-clamp-1">
                             {n.desc}
                           </p>
                           {n.content && (
-                            <p className="mt-0.5 text-xs text-on-surface-variant line-clamp-2">
+                            <p className="mt-0.5 text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
                               {n.content}
                             </p>
                           )}
@@ -337,7 +336,7 @@ export default function DashboardNav({
                   ))
                 )}
               </div>
-              <div className="border-t border-outline-variant px-4 py-2.5 text-center">
+              <div className="border-t border-outline-variant/80 bg-background/50 px-4 py-2.5 text-center">
                 <Link
                   href="/dashboard/notifications"
                   onClick={() => setShowNotifs(false)}
@@ -357,13 +356,13 @@ export default function DashboardNav({
             aria-label="Tùy chọn tài khoản"
             aria-expanded={showProfileMenu}
             onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="flex h-9 items-center gap-2 rounded-lg border border-outline-variant/80 bg-surface pl-1.5 pr-2.5 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+            className="flex h-9 items-center gap-2 rounded-xl border border-outline-variant/80 bg-surface pl-1.5 pr-2.5 text-xs font-semibold text-on-surface hover:border-primary/40 hover:bg-surface-container/60 transition-colors"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-[11px] font-bold text-white">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#086fb5] text-[11px] font-bold !text-white">
               {initials}
             </span>
-            <span className="hidden sm:inline max-w-[110px] truncate">
-              {user?.name?.trim().split(/\s+/).pop() || 'Tài khoản'}
+            <span className="hidden sm:inline max-w-[148px] truncate">
+              {user?.name?.trim() || roleMeta.shortLabel}
             </span>
             <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
               expand_more
@@ -371,14 +370,14 @@ export default function DashboardNav({
           </button>
 
           {showProfileMenu && (
-            <div className="absolute right-0 top-full mt-2 w-60 overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-lg z-50">
-              <div className="border-b border-outline-variant px-4 py-3">
-                <div className="truncate text-sm font-semibold text-on-surface">
+            <div className="absolute right-0 top-full mt-2 w-64 overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-xl z-50">
+              <div className="border-b border-outline-variant/80 px-4 py-3.5">
+                <div className="truncate text-sm font-bold text-on-surface">
                   {user?.name || 'Thành viên'}
                 </div>
                 <div className="truncate text-xs text-on-surface-variant">{user?.email}</div>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <span className="inline-flex rounded-md bg-primary-container px-2 py-0.5 text-[10.5px] font-semibold text-on-primary-container">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${roleMeta.badgeClass}`}>
                     {roleMeta.label}
                   </span>
                   {user?.studentCode && (
@@ -393,7 +392,7 @@ export default function DashboardNav({
                 <Link
                   href={ROUTES.profile}
                   onClick={() => setShowProfileMenu(false)}
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-container transition-colors"
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-on-surface hover:bg-surface-container transition-colors"
                 >
                   <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
                     account_circle
@@ -403,7 +402,7 @@ export default function DashboardNav({
                 <Link
                   href={ROUTES.academy}
                   onClick={() => setShowProfileMenu(false)}
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-on-surface hover:bg-surface-container transition-colors"
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-on-surface hover:bg-surface-container transition-colors"
                 >
                   <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
                     storefront
@@ -412,7 +411,7 @@ export default function DashboardNav({
                 </Link>
               </div>
 
-              <div className="border-t border-outline-variant p-1.5">
+              <div className="border-t border-outline-variant/80 p-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -420,7 +419,7 @@ export default function DashboardNav({
                     localStorage.removeItem('tq_user')
                     logout()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 transition-colors"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 transition-colors"
                 >
                   <span className="material-symbols-outlined text-[18px]">logout</span>
                   Đăng xuất

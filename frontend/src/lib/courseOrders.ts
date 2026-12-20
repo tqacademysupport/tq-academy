@@ -21,25 +21,15 @@ export interface CourseOrder {
   createdAt: string
 }
 
-export const ORDER_SENT_MESSAGE = 'Đã gửi đơn đặt mua. Vui lòng chờ quản trị viên duyệt cấp quyền.'
-export const MY_ORDERS_HREF = '/dashboard/my-courses#don-dat-mua'
+export const ORDER_SENT_MESSAGE = 'Đã tạo đơn hàng. Sau khi xác nhận thanh toán, trung tâm sẽ cấp quyền và sắp xếp ca học cho bạn.'
+export const MY_ORDERS_HREF = '/dashboard/orders'
 
 // Đơn bị từ chối và đơn tự hủy cùng là 'cancelled', phân biệt bằng rejectedAt.
 export function courseOrderStatus(order: Pick<CourseOrder, 'status' | 'rejectedAt'>): { label: string; className: string } {
-  if (order.status === 'pending') return { label: 'Chờ duyệt', className: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' }
-  if (order.status === 'completed') return { label: 'Đã duyệt', className: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' }
-  if (order.rejectedAt) return { label: 'Bị từ chối', className: 'bg-red-500/15 text-red-700 dark:text-red-300' }
+  if (order.status === 'pending') return { label: 'Chờ xác nhận', className: 'bg-[#fff0e7] text-[#c9471a] dark:bg-[#f05a28]/15 dark:text-[#ff9c78]' }
+  if (order.status === 'completed') return { label: 'Đã kích hoạt', className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' }
+  if (order.rejectedAt) return { label: 'Không thành công', className: 'bg-rose-500/15 text-rose-700 dark:text-rose-300' }
   return { label: 'Đã hủy', className: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' }
-}
-
-// Lớp còn nhận học viên. Khóa Tự học không chọn lớp.
-export function openSchedules<T extends { status?: string; availableSlots?: number }>(
-  course: { deliveryMode?: DeliveryMode; schedules?: T[] }
-): T[] {
-  if (course.deliveryMode === 'SELF_PACED') return []
-  return (course.schedules ?? []).filter((s) =>
-    !['FULL', 'CANCELLED', 'COMPLETED'].includes(s.status ?? '') &&
-    (s.availableSlots === undefined || s.availableSlots > 0))
 }
 
 async function orderRequest(url: string, body?: unknown) {

@@ -30,7 +30,6 @@ export const ROUTES = {
   users: '/dashboard/admin/users',
   admin_courses: '/dashboard/admin/courses',
   admin_schedules: '/dashboard/admin/schedules',
-  admin_enrollments: '/dashboard/admin/enrollments',
   admin_blog: '/dashboard/admin/blog',
   admin_vouchers: '/dashboard/admin/vouchers',
   admin_operations: '/dashboard/admin/operations',
@@ -124,7 +123,6 @@ export const MENU_INSTRUCTOR_TEACH: NavItem[] = [
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'upload_file' },
   { label: 'Đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
-  { label: 'Học viên', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
   { label: 'Khóa học', href: ROUTES.admin_courses, icon: 'play_lesson' },
 ]
 
@@ -137,14 +135,16 @@ export const MENU_ADMIN_ACADEMIC: NavItem[] = [
   { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'dashboard' },
   { label: 'Khóa học', href: ROUTES.admin_courses, icon: 'play_lesson' },
   { label: 'Lịch học & Lớp', href: ROUTES.admin_schedules, icon: 'calendar_view_week' },
-  { label: 'Ghi danh & Duyệt đơn', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
+  { label: 'Thành viên', href: ROUTES.users, icon: 'groups' },
+]
+
+export const MENU_ADMIN_TEACHING: NavItem[] = [
   { label: 'Chấm bài & Sổ điểm', href: ROUTES.instructor_grading, icon: 'grading' },
   { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
   { label: 'Video buổi học', href: ROUTES.recordings, icon: 'video_library' },
   { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'upload_file' },
   { label: 'Đơn xin vắng', href: ROUTES.attendance, icon: 'fact_check' },
   { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'help_center' },
-  { label: 'Thành viên', href: ROUTES.users, icon: 'groups' },
 ]
 
 export const MENU_ADMIN_OPERATIONS: NavItem[] = [

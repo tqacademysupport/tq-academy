@@ -291,27 +291,30 @@ export default function AcademyPage() {
             : loadFailed ? failure('Không tải được lịch học trực tuyến.')
             : allSchedules.length === 0 ? status('Chưa có lịch học trực tuyến.')
             : (
-              <ul className="tqs-rows">
-                {allSchedules.map((item) => (
-                  <li key={item.id} className="tqs-row">
-                    <div>
-                      <h3><Link href={`/academy/${encodeURIComponent(item.courseId)}`}>{item.courseTitle}</Link></h3>
-                      <p>{[item.name, item.days, item.time, item.instructor].filter(Boolean).join(' · ')}</p>
-                      {item.availableSlots !== undefined && (
-                        <p>{item.status === 'FULL' || item.availableSlots <= 0 ? 'Lớp đã đủ sĩ số' : `Còn ${item.availableSlots} chỗ`}</p>
+              <>
+                <p className="tqs-muted" style={{ marginBottom: 12 }}>
+                  Lịch khai giảng tham khảo — ca học chính thức sẽ do trung tâm sắp xếp sau khi bạn đăng ký khóa học.
+                </p>
+                <ul className="tqs-rows">
+                  {allSchedules.map((item) => (
+                    <li key={item.id} className="tqs-row">
+                      <div>
+                        <h3><Link href={`/academy/${encodeURIComponent(item.courseId)}`}>{item.courseTitle}</Link></h3>
+                        <p>{[item.name, item.days, item.time, item.instructor].filter(Boolean).join(' · ')}</p>
+                        <p className="tqs-muted">Trung tâm sắp xếp ca học</p>
+                      </div>
+                      {(item.isEnrolled || showEnrollmentLink) && (
+                        <Link
+                          href={getEnrollHref(item.courseId, item.isEnrolled)}
+                          className={`tqs-btn small ${item.isEnrolled ? 'green' : ''}`}
+                        >
+                          {item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang xử lý' : 'Xem khóa học'}
+                        </Link>
                       )}
-                    </div>
-                    {(item.isEnrolled || showEnrollmentLink) && (
-                      <Link
-                        href={getEnrollHref(item.courseId, item.isEnrolled)}
-                        className={`tqs-btn small ${item.isEnrolled ? 'green' : ''}`}
-                      >
-                        {item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang chờ duyệt' : 'Đặt mua'}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )
         )}
 

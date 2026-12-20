@@ -314,24 +314,25 @@ export default function AdminOperationsPage() {
   };
 
   return (
-    <div className="w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="w-full space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="academy-page-title text-on-surface">Đơn hàng, Doanh thu &amp; Vận hành</h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Đối soát đơn thanh toán giỏ hàng, quản lý danh mục khóa học, kiểm duyệt đánh giá và theo dõi nhật ký hệ thống.
+          <h1 className="academy-page-title text-on-surface">Doanh thu &amp; Vận hành</h1>
+          <p className="text-[13px] text-on-surface-variant mt-1">
+            Đối soát đơn thanh toán, quản lý danh mục khóa học, kiểm duyệt đánh giá và nhật ký hệ thống.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void refreshActiveTab()}
-          className="self-start sm:self-auto rounded-xl border border-outline-variant bg-surface px-4 py-2 text-xs font-bold text-on-surface hover:border-primary"
+          className="self-start sm:self-auto inline-flex h-9 items-center gap-1.5 rounded-xl border border-outline-variant bg-surface px-3.5 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors"
         >
+          <span className="material-symbols-outlined text-[16px]">refresh</span>
           Làm mới
         </button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto border-b border-outline-variant">
+      <div className="flex gap-1.5 overflow-x-auto border-b border-outline-variant/80">
         {([
           ['orders', 'Đơn thanh toán & Doanh thu'],
           ['categories', 'Danh mục khóa học'],
@@ -343,8 +344,10 @@ export default function AdminOperationsPage() {
             type="button"
             aria-pressed={tab === key}
             onClick={() => setTab(key)}
-            className={`shrink-0 border-b-2 px-3 py-2 text-sm font-bold ${
-              tab === key ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
+            className={`shrink-0 border-b-2 px-3.5 py-2.5 text-[13px] font-semibold transition-colors ${
+              tab === key
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
             }`}
           >
             {label}
@@ -353,32 +356,32 @@ export default function AdminOperationsPage() {
       </div>
 
       {loading ? (
-        <p role="status" className="py-12 text-center text-on-surface-variant">Đang tải dữ liệu vận hành…</p>
+        <p role="status" className="py-12 text-center text-sm text-on-surface-variant">Đang tải dữ liệu vận hành…</p>
       ) : tab === 'orders' ? (
         <div className="space-y-5">
           {analytics && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-outline-variant bg-surface p-4">
-                <p className="text-xs text-on-surface-variant">Tổng doanh thu đã thu</p>
-                <p className="mt-1 text-xl font-bold text-primary dark:text-primary tabular-nums">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="tq-kpi p-4">
+                <p className="text-xs font-semibold text-on-surface-variant">Tổng doanh thu đã thu</p>
+                <p className="mt-2 text-xl font-bold text-primary tabular-nums">
                   {formatVnd(analytics.summary.totalRevenueVnd)}
                 </p>
               </div>
-              <div className="rounded-xl border border-outline-variant bg-surface p-4">
-                <p className="text-xs text-on-surface-variant">Giao dịch thành công</p>
-                <p className="mt-1 text-xl font-bold text-on-surface tabular-nums">
+              <div className="tq-kpi p-4">
+                <p className="text-xs font-semibold text-on-surface-variant">Giao dịch thành công</p>
+                <p className="mt-2 text-xl font-bold text-on-surface tabular-nums">
                   {analytics.summary.succeededPayments}
                 </p>
               </div>
-              <div className="rounded-xl border border-outline-variant bg-surface p-4">
-                <p className="text-xs text-on-surface-variant">Đơn cần đối soát / chờ</p>
-                <p className="mt-1 text-xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+              <div className="tq-kpi p-4">
+                <p className="text-xs font-semibold text-on-surface-variant">Đơn chờ thanh toán / đối soát</p>
+                <p className="mt-2 text-xl font-bold text-[#f05a28] tabular-nums">
                   {(analytics.summary.statusCounts.NEEDS_REVIEW || 0) + (analytics.summary.statusCounts.PENDING || 0)}
                 </p>
               </div>
-              <div className="rounded-xl border border-outline-variant bg-surface p-4">
-                <p className="text-xs text-on-surface-variant">Tổng giảm giá voucher</p>
-                <p className="mt-1 text-xl font-bold text-on-surface tabular-nums">
+              <div className="tq-kpi p-4">
+                <p className="text-xs font-semibold text-on-surface-variant">Tổng giảm giá voucher</p>
+                <p className="mt-2 text-xl font-bold text-on-surface tabular-nums">
                   {formatVnd(analytics.summary.totalDiscountVnd)}
                 </p>
               </div>
@@ -430,7 +433,7 @@ export default function AdminOperationsPage() {
                           {order.items.map((it) => (
                             <li key={it.id}>
                               {it.courseTitle}
-                              {it.scheduleName ? ` · Lớp: ${it.scheduleName}` : ''} — {formatVnd(it.unitPriceVnd)}
+                              {it.scheduleName ? ` · Lớp xếp: ${it.scheduleName}` : ''} — {formatVnd(it.unitPriceVnd)}
                             </li>
                           ))}
                         </ul>
@@ -446,7 +449,7 @@ export default function AdminOperationsPage() {
                             type="button"
                             disabled={Boolean(busyId)}
                             onClick={() => void reconcileOrder(order, true)}
-                            className="rounded-xl bg-primary hover:bg-primary/90 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
+                            className="btn-primary rounded-xl px-3.5 py-2 text-xs font-bold !text-white disabled:opacity-50"
                           >
                             {busyId === order.id ? 'Đang xử lý…' : 'Đối soát thủ công'}
                           </button>

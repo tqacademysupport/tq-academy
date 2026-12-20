@@ -38,7 +38,7 @@ function statusMeta(status: string) {
   if (status === 'CANCELLED' || status === 'EXPIRED' || status === 'FAILED') {
     return { label: 'Đã hủy / Chưa hoàn tất', tone: 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300' }
   }
-  return { label: 'Chờ thanh toán / Duyệt đơn', tone: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300' }
+  return { label: 'Chờ thanh toán', tone: 'bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]' }
 }
 
 function CheckoutResultContent() {
@@ -129,8 +129,10 @@ function CheckoutResultContent() {
               >
                 <div className="min-w-0">
                   <div className="font-bold text-[#182033] dark:text-white">{item.courseTitle}</div>
-                  {item.scheduleName && (
-                    <div className="text-xs text-[#5f6b7e]">Lớp đã chọn: {item.scheduleName}</div>
+                  {item.deliveryMode !== 'SELF_PACED' && (
+                    <div className="text-xs text-[#5f6b7e]">
+                      {item.scheduleName ? `Lớp xếp: ${item.scheduleName}` : 'Ca học: Trung tâm sắp xếp'}
+                    </div>
                   )}
                 </div>
                 <span className="font-bold tabular-nums text-[#182033] dark:text-white">

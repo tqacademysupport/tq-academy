@@ -38,7 +38,7 @@ export default function CourseCard({ course, enrolled, pending }: { course: Cour
     <Link href={`/academy/${encodeURIComponent(course.id)}`} className="tqs-card">
       <CourseThumb course={course} />
       <div className="tqs-card-body">
-        <span className="tqs-pill">{enrolled ? 'Đã ghi danh' : pending ? 'Đang chờ duyệt' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+        <span className="tqs-pill">{enrolled ? 'Đã sở hữu' : pending ? 'Đang xử lý' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
         <span className="tqs-muted">Hình thức: {deliveryModeLabel(course.deliveryMode)}</span>
         <h3>{publicCourseTitle(course.title)}</h3>
         {course.instructor && <span className="tqs-muted">{course.instructor}</span>}

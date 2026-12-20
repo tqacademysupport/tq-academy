@@ -187,13 +187,13 @@ export default function MyCoursesPage() {
       {myPurchasedCourses.length === 0 ? (
         <div className="bg-surface p-12 rounded-xl border border-outline-variant/50 flex flex-col items-center justify-center text-center">
           <span className="material-symbols-outlined text-6xl text-outline mb-4">school</span>
-          <h2 className="text-xl font-bold text-on-surface mb-2">Bạn chưa ghi danh lớp học nào</h2>
+          <h2 className="text-xl font-bold text-on-surface mb-2">Bạn chưa có khóa học nào</h2>
           <p className="text-on-surface-variant mb-6 text-sm">
-            Khám phá chương trình đào tạo và đặt mua khóa học phù hợp. Khóa học hiện ở đây sau khi được duyệt.
+            Khám phá chương trình đào tạo và đăng ký khóa học phù hợp. Ca học sẽ do trung tâm sắp xếp sau khi đăng ký.
           </p>
           <Link
             href="/dashboard/courses"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-6 py-2.5 text-sm font-bold text-white no-underline"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-6 py-2.5 text-sm font-bold !text-white no-underline"
           >
             Khám phá Khóa học
           </Link>
@@ -293,14 +293,14 @@ export default function MyCoursesPage() {
                     <div className="flex sm:flex-col gap-2 w-full sm:w-auto shrink-0">
                       <Link
                         href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-primary hover:bg-[#065d95] text-white text-xs sm:text-sm font-bold transition-colors text-center no-underline"
+                        className="btn-primary flex-1 sm:w-32 px-4 py-2 rounded-xl !text-white text-xs sm:text-sm font-bold transition-colors text-center no-underline"
                       >
                         Vào học bài
                       </Link>
                       <button
                         type="button"
                         onClick={() => toggleExpand(course.id)}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold transition-colors text-center"
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-outline-variant bg-surface hover:border-primary hover:text-primary text-on-surface text-xs sm:text-sm font-semibold transition-colors text-center"
                       >
                         Chi tiết lớp
                       </button>

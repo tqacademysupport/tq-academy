@@ -309,8 +309,7 @@ export default function Chatbot() {
 
   if (
     pathname === '/' ||
-    pathname?.startsWith('/dashboard/admin') ||
-    pathname?.startsWith('/dashboard/technician')
+    pathname?.startsWith('/dashboard')
   ) {
     return null;
   }
@@ -351,7 +350,7 @@ export default function Chatbot() {
           onClick={() => { setIsOpen(!isOpen); setShowGreeting(false); }}
           aria-label="Hỗ trợ học vụ"
           title="Hỗ trợ học vụ TQ Academy"
-          className="bg-[#1A8742] hover:bg-[#157336] text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-all duration-200 shrink-0 pointer-events-auto border border-white/20"
+          className="bg-[#086fb5] hover:bg-[#065a94] !text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-all duration-200 shrink-0 pointer-events-auto border border-white/20"
         >
           <span className="material-symbols-outlined text-[24px]">
             {isOpen ? 'close' : 'chat'}
@@ -365,7 +364,7 @@ export default function Chatbot() {
           
           {/* Header */}
           <div className="bg-surface-variant/80 backdrop-blur-md p-4 flex items-center gap-3 sm:rounded-t-2xl border-b border-outline-variant/30 shadow-sm z-10">
-            <div className="w-9 h-9 rounded-xl shrink-0 bg-[#1A8742] text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl shrink-0 bg-[#086fb5] !text-white flex items-center justify-center">
               <span className="material-symbols-outlined text-[20px]">support_agent</span>
             </div>
             <div>

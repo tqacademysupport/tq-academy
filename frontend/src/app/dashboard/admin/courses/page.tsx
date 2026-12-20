@@ -274,32 +274,32 @@ export default function AdminCoursesPage() {
       </div>
 
       {/* KPI Cards */}
-      <dl className={`grid gap-3 sm:gap-4 ${role === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-        <div className="flex items-center gap-4 rounded-2xl border border-outline-variant bg-surface p-5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
-            <span className="material-symbols-outlined text-[22px]">play_lesson</span>
+      <dl className={`grid gap-3.5 ${role === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+        <div className="tq-kpi flex items-center gap-4 p-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
+            <span className="material-symbols-outlined text-[20px]">play_lesson</span>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium text-on-surface-variant">{role === 'ADMIN' ? 'Tổng khóa học' : 'Khóa học đang quản lý'}</dt>
+            <dt className="text-xs font-semibold text-on-surface-variant">{role === 'ADMIN' ? 'Tổng khóa học' : 'Khóa học đang quản lý'}</dt>
             <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{totalCourses ?? '—'}</dd>
           </div>
         </div>
-        <div className="flex items-center gap-4 rounded-2xl border border-outline-variant bg-surface p-5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
-            <span className="material-symbols-outlined text-[22px]">groups</span>
+        <div className="tq-kpi flex items-center gap-4 p-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf2ff] text-[#086fb5] dark:bg-[#086fb5]/20 dark:text-[#7dc1ff]">
+            <span className="material-symbols-outlined text-[20px]">groups</span>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs font-medium text-on-surface-variant">{role === 'ADMIN' ? 'Học viên ghi danh' : 'Số học viên quản lý'}</dt>
+            <dt className="text-xs font-semibold text-on-surface-variant">{role === 'ADMIN' ? 'Học viên ghi danh' : 'Số học viên quản lý'}</dt>
             <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalStudents) : '—'}</dd>
           </div>
         </div>
         {role === 'ADMIN' && (
-          <div className="flex items-center gap-4 rounded-2xl border border-outline-variant bg-surface p-5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#f07524]">
-              <span className="material-symbols-outlined text-[22px]">payments</span>
+          <div className="tq-kpi flex items-center gap-4 p-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff0e7] text-[#ec6a31] dark:bg-[#f07524]/15 dark:text-[#ff9c78]">
+              <span className="material-symbols-outlined text-[20px]">payments</span>
             </div>
             <div className="min-w-0">
-              <dt className="text-xs font-medium text-on-surface-variant">Doanh thu khóa học</dt>
+              <dt className="text-xs font-semibold text-on-surface-variant">Doanh thu khóa học</dt>
               <dd className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{enrollmentsLoaded ? formatShort(totalRevenue) : '—'}</dd>
             </div>
           </div>
@@ -307,7 +307,7 @@ export default function AdminCoursesPage() {
       </dl>
 
       {/* Table Section */}
-      <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
+      <div className="tq-card overflow-hidden">
         <div className="p-4 border-b border-outline-variant flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-md">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
@@ -351,8 +351,8 @@ export default function AdminCoursesPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-surface/60 border-b border-on-surface-variant/20">
-                <th className="p-4 w-12 text-center">
+              <tr className="bg-background/70 border-b border-outline-variant/80 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                <th className="px-4 py-3 w-12 text-center">
                   <input
                     type="checkbox"
                     className="w-4 h-4 rounded border-on-surface-variant/30 bg-surface text-primary focus:ring-primary/50"
@@ -361,14 +361,14 @@ export default function AdminCoursesPage() {
                     aria-label="Chọn tất cả khóa học trên trang này"
                   />
                 </th>
-                <th className="p-4 text-on-surface font-medium text-sm">Ảnh bìa</th>
-                <th className="p-4 text-on-surface font-medium text-sm min-w-[200px]">Tên khóa học</th>
-                <th className="p-4 text-on-surface font-medium text-sm">Loại</th>
-                <th className="p-4 text-on-surface font-medium text-sm">Người hướng dẫn</th>
-                <th className="p-4 text-on-surface font-medium text-sm">Giá gốc</th>
-                <th className="p-4 text-on-surface font-medium text-sm">Giá bán</th>
-                <th className="p-4 text-on-surface font-medium text-sm">Trạng thái</th>
-                <th className="p-4 text-on-surface font-medium text-sm text-center">Thao tác</th>
+                <th className="px-4 py-3">Ảnh bìa</th>
+                <th className="px-4 py-3 min-w-[200px]">Tên khóa học</th>
+                <th className="px-4 py-3">Loại</th>
+                <th className="px-4 py-3">Giảng viên</th>
+                <th className="px-4 py-3">Giá gốc</th>
+                <th className="px-4 py-3">Giá bán</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-4 py-3 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-on-surface-variant/10">
@@ -401,14 +401,14 @@ export default function AdminCoursesPage() {
                   </td>
                   <td className="p-4 text-on-surface font-medium">{course.title}</td>
                   <td className="p-4">
-                    <span className={`px-2 py-1 rounded-md text-xs font-medium ${course.type === 'combo' ? 'bg-tertiary/20 text-tertiary' : 'bg-primary/20 text-primary'}`}>
+                    <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${course.type === 'combo' ? 'bg-[#fff0e7] text-[#c9471a] dark:bg-[#f05a28]/15 dark:text-[#ff9c78]' : 'bg-primary-container text-on-primary-container'}`}>
                       {course.type === 'combo' ? 'Combo' : 'Khóa lẻ'}
                     </span>
                     <span className="block mt-1 text-xs text-on-surface-variant whitespace-nowrap">{deliveryModeLabel(course.deliveryMode)}</span>
                   </td>
-                  <td className="p-4 text-on-surface-variant">{course.instructor}</td>
-                  <td className="p-4 text-on-surface-variant line-through text-sm">{formatPrice(course.originalPrice)}</td>
-                  <td className="p-4 text-secondary font-medium">{formatPrice(course.salePrice)}</td>
+                  <td className="p-4 text-on-surface-variant text-sm">{course.instructor}</td>
+                  <td className="p-4 text-on-surface-variant line-through text-xs tabular-nums">{formatPrice(course.originalPrice)}</td>
+                  <td className="p-4 text-primary font-bold text-sm tabular-nums">{formatPrice(course.salePrice)}</td>
                   <td className="p-4">
                     <button
                       onClick={() => { if (role === 'ADMIN') handleToggleStatus(course.id) }}

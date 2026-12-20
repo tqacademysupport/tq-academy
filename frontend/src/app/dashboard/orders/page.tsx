@@ -96,18 +96,18 @@ export default function StudentOrdersPage() {
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="tq-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="academy-page-title text-on-surface">Đơn hàng &amp; Thanh toán</h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400 mt-0.5">
-            Theo dõi lịch sử đặt mua khóa học, liên kết thanh toán payOS và trạng thái cấp quyền.
+          <p className="text-[13px] text-on-surface-variant mt-0.5">
+            Theo dõi lịch sử đặt mua khóa học và thanh toán. Ca học chính thức do trung tâm sắp xếp.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/cart" className="rounded-xl border border-outline-variant dark:border-white/15 px-3.5 py-2 text-xs font-semibold text-on-surface dark:text-white">
+          <Link href="/cart" className="rounded-xl border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors">
             Mở giỏ hàng
           </Link>
-          <Link href={ROUTES.courses} className="rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white">
+          <Link href={ROUTES.courses} className="btn-primary rounded-xl px-3.5 py-2 text-xs font-semibold !text-white">
             Khám phá khóa học
           </Link>
         </div>
@@ -140,10 +140,13 @@ export default function StudentOrdersPage() {
                 <div className="space-y-1.5">
                   {order.items.map((item) => (
                     <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-                      <span className="font-medium text-on-surface dark:text-slate-200">
-                        {item.courseTitle}{item.scheduleName ? ` · Lớp ${item.scheduleName}` : ''}
+                      <span className="font-medium text-on-surface">
+                        {item.courseTitle}
+                        <span className="text-xs text-on-surface-variant">
+                          {item.scheduleName ? ` · Lớp xếp: ${item.scheduleName}` : ' · Ca học: Trung tâm sắp xếp'}
+                        </span>
                       </span>
-                      <span className="tabular-nums font-semibold text-on-surface-variant dark:text-slate-300">{formatVnd(item.unitPriceVnd)}</span>
+                      <span className="tabular-nums font-semibold text-on-surface-variant">{formatVnd(item.unitPriceVnd)}</span>
                     </div>
                   ))}
                 </div>
@@ -162,7 +165,7 @@ export default function StudentOrdersPage() {
                     {order.status === 'PENDING' && order.checkoutUrl && (
                       <a
                         href={order.checkoutUrl}
-                        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white"
+                        className="btn-primary rounded-lg px-3 py-1.5 text-xs font-bold !text-white"
                       >
                         Thanh toán payOS
                       </a>

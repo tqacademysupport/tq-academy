@@ -38,7 +38,7 @@ const BENEFITS: [SampleIconName, string, string][] = [
 
 const FAQS = [
   ['Tôi có thể học theo hình thức nào?', 'Lớp trực tuyến theo ca cố định, kèm video ghi hình và tài liệu. Hình thức cụ thể được ghi trên trang chi tiết từng khóa.'],
-  ['Đăng ký khóa học thế nào?', 'Bạn đăng nhập tài khoản học viên, mở khóa học và bấm Đặt mua khóa học. Quản trị viên duyệt đơn rồi cấp quyền học.'],
+  ['Đăng ký khóa học thế nào?', 'Bạn đăng nhập tài khoản học viên, chọn khóa học và hoàn tất thanh toán. Hệ thống mở quyền học và trung tâm sẽ sắp xếp ca học phù hợp cho bạn.'],
   ['Tôi xem lịch học ở đâu?', 'Sau khi đăng nhập, mở mục Học tập để xem lịch học, video buổi học và tài liệu của lớp.'],
 ]
 
@@ -117,7 +117,7 @@ export default function StoreHome() {
                         <div className="course-placeholder" aria-hidden="true">TQ Academy</div>
                       )}
                       <div className="card-body">
-                        <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : pendingCourseIds.has(course.id) ? 'Đang chờ duyệt' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
+                        <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã sở hữu' : pendingCourseIds.has(course.id) ? 'Đang xử lý' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
                         <span className="instructor">Hình thức: {deliveryModeLabel(course.deliveryMode)}</span>
                         <h3>{publicCourseTitle(course.title)}</h3>
                         <span className="instructor">{course.instructor || 'TQ Academy'}</span>
@@ -143,7 +143,7 @@ export default function StoreHome() {
 
           {upcoming.length > 0 && (
             <section className="section">
-              <div className="section-head"><div><h2>Lớp đang có lịch</h2><p>Lựa chọn lịch học phù hợp với thời gian của bạn.</p></div></div>
+              <div className="section-head"><div><h2>Lịch khai giảng tham khảo</h2><p>Các khung giờ dự kiến — ca học chính thức sẽ do trung tâm sắp xếp sau khi đăng ký.</p></div></div>
               <div className="tq-classes">
                 {upcoming.map(({ course, schedule }) => {
                   const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''

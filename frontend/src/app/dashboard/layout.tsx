@@ -42,8 +42,8 @@ export default function DashboardLayout({
           menuOpen={isMobileSidebarOpen}
           onMenuClick={() => setIsMobileSidebarOpen(true)}
         />
-        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
-          <div className="academy-dashboard-content mx-auto flex w-full max-w-[1180px] flex-col gap-6 pb-16">
+        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 lg:px-8">
+          <div className="academy-dashboard-content mx-auto flex w-full max-w-[1280px] flex-col gap-6 pb-14">
             {children}
           </div>
         </main>

@@ -11,7 +11,7 @@ import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import { canSelfEnroll, ROUTES } from '@/lib/constants'
 import { deliveryModeLabel } from '@/lib/courseDelivery'
-import { openSchedules, useMyCourseOrders } from '@/lib/courseOrders'
+import { useMyCourseOrders } from '@/lib/courseOrders'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 export default function CartPage() {
@@ -21,7 +21,6 @@ export default function CartPage() {
   const { user, isLoading: isRoleLoading } = useRole()
   const cart = useCart()
   const myOrders = useMyCourseOrders(user)
-  const [selectedSchedules, setSelectedSchedules] = useState<Record<string, string>>({})
   const [voucherCode, setVoucherCode] = useState('')
   const [voucherDiscount, setVoucherDiscount] = useState(0)
   const [voucherMessage, setVoucherMessage] = useState('')
@@ -37,7 +36,7 @@ export default function CartPage() {
       .catch(() => {})
   }, [])
 
-  // Đồng bộ giỏ hàng với máy chủ khi học viên đã đăng nhập
+  // Đồng bộ giỏ hàng với máy chủ khi học viên đã đăng nhập (không lưu chọn ca học)
   useEffect(() => {
     if (!user || !canSelfEnroll(user.role) || !cart.ready) return
     const token = localStorage.getItem('tq_token')
@@ -46,22 +45,25 @@ export default function CartPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!Array.isArray(data?.items)) return
-        const nextSchedules: Record<string, string> = {}
         for (const row of data.items) {
           if (row.courseId && !cart.ids.includes(row.courseId)) cart.add(row.courseId)
-          if (row.courseId && row.scheduleId) nextSchedules[row.courseId] = row.scheduleId
-        }
-        if (Object.keys(nextSchedules).length) {
-          setSelectedSchedules((prev) => ({ ...nextSchedules, ...prev }))
         }
       })
       .catch(() => {})
   }, [user, cart.ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loading = !cart.ready || (!courses.length && (coursesLoading || !isLoaded))
-  const items = cart.ids.map((id) => ({ id, course: courses.find((c) => c.id === id && c.status === 'active') }))
-  const orderable = items.filter(({ id, course }) => course && !purchasedCourseIds.has(id) && !myOrders.pendingCourseIds.has(id))
-  const subtotal = orderable.reduce((sum, item) => sum + (Number(item.course?.salePrice ?? item.course?.originalPrice) || 0), 0)
+  const items = cart.ids.map((id) => ({
+    id,
+    course: courses.find((c) => c.id === id && c.status === 'active'),
+  }))
+  const orderable = items.filter(
+    ({ id, course }) => course && !purchasedCourseIds.has(id) && !myOrders.pendingCourseIds.has(id)
+  )
+  const subtotal = orderable.reduce(
+    (sum, item) => sum + (Number(item.course?.salePrice ?? item.course?.originalPrice) || 0),
+    0
+  )
   const finalTotal = Math.max(0, subtotal - voucherDiscount)
 
   const handleRemove = (courseId: string) => {
@@ -72,20 +74,6 @@ export default function CartPage() {
         void fetch(`/api/cart/items/${encodeURIComponent(courseId)}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
-        }).catch(() => {})
-      }
-    }
-  }
-
-  const handleSelectSchedule = (courseId: string, scheduleId: string) => {
-    setSelectedSchedules((prev) => ({ ...prev, [courseId]: scheduleId }))
-    if (user && canSelfEnroll(user.role)) {
-      const token = localStorage.getItem('tq_token')
-      if (token) {
-        void fetch('/api/cart/items', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ courseId, scheduleId: scheduleId || null }),
         }).catch(() => {})
       }
     }
@@ -144,9 +132,10 @@ export default function CartPage() {
           'Idempotency-Key': idempotencyKey,
         },
         body: JSON.stringify({
+          // Ca học do trung tâm sắp xếp — không gửi lựa chọn ca từ học viên
           items: orderable.map(({ id }) => ({
             courseId: id,
-            scheduleId: selectedSchedules[id] || null,
+            scheduleId: null,
           })),
           voucherCode: voucherCode.trim() ? voucherCode.trim().toUpperCase() : undefined,
         }),
@@ -177,7 +166,9 @@ export default function CartPage() {
         <div className="tqs-section-head">
           <div>
             <h1>Giỏ hàng</h1>
-            <p>Chọn lớp phù hợp (nếu có), áp dụng mã ưu đãi và thanh toán an toàn.</p>
+            <p>
+              Kiểm tra khóa học, áp dụng mã ưu đãi và thanh toán. Ca học sẽ do trung tâm sắp xếp sau khi đăng ký.
+            </p>
           </div>
           <Link href="/academy">Chọn thêm khóa ↗</Link>
         </div>
@@ -189,75 +180,85 @@ export default function CartPage() {
         )}
 
         {loading ? (
-          <div className="tqs-empty" role="status">Đang tải giỏ hàng…</div>
+          <div className="tqs-empty" role="status">
+            Đang tải giỏ hàng…
+          </div>
         ) : coursesError && !courses.length ? (
           <div className="tqs-empty" role="alert">
             Không tải được thông tin khóa học. Giỏ hàng của bạn vẫn được giữ.
             <div className="tqs-actions">
-              <button type="button" className="tqs-btn secondary" onClick={() => refreshCourses(true)}>Thử lại</button>
+              <button
+                type="button"
+                className="tqs-btn secondary"
+                onClick={() => refreshCourses(true)}
+              >
+                Thử lại
+              </button>
             </div>
           </div>
         ) : !items.length ? (
           <div className="tqs-empty">
             Giỏ hàng đang trống.
             <div className="tqs-actions">
-              <Link href="/academy" className="tqs-btn green">Khám phá khóa học</Link>
-              {user && <Link href={ROUTES.orders} className="tqs-btn secondary">Xem đơn hàng của tôi</Link>}
+              <Link href="/academy" className="tqs-btn green">
+                Khám phá khóa học
+              </Link>
+              {user && (
+                <Link href={ROUTES.orders} className="tqs-btn secondary">
+                  Xem đơn hàng của tôi
+                </Link>
+              )}
             </div>
           </div>
         ) : (
           <div className="tqs-cart">
             <ul className="tqs-rows">
-              {items.map(({ id, course }) => {
-                const classes = course ? openSchedules(course) : []
-                return (
-                  <li key={id} className="tqs-row">
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      {course ? (
-                        <>
-                          <h3><Link href={`/academy/${encodeURIComponent(id)}`}>{publicCourseTitle(course.title)}</Link></h3>
-                          <p>
-                            <span className="tqs-price">{formatVnd(Number(course.salePrice ?? course.originalPrice) || 0)}</span>
-                            <span className="tqs-muted" style={{ marginLeft: 8 }}>· {deliveryModeLabel(course.deliveryMode)}</span>
+              {items.map(({ id, course }) => (
+                <li key={id} className="tqs-row">
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {course ? (
+                      <>
+                        <h3>
+                          <Link href={`/academy/${encodeURIComponent(id)}`}>
+                            {publicCourseTitle(course.title)}
+                          </Link>
+                        </h3>
+                        <p>
+                          <span className="tqs-price">
+                            {formatVnd(Number(course.salePrice ?? course.originalPrice) || 0)}
+                          </span>
+                          <span className="tqs-muted" style={{ marginLeft: 8 }}>
+                            · {deliveryModeLabel(course.deliveryMode)}
+                          </span>
+                        </p>
+                        {purchasedCourseIds.has(id) ? (
+                          <Link href="/dashboard/my-courses" className="tqs-link">
+                            Đã có khóa học · Vào học ↗
+                          </Link>
+                        ) : myOrders.pendingCourseIds.has(id) ? (
+                          <Link href={ROUTES.orders} className="tqs-link">
+                            Đang xử lý · Xem đơn ↗
+                          </Link>
+                        ) : course.deliveryMode !== 'SELF_PACED' ? (
+                          <p className="tqs-muted" style={{ fontSize: 12, marginTop: 6 }}>
+                            Ca học và lịch lớp sẽ do trung tâm sắp xếp sau khi hoàn tất đăng ký.
                           </p>
-                          {purchasedCourseIds.has(id) ? (
-                            <Link href="/dashboard/my-courses" className="tqs-link">Đã ghi danh · Vào lớp ↗</Link>
-                          ) : myOrders.pendingCourseIds.has(id) ? (
-                            <Link href={ROUTES.orders} className="tqs-link">Đang chờ duyệt · Xem đơn ↗</Link>
-                          ) : classes.length > 0 ? (
-                            <div style={{ marginTop: 8 }}>
-                              <select
-                                aria-label={`Chọn lớp cho ${publicCourseTitle(course.title)}`}
-                                value={selectedSchedules[id] || ''}
-                                onChange={(e) => handleSelectSchedule(id, e.target.value)}
-                                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs"
-                                style={{ maxWidth: '100%' }}
-                              >
-                                <option value="">Xếp lớp sau khi duyệt/thanh toán</option>
-                                {classes.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name} ({s.days} · {s.time})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          ) : null}
-                        </>
-                      ) : (
-                        <h3>Khóa học không còn mở</h3>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className="tqs-btn secondary small"
-                      aria-label={`Xóa ${course ? publicCourseTitle(course.title) : 'khóa không còn mở'} khỏi giỏ`}
-                      onClick={() => handleRemove(id)}
-                    >
-                      Xóa
-                    </button>
-                  </li>
-                )
-              })}
+                        ) : null}
+                      </>
+                    ) : (
+                      <h3>Khóa học không còn mở</h3>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="tqs-btn secondary small"
+                    aria-label={`Xóa ${course ? publicCourseTitle(course.title) : 'khóa không còn mở'} khỏi giỏ`}
+                    onClick={() => handleRemove(id)}
+                  >
+                    Xóa
+                  </button>
+                </li>
+              ))}
             </ul>
 
             <aside className="tqs-buy">
@@ -278,34 +279,56 @@ export default function CartPage() {
                     placeholder="Mã giảm giá (nếu có)"
                     className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs"
                   />
-                  <button type="button" className="tqs-btn secondary small" onClick={() => void handleApplyVoucher()}>
+                  <button
+                    type="button"
+                    className="tqs-btn secondary small"
+                    onClick={() => void handleApplyVoucher()}
+                  >
                     Áp dụng
                   </button>
                 </div>
               )}
-              {voucherMessage && <p className="tqs-muted" style={{ fontSize: 12 }}>{voucherMessage}</p>}
+              {voucherMessage && (
+                <p className="tqs-muted" style={{ fontSize: 12 }}>
+                  {voucherMessage}
+                </p>
+              )}
 
               <p className="tqs-muted">
                 {payosEnabled
-                  ? 'Thanh toán qua payOS (QR/Chuyển khoản) sẽ tự động cấp quyền học ngay sau khi xác nhận.'
-                  : 'Hệ thống đang mở đặt mua duyệt tay: đơn hàng sẽ được tạo ngay để quản trị viên xác nhận và cấp quyền học.'}
+                  ? 'Thanh toán qua payOS (QR/Chuyển khoản) sẽ tự động kích hoạt khóa học ngay. Ca học chính thức do trung tâm sắp xếp.'
+                  : 'Đơn hàng sẽ được ghi nhận ngay. Sau khi xác nhận thanh toán, trung tâm sẽ mở khóa học và sắp xếp ca học cho bạn.'}
               </p>
 
               {!user && !isRoleLoading ? (
-                <Link href="/login?redirect=/cart" className="tqs-btn">Đăng nhập để thanh toán</Link>
+                <Link href="/login?redirect=/cart" className="tqs-btn">
+                  Đăng nhập để thanh toán
+                </Link>
               ) : canOrder ? (
                 <button
                   type="button"
                   className="tqs-btn"
-                  disabled={submitting || isRoleLoading || myOrders.loading || !isLoaded || !orderable.length}
+                  disabled={
+                    submitting ||
+                    isRoleLoading ||
+                    myOrders.loading ||
+                    !isLoaded ||
+                    !orderable.length
+                  }
                   onClick={() => void handleCheckout()}
                 >
-                  {submitting ? 'Đang tạo đơn…' : payosEnabled ? 'Thanh toán qua payOS' : 'Tạo đơn đặt mua'}
+                  {submitting
+                    ? 'Đang tạo đơn…'
+                    : payosEnabled
+                    ? 'Thanh toán qua payOS'
+                    : 'Đặt mua khóa học'}
                 </button>
               ) : (
                 <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>
               )}
-              <Link href={ROUTES.orders} className="tqs-btn secondary">Xem đơn hàng của tôi</Link>
+              <Link href={ROUTES.orders} className="tqs-btn secondary">
+                Xem đơn hàng của tôi
+              </Link>
             </aside>
           </div>
         )}
