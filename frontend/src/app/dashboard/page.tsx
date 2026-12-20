@@ -27,7 +27,7 @@ export default function DashboardPage() {
 
         const [notifsData, adminStatsData] = await Promise.all([
           fetchNotifications({ token }),
-          role === 'ADMIN' ? fetchAdminStats(token) : Promise.resolve(null),
+          role === 'ADMIN' ? fetchAdminStats(token, { force: true }) : Promise.resolve(null),
         ])
 
         if (Array.isArray(notifsData)) {
@@ -346,6 +346,41 @@ export default function DashboardPage() {
       </div>
 
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
+
+      {roleMeta.key === 'ADMIN' && (
+        <section aria-label="Việc cần xử lý" className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg font-semibold text-on-surface">Việc cần xử lý</h2>
+            <p className="mb-0 text-sm text-on-surface-variant">
+              Doanh thu đã thu:{' '}
+              <strong className="tabular-nums text-on-surface">
+                {typeof adminStats?.revenueVnd === 'number'
+                  ? new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(adminStats.revenueVnd)
+                  : '—'}
+              </strong>
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { label: 'Chờ xếp lớp', value: adminStats?.waitingClassCount, href: `${ROUTES.admin_schedules}?tab=unassigned` },
+              { label: 'Phản hồi lịch chưa xử lý', value: adminStats?.openScheduleConflictsCount, href: `${ROUTES.admin_schedules}?tab=conflicts` },
+              { label: 'Buổi sắp diễn ra thiếu link', value: adminStats?.upcomingMissingLinkCount, href: `${ROUTES.admin_schedules}?tab=timetable` },
+              { label: 'Giao dịch cần đối soát', value: adminStats?.needsReviewOrdersCount, href: `${ROUTES.admin_operations}?status=NEEDS_REVIEW` },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className="min-w-0 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 transition-colors hover:border-[#3385F0]"
+              >
+                <span className="block text-xs sm:text-[13px] font-bold text-[#4D595E] dark:text-slate-300">{item.label}</span>
+                <span className="mt-2 block text-2xl font-bold tabular-nums text-[#1B2124] dark:text-white">
+                  {typeof item.value === 'number' ? item.value.toLocaleString('vi-VN') : '—'}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* AURORA 4-COLUMN BORDERED KPI GRID — Calibrated Dense Metrics */}
       <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] divide-y sm:divide-y-0 sm:divide-x divide-[#DBE6EB] dark:divide-white/10">

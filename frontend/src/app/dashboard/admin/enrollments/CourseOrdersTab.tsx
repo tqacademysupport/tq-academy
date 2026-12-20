@@ -140,7 +140,7 @@ export default function CourseOrdersTab({ onApproved }: { onApproved: () => void
                     <p className="text-sm font-bold text-on-surface break-words">{order.user?.name || 'Học viên'} · <span className="font-normal">{order.user?.email}</span></p>
                     <p className="text-sm text-on-surface">{order.courseTitle}</p>
                     <p>
-                      {deliveryModeLabel(order.course?.deliveryMode ?? order.deliveryMode)} · Lớp dự kiến: {order.scheduleName || 'Chưa chọn'} · Giá:{' '}
+                      {deliveryModeLabel(order.course?.deliveryMode ?? order.deliveryMode)} {order.scheduleName ? ` · Lớp dự kiến: ${order.scheduleName}` : ''} · Giá:{' '}
                       <strong className="text-on-surface">{formatVnd(order.totalNum)}</strong>
                     </p>
                     {order.note && <p className="break-words">Ghi chú: {order.note}</p>}

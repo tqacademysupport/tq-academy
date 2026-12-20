@@ -274,6 +274,8 @@ export default function AcademyPage() {
             : loadFailed ? failure('Không tải được lịch học trực tuyến.')
             : allSchedules.length === 0 ? status('Chưa có lịch học trực tuyến.')
             : (
+              <>
+              <p className="tqs-muted">Lịch tham khảo. Trung tâm sẽ xếp lớp và gửi lịch chính thức sau khi bạn đặt mua khóa học.</p>
               <ul className="tqs-rows">
                 {allSchedules.map((item) => (
                   <li key={item.id} className="tqs-row">
@@ -297,6 +299,7 @@ export default function AcademyPage() {
                   </li>
                 ))}
               </ul>
+              </>
             )
         )}
 

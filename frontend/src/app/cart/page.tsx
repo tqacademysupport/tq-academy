@@ -12,7 +12,7 @@ import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import { canSelfEnroll, ROUTES } from '@/lib/constants'
 import { deliveryModeLabel } from '@/lib/courseDelivery'
-import { openSchedules, useMyCourseOrders } from '@/lib/courseOrders'
+import { PLACEMENT_MESSAGE, SELF_PACED_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 
 export default function CartPage() {
@@ -22,7 +22,6 @@ export default function CartPage() {
   const { user, isLoading: isRoleLoading } = useRole()
   const cart = useCart()
   const myOrders = useMyCourseOrders(user)
-  const [selectedSchedules, setSelectedSchedules] = useState<Record<string, string>>({})
   const [voucherCode, setVoucherCode] = useState('')
   const [voucherDiscount, setVoucherDiscount] = useState(0)
   const [voucherMessage, setVoucherMessage] = useState('')
@@ -47,13 +46,8 @@ export default function CartPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!Array.isArray(data?.items)) return
-        const nextSchedules: Record<string, string> = {}
         for (const row of data.items) {
           if (row.courseId && !cart.ids.includes(row.courseId)) cart.add(row.courseId)
-          if (row.courseId && row.scheduleId) nextSchedules[row.courseId] = row.scheduleId
-        }
-        if (Object.keys(nextSchedules).length) {
-          setSelectedSchedules((prev) => ({ ...nextSchedules, ...prev }))
         }
       })
       .catch(() => {})
@@ -73,20 +67,6 @@ export default function CartPage() {
         void fetch(`/api/cart/items/${encodeURIComponent(courseId)}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
-        }).catch(() => {})
-      }
-    }
-  }
-
-  const handleSelectSchedule = (courseId: string, scheduleId: string) => {
-    setSelectedSchedules((prev) => ({ ...prev, [courseId]: scheduleId }))
-    if (user && canSelfEnroll(user.role)) {
-      const token = localStorage.getItem('tq_token')
-      if (token) {
-        void fetch('/api/cart/items', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ courseId, scheduleId: scheduleId || null }),
         }).catch(() => {})
       }
     }
@@ -145,10 +125,7 @@ export default function CartPage() {
           'Idempotency-Key': idempotencyKey,
         },
         body: JSON.stringify({
-          items: orderable.map(({ id }) => ({
-            courseId: id,
-            scheduleId: selectedSchedules[id] || null,
-          })),
+          items: orderable.map(({ id }) => ({ courseId: id })),
           voucherCode: voucherCode.trim() ? voucherCode.trim().toUpperCase() : undefined,
         }),
       })
@@ -178,7 +155,7 @@ export default function CartPage() {
         <div className="tqs-section-head">
           <div>
             <h1>Giỏ hàng</h1>
-            <p>Chọn lớp phù hợp (nếu có), áp dụng mã ưu đãi và thanh toán an toàn.</p>
+            <p>Áp dụng mã ưu đãi và thanh toán an toàn. Trung tâm sẽ xếp lớp sau khi bạn đặt mua.</p>
           </div>
           <Link href="/academy">Chọn thêm khóa ↗</Link>
         </div>
@@ -210,7 +187,6 @@ export default function CartPage() {
           <div className="tqs-cart">
             <ul className="tqs-rows">
               {items.map(({ id, course }) => {
-                const classes = course ? openSchedules(course) : []
                 return (
                   <li key={id} className="tqs-row">
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -225,23 +201,6 @@ export default function CartPage() {
                             <SurfaceLink surface="lms" href="/dashboard/my-courses" className="tqs-link">Đã ghi danh · Vào lớp ↗</SurfaceLink>
                           ) : myOrders.pendingCourseIds.has(id) ? (
                             <SurfaceLink surface="lms" href={ROUTES.orders} className="tqs-link">Đang chờ duyệt · Xem đơn ↗</SurfaceLink>
-                          ) : classes.length > 0 ? (
-                            <div style={{ marginTop: 8 }}>
-                              <select
-                                aria-label={`Chọn lớp cho ${publicCourseTitle(course.title)}`}
-                                value={selectedSchedules[id] || ''}
-                                onChange={(e) => handleSelectSchedule(id, e.target.value)}
-                                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs"
-                                style={{ maxWidth: '100%' }}
-                              >
-                                <option value="">Xếp lớp sau khi duyệt/thanh toán</option>
-                                {classes.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name} ({s.days} · {s.time})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
                           ) : null}
                         </>
                       ) : (
@@ -262,13 +221,14 @@ export default function CartPage() {
             </ul>
 
             <aside className="tqs-buy">
-              <p className="tqs-muted">Tạm tính (giá máy chủ)</p>
-              <span className="tqs-price">{formatVnd(finalTotal)}</span>
-              {voucherDiscount > 0 && (
-                <p className="tqs-success" style={{ fontSize: 13 }}>
-                  Đã giảm {formatVnd(voucherDiscount)} từ tạm tính {formatVnd(subtotal)}
-                </p>
-              )}
+              <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '4px 12px', alignItems: 'baseline', margin: 0 }}>
+                <dt className="tqs-muted">Tạm tính</dt>
+                <dd style={{ margin: 0, textAlign: 'right' }}>{formatVnd(subtotal)}</dd>
+                <dt className="tqs-muted">Mức giảm</dt>
+                <dd style={{ margin: 0, textAlign: 'right' }}>{voucherDiscount > 0 ? `-${formatVnd(voucherDiscount)}` : '0đ'}</dd>
+                <dt style={{ fontWeight: 700 }}>Tổng tiền</dt>
+                <dd style={{ margin: 0, textAlign: 'right' }}><span className="tqs-price">{formatVnd(finalTotal)}</span></dd>
+              </dl>
 
               {user && canOrder && orderable.length > 0 && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 8, marginBottom: 8 }}>
@@ -291,6 +251,12 @@ export default function CartPage() {
                   ? 'Thanh toán qua payOS (QR/Chuyển khoản) sẽ tự động cấp quyền học ngay sau khi xác nhận.'
                   : 'Hệ thống đang mở đặt mua duyệt tay: đơn hàng sẽ được tạo ngay để quản trị viên xác nhận và cấp quyền học.'}
               </p>
+
+              {orderable.length > 0 && (
+                <p className="tqs-muted">
+                  {orderable.every(({ course }) => course?.deliveryMode === 'SELF_PACED') ? SELF_PACED_MESSAGE : PLACEMENT_MESSAGE}
+                </p>
+              )}
 
               {!user && !isRoleLoading ? (
                 <Link href="/login?redirect=/cart" className="tqs-btn">Đăng nhập để thanh toán</Link>

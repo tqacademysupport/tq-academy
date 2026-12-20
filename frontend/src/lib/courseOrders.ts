@@ -21,6 +21,11 @@ export interface CourseOrder {
   createdAt: string
 }
 
+// Học viên chỉ mua khóa; trung tâm xếp lớp và gửi lịch chính thức sau.
+export const PLACEMENT_MESSAGE =
+  'Sau khi xác nhận thanh toán, TQ Academy sẽ xếp lớp và gửi lịch chính thức qua email và mục Lịch học. Nếu lịch chưa phù hợp, bạn có thể báo cho học vụ ngay tại đó.'
+export const SELF_PACED_MESSAGE = 'Khóa tự học: quyền học được mở sau khi xác nhận thanh toán, không cần xếp lớp.'
+
 export const ORDER_SENT_MESSAGE = 'Đã gửi đơn đặt mua. Vui lòng chờ quản trị viên duyệt cấp quyền.'
 export const MY_ORDERS_HREF = '/dashboard/my-courses#don-dat-mua'
 
@@ -57,11 +62,10 @@ export type CreateOrderResult =
   | { ok: true; order: CourseOrder }
   | { ok: false; code?: 'ORDER_PENDING' | 'ALREADY_ENROLLED' | 'CLASS_FULL'; order?: CourseOrder; error: string }
 
-export async function createCourseOrder(input: { courseId: string; scheduleId?: string; note?: string }): Promise<CreateOrderResult> {
+export async function createCourseOrder(input: { courseId: string; note?: string }): Promise<CreateOrderResult> {
   try {
     const { res, data } = await orderRequest('/api/course-orders', {
       courseId: input.courseId,
-      scheduleId: input.scheduleId || undefined,
       note: input.note?.trim() || undefined,
     })
     if (res.ok && data?.order) {
@@ -70,7 +74,7 @@ export async function createCourseOrder(input: { courseId: string; scheduleId?: 
     }
     if (data?.code === 'CLASS_FULL') {
       invalidateClientCache('/api/courses')
-      return { ok: false, code: 'CLASS_FULL', error: 'Lớp học đã đủ sĩ số. Vui lòng chọn lớp khác.' }
+      return { ok: false, code: 'CLASS_FULL', error: 'Lớp học đã đủ sĩ số. Vui lòng liên hệ học vụ để được hỗ trợ.' }
     }
     const fallback = res.status === 401
       ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'

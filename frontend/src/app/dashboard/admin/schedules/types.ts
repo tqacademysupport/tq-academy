@@ -1,7 +1,7 @@
 export type ShiftType = 'SANG' | 'CHIEU' | 'TOI' | 'CUOI_TUAN'
 export type ScheduleStatus = 'OPEN' | 'FULL' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 export type GroupViewMode = 'shift' | 'semester' | 'table'
-export type AdminMainTab = 'classes' | 'timetable' | 'unassigned'
+export type AdminMainTab = 'classes' | 'timetable' | 'unassigned' | 'conflicts'
 export type OverrideType = 'RESCHEDULED' | 'MAKEUP' | 'CANCELLED'
 
 export interface CourseBrief {
@@ -145,12 +145,59 @@ export interface UnassignedStudentItem {
   instructor: string
   enrolledAt: string
   openSchedules: OpenScheduleOption[]
+  deliveryMode?: string
+  waitingDays?: number
 }
 
 export interface UnassignedStudentsResponse {
   students: UnassignedStudentItem[]
   total: number
   openSchedulesByCourse: Record<string, OpenScheduleOption[]>
+}
+
+export type ScheduleConflictStatus = 'OPEN' | 'RESOLVED_KEEP' | 'RESOLVED_TRANSFERRED'
+
+export interface ConflictTargetSchedule {
+  id: string
+  code: string | null
+  name: string
+  days: string
+  time: string
+  maxStudents: number
+  enrolledCount: number
+  availableSlots: number
+  isPublished: boolean
+  instructorName?: string | null
+}
+
+export interface AdminScheduleConflict {
+  id: string
+  enrollmentId: string
+  userId: string
+  studentName: string
+  studentEmail: string
+  studentPhone: string | null
+  studentCode: string | null
+  courseId: string
+  courseTitle: string
+  currentSchedule: { id: string; code: string | null; name: string; days: string; time: string; isPublished: boolean } | null
+  reason: string
+  followUpNote: string
+  status: ScheduleConflictStatus
+  staffNote: string
+  targetSchedule: { id: string; code: string | null; name: string; days: string; time: string } | null
+  effectiveDate: string | null
+  resolvedById: string | null
+  resolvedAt: string | null
+  createdAt: string
+  updatedAt: string
+  openTargetSchedules: ConflictTargetSchedule[]
+}
+
+export interface AdminScheduleConflictsResponse {
+  items: AdminScheduleConflict[]
+  openCount: number
+  summary: { open: number; resolvedKeep: number; resolvedTransferred: number }
 }
 
 export interface PublishEmailSummary {

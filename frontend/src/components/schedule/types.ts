@@ -514,6 +514,38 @@ export interface StudentTimetableResponse {
   nextSession?: TimetableSession | null
   unassignedCourses: UnassignedCourseNotice[]
   unpublishedCourses: UnpublishedCourseNotice[]
+  placements?: StudentPlacement[]
+}
+
+export interface StudentConflictSummary {
+  id: string
+  status: string
+  reason: string
+  followUpNote: string
+  staffNote: string
+  effectiveDate?: string | null
+  resolvedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StudentPlacement {
+  enrollmentId: string
+  courseId: string
+  courseTitle: string
+  deliveryMode: string
+  placementState: 'WAITING_CLASS' | 'WAITING_PUBLISH' | 'PUBLISHED' | 'SELF_PACED'
+  currentSchedule: {
+    id: string
+    code: string | null
+    name: string
+    days: string
+    time: string
+    room: string | null
+    instructorName: string | null
+  } | null
+  openConflictRequest: StudentConflictSummary | null
+  latestConflictRequest: StudentConflictSummary | null
 }
 
 // ==================== V2 ACADEMIC CONTRACT TYPES ====================

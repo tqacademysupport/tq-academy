@@ -16,6 +16,7 @@ import { teachableCourses } from '@/lib/teachableCourses'
 import PublishScheduleModal from './PublishScheduleModal'
 import WeeklyTimetableTab from './WeeklyTimetableTab'
 import UnassignedStudentsTab from './UnassignedStudentsTab'
+import ScheduleConflictsTab from './ScheduleConflictsTab'
 import type {
   AdminMainTab,
   AdminScheduleItem,
@@ -85,12 +86,19 @@ function AdminSchedulesContent() {
   const canManage = role === 'ADMIN' || role === 'INSTRUCTOR'
   const isAdmin = role === 'ADMIN'
 
-  // Main 3-tab state
+  // Main tab state
   const [activeTab, setActiveTab] = useState<AdminMainTab>(() =>
-    initialTabFromUrl === 'timetable' || initialTabFromUrl === 'unassigned'
+    initialTabFromUrl === 'timetable' || initialTabFromUrl === 'unassigned' || initialTabFromUrl === 'conflicts'
       ? initialTabFromUrl
       : 'classes'
   )
+  const [openConflictCount, setOpenConflictCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    const tab = searchParams.get('tab')
+    if (tab === 'classes' || tab === 'timetable' || tab === 'unassigned' || tab === 'conflicts') setActiveTab(tab)
+  }, [searchParams])
+
 
   // Top 3 filters (shared across tabs)
   const [semesterFilter, setSemesterFilter] = useState<string>('ALL')
@@ -117,6 +125,17 @@ function AdminSchedulesContent() {
   const [publishBanner, setPublishBanner] = useState<string | null>(null)
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null)
   const [childRefreshKey, setChildRefreshKey] = useState(0)
+
+  // Huy hiệu số yêu cầu đang mở trên tab Phản hồi lịch.
+  useEffect(() => {
+    if (!isAdmin) return
+    const token = localStorage.getItem('tq_token')
+    if (!token) return
+    fetch('/api/admin/schedule-conflicts?status=OPEN', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setOpenConflictCount(typeof data?.openCount === 'number' ? data.openCount : null))
+      .catch(() => setOpenConflictCount(null))
+  }, [isAdmin, childRefreshKey])
 
   // Publish modal state
   const [publishModalOpen, setPublishModalOpen] = useState(false)
@@ -1442,6 +1461,32 @@ function AdminSchedulesContent() {
             {summary.unassignedStudentsCount}
           </span>
         </button>
+
+        {isAdmin && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'conflicts'}
+            onClick={() => setActiveTab('conflicts')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'conflicts'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[19px]">feedback</span>
+            <span>Phản hồi lịch</span>
+            {openConflictCount !== null && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+                  openConflictCount > 0 ? 'bg-amber-500 text-white' : 'bg-surface-container text-on-surface-variant'
+                }`}
+              >
+                {openConflictCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* TAB 1: LỚP HỌC PHẦN */}
@@ -1926,6 +1971,15 @@ function AdminSchedulesContent() {
           refreshKey={childRefreshKey}
           onAssigned={triggerFullRefresh}
           onCreateClassForCourse={(courseId) => openCreateModal(courseId)}
+        />
+      )}
+
+      {activeTab === 'conflicts' && isAdmin && (
+        <ScheduleConflictsTab
+          courseFilter={courseFilter}
+          refreshKey={childRefreshKey}
+          onOpenCount={setOpenConflictCount}
+          onResolved={triggerFullRefresh}
         />
       )}
 

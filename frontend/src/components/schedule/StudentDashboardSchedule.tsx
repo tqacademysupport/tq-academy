@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
+import PlacementCards from './PlacementCards'
 import {
   addDaysIso,
   apiFetch,
@@ -15,7 +16,9 @@ import {
   getWeekdayViFromIso,
   parseIsoDateUtc,
   parseTimeRange,
+  invalidateAllScheduleCaches,
   type AssignmentDeadlineItem,
+  type StudentPlacement,
   type StudentTimetableCourse,
   type StudentTimetableResponse,
   type TimetableSession,
@@ -328,6 +331,7 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
   const [courses, setCourses] = useState<StudentTimetableCourse[]>([])
   const [request, setRequest] = useState<RequestState | null>(null)
   const [retry, setRetry] = useState(0)
+  const [placements, setPlacements] = useState<StudentPlacement[] | null>(null)
   const [detail, setDetail] = useState<TimetableSession | null>(null)
   const heading = useId()
 
@@ -385,7 +389,14 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
         ]) {
           options.set(course.courseId, course)
         }
+        // Khóa chưa có lớp hoặc tự học vẫn phải chọn được trong bộ lọc.
+        for (const item of week.placements ?? []) {
+          if (!options.has(item.courseId)) {
+            options.set(item.courseId, { courseId: item.courseId, courseTitle: item.courseTitle } as StudentTimetableCourse)
+          }
+        }
         if (week.courses || !courseId) setCourses([...options.values()])
+        setPlacements(week.placements ?? null)
         setRequest({
           key: requestKey,
           data: extra ? {
@@ -401,6 +412,15 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
     void load()
     return () => { active = false }
   }, [courseId, firstUrl, monthUrl, requestKey])
+
+  const visiblePlacements = (placements ?? []).filter((item) => !courseId || item.courseId === courseId)
+  // Buổi gần nhất của đúng lớp, lấy từ dữ liệu lịch đã tải.
+  const upcomingSessions = [...(data?.sessions ?? []), ...(data?.nextSession ? [data.nextSession] : [])]
+    .filter((session) => {
+      const state = sessionState(session, now)
+      return getSessionBadgeInfo(session).kind !== 'DRAFT' && !state.cancelled && (state.ongoing || state.upcoming)
+    })
+    .sort((a, b) => `${getSessionDateIso(a)} ${sessionTimes(a).start}`.localeCompare(`${getSessionDateIso(b)} ${sessionTimes(b).start}`))
 
   const headingText = selected ? readableDate(selected) : '7 ngày tới'
   const displayTimeline: typeof timeline = []
@@ -432,6 +452,12 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
           </label>
         </header>
       )}
+
+      <PlacementCards
+        placements={visiblePlacements}
+        sessions={upcomingSessions}
+        onReported={() => { invalidateAllScheduleCaches(); setRetry((value) => value + 1) }}
+      />
 
       {showNext && (
         <div className={`${panel} flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5`}>
@@ -491,7 +517,7 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
         )}
       </div>
 
-      {!compact && notices.size > 0 && (
+      {!compact && !placements && notices.size > 0 && (
         <section aria-label="Lịch chưa có" className="border-t border-outline-variant pt-4">
           <h2 className="text-base font-semibold">Lịch chưa có</h2>
           <ul className="mt-1 divide-y divide-outline-variant">

@@ -39,7 +39,7 @@ const BENEFITS: [SampleIconName, string, string][] = [
 
 const FAQS = [
   ['Tôi có thể học theo hình thức nào?', 'TQ Academy hỗ trợ đủ 3 hình thức: Tự học qua video theo chương, Lớp trực tuyến theo ca cố định cùng giảng viên, hoặc Kết hợp cả hai. Hình thức cụ thể được ghi rõ trên trang chi tiết từng khóa.'],
-  ['Đăng ký và thanh toán khóa học thế nào?', 'Bạn chọn khóa học, thêm vào giỏ hàng, chọn ca học (nếu là lớp trực tuyến) và thanh toán trực tuyến qua payOS hoặc gửi yêu cầu để học vụ hỗ trợ. Sau khi xác nhận, hệ thống tự động mở quyền học trên Cổng LMS.'],
+  ['Đăng ký và thanh toán khóa học thế nào?', 'Bạn chọn khóa học, thêm vào giỏ hàng và thanh toán trực tuyến qua payOS hoặc gửi yêu cầu để học vụ hỗ trợ. Sau khi xác nhận, trung tâm xếp lớp và gửi lịch chính thức; khóa tự học được mở quyền trên Cổng LMS.'],
   ['Tôi vào học và xem lịch học ở đâu?', 'Bấm nút Vào học hoặc Cổng LMS (lms.tqacademy.click) để xem khóa học của tôi, lịch học, video buổi học, tài liệu lớp, bài tập và thi thử.'],
 ]
 
@@ -238,7 +238,7 @@ export default function StoreHome() {
 
           {upcoming.length > 0 && (
             <section className="section">
-              <div className="section-head"><div><h2>Lớp đang có lịch</h2><p>Lựa chọn lịch học phù hợp với thời gian của bạn.</p></div></div>
+              <div className="section-head"><div><h2>Lịch tham khảo</h2><p>Trung tâm sắp xếp lớp sau khi bạn đặt mua khóa học.</p></div></div>
               <div className="tq-classes">
                 {upcoming.map(({ course, schedule }) => {
                   const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
@@ -247,7 +247,7 @@ export default function StoreHome() {
                       <div className="tq-class-head">
                         {image ? <img src={image} alt="" loading="lazy" /> : <span className="tq-class-mark" aria-hidden="true">TQ</span>}
                         <div>
-                          <span className="pill">{schedule.name}</span>
+                          <span className="pill">Lịch tham khảo · {schedule.name}</span>
                           <h3>{publicCourseTitle(course.title)}</h3>
                         </div>
                       </div>
@@ -255,7 +255,7 @@ export default function StoreHome() {
                         {schedule.time && <strong>{schedule.time}</strong>}
                         {schedule.days && <span>{schedule.days}</span>}
                       </div>
-                      <span className="tq-class-more">Xem chi tiết ↗</span>
+                      <span className="tq-class-more">Xem khóa học ↗</span>
                     </Link>
                   )
                 })}
@@ -283,7 +283,7 @@ export default function StoreHome() {
             <div className="benefits-copy">
               <span className="benefits-kicker">Khám phá TQ Academy</span>
               <h2 id="learning-benefits-title">Tách gọn <em>bán khóa &amp; LMS</em></h2>
-              <p className="benefits-description">Xem chương trình, học thử và đặt mua tại www.tqacademy.click; học video, lịch trực tuyến, bài tập và thi thử chuyên sâu tại lms.tqacademy.click.</p>
+              <p className="benefits-description">Xem chương trình và đặt mua tại www.tqacademy.click; học video, lịch trực tuyến, bài tập và thi thử chuyên sâu tại lms.tqacademy.click.</p>
               <div className="benefits-grid">
                 {BENEFITS.map(([icon, title, description]) => (
                   <article key={title} className="benefit-item">

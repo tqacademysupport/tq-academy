@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Swal from 'sweetalert2';
 import { formatVnd } from '@/components/store/CourseCard';
 
@@ -97,13 +98,18 @@ const ORDER_STATUS_META: Record<string, { label: string; cls: string }> = {
   EXPIRED: { label: 'Hết hạn', cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
 };
 
-export default function AdminOperationsPage() {
+// Số tiền thống kê: 0 hiển thị là "0 ₫", không phải "Miễn phí".
+const formatMoney = (value: number) =>
+  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value || 0);
+
+function AdminOperationsContent() {
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<OpsTab>('orders');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
 
   // Orders & revenue
-  const [orderFilter, setOrderFilter] = useState('ALL');
+  const [orderFilter, setOrderFilter] = useState(() => (searchParams.get('status') === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'ALL'));
   const [orders, setOrders] = useState<CheckoutOrderRow[]>([]);
   const [analytics, setAnalytics] = useState<RevenueAnalytics | null>(null);
 
@@ -361,7 +367,7 @@ export default function AdminOperationsPage() {
               <div className="rounded-xl border border-outline-variant bg-surface p-4">
                 <p className="text-xs text-on-surface-variant">Tổng doanh thu đã thu</p>
                 <p className="mt-1 text-xl font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">
-                  {formatVnd(analytics.summary.totalRevenueVnd)}
+                  {formatMoney(analytics.summary.totalRevenueVnd)}
                 </p>
               </div>
               <div className="rounded-xl border border-outline-variant bg-surface p-4">
@@ -379,7 +385,7 @@ export default function AdminOperationsPage() {
               <div className="rounded-xl border border-outline-variant bg-surface p-4">
                 <p className="text-xs text-on-surface-variant">Tổng giảm giá voucher</p>
                 <p className="mt-1 text-xl font-bold text-on-surface tabular-nums">
-                  {formatVnd(analytics.summary.totalDiscountVnd)}
+                  {formatMoney(analytics.summary.totalDiscountVnd)}
                 </p>
               </div>
             </div>
@@ -648,5 +654,13 @@ export default function AdminOperationsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminOperationsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminOperationsContent />
+    </Suspense>
   );
 }

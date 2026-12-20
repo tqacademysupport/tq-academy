@@ -58,7 +58,7 @@ export default function MyCourseOrders() {
                 </div>
                 <p className="text-sm font-bold text-on-surface">{order.courseTitle}</p>
                 <p>
-                  Lớp dự kiến: {order.scheduleName || 'Chưa chọn'} · Số tiền: <strong className="text-on-surface">{formatVnd(order.totalNum)}</strong>
+                  Số tiền: <strong className="text-on-surface">{formatVnd(order.totalNum)}</strong>
                 </p>
                 {order.rejectReason && <p className="text-red-700 dark:text-red-300">Lý do: {order.rejectReason}</p>}
                 <p className="font-mono break-all">Mã đơn: {order.id}</p>

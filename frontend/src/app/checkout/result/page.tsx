@@ -9,6 +9,7 @@ import SurfaceLink from '@/components/SurfaceLink'
 import { useRole } from '@/context/RoleContext'
 import { ROUTES } from '@/lib/constants'
 import { formatVnd } from '@/components/store/CourseCard'
+import { PLACEMENT_MESSAGE } from '@/lib/courseOrders'
 
 interface CheckoutOrderItem {
   id: string
@@ -35,12 +36,18 @@ interface CheckoutOrder {
 }
 
 function statusMeta(status: string) {
-  if (status === 'PAID') return { label: 'Đã thanh toán · Đã cấp quyền', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' }
-  if (status === 'NEEDS_REVIEW') return { label: 'Đang kiểm tra / Xếp lớp', tone: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' }
+  if (status === 'PAID') return { label: 'Đã thanh toán', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' }
+  if (status === 'NEEDS_REVIEW') return { label: 'Đang đối soát · Học vụ sẽ hỗ trợ', tone: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' }
   if (status === 'CANCELLED' || status === 'EXPIRED' || status === 'FAILED') {
     return { label: 'Đã hủy / Chưa hoàn tất', tone: 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300' }
   }
-  return { label: 'Chờ thanh toán / Duyệt đơn', tone: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300' }
+  return { label: 'Đang xác nhận thanh toán', tone: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300' }
+}
+
+// Kết quả theo từng khóa: khóa có lịch chờ trung tâm xếp lớp, khóa tự học mở quyền ngay.
+function itemResult(status: string, deliveryMode: string) {
+  if (status === 'PAID') return deliveryMode === 'SELF_PACED' ? 'Đã mở quyền học' : 'Chờ xếp lớp'
+  return statusMeta(status).label
 }
 
 function CheckoutResultContent() {
@@ -135,9 +142,9 @@ function CheckoutResultContent() {
               >
                 <div className="min-w-0">
                   <div className="font-bold text-[#1B2124] dark:text-white">{item.courseTitle}</div>
-                  {item.scheduleName && (
-                    <div className="text-xs text-[#77878F]">Lớp đã chọn: {item.scheduleName}</div>
-                  )}
+                  <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusMeta(order.status).tone}`}>
+                    {itemResult(order.status, item.deliveryMode)}
+                  </span>
                 </div>
                 <span className="font-bold tabular-nums text-[#1B2124] dark:text-white">
                   {formatVnd(item.unitPriceVnd)}
@@ -162,6 +169,15 @@ function CheckoutResultContent() {
               <span className="tabular-nums">{formatVnd(order.totalVnd)}</span>
             </div>
           </div>
+
+          {order.status === 'PAID' && order.items.some((item) => item.deliveryMode !== 'SELF_PACED') && (
+            <p className="text-sm text-[#4D595E] dark:text-slate-400">{PLACEMENT_MESSAGE}</p>
+          )}
+          {order.status === 'NEEDS_REVIEW' && (
+            <p className="text-sm text-[#4D595E] dark:text-slate-400">
+              Bạn không cần thanh toán lại. <Link href="/contact" className="font-semibold text-[#3385F0] hover:underline">Liên hệ học vụ</Link>
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
             {order.status === 'PENDING' && order.checkoutUrl && (
@@ -191,15 +207,15 @@ function CheckoutResultContent() {
                 </button>
               </>
             )}
+            <SurfaceLink
+              surface="lms"
+              href={ROUTES.my_courses}
+              className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
+            >
+              Vào Khóa học của tôi
+            </SurfaceLink>
             {(order.status === 'PAID' || order.status === 'NEEDS_REVIEW') && (
               <>
-                <SurfaceLink
-                  surface="lms"
-                  href={ROUTES.my_courses}
-                  className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
-                >
-                  Vào Khóa học của tôi
-                </SurfaceLink>
                 <SurfaceLink
                   surface="lms"
                   href={ROUTES.schedule}

@@ -11,7 +11,7 @@ import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import { canSelfEnroll } from '@/lib/constants'
-import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders'
+import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, PLACEMENT_MESSAGE, SELF_PACED_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders'
 import { fetchAllItems } from '@/lib/pagination'
 import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
@@ -113,6 +113,9 @@ export default function CourseDetailPage() {
     const controller = new AbortController()
     const token = localStorage.getItem('tq_token')
     const headers = token ? { Authorization: `Bearer ${token}` } : undefined
+    setChapters([])
+    setUngroupedLessons([])
+    setPreviewLesson(null)
     Promise.all([
       fetch(`/api/courses/${encodeURIComponent(course.id)}/curriculum`, { headers, signal: controller.signal })
         .then((r) => (r.ok ? r.json() : null))
@@ -137,27 +140,27 @@ export default function CourseDetailPage() {
     return () => controller.abort()
   }, [course?.id])
   const related = courses.filter((c) => c.id !== id && publicCourseTitle(c.title)).slice(0, 4)
-  const [scheduleId, setScheduleId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<{ courseId: string; error: boolean; text: string; code?: string } | null>(null)
   const message = notice?.courseId === id ? notice : null
   const enrolled = purchasedCourseIds.has(id) || message?.code === 'ALREADY_ENROLLED'
   const pending = myOrders.pendingCourseIds.has(id) || message?.code === 'ORDER_PENDING'
-  const classes = course ? openSchedules(course) : []
-  const selectedClass = classes.some((s) => s.id === scheduleId) ? scheduleId : ''
+  const selfPaced = course?.deliveryMode === 'SELF_PACED'
+  const hasOpenClass = course ? openSchedules(course).length > 0 : false
+  // Chỉ quảng bá học thử khi có ít nhất một bài mẫu mở được.
+  const hasPreview = [...chapters.flatMap((ch) => ch.lessons), ...ungroupedLessons].some((l) => l.isPreview && !l.locked)
   const canOrder = !user || canSelfEnroll(user.role)
 
   const placeOrder = async () => {
     setSubmitting(true)
     setNotice(null)
-    const result = await createCourseOrder({ courseId: id, scheduleId: selectedClass })
+    const result = await createCourseOrder({ courseId: id })
     if (result.ok) {
       setNotice({ courseId: id, error: false, text: ORDER_SENT_MESSAGE, code: 'ORDER_PENDING' })
       cart.remove(id)
     } else {
       setNotice({ courseId: id, error: true, text: result.error, code: result.code })
       if (result.code === 'CLASS_FULL') {
-        setScheduleId('')
         setAttempt((n) => n + 1)
       }
     }
@@ -223,6 +226,11 @@ export default function CourseDetailPage() {
             <aside className="tqs-buy">
               <CourseThumb course={course} />
               <CoursePrice course={course} />
+              {!selfPaced && !hasOpenClass && (
+                <p className="tqs-muted">
+                  Chưa có lịch khai giảng · <Link href="/contact" className="tqs-link">Liên hệ</Link>
+                </p>
+              )}
               {message && (
                 <p role={message.error ? 'alert' : 'status'} className={message.error ? 'tqs-error' : 'tqs-success'}>{message.text}</p>
               )}
@@ -239,17 +247,6 @@ export default function CourseDetailPage() {
                 <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>
               ) : (
                 <>
-                  {classes.length > 0 && (
-                    <label className="tqs-choice">
-                      Lớp muốn học (không bắt buộc)
-                      <select className="tqs-field" value={selectedClass} onChange={(e) => setScheduleId(e.target.value)}>
-                        <option value="">Để học vụ xếp lớp</option>
-                        {classes.map((s) => (
-                          <option key={s.id} value={s.id}>{[s.name, s.days, s.time].filter(Boolean).join(' · ')}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
                   {user ? (
                     <button type="button" className="tqs-btn" disabled={submitting} onClick={placeOrder}>
                       {submitting ? 'Đang gửi đơn…' : 'Đặt mua khóa học'}
@@ -259,7 +256,7 @@ export default function CourseDetailPage() {
                       Đặt mua khóa học
                     </Link>
                   )}
-                  <p className="tqs-muted">Quản trị viên duyệt đơn rồi cấp quyền học cho bạn.</p>
+                  <p className="tqs-muted">{selfPaced ? SELF_PACED_MESSAGE : PLACEMENT_MESSAGE}</p>
                   {cart.ids.includes(course.id) ? (
                     <Link href="/cart" className="tqs-btn secondary">Đã có trong giỏ · Xem giỏ</Link>
                   ) : (
@@ -273,7 +270,7 @@ export default function CourseDetailPage() {
 
             <div className="tqs-body">
               <section className="tqs-section">
-                <h2>Chương trình học &amp; Học thử</h2>
+                <h2>{hasPreview ? <>Chương trình học &amp; Học thử</> : 'Chương trình học'}</h2>
                 {chapters.length > 0 || ungroupedLessons.length > 0 ? (
                   <div className="space-y-4">
                     {chapters.map((ch) => (
@@ -370,8 +367,10 @@ export default function CourseDetailPage() {
                 )}
               </section>
 
+              {!selfPaced && (
               <section className="tqs-section">
-                <h2>Lịch học</h2>
+                <h2>Lịch tham khảo</h2>
+                <p className="tqs-muted">Lịch chỉ để tham khảo, không phải lựa chọn lớp. Lịch chính thức được gửi sau khi trung tâm xếp lớp.</p>
                 {course.schedules?.length ? (
                   <ul className="tqs-lessons">
                     {course.schedules.map((s) => (
@@ -392,9 +391,10 @@ export default function CourseDetailPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="tqs-muted">Chưa có lịch khai giảng.</p>
+                  <p className="tqs-muted">Chưa có lịch khai giảng. <Link href="/contact" className="tqs-link">Liên hệ học vụ</Link></p>
                 )}
               </section>
+              )}
             </div>
           </div>
         )}

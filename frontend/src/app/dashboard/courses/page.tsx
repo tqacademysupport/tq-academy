@@ -3,10 +3,10 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
-import { useCourses, type Course, type Schedule } from '@/hooks/useCourses';
+import { useCourses, type Course } from '@/hooks/useCourses';
 import { classTeacherName, deliveryModeLabel } from '@/lib/courseDelivery';
 import { canSelfEnroll } from '@/lib/constants';
-import { createCourseOrder, MY_ORDERS_HREF, openSchedules, ORDER_SENT_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders';
+import { createCourseOrder, MY_ORDERS_HREF, ORDER_SENT_MESSAGE, PLACEMENT_MESSAGE, SELF_PACED_MESSAGE, useMyCourseOrders } from '@/lib/courseOrders';
 import { formatVnd } from '@/components/store/CourseCard';
 
 function CourseQuerySync({
@@ -52,12 +52,10 @@ export default function CoursesStorePage() {
 
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [confirmEnrollCourse, setConfirmEnrollCourse] = useState<Course | null>(null);
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string>('');
   const [enrollNote, setEnrollNote] = useState<string>('');
   const [enrollError, setEnrollError] = useState<string>('');
   const [successEnrollInfo, setSuccessEnrollInfo] = useState<{
     course: Course;
-    schedule?: Schedule;
   } | null>(null);
 
   const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
@@ -152,7 +150,6 @@ export default function CoursesStorePage() {
 
     setEnrollError('');
     setEnrollNote('');
-    setSelectedScheduleId('');
     setConfirmEnrollCourse(course);
   };
 
@@ -162,19 +159,18 @@ export default function CoursesStorePage() {
     setIsSubmitting(true);
     setEnrollError('');
     try {
-      const result = await createCourseOrder({ courseId: course.id, scheduleId: selectedScheduleId, note: enrollNote });
+      const result = await createCourseOrder({ courseId: course.id, note: enrollNote });
       await reloadOrders();
       if (!result.ok) {
         setEnrollError(result.error);
         if (result.code === 'CLASS_FULL') {
-          setSelectedScheduleId('');
           await refreshCourses(true);
         }
         return;
       }
       setConfirmEnrollCourse(null);
       setSelectedCourse(null);
-      setSuccessEnrollInfo({ course, schedule: course.schedules?.find((s) => s.id === selectedScheduleId) });
+      setSuccessEnrollInfo({ course });
     } finally {
       setIsSubmitting(false);
     }
@@ -956,51 +952,9 @@ export default function CoursesStorePage() {
               </div>
             </div>
 
-            {/* Schedule selector (if course has schedules) */}
-            {openSchedules(confirmEnrollCourse).length > 0 && (
-              <div className="mb-5 space-y-2.5">
-                <label className="block text-sm font-semibold text-on-surface">
-                  Chọn lớp (không bắt buộc)
-                </label>
-                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                  <label className="flex items-center gap-3 p-3 rounded-xl border border-outline-variant/40 cursor-pointer text-sm text-on-surface">
-                    <input type="radio" name="enrollSchedule" checked={!selectedScheduleId} onChange={() => setSelectedScheduleId('')} className="accent-primary" />
-                    Để học vụ xếp lớp
-                  </label>
-                  {openSchedules(confirmEnrollCourse).map((sched) => {
-                    const checked = selectedScheduleId === sched.id;
-                    return (
-                      <label
-                        key={sched.id}
-                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                          checked
-                            ? 'bg-primary/10 border-primary text-on-surface'
-                            : 'bg-surface-variant/20 border-outline-variant/40 text-on-surface-variant hover:border-primary/40'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="enrollSchedule"
-                          value={sched.id}
-                          checked={checked}
-                          onChange={() => setSelectedScheduleId(sched.id)}
-                          className="mt-1 accent-primary"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-on-surface">{sched.name}</p>
-                          <p className="text-xs text-on-surface-variant">
-                            {sched.days ? `${sched.days} · ` : ''}{sched.time}
-                          </p>
-                          <p className="text-xs text-on-surface-variant">
-                            Giảng viên lớp: {classTeacherName(sched, confirmEnrollCourse.instructor) || 'Giảng viên TQ Academy'}
-                          </p>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            <p className="mb-5 text-sm leading-relaxed text-on-surface-variant">
+              {confirmEnrollCourse.deliveryMode === 'SELF_PACED' ? SELF_PACED_MESSAGE : PLACEMENT_MESSAGE}
+            </p>
 
             {/* Optional academic note */}
             <div className="mb-5 space-y-1.5">
@@ -1013,7 +967,7 @@ export default function CoursesStorePage() {
                 value={enrollNote}
                 onChange={(e) => setEnrollNote(e.target.value)}
                 disabled={isSubmitting}
-                placeholder="Ví dụ: Mục tiêu khóa học hoặc lưu ý khung giờ tham gia..."
+                placeholder="Ví dụ: Mục tiêu khóa học hoặc lưu ý cho học vụ..."
                 className="w-full bg-surface-variant/30 border border-outline-variant/40 text-on-surface rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-primary/60 placeholder:text-on-surface-variant/50 resize-none"
               />
             </div>
@@ -1082,12 +1036,6 @@ export default function CoursesStorePage() {
               <p className="text-xs text-on-surface-variant">
                 Giảng viên: <strong className="text-on-surface">{successEnrollInfo.course.instructor || 'Giảng viên TQ Academy'}</strong>
               </p>
-              {successEnrollInfo.schedule && (
-                <p className="text-xs text-on-surface-variant">
-                  Lớp dự kiến: <strong className="text-on-surface">{successEnrollInfo.schedule.name}</strong>
-                  {successEnrollInfo.schedule.days ? ` (${successEnrollInfo.schedule.days} · ${successEnrollInfo.schedule.time})` : ` (${successEnrollInfo.schedule.time})`}
-                </p>
-              )}
             </div>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <button

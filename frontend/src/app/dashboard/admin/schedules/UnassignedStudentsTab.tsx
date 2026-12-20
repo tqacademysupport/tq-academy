@@ -131,7 +131,11 @@ export default function UnassignedStudentsTab({
         })
       }
     }
-    return Array.from(map.values())
+    // Hồ sơ chờ lâu nhất nằm trên cùng.
+    const groups = Array.from(map.values())
+    for (const group of groups) group.students.sort((a, b) => (b.waitingDays ?? 0) - (a.waitingDays ?? 0))
+    const longest = (list: UnassignedStudentItem[]) => list[0]?.waitingDays ?? 0
+    return groups.sort((a, b) => longest(b.students) - longest(a.students))
   }, [students, openSchedulesByCourse])
 
   const toggleStudent = (courseId: string, userId: string) => {
@@ -158,9 +162,10 @@ export default function UnassignedStudentsTab({
   const handleAssignCourseGroup = async (
     courseId: string,
     courseTitle: string,
-    openSchedules: OpenScheduleOption[]
+    openSchedules: OpenScheduleOption[],
+    onlyStudent?: UnassignedStudentItem
   ) => {
-    const selectedUserIds = selectedByCourse[courseId] || []
+    const selectedUserIds = onlyStudent ? [onlyStudent.userId] : selectedByCourse[courseId] || []
     const targetScheduleId = targetScheduleByCourse[courseId] || openSchedules[0]?.id || ''
     const notifyEmail = notifyEmailByCourse[courseId] !== false
 
@@ -185,6 +190,18 @@ export default function UnassignedStudentsTab({
         cancelButtonText: 'Hủy',
       })
       if (!proceed.isConfirmed) return
+    }
+
+    if (onlyStudent) {
+      const confirmed = await MySwal.fire({
+        icon: 'question',
+        title: `Xếp lớp cho ${onlyStudent.name}?`,
+        text: `Vào lớp đang chọn của khóa này${notifyEmail ? ' · có gửi email' : ' · không gửi email'}`,
+        showCancelButton: true,
+        confirmButtonText: 'Xếp lớp',
+        cancelButtonText: 'Hủy',
+      })
+      if (!confirmed.isConfirmed) return
     }
 
     const token = localStorage.getItem('tq_token')
@@ -243,7 +260,10 @@ export default function UnassignedStudentsTab({
         }
       }
 
-      setSelectedByCourse((prev) => ({ ...prev, [courseId]: [] }))
+      setSelectedByCourse((prev) => ({
+        ...prev,
+        [courseId]: (prev[courseId] || []).filter((id) => !selectedUserIds.includes(id)),
+      }))
       setBanner({
         tone,
         headline: `Đã đưa ${assignedCount} học viên khóa "${courseTitle}" vào lớp ${
@@ -492,7 +512,7 @@ export default function UnassignedStudentsTab({
 
                 {/* Students Table */}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm min-w-[680px]">
+                  <table className="w-full text-left border-collapse text-sm min-w-[880px]">
                     <thead>
                       <tr className="bg-surface-container-low/40 border-b border-outline-variant text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                         <th className="px-4 py-2.5 w-10">
@@ -507,8 +527,10 @@ export default function UnassignedStudentsTab({
                         <th className="px-4 py-2.5">Học viên</th>
                         <th className="px-4 py-2.5">Email</th>
                         <th className="px-4 py-2.5">SĐT</th>
-                        <th className="px-4 py-2.5">Trạng thái</th>
-                        <th className="px-4 py-2.5 text-right">Ngày ghi danh</th>
+                        <th className="px-4 py-2.5">Khóa đã mua</th>
+                        <th className="px-4 py-2.5 text-right">Ngày vào danh sách</th>
+                        <th className="px-4 py-2.5 text-right">Đã chờ</th>
+                        <th className="px-4 py-2.5 text-right">Thao tác</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-outline-variant/60">
@@ -538,13 +560,26 @@ export default function UnassignedStudentsTab({
                             <td className="px-4 py-3 text-on-surface-variant tabular-nums">
                               {st.phone || '—'}
                             </td>
-                            <td className="px-4 py-3">
-                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
-                                Chưa xếp ca cụ thể
-                              </span>
-                            </td>
+                            <td className="px-4 py-3 text-on-surface">{st.courseTitle}</td>
                             <td className="px-4 py-3 text-right text-on-surface-variant tabular-nums">
                               {formatDateVi(st.enrolledAt)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-amber-800 dark:text-amber-200 tabular-nums whitespace-nowrap">
+                              {typeof st.waitingDays === 'number' ? `${st.waitingDays} ngày` : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                disabled={assigningCourseId === group.courseId}
+                                onClick={() =>
+                                  group.openSchedules.length
+                                    ? void handleAssignCourseGroup(group.courseId, group.courseTitle, group.openSchedules, st)
+                                    : onCreateClassForCourse(group.courseId)
+                                }
+                                className="btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                              >
+                                {group.openSchedules.length ? 'Xếp lớp' : 'Tạo lớp'}
+                              </button>
                             </td>
                           </tr>
                         )
