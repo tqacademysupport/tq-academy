@@ -95,14 +95,15 @@ function CheckoutResultContent() {
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      if (!token) {
+      const res = await fetch(`/api/checkout/orders/${encodeURIComponent(orderId)}`, {
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        cache: 'no-store',
+      })
+      if (res.status === 401 || res.status === 403) {
         setError('Vui lòng đăng nhập để xem trạng thái đơn hàng.')
         return
       }
-      const res = await fetch(`/api/checkout/orders/${encodeURIComponent(orderId)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      })
       const payload = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(payload?.error || 'Không tìm thấy đơn hàng.')
       setOrder(payload)
@@ -138,7 +139,8 @@ function CheckoutResultContent() {
       const token = localStorage.getItem('tq_token')
       const res = await fetch(`/api/checkout/orders/${encodeURIComponent(order.id)}/cancel`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       })
       if (res.ok) await loadOrder()
     } finally {

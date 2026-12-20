@@ -30,6 +30,7 @@ import {
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { createGoogleLogin } from './security/googleLogin.js';
+import { clearSessionCookie, extractSessionToken, setSessionCookie } from './security/sessionCookie.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
@@ -592,8 +593,7 @@ seedAdmin()
 
 // --- AUTH MIDDLEWARE ---
 const optionalAuthenticateToken = (req: Request, res: Response, next: NextFunction) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const token = extractSessionToken(req);
   if (!token) return next();
 
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
@@ -606,8 +606,7 @@ const optionalAuthenticateToken = (req: Request, res: Response, next: NextFuncti
 };
 
 const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
-  const authHeader = req.headers['authorization']
-  const token = authHeader && authHeader.split(' ')[1]
+  const token = extractSessionToken(req)
   if (!token) return res.status(401).json({ error: 'Không có quyền truy cập (Missing token)' })
 
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
@@ -1034,6 +1033,7 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
     }
 
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
@@ -1057,6 +1057,11 @@ function normalizeSafeHandoffPath(raw: unknown): string {
 function hashHandoffCode(code: string): string {
   return crypto.createHash('sha256').update(code).digest('hex')
 }
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  clearSessionCookie(req, res)
+  res.status(200).json({ success: true })
+})
 
 app.post('/api/auth/handoff', authenticateToken, async (req: Request, res: Response) => {
   try {
@@ -1136,6 +1141,7 @@ app.post('/api/auth/handoff/exchange', async (req: Request, res: Response) => {
 
     const role = effectiveRole(user.role)
     const token = jwt.sign({ id: user.id, role }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({
       success: true,
@@ -1172,6 +1178,8 @@ app.post('/api/auth/google', googleLimiter, async (req: Request, res: Response) 
     const forwarded = req.headers['x-forwarded-for']
     const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded) || req.socket.remoteAddress || 'Unknown'
     const result = await googleLogin({ credential, ref, ip, device: req.headers['user-agent'] || 'Unknown Device' })
+    const googleToken = (result.body as any)?.token
+    if (result.status === 200 && typeof googleToken === 'string') setSessionCookie(req, res, googleToken)
     res.status(result.status).json(result.body)
   } catch (err) {
     console.error('Google Login Error:', err)
@@ -1269,6 +1277,7 @@ app.post('/api/auth/2fa/verify-login', async (req, res) => {
     if (!isValid.valid) return res.status(401).json({ error: 'Mã xác thực không đúng' })
 
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
@@ -1315,6 +1324,7 @@ app.post('/api/auth/verify-login-email', async (req, res) => {
 
     // Nếu không có 2FA, cấp token đăng nhập luôn
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {

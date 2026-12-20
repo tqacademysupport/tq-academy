@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "test:auth": "tsx src/security/authClaims.test.ts",
+    "test:session-cookie": "tsx src/security/sessionCookie.test.ts",
     "test:google": "tsx src/security/googleLogin.test.ts",
     "test:payos": "tsx src/payments/payos.test.ts",
     "test:sepay": "tsx src/payments/sepay.test.ts",

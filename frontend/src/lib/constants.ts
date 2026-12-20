@@ -40,6 +40,7 @@ export const ROUTES = {
   admin_settings: '/dashboard/admin/settings',
   admin_supports: '/dashboard/admin/supports',
   admin_live_chat: '/dashboard/admin/live-chat',
+  admin_analytics: '/dashboard/admin/analytics',
 } as const
 
 export interface NavItem {
@@ -193,3 +194,173 @@ export const FOOTER_LINKS = [
   { label: 'Liên hệ', href: ROUTES.contact },
 ]
 
+
+// --- 3 PORTAL LMS TÁCH BIỆT (Admin / Teacher / Student) ---
+
+export interface PortalSection {
+  id: string
+  title: string
+  collapsible?: boolean
+  defaultCollapsed?: boolean
+  items: NavItem[]
+}
+
+export interface PortalMeta {
+  key: 'ADMIN' | 'INSTRUCTOR' | 'STUDENT'
+  name: string
+  accent: string
+  badgeClass: string
+  sections: PortalSection[]
+}
+
+export const PORTAL_ADMIN: PortalMeta = {
+  key: 'ADMIN',
+  name: 'Admin Portal',
+  accent: '#0A54C2',
+  badgeClass: 'bg-[#E6EFFB] text-[#0A54C2] border-[#BFD6F5] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]',
+  sections: [
+    {
+      id: 'admin_exec',
+      title: 'Điều hành',
+      items: [
+        { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
+        { label: 'Learning Analytics', href: ROUTES.admin_analytics, icon: 'insights' },
+      ],
+    },
+    {
+      id: 'admin_core',
+      title: 'Học vụ & Lớp học',
+      items: [
+        { label: 'Lịch & Lớp học', href: ROUTES.admin_schedules, icon: 'calendar_month' },
+        { label: 'Duyệt đơn vắng', href: ROUTES.attendance, icon: 'task_alt' },
+        { label: 'Học viên & GV', href: ROUTES.users, icon: 'groups' },
+        { label: 'Lịch dạy toàn trường', href: ROUTES.instructor_schedule, icon: 'event_note' },
+      ],
+    },
+    {
+      id: 'admin_academic',
+      title: 'Đào tạo & Khảo thí',
+      collapsible: true,
+      items: [
+        { label: 'Khóa học & Giáo trình', href: ROUTES.admin_courses, icon: 'menu_book' },
+        { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+        { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+        { label: 'Chứng nhận', href: ROUTES.admin_certificates, icon: 'workspace_premium' },
+        { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
+        { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'folder_open' },
+        { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'forum' },
+      ],
+    },
+    {
+      id: 'admin_ops',
+      title: 'Vận hành & Hệ thống',
+      collapsible: true,
+      defaultCollapsed: true,
+      items: [
+        { label: 'Đơn hàng & Doanh thu', href: ROUTES.admin_operations, icon: 'monitoring' },
+        { label: 'Mã ưu đãi', href: ROUTES.admin_vouchers, icon: 'confirmation_number' },
+        { label: 'Hoa hồng giới thiệu', href: ROUTES.admin_referrals, icon: 'handshake' },
+        { label: 'Bài viết', href: ROUTES.admin_blog, icon: 'article' },
+        { label: 'Hỗ trợ học vụ', href: ROUTES.admin_supports, icon: 'support_agent' },
+        { label: 'Live Chat tư vấn', href: ROUTES.admin_live_chat, icon: 'chat_bubble' },
+        { label: 'Cài đặt trường', href: ROUTES.admin_settings, icon: 'tune' },
+      ],
+    },
+  ],
+}
+
+export const PORTAL_TEACHER: PortalMeta = {
+  key: 'INSTRUCTOR',
+  name: 'Teacher Portal',
+  accent: '#4338CA',
+  badgeClass: 'bg-indigo-50 text-[#4338CA] border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/60',
+  sections: [
+    {
+      id: 'inst_teach',
+      title: 'Giảng dạy',
+      items: [
+        { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
+        { label: 'Lịch dạy hôm nay', href: ROUTES.instructor_schedule, icon: 'event_note' },
+        { label: 'Giáo trình & Khóa học', href: ROUTES.admin_courses, icon: 'menu_book' },
+      ],
+    },
+    {
+      id: 'inst_class',
+      title: 'Lớp học & Điểm danh',
+      items: [
+        { label: 'Quản lý ca học', href: ROUTES.admin_schedules, icon: 'calendar_month' },
+        { label: 'Duyệt đơn vắng', href: ROUTES.attendance, icon: 'task_alt' },
+        { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
+        { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'forum' },
+      ],
+    },
+    {
+      id: 'inst_exam',
+      title: 'Khảo thí & Chấm bài',
+      items: [
+        { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+        { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+      ],
+    },
+    {
+      id: 'inst_material',
+      title: 'Học liệu & Thông báo',
+      collapsible: true,
+      items: [
+        { label: 'Tài liệu học thuật', href: ROUTES.dashboard_documents, icon: 'folder_open' },
+        { label: 'Thông báo học vụ', href: ROUTES.notifications, icon: 'campaign' },
+        { label: 'Bài viết', href: ROUTES.blog, icon: 'article' },
+      ],
+    },
+  ],
+}
+
+export const PORTAL_STUDENT: PortalMeta = {
+  key: 'STUDENT',
+  name: 'Student Portal',
+  accent: '#086FB5',
+  badgeClass: 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#10283F] dark:text-[#8EC5FF] dark:border-[#244975]',
+  sections: [
+    {
+      id: 'stu_learn',
+      title: 'Học tập',
+      items: [
+        { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
+        { label: 'Lịch học của tôi', href: ROUTES.schedule, icon: 'calendar_month' },
+        { label: 'Lớp học của tôi', href: ROUTES.my_courses, icon: 'local_library' },
+        { label: 'Bài tập', href: ROUTES.assignments, icon: 'assignment' },
+        { label: 'Xin vắng mặt', href: ROUTES.attendance, icon: 'event_busy' },
+      ],
+    },
+    {
+      id: 'stu_exam',
+      title: 'Khảo thí & Kết quả',
+      items: [
+        { label: 'Thi thử & Kiểm tra', href: ROUTES.exams, icon: 'quiz' },
+        { label: 'Bảng điểm', href: ROUTES.grades, icon: 'grading' },
+        { label: 'Chứng nhận', href: ROUTES.certificates, icon: 'workspace_premium' },
+      ],
+    },
+    {
+      id: 'stu_support',
+      title: 'Học liệu & Hỗ trợ',
+      items: [
+        { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
+        { label: 'Tài liệu học tập', href: ROUTES.dashboard_documents, icon: 'folder_open' },
+        { label: 'Hỏi đáp học tập', href: ROUTES.questions, icon: 'forum' },
+        { label: 'Đơn hàng của tôi', href: ROUTES.orders, icon: 'receipt_long' },
+        { label: 'Thông báo & Hỗ trợ', href: ROUTES.notifications, icon: 'campaign' },
+        { label: 'Bài viết', href: ROUTES.blog, icon: 'article' },
+        { label: 'Giới thiệu bạn bè', href: ROUTES.affiliate, icon: 'handshake' },
+      ],
+    },
+  ],
+}
+
+export function getPortalMeta(roleKey?: string | null): PortalMeta {
+  if (roleKey === 'ADMIN') return PORTAL_ADMIN
+  if (roleKey === 'INSTRUCTOR') return PORTAL_TEACHER
+  return PORTAL_STUDENT
+}
+
+export const PROFILE_PAGE_TITLE = { href: ROUTES.profile, label: 'Hồ sơ cá nhân' }

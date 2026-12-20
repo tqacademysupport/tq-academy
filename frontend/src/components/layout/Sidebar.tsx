@@ -3,92 +3,15 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { fetchAdminStats, fetchPublicSettings } from '@/lib/clientCache'
+import { fetchPublicSettings } from '@/lib/clientCache'
 import {
   ROUTES,
-  type NavItem,
   getAcademicRoleMeta,
+  getPortalMeta,
+  type PortalSection,
 } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
 import TqBrandLogo from '@/components/layout/TqBrandLogo'
-
-interface SidebarSection {
-  id: string
-  title: string
-  collapsible?: boolean
-  defaultCollapsed?: boolean
-  items: NavItem[]
-}
-
-const ADMIN_CORE_ITEMS: NavItem[] = [
-  { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
-  { label: 'Lịch & Lớp học', href: ROUTES.admin_schedules, icon: 'calendar_month' },
-  { label: 'Duyệt đơn vắng', href: ROUTES.attendance, icon: 'task_alt' },
-  { label: 'Học viên & GV', href: ROUTES.users, icon: 'groups' },
-]
-
-const ADMIN_ACADEMIC_ITEMS: NavItem[] = [
-  { label: 'Khóa học & Giáo trình', href: ROUTES.admin_courses, icon: 'menu_book' },
-  { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
-  { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
-  { label: 'Chứng nhận', href: ROUTES.admin_certificates, icon: 'workspace_premium' },
-  { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
-  { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'folder_open' },
-  { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'forum' },
-  { label: 'Lịch dạy toàn trường', href: ROUTES.instructor_schedule, icon: 'event_note' },
-]
-
-const ADMIN_OPS_ITEMS: NavItem[] = [
-  { label: 'Đơn hàng & Doanh thu', href: ROUTES.admin_operations, icon: 'monitoring' },
-  { label: 'Mã ưu đãi', href: ROUTES.admin_vouchers, icon: 'confirmation_number' },
-  { label: 'Hoa hồng giới thiệu', href: ROUTES.admin_referrals, icon: 'handshake' },
-  { label: 'Bài viết', href: ROUTES.admin_blog, icon: 'article' },
-  { label: 'Hỗ trợ học vụ', href: ROUTES.admin_supports, icon: 'support_agent' },
-  { label: 'Live Chat tư vấn', href: ROUTES.admin_live_chat, icon: 'chat_bubble' },
-  { label: 'Cài đặt trường', href: ROUTES.admin_settings, icon: 'tune' },
-]
-
-const INSTRUCTOR_PRIMARY_ITEMS: NavItem[] = [
-  { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
-  { label: 'Lịch dạy hôm nay', href: ROUTES.instructor_schedule, icon: 'event_note' },
-  { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
-  { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
-  { label: 'Hỏi đáp học viên', href: ROUTES.questions, icon: 'forum' },
-]
-
-const INSTRUCTOR_CLASS_ITEMS: NavItem[] = [
-  { label: 'Quản lý ca học', href: ROUTES.admin_schedules, icon: 'calendar_month' },
-  { label: 'Duyệt đơn vắng', href: ROUTES.attendance, icon: 'task_alt' },
-  { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
-  { label: 'Tài liệu học thuật', href: ROUTES.dashboard_documents, icon: 'folder_open' },
-  { label: 'Giáo trình & Khóa học', href: ROUTES.admin_courses, icon: 'menu_book' },
-  { label: 'Thông báo học vụ', href: ROUTES.notifications, icon: 'campaign' },
-  { label: 'Bài viết', href: ROUTES.blog, icon: 'article' },
-]
-
-const STUDENT_CORE_ITEMS: NavItem[] = [
-  { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
-  { label: 'Lịch học của tôi', href: ROUTES.schedule, icon: 'calendar_month' },
-  { label: 'Lớp học của tôi', href: ROUTES.my_courses, icon: 'local_library' },
-  { label: 'Bài tập', href: ROUTES.assignments, icon: 'assignment' },
-  { label: 'Thi thử & Kiểm tra', href: ROUTES.exams, icon: 'quiz' },
-  { label: 'Bảng điểm', href: ROUTES.grades, icon: 'grading' },
-]
-
-const STUDENT_RESOURCES_ITEMS: NavItem[] = [
-  { label: 'Chứng nhận', href: ROUTES.certificates, icon: 'workspace_premium' },
-  { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
-  { label: 'Tài liệu học tập', href: ROUTES.dashboard_documents, icon: 'folder_open' },
-  { label: 'Xin vắng mặt', href: ROUTES.attendance, icon: 'event_busy' },
-]
-
-const STUDENT_SUPPORT_ITEMS: NavItem[] = [
-  { label: 'Hỏi đáp học tập', href: ROUTES.questions, icon: 'forum' },
-  { label: 'Đơn hàng của tôi', href: ROUTES.orders, icon: 'receipt_long' },
-  { label: 'Thông báo & Hỗ trợ', href: ROUTES.notifications, icon: 'campaign' },
-  { label: 'Bài viết', href: ROUTES.blog, icon: 'article' },
-  { label: 'Giới thiệu bạn bè', href: ROUTES.affiliate, icon: 'handshake' },
-]
 
 function getInitials(name?: string | null, email?: string | null) {
   const source = (name || email || 'TQ').trim()
@@ -133,8 +56,12 @@ export default function Sidebar({
   useEffect(() => {
     if (roleMeta.key !== 'ADMIN') return
     const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
-    if (!token) return
-    fetchAdminStats(token)
+    fetch('/api/admin/stats', {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
       .then((stats) => {
         if (!stats) return
         const waiting = Number(stats.waitingClassCount || 0)
@@ -154,36 +81,18 @@ export default function Sidebar({
     return pathname === href || pathname.startsWith(`${href}/`)
   }
 
-  const sections: SidebarSection[] = useMemo(() => {
-    if (roleMeta.key === 'ADMIN') {
-      return [
-        { id: 'admin_core', title: 'Học vụ & Lớp học', items: ADMIN_CORE_ITEMS },
-        { id: 'admin_academic', title: 'Đào tạo & Học liệu', collapsible: true, items: ADMIN_ACADEMIC_ITEMS },
-        {
-          id: 'admin_ops',
-          title: 'Vận hành & Hệ thống',
-          collapsible: true,
-          defaultCollapsed: true,
-          items: ADMIN_OPS_ITEMS.filter((item) => affiliateEnabled || item.href !== ROUTES.admin_referrals),
-        },
-      ]
-    }
-    if (roleMeta.key === 'INSTRUCTOR') {
-      return [
-        { id: 'inst_primary', title: 'Giảng dạy', items: INSTRUCTOR_PRIMARY_ITEMS },
-        { id: 'inst_class', title: 'Lớp & Học liệu', collapsible: true, items: INSTRUCTOR_CLASS_ITEMS },
-      ]
-    }
-    return [
-      { id: 'stu_core', title: 'Học tập', items: STUDENT_CORE_ITEMS },
-      { id: 'stu_res', title: 'Học liệu & Thành tích', items: STUDENT_RESOURCES_ITEMS },
-      {
-        id: 'stu_support',
-        title: 'Học vụ & Đơn hàng',
-        items: STUDENT_SUPPORT_ITEMS.filter((item) => affiliateEnabled || item.href !== ROUTES.affiliate),
-      },
-    ]
-  }, [roleMeta.key, affiliateEnabled])
+  const portal = getPortalMeta(roleMeta.key)
+  const sections: PortalSection[] = useMemo(
+    () =>
+      portal.sections.map((section) => ({
+        ...section,
+        items: section.items.filter((item) => {
+          if (item.href === ROUTES.admin_referrals || item.href === ROUTES.affiliate) return affiliateEnabled
+          return true
+        }),
+      })),
+    [portal, affiliateEnabled]
+  )
 
   const getBadgeCount = (href?: string): number => {
     if (roleMeta.key !== 'ADMIN') return 0
@@ -202,7 +111,7 @@ export default function Sidebar({
       ? 'bg-[#EAF3FD] text-[#075992] border-[#C5DFF8] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]'
       : roleMeta.key === 'INSTRUCTOR'
       ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/60'
-      : 'bg-[#E8F4EC] text-[#146B34] border-[#C3E5CE] dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60'
+      : 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#10283F] dark:text-[#8EC5FF] dark:border-[#244975]'
 
   const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64'
   const profileActive = isActive(ROUTES.profile)
@@ -273,6 +182,21 @@ export default function Sidebar({
             </span>
           </button>
         </div>
+
+        {!isCollapsed && (
+          <div className="px-4 pb-1">
+            <span
+              data-portal={portal.key}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${portal.badgeClass}`}
+            >
+              <span className="size-1.5 rounded-full" style={{ backgroundColor: portal.accent }} aria-hidden="true" />
+              {portal.name}
+              {portal.key === 'STUDENT' && (
+                <span className="size-1.5 rounded-full bg-emerald-500" title="Tiến độ học tập" aria-hidden="true" />
+              )}
+            </span>
+          </div>
+        )}
 
         {/* Expand toggle in collapsed mode */}
         {isCollapsed && (

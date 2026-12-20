@@ -4,6 +4,7 @@ import { isLearningNotice } from '@/lib/legacyPayments'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { ROUTES } from '@/lib/constants'
+import PortalCommandBar from '@/components/layout/PortalCommandBar'
 
 import { usePathname, useRouter } from 'next/navigation'
 
@@ -33,13 +34,14 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   const loadNotifications = async () => {
     try {
       const token = localStorage.getItem('tq_token');
-      if (!token) return;
 
       const res = await fetch('/api/my/notifications?limit=10', {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         cache: 'no-store',
       });
       if (!res.ok) {
+        if (!token) return;
         const adminData = await fetchCachedNotifications({ token });
         if (!adminData) return;
         const fallback = adminData.filter(isLearningNotice).slice(0, 10).map((a: any) => ({
@@ -77,11 +79,11 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
 
   const markNotificationRead = async (notificationId: string) => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return;
     try {
       const res = await fetch(`/api/my/notifications/${encodeURIComponent(notificationId)}/read`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -94,11 +96,11 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
 
   const markAllRead = async () => {
     const token = localStorage.getItem('tq_token');
-    if (!token) return;
     try {
       const res = await fetch('/api/my/notifications/read-all', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (res.ok) {
         setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
@@ -141,6 +143,8 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               <span className="material-symbols-outlined">menu</span>
             </button>
 
+            <PortalCommandBar />
+
             {/* Refined Search Bar */}
             <form
               onSubmit={(e) => {
@@ -148,7 +152,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                 const trimmed = searchQuery.trim()
                 router.push(trimmed ? `/dashboard/courses?q=${encodeURIComponent(trimmed)}` : '/dashboard/courses')
               }}
-              className="hidden sm:flex items-center gap-2.5 w-full max-w-[360px] h-9 rounded-xl bg-[#F4F7FB] dark:bg-[#172130] border border-[#E6EEF5] dark:border-white/10 focus-within:border-[#0A54C2]/45 focus-within:bg-white dark:focus-within:bg-[#1A2638] px-3.5 text-sm text-[#475569] dark:text-slate-300 transition-colors"
+              className="hidden sm:flex items-center gap-2.5 w-full max-w-[300px] h-9 rounded-xl bg-[#F4F7FB] dark:bg-[#172130] border border-[#E6EEF5] dark:border-white/10 focus-within:border-[#0A54C2]/45 focus-within:bg-white dark:focus-within:bg-[#1A2638] px-3.5 text-sm text-[#475569] dark:text-slate-300 transition-colors"
             >
               <span className="material-symbols-outlined text-[17px] text-[#8392A5]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>search</span>
               <input
