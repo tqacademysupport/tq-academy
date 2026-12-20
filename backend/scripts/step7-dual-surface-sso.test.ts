@@ -96,8 +96,18 @@ try {
   console.log('PASS 2: CORS accepts www.tqacademy.click, tqacademy.click, and lms.tqacademy.click');
 
   // 3. Single-use SSO handoff flow
-  const student = await db.user.findFirst({ where: { role: 'HOC_VIEN' } }) || await db.user.findFirst();
-  assert.ok(student, 'Seed DB must have at least one user');
+  const student =
+    (await db.user.findFirst({ where: { role: 'HOC_VIEN' } })) ||
+    (await db.user.findFirst()) ||
+    (await db.user.create({
+      data: {
+        name: 'SSO Test Student',
+        email: `sso-student-${Date.now()}@example.test`,
+        password: 'hashed_password_placeholder',
+        role: 'HOC_VIEN',
+        isEmailVerified: true,
+      },
+    }));
   const studentToken = jwt.sign({ id: student.id, role: student.role }, jwtSecret, { expiresIn: '1h' });
 
   const unauth = await fetch(`${base}/api/auth/handoff`, {

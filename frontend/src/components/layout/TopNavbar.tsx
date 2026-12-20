@@ -27,7 +27,7 @@ export default function TopNavbar() {
     <div className="ref provided-fe ref-chrome">
       <header className="site-header">
         <div className="header-inner">
-          <Link href="/" className="brand" aria-label="TQ Academy trang chủ">
+          <SurfaceLink surface="storefront" href="/" className="brand" aria-label="TQ Academy trang chủ">
             {settings?.ui_logo && !settings.ui_logo.endsWith('tq-academy-header.svg') ? (
               <img src={settings.ui_logo} alt="TQ Academy" style={{ height: 36, width: 'auto' }} />
             ) : (
@@ -36,7 +36,7 @@ export default function TopNavbar() {
                 <span className="brand-name">Academy</span>
               </>
             )}
-          </Link>
+          </SurfaceLink>
           <div
             className="reference-categories"
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false) }}
@@ -46,10 +46,10 @@ export default function TopNavbar() {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
             </button>
             <nav id="course-navigation" className="reference-category-menu" aria-label="Danh mục TQ Academy" hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
-              <Link href="/academy">Tất cả khóa học</Link>
-              <Link href="/documents">Kho tài liệu</Link>
-              <Link href="/about">Giảng viên &amp; trung tâm</Link>
-              <Link href="/contact">Liên hệ</Link>
+              <SurfaceLink surface="storefront" href="/academy">Tất cả khóa học</SurfaceLink>
+              <SurfaceLink surface="storefront" href="/documents">Kho tài liệu</SurfaceLink>
+              <SurfaceLink surface="storefront" href="/about">Giảng viên &amp; trung tâm</SurfaceLink>
+              <SurfaceLink surface="storefront" href="/contact">Liên hệ</SurfaceLink>
             </nav>
           </div>
           <form className="header-search" role="search" onSubmit={search}>

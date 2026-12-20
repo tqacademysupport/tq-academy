@@ -317,9 +317,15 @@ try {
   });
   const demoted = await actor('HOC_VIEN');
   const staleAdminTokenUser = { id: demoted.id, role: 'ADMIN' };
+  const blockedRec = await call('GET', '/api/recordings', staleAdminTokenUser, undefined, 403);
+  assert.equal(blockedRec.code, 'LMS_ACCESS_REQUIRED');
+  const blockedAbs = await call('GET', '/api/absence-requests', staleAdminTokenUser, undefined, 403);
+  assert.equal(blockedAbs.code, 'LMS_ACCESS_REQUIRED');
+  const otherCourse = await course(0);
+  await db.enrollment.create({ data: { courseId: otherCourse.id, userId: demoted.id, completedCurriculumIndexes: '[]' } });
   assert.deepEqual(await call('GET', '/api/recordings', staleAdminTokenUser), []);
   assert.deepEqual(await call('GET', '/api/absence-requests', staleAdminTokenUser), []);
-  pass('F07: token mang role ADMIN cũ nhưng DB là HOC_VIEN không đọc được recordings/absence-requests người khác');
+  pass('F07: token mang role ADMIN cũ nhưng DB là HOC_VIEN bị chặn khi chưa có khóa và không đọc được recordings/absence-requests người khác');
 } finally {
   globalThis.fetch = originalFetch;
   await io?.close();

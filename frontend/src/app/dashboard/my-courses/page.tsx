@@ -13,6 +13,7 @@ import {
   apiFetch,
   formatDateVi,
 } from '@/components/schedule/types';
+import SurfaceLink from '@/components/SurfaceLink';
 import MyCourseOrders from './MyCourseOrders';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
@@ -191,12 +192,13 @@ export default function MyCoursesPage() {
           <p className="text-on-surface-variant mb-6 text-sm">
             Khám phá chương trình đào tạo và đặt mua khóa học phù hợp. Khóa học hiện ở đây sau khi được duyệt.
           </p>
-          <Link
-            href="/dashboard/courses"
+          <SurfaceLink
+            surface="storefront"
+            href="/academy"
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-6 py-2.5 text-sm font-bold text-white no-underline"
           >
             Khám phá Khóa học
-          </Link>
+          </SurfaceLink>
         </div>
       ) : (
         <div className="space-y-5">

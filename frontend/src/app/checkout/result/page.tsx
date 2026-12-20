@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import SurfaceLink from '@/components/SurfaceLink'
+import { useRole } from '@/context/RoleContext'
 import { ROUTES } from '@/lib/constants'
 import { formatVnd } from '@/components/store/CourseCard'
 
@@ -44,6 +45,7 @@ function statusMeta(status: string) {
 
 function CheckoutResultContent() {
   const searchParams = useSearchParams()
+  const { refreshUser } = useRole()
   const orderId = searchParams.get('orderId') || ''
   const [order, setOrder] = useState<CheckoutOrder | null>(null)
   const [loading, setLoading] = useState(true)
@@ -71,12 +73,15 @@ function CheckoutResultContent() {
       const payload = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(payload?.error || 'Không tìm thấy đơn hàng.')
       setOrder(payload)
+      if (payload?.status === 'PAID' || payload?.status === 'NEEDS_REVIEW') {
+        void refreshUser()
+      }
     } catch (err: any) {
       setError(err?.message || 'Không thể tải trạng thái đơn hàng.')
     } finally {
       setLoading(false)
     }
-  }, [orderId])
+  }, [orderId, refreshUser])
 
   useEffect(() => {
     void loadOrder()
