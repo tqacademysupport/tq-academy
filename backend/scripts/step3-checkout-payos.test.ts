@@ -150,11 +150,12 @@ try {
   // ---------- 1. Giỏ hàng server ----------
   await call('GET', '/api/cart', admin, undefined, 403);
   await call('POST', '/api/cart/items', instructor, { courseId: selfPaced.id }, 403);
-  assert.equal((await call('POST', '/api/cart/items', buyer, { courseId: selfPaced.id, scheduleId: openClass.id }, 400)).code, 'CLASS_NOT_ALLOWED_FOR_SELF_PACED');
+  assert.equal((await call('POST', '/api/cart/items', buyer, { courseId: selfPaced.id, scheduleId: openClass.id }, 201)).item.scheduleId, null);
   await call('POST', '/api/cart/items', buyer, { courseId: blended.id, scheduleId: openClass.id }, 201);
   await call('POST', '/api/cart/items', buyer, { courseId: selfPaced.id }, 201);
   const cart = await call('GET', '/api/cart', buyer);
   assert.equal(cart.items.length, 2);
+  assert.ok(cart.items.every((item: any) => item.scheduleId === null));
   assert.equal(cart.subtotalVnd, 1_000_000);
   assert.equal(cart.payosEnabled, true);
   pass('Giỏ hàng server: chỉ học viên, validate hình thức học, tính tổng từ server');
@@ -212,15 +213,14 @@ try {
   assert.equal(buyerEnrs.length, 2);
   const blendedEnr = buyerEnrs.find((e) => e.courseId === blended.id)!;
   const spEnr = buyerEnrs.find((e) => e.courseId === selfPaced.id)!;
-  assert.equal(blendedEnr.registeredScheduleId, openClass.id);
+  assert.equal(blendedEnr.registeredScheduleId, null);
   assert.equal(spEnr.registeredScheduleId, null);
   assert.equal((await db.voucher.findUniqueOrThrow({ where: { id: voucher.id } })).usedCount, 1);
   assert.equal(await db.payment.count({ where: { orderId: order.id, status: 'SUCCEEDED' } }), 1);
   assert.ok(JSON.stringify(await call('GET', '/api/notifications', buyer)).includes('Thanh toán thành công'));
   pass('Webhook payOS: từ chối sai chữ ký (401), gắn cờ thiếu tiền, cấp quyền nguyên tử và chống lặp đồng thời');
 
-  // ---------- 4. Lớp vừa đầy ngay lúc thanh toán về → vẫn cấp khóa + NEEDS_REVIEW ----------
-  // buyer đã chiếm 1/1 chỗ của openClass; giả lập buyer2 đặt trước khi lớp đầy bằng cách tạo đơn trực tiếp rồi webhook về
+  // ---------- 4. Đơn cũ còn lưu ca học → cấp khóa, không tự xếp lớp ----------
   const seatRaceOrder = await db.courseOrder.create({
     data: {
       orderCode: 987654321,
@@ -244,11 +244,11 @@ try {
   });
   const raceData = { orderCode: seatRaceOrder.orderCode, amount: 800_000, reference: 'FT-SEAT-RACE', code: '00' };
   const raceRes = await call('POST', '/api/webhooks/payos', null, { data: raceData, signature: signPayosData(raceData, checksumKey) });
-  assert.equal(raceRes.status, 'NEEDS_REVIEW');
+  assert.equal(raceRes.status, 'PAID');
   const buyer2Enr = await db.enrollment.findUniqueOrThrow({ where: { courseId_userId: { courseId: blended.id, userId: buyer2.id } } });
-  assert.equal(buyer2Enr.registeredScheduleId, null); // không vượt sĩ số maxStudents=1
-  assert.equal(await db.enrollment.count({ where: { registeredScheduleId: openClass.id } }), 1);
-  pass('Thanh toán về khi lớp vừa đầy: không vượt sĩ số, vẫn cấp quyền khóa học và gắn NEEDS_REVIEW');
+  assert.equal(buyer2Enr.registeredScheduleId, null);
+  assert.equal(await db.enrollment.count({ where: { registeredScheduleId: openClass.id } }), 0);
+  pass('Đơn cũ có ca học: cấp quyền khóa học, không tự xếp lớp');
 
   // ---------- 5. Hủy đơn & Đối soát Admin + Doanh thu ----------
   await call('POST', `/api/checkout/orders/${order.id}/cancel`, buyer, {}, 409);

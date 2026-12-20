@@ -126,13 +126,12 @@ try {
   await call('POST', '/api/course-orders', student, {}, 400);
   await call('POST', '/api/course-orders', student, { courseId: 'khong-co' }, 404);
   await call('POST', '/api/course-orders', student, { courseId: (await course(1, { status: 'inactive' })).id }, 404);
-  await call('POST', '/api/course-orders', student, { courseId: free.id, scheduleId: room.id }, 400);
   await call('POST', '/api/course-orders', student, { courseId: paid.id, note: 'x'.repeat(1001) }, 400);
   const first = await call('POST', '/api/course-orders', student,
     { courseId: paid.id, scheduleId: room.id, note: ' tối ', unitPrice: 1, totalNum: 1, total: '1', discount: 499_999, status: 'completed' }, 201);
   assert.match(first.order.id, /^ORD-C-/);
-  assert.deepEqual([first.order.unitPrice, first.order.totalNum, first.order.total, first.order.status, first.order.note, first.order.deliveryMode, first.order.scheduleName],
-    [500_000, 500_000, '500.000 ₫', 'pending', 'tối', 'BLENDED', room.name]);
+  assert.deepEqual([first.order.unitPrice, first.order.totalNum, first.order.total, first.order.status, first.order.note, first.order.deliveryMode, first.order.scheduleId, first.order.scheduleName],
+    [500_000, 500_000, '500.000 ₫', 'pending', 'tối', 'BLENDED', null, null]);
   noLink(first);
   assert.equal(await enrollmentOf(paid.id, student.id), null);
   const again = await call('POST', '/api/course-orders', student, { courseId: paid.id }, 409);
@@ -170,7 +169,7 @@ try {
   const listed = await call('GET', '/api/admin/course-orders?status=pending', admin);
   const entry = listed.find((o: any) => o.id === first.order.id);
   assert.deepEqual(entry.user, { id: student.id, name: student.name, email: student.email });
-  assert.deepEqual([entry.course.id, entry.schedule.id, entry.note], [paid.id, room.id, 'tối']);
+  assert.deepEqual([entry.course.id, entry.schedule, entry.note], [paid.id, null, 'tối']);
   assert.ok(listed.every((o: any) => o.status === 'pending'));
   noLink(listed);
   await call('GET', '/api/admin/course-orders?status=sai', admin, undefined, 400);
@@ -185,7 +184,7 @@ try {
   await call('POST', `/api/admin/course-orders/${first.order.id}/approve`, admin, {}, 409);
   await call('POST', `/api/course-orders/${first.order.id}/cancel`, student, {}, 409);
   const granted = (await enrollmentOf(paid.id, student.id))!;
-  assert.deepEqual([granted.registeredScheduleId, granted.registeredScheduleIds, granted.totalAmount], [room.id, JSON.stringify([room.id]), 500_000]);
+  assert.deepEqual([granted.registeredScheduleId, granted.registeredScheduleIds, granted.totalAmount], [null, '[]', 500_000]);
   assert.ok(granted.history.includes(first.order.id));
   assert.equal(await db.enrollment.count({ where: { courseId: paid.id } }), 1);
   assert.equal((await db.course.findUniqueOrThrow({ where: { id: paid.id } })).students, '1');
@@ -195,7 +194,9 @@ try {
   assert.ok(done.status === 'completed' && done.approvedAt && !('approvedBy' in done));
   assert.equal((await call('GET', '/api/admin/course-orders?status=completed', admin)).find((o: any) => o.id === first.order.id).approvedBy, admin.id);
   assert.equal((await call('POST', '/api/course-orders', student, { courseId: paid.id }, 409)).code, 'ALREADY_ENROLLED');
-  pass('duyệt: tạo ghi danh, xếp lớp, thông báo; duyệt lặp/đồng thời 409');
+  // Xếp lớp chỉ do ADMIN/giảng viên.
+  await call('POST', '/api/academic/assign-student', admin, { userId: student.id, courseId: paid.id, scheduleIds: [room.id], notifyEmail: false });
+  pass('duyệt: tạo ghi danh chưa xếp lớp, thông báo; duyệt lặp/đồng thời 409');
 
   // ---------- lớp đầy, đã được cấp tay, đổi vai trò ----------
   const tiny = await klass(free.id, 1);
@@ -211,16 +212,12 @@ try {
   await call('POST', '/api/academic/assign-student', instructor, { userId: third.id, courseId: free.id, scheduleIds: [transfer.id], notifyEmail: false });
   assert.equal((await enrollmentOf(free.id, third.id))?.registeredScheduleId, transfer.id);
   await call('POST', '/api/academic/assign-student', instructor, { userId: third.id, courseId: free.id, scheduleIds: [tiny.id], notifyEmail: false });
-  assert.equal((await call('POST', `/api/admin/course-orders/${waiting.id}/approve`, admin, {}, 409)).code, 'CLASS_FULL');
-  assert.equal((await db.order.findUniqueOrThrow({ where: { id: waiting.id } })).status, 'pending');
-  assert.equal(await enrollmentOf(free.id, other.id), null);
-  assert.equal((await call('POST', '/api/course-orders', student, { courseId: free.id, scheduleId: tiny.id }, 409)).code, 'CLASS_FULL');
   await db.user.update({ where: { id: other.id }, data: { role: 'INSTRUCTOR' } });
   await call('POST', `/api/admin/course-orders/${waiting.id}/approve`, admin, {}, 403);
   await db.user.update({ where: { id: other.id }, data: { role: 'HOC_VIEN' } });
   await call('POST', '/api/admin/enrollments', admin, { email: other.email, courseId: free.id });
   assert.equal((await call('POST', `/api/admin/course-orders/${waiting.id}/approve`, admin, {}, 409)).code, 'ALREADY_ENROLLED');
-  pass('lớp đầy 409 và giữ pending; admin cấp trực tiếp vẫn chạy, không cấp trùng');
+  pass('admin cấp trực tiếp vẫn chạy, không cấp trùng');
 
   // ---------- từ chối ----------
   await call('POST', `/api/admin/course-orders/${waiting.id}/reject`, admin, { reason: 'x'.repeat(501) }, 400);
@@ -251,33 +248,20 @@ try {
   }
   pass('POST /api/admin/courses thiếu/sai trường trả 400');
 
-  // ---------- F03: SELF_PACED không nhận lớp & lớp chưa công bố bị chặn ----------
+  // ---------- học viên không tự chọn ca: scheduleId gửi lên hoặc còn trong đơn cũ đều bị bỏ qua ----------
   const selfPaced = await course(200_000, { deliveryMode: 'SELF_PACED' });
   const spRoom = await klass(selfPaced.id, 10);
   const f03Buyer = await actor();
-  const spErr = await call('POST', '/api/course-orders', f03Buyer, { courseId: selfPaced.id, scheduleId: spRoom.id }, 400);
-  assert.equal(spErr.code, 'CLASS_NOT_ALLOWED_FOR_SELF_PACED');
-  const draftRoom = await db.schedule.create({
-    data: { courseId: paid.id, name: 'Lớp nháp chưa công bố', days: 'Thứ 4', time: '19:00 - 20:30', meetLink: link, maxStudents: 10, isPublished: false },
-  });
-  const draftErr = await call('POST', '/api/course-orders', f03Buyer, { courseId: paid.id, scheduleId: draftRoom.id }, 400);
-  assert.equal(draftErr.code, 'CLASS_UNAVAILABLE');
-  pass('F03: khóa SELF_PACED từ chối scheduleId (400) và lớp chưa công bố bị chặn (400)');
-
-  // ---------- F02: duyệt đơn kiểm lại status và isPublished của lớp ----------
+  const spOrder = (await call('POST', '/api/course-orders', f03Buyer, { courseId: selfPaced.id, scheduleId: spRoom.id }, 201)).order;
+  assert.equal(spOrder.scheduleId, null);
   const closingRoom = await klass(paid.id, 10);
-  const f02Order = (await call('POST', '/api/course-orders', f03Buyer, { courseId: paid.id, scheduleId: closingRoom.id }, 201)).order;
-  await db.schedule.update({ where: { id: closingRoom.id }, data: { status: 'CANCELLED' } });
-  assert.equal((await call('POST', `/api/admin/course-orders/${f02Order.id}/approve`, admin, {}, 409)).code, 'CLASS_UNAVAILABLE');
-  assert.equal((await db.order.findUniqueOrThrow({ where: { id: f02Order.id } })).status, 'pending');
-  assert.equal(await enrollmentOf(paid.id, f03Buyer.id), null);
-  await db.schedule.update({ where: { id: closingRoom.id }, data: { status: 'OPEN', isPublished: false } });
-  assert.equal((await call('POST', `/api/admin/course-orders/${f02Order.id}/approve`, admin, {}, 409)).code, 'CLASS_UNAVAILABLE');
-  assert.equal((await db.order.findUniqueOrThrow({ where: { id: f02Order.id } })).status, 'pending');
-  await db.schedule.update({ where: { id: closingRoom.id }, data: { isPublished: true } });
-  await call('POST', `/api/admin/course-orders/${f02Order.id}/approve`, admin, {}, 200);
-  assert.equal((await enrollmentOf(paid.id, f03Buyer.id))?.registeredScheduleId, closingRoom.id);
-  pass('F02: duyệt đơn chặn lớp đã hủy/ẩn (409 CLASS_UNAVAILABLE) và giữ pending');
+  const legacyOrder = (await call('POST', '/api/course-orders', f03Buyer, { courseId: paid.id, scheduleId: closingRoom.id }, 201)).order;
+  assert.equal(legacyOrder.scheduleId, null);
+  const stored = await db.order.findUniqueOrThrow({ where: { id: legacyOrder.id } });
+  await db.order.update({ where: { id: legacyOrder.id }, data: { customData: JSON.stringify({ ...JSON.parse(stored.customData!), scheduleId: closingRoom.id }) } });
+  await call('POST', `/api/admin/course-orders/${legacyOrder.id}/approve`, admin, {}, 200);
+  assert.equal((await enrollmentOf(paid.id, f03Buyer.id))?.registeredScheduleId, null);
+  pass('bỏ qua scheduleId của học viên, kể cả đơn cũ còn lưu ca');
 
   // ---------- F01: chặn nộp lại bài đã chấm & không xóa điểm/nhận xét ----------
   const assignment = await db.classAssignment.create({
