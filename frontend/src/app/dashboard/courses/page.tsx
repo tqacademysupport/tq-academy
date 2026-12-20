@@ -896,49 +896,10 @@ export default function CoursesStorePage() {
               </div>
             </div>
 
-            {/* Schedule selector (if course has schedules) */}
+            {/* Center assigns schedules */}
             {openSchedules(confirmEnrollCourse).length > 0 && (
-              <div className="mb-5 space-y-2.5">
-                <label className="block text-sm font-semibold text-on-surface">
-                  Chọn lớp (không bắt buộc)
-                </label>
-                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                  <label className="flex items-center gap-3 p-3 rounded-xl border border-outline-variant/40 cursor-pointer text-sm text-on-surface">
-                    <input type="radio" name="enrollSchedule" checked={!selectedScheduleId} onChange={() => setSelectedScheduleId('')} className="accent-primary" />
-                    Để học vụ xếp lớp
-                  </label>
-                  {openSchedules(confirmEnrollCourse).map((sched) => {
-                    const checked = selectedScheduleId === sched.id;
-                    return (
-                      <label
-                        key={sched.id}
-                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                          checked
-                            ? 'bg-primary/10 border-primary text-on-surface'
-                            : 'bg-surface-variant/20 border-outline-variant/40 text-on-surface-variant hover:border-primary/40'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="enrollSchedule"
-                          value={sched.id}
-                          checked={checked}
-                          onChange={() => setSelectedScheduleId(sched.id)}
-                          className="mt-1 accent-primary"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-on-surface">{sched.name}</p>
-                          <p className="text-xs text-on-surface-variant">
-                            {sched.days ? `${sched.days} · ` : ''}{sched.time}
-                          </p>
-                          <p className="text-xs text-on-surface-variant">
-                            Giảng viên lớp: {classTeacherName(sched, confirmEnrollCourse.instructor) || 'Giảng viên TQ Academy'}
-                          </p>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
+              <div className="mb-4 rounded-xl border border-outline-variant/40 bg-surface-variant/20 px-3.5 py-2.5 text-xs text-on-surface-variant">
+                Ca học/lớp học sẽ do trung tâm sắp xếp sau khi bạn đăng ký khóa học.
               </div>
             )}
 
