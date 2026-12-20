@@ -20,6 +20,7 @@
     "test:step7": "tsx scripts/step7-dual-surface-sso.test.ts",
     "test:step8": "tsx scripts/step8-certificates.test.ts",
     "test:v2-wave1": "tsx scripts/v2-wave1-placement.test.ts",
+    "test:v2-wave23": "tsx scripts/v2-wave23-teach-search.test.ts",
     "test:query-options": "tsx src/http/queryOptions.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
