@@ -805,21 +805,24 @@
   background: #475569;
 }
 
-/* Material Symbols - ensure proper rendering */
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
+/* Material Symbols Rounded — placed in @layer base so Tailwind text-[16px..20px] utilities always win */
+@layer base {
+  .material-symbols-outlined {
+    font-family: 'Material Symbols Rounded', 'Material Symbols Outlined', sans-serif;
+    font-weight: normal;
+    font-style: normal;
+    font-size: 20px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 20;
+    -webkit-font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+  }
 }
 
 /* Range input styling for TikTok services */
@@ -1006,6 +1009,18 @@ html:not(.dark) .bg-\[\#ec6a31\] .text-white,
 html:not(.dark) .bg-\[\#ec6a31\].text-white,
 html:not(.dark) .bg-\[\#0068FF\] .text-white,
 html:not(.dark) .bg-\[\#0068FF\].text-white,
+html:not(.dark) .bg-\[\#0A54C2\] .text-white,
+html:not(.dark) .bg-\[\#0A54C2\].text-white,
+html:not(.dark) .bg-\[\#0844A0\] .text-white,
+html:not(.dark) .bg-\[\#0844A0\].text-white,
+html:not(.dark) .bg-\[\#146B34\] .text-white,
+html:not(.dark) .bg-\[\#146B34\].text-white,
+html:not(.dark) .bg-\[\#0872b6\] .text-white,
+html:not(.dark) .bg-\[\#0872b6\].text-white,
+html:not(.dark) .bg-amber-500 .text-white,
+html:not(.dark) .bg-amber-500.text-white,
+html:not(.dark) .bg-rose-600 .text-white,
+html:not(.dark) .bg-rose-600.text-white,
 html:not(.dark) .btn-primary,
 html:not(.dark) .btn-primary .text-white,
 html:not(.dark) .bg-primary .text-white,
