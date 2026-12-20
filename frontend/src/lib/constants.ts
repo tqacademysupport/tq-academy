@@ -282,6 +282,7 @@ export const PORTAL_TEACHER: PortalMeta = {
         { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
         { label: 'Lịch dạy hôm nay', href: ROUTES.instructor_schedule, icon: 'event_note' },
         { label: 'Giáo trình & Khóa học', href: ROUTES.admin_courses, icon: 'menu_book' },
+        { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
       ],
     },
     {

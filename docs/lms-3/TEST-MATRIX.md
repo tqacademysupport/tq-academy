@@ -54,14 +54,14 @@
 | G8-01 | G8 | 4 trạng thái placement trên Student Portal | NOT_STARTED | Triển khai ở G8 |
 | G8-02 | G8 | Student Dashboard chọn đúng buổi tiếp theo & hạn gần nhất | NOT_STARTED | Triển khai ở G8 |
 | G8-03 | G8 | Mobile/Desktop học tiếp, làm bài/thi, xem Rubric, hỏi đáp | NOT_STARTED | Triển khai ở G8 |
-| G8-04 | G8 | Hoàn thành theo `completionRule` thật; chưa cấu hình báo rõ | NOT_STARTED | Triển khai ở G8 |
-| G8-05 | G8 | Cấp/tra cứu/thu hồi chứng chỉ không cấp lặp, tối thiểu dữ liệu | PASS | `test:step8` exit 0 (sẽ kiểm lại sau khi nối `completionRule` ở G8) |
-| G9-01 | G9 | Đối chiếu KPI/biểu đồ Analytics với dữ liệu seed tính tay | NOT_STARTED | Triển khai ở G9 |
-| G9-02 | G9 | Bộ lọc ngày/lớp/khóa đổi mẫu số chính xác, tôn trọng 0 | NOT_STARTED | Triển khai ở G9 |
-| G9-03 | G9 | Drill-down & CSV export khớp số tổng, đúng quyền lớp | NOT_STARTED | Triển khai ở G9 |
-| G9-04 | G9 | Sự kiện học/xếp lớp/nộp/chấm phản ánh đúng không đếm lặp | NOT_STARTED | Triển khai ở G9 |
-| G10-01 | G10 | AI Tutor đúng phạm vi khóa, có trích nguồn, chặn khi đang thi | NOT_STARTED | Triển khai ở G10 |
-| G10-02 | G10 | AI Teacher Assistant chỉ tạo nháp chờ duyệt, không tự đổi điểm | NOT_STARTED | Triển khai ở G10 |
-| G10-03 | G10 | Thiếu key/timeout/quá quota có fallback rõ, LMS chính bình thường | NOT_STARTED | Triển khai ở G10 |
-| G10-04 | G10 | Đánh giá H5P / SCORM / PWA (chi phí, giới hạn, cờ hoãn DEFERRED) | NOT_STARTED | Triển khai ở G10 |
+| G8-04 | G8 | Hoàn thành theo `completionRule` thật; chưa cấu hình báo rõ | PASS | `npm run test:lms3:g8g9` exit 0 (kiểm đủ 4 tiêu chí, chặn `COMPLETION_CRITERIA_NOT_MET`, chưa cấu hình báo `configured:false` & giữ Step 8) |
+| G8-05 | G8 | Cấp/tra cứu/thu hồi chứng chỉ không cấp lặp, tối thiểu dữ liệu | PASS | `npm run test:lms3:g8g9` + `npm run test:step8` exit 0 (chống cấp trùng, public verify, revoke & RBAC) |
+| G9-01 | G9 | Đối chiếu KPI/biểu đồ Analytics với dữ liệu seed tính tay | PASS | `npm run test:lms3:g8g9` exit 0 (khớp 75% chuyên cần, 66.67% đúng hạn, TB 4.0 tách 1 bài chưa chấm, 50% đạt đề, câu khó 0%) |
+| G9-02 | G9 | Bộ lọc ngày/lớp/khóa đổi mẫu số chính xác, tôn trọng 0 | PASS | `npm run test:lms3:g8g9` exit 0 (đổi mẫu số theo `days`/`courseId`/`scheduleId`, phân biệt `0` thật với `null`) |
+| G9-03 | G9 | Drill-down & CSV export khớp số tổng, đúng quyền lớp | PASS | `npm run test:lms3:g8g9` exit 0 (Instructor 403 lớp khác, Student chỉ thấy số mình, CSV UTF-8 BOM chống formula injection) |
+| G9-04 | G9 | Sự kiện học/xếp lớp/nộp/chấm phản ánh đúng không đếm lặp | PASS | `npm run test:lms3:g8g9` exit 0 |
+| G10-01 | G10 | AI Tutor đúng phạm vi khóa, có trích nguồn, chặn khi đang thi | PASS | `npm run test:lms3:g10` exit 0 (`sources[]` từ bài đã công bố, chặn khóa chưa ghi danh 403, chặn khi thi `403 EXAM_IN_PROGRESS` + `AiUsageLog`) |
+| G10-02 | G10 | AI Teacher Assistant chỉ tạo nháp chờ duyệt, không tự đổi điểm | PASS | `npm run test:lms3:g10` exit 0 (`draft:true`, `autoPublished:false`, `source:'AI_DRAFT'`, không tự ghi câu hỏi/điểm vào DB) |
+| G10-03 | G10 | Thiếu key/timeout/quá quota có fallback rõ, LMS chính bình thường | PASS | `npm run test:lms3:g10` exit 0 (`503 AI_DISABLED`, `429 AI_QUOTA_EXCEEDED`, fallback không crash, 0 lộ API key) |
+| G10-04 | G10 | Đánh giá H5P / SCORM / PWA (chi phí, giới hạn, cờ hoãn DEFERRED) | PASS | Đã ghi rõ phân tích chi phí, giới hạn & trạng thái `DEFERRED` trong `docs/lms-3/RELEASE-NOTES.md` |
 | E01–E10 | G11 | Kiểm thử E2E toàn hệ thống, bảo mật, hiệu năng, ảnh 3 vai trò, báo cáo GO/NO-GO | NOT_STARTED | Giai đoạn cuối G11 |

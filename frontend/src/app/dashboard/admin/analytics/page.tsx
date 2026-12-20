@@ -1,193 +1,348 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRole } from '@/context/RoleContext'
 import { ROUTES } from '@/lib/constants'
+import { LmsApiError, authHeaders, formatDateTimeVi, lmsFetch } from '@/lib/lmsFetch'
+import { ApiErrorBlock, EmptyBlock, ForbiddenBlock, SkeletonBlock, btnGhost, inputCls } from '@/components/ui/StateBlocks'
 
-interface AdminStats {
-  totalUsers?: number
-  totalOrders?: number
-  todayIncome?: number
-  waitingClassCount?: number
-  openScheduleConflictsCount?: number
-  upcomingMissingLinkCount?: number
-  needsReviewOrdersCount?: number
-  revenueVnd?: number
+interface Kpis {
+  activeLearners: number | null
+  attendanceRate: number | null
+  attendedCount: number | null
+  totalAttendanceRecords: number | null
+  onTimeSubmissionRate: number | null
+  onTimeSubmissions: number | null
+  totalSubmissions: number | null
+  lessonCompletionRate: number | null
+  completedLessons: number | null
+  totalExpectedLessons: number | null
+  averageScore10: number | null
+  gradedSubmissionsCount: number | null
+  ungradedSubmissionsCount: number | null
+  examPassRate: number | null
+  passedExamAttempts: number | null
+  releasedExamAttempts: number | null
 }
 
-interface AnalyticsPayload {
-  stats?: { totalUsers?: number; totalOrders?: number; totalIncome?: number; totalProfit?: number }
-  trends?: { incomeTrend?: string; usersTrend?: string; profitTrend?: string }
-  monthlyData?: { name: string; income: number }[]
+interface CourseRow {
+  courseId: string
+  courseTitle: string
+  learners: number | null
+  attendanceRate: number | null
+  averageScore10: number | null
+  completionRate: number | null
 }
 
-const RANGES = [7, 30, 90] as const
-const money = (value?: number) =>
-  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0)
-const count = (value?: number) => new Intl.NumberFormat('vi-VN').format(value || 0)
-
-function authInit(): RequestInit {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
-  return { credentials: 'include', cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : undefined }
+interface HardQuestion {
+  questionId: string
+  prompt: string
+  examTitle: string
+  correctRate: number | null
+  attempts: number | null
 }
 
-export default function AdminAnalyticsPage() {
+interface AtRisk {
+  userId: string
+  name: string
+  studentCode?: string | null
+  courseId: string
+  courseTitle: string
+  reasons: string[]
+  attendanceRate: number | null
+  averageScore10: number | null
+  overdueCount: number | null
+}
+
+interface Overview {
+  role: string
+  computedAt: string
+  filters: { days: number; courseId?: string | null; scheduleId?: string | null }
+  kpis: Kpis
+  courses: CourseRow[]
+  hardestQuestions: HardQuestion[]
+  atRiskLearners: AtRisk[]
+  availableCourses: { id?: string; courseId?: string; title?: string; courseTitle?: string }[]
+  availableSchedules: { id?: string; scheduleId?: string; title?: string; label?: string; name?: string; courseId?: string }[]
+}
+
+const RANGES = [7, 30, 90, 365] as const
+
+const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+const pct = (v?: number | null) => (v === null || v === undefined ? '—' : `${nf.format(v)}%`)
+const num = (v?: number | null) => (v === null || v === undefined ? '—' : nf.format(v))
+const frac = (a?: number | null, b?: number | null) => (a === null || a === undefined || b === null || b === undefined ? '' : `${nf.format(a)}/${nf.format(b)}`)
+
+function Kpi({ label, value, sub, icon }: { label: string; value: string; sub?: string; icon: string }) {
+  return (
+    <div className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-medium text-[#5F6B7E] dark:text-slate-400">{label}</p>
+        <span className="material-symbols-outlined text-[18px] text-[#8392A5]" aria-hidden="true">{icon}</span>
+      </div>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-[#182033] dark:text-white">{value}</p>
+      <p className="mt-1 min-h-[16px] text-[12px] tabular-nums text-[#5F6B7E] dark:text-slate-400">{sub || ''}</p>
+    </div>
+  )
+}
+
+function Bar({ value, tone = 'bg-[#086FB5]' }: { value?: number | null; tone?: string }) {
+  const w = value === null || value === undefined ? 0 : Math.min(100, Math.max(0, value))
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[#EBF2F5] dark:bg-white/10" aria-hidden="true">
+      <div className={`h-full rounded-full ${tone}`} style={{ width: `${w}%` }} />
+    </div>
+  )
+}
+
+export default function LearningAnalyticsPage() {
   const { role, isLoading: roleLoading } = useRole()
-  const [days, setDays] = useState<(typeof RANGES)[number]>(30)
-  const [stats, setStats] = useState<AdminStats | null>(null)
-  const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null)
+  const [days, setDays] = useState<number>(30)
+  const [courseId, setCourseId] = useState('')
+  const [scheduleId, setScheduleId] = useState('')
+  const [data, setData] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+
+  const canView = role === 'ADMIN' || role === 'INSTRUCTOR' || role === 'HOC_VIEN'
+  const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
+
+  const query = useCallback(() => {
+    const p = new URLSearchParams({ days: String(days) })
+    if (courseId) p.set('courseId', courseId)
+    if (scheduleId) p.set('scheduleId', scheduleId)
+    return p.toString()
+  }, [days, courseId, scheduleId])
 
   const load = useCallback(async () => {
     setLoading(true)
-    setError('')
+    setError(null)
     try {
-      const [statsRes, analyticsRes] = await Promise.all([
-        fetch('/api/admin/stats', authInit()),
-        fetch(`/api/admin/analytics?days=${days}`, authInit()),
-      ])
-      if (!statsRes.ok || !analyticsRes.ok) throw new Error(`Máy chủ trả lỗi ${!statsRes.ok ? statsRes.status : analyticsRes.status}`)
-      setStats(await statsRes.json())
-      setAnalytics(await analyticsRes.json())
-    } catch (err: any) {
-      setError(err?.message || 'Không tải được dữ liệu phân tích.')
+      const res = await lmsFetch<Overview>(`/api/analytics/overview?${query()}`)
+      setData(res)
+    } catch (err) {
+      const e = err as LmsApiError
+      setError({ status: e.status, message: e.message || 'Không tải được dữ liệu phân tích.' })
     } finally {
       setLoading(false)
     }
-  }, [days])
+  }, [query])
 
   useEffect(() => {
-    if (role === 'ADMIN') void load()
-  }, [role, load])
+    if (canView) void load()
+  }, [canView, load])
 
-  const series = analytics?.monthlyData || []
-  const maxIncome = useMemo(() => Math.max(1, ...series.map((point) => point.income || 0)), [series])
+  const exportCsv = async () => {
+    setExporting(true)
+    setExportError('')
+    try {
+      const res = await fetch(`/api/analytics/export?${query()}`, { credentials: 'include', cache: 'no-store', headers: authHeaders() })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body?.error || body?.message || `Xuất CSV thất bại (${res.status}).`)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `learning-analytics-${days}d-${new Date().toISOString().slice(0, 10)}.csv`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (err: any) {
+      setExportError(err?.message || 'Không xuất được CSV.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
-  if (roleLoading) return <div className="p-8 text-sm text-[#5F6B7E]">Đang tải...</div>
-  if (role !== 'ADMIN') {
+  if (roleLoading) return <SkeletonBlock rows={2} />
+  if (!canView) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-[#E4EAF2] bg-white dark:bg-[#131C2B] dark:border-white/10 p-8 text-center">
-        <h1 className="text-lg font-semibold text-[#182033] dark:text-white">Chỉ dành cho Ban Đào tạo</h1>
-        <p className="mt-2 text-sm text-[#5F6B7E]">Bạn không có quyền xem Learning Analytics.</p>
-        <Link href={ROUTES.dashboard} className="mt-4 inline-block text-sm font-semibold text-[#086FB5] hover:underline">Về tổng quan</Link>
+      <div className="mx-auto max-w-md space-y-3">
+        <ForbiddenBlock message="Learning Analytics chỉ dành cho Ban Đào tạo, Giảng viên và Học viên." />
+        <Link href={ROUTES.dashboard} className="block text-center text-sm font-semibold text-[#086FB5] hover:underline">Về tổng quan</Link>
       </div>
     )
   }
 
-  const kpis = [
-    { label: 'Người dùng', value: count(analytics?.stats?.totalUsers ?? stats?.totalUsers), trend: analytics?.trends?.usersTrend },
-    { label: `Lượt ghi danh (${days} ngày)`, value: count(analytics?.stats?.totalOrders), trend: undefined },
-    { label: `Doanh thu (${days} ngày)`, value: money(analytics?.stats?.totalIncome), trend: analytics?.trends?.incomeTrend },
-    { label: 'Doanh thu hôm nay', value: money(stats?.todayIncome), trend: undefined },
-  ]
-
-  const queues = [
-    { label: 'Chờ xếp lớp', value: stats?.waitingClassCount, href: ROUTES.admin_schedules, icon: 'hourglass_top' },
-    { label: 'Phản hồi lịch cần xử lý', value: stats?.openScheduleConflictsCount, href: ROUTES.admin_schedules, icon: 'event_busy' },
-    { label: 'Buổi học thiếu link', value: stats?.upcomingMissingLinkCount, href: ROUTES.admin_schedules, icon: 'link_off' },
-    { label: 'Đơn cần đối soát', value: stats?.needsReviewOrdersCount, href: ROUTES.admin_operations, icon: 'fact_check' },
-  ]
+  const k = data?.kpis
+  const courseOptions = (data?.availableCourses || []).map((c) => ({ id: c.id || c.courseId || '', title: c.title || c.courseTitle || 'Khóa học' })).filter((c) => c.id)
+  const scheduleOptions = (data?.availableSchedules || [])
+    .filter((s) => !courseId || !s.courseId || s.courseId === courseId)
+    .map((s) => ({ id: s.id || s.scheduleId || '', title: s.title || s.label || s.name || 'Lớp học phần' }))
+    .filter((s) => s.id)
+  const isPersonal = role === 'HOC_VIEN'
+  const ungraded = k?.ungradedSubmissionsCount
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#182033] dark:text-white">Learning Analytics</h1>
-          <p className="mt-1 text-sm text-[#5F6B7E] dark:text-slate-400">Số liệu thực từ hệ thống đào tạo và ghi danh.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#182033] dark:text-white">
+            {isPersonal ? 'Phân tích học tập của tôi' : 'Learning Analytics'}
+          </h1>
+          <p className="mt-1 text-sm text-[#5F6B7E] dark:text-slate-400">
+            {role === 'ADMIN' ? 'Toàn trung tâm' : role === 'INSTRUCTOR' ? 'Các lớp và khóa bạn phụ trách' : 'Tiến độ cá nhân của bạn'} · Cập nhật lúc{' '}
+            <span className="tabular-nums">{formatDateTimeVi(data?.computedAt)}</span>
+          </p>
         </div>
-        <div className="inline-flex rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-1" role="group" aria-label="Khoảng thời gian">
+        {isStaff && (
+          <button type="button" onClick={() => void exportCsv()} disabled={exporting || loading || !!error} className={`${btnGhost} inline-flex items-center gap-1.5`}>
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-3">
+        <div className="inline-flex rounded-xl border border-[#E4EAF2] dark:border-white/10 p-1" role="group" aria-label="Khoảng thời gian">
           {RANGES.map((range) => (
             <button
               key={range}
               type="button"
               onClick={() => setDays(range)}
               aria-pressed={days === range}
-              className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors ${days === range ? 'bg-[#EAF2FF] text-[#0A54C2] dark:bg-[#132A47] dark:text-[#8EC5FF]' : 'text-[#5F6B7E] hover:text-[#182033] dark:text-slate-300'}`}
+              className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold tabular-nums transition-colors ${days === range ? 'bg-[#EAF2FF] text-[#0A54C2] dark:bg-[#132A47] dark:text-[#8EC5FF]' : 'text-[#5F6B7E] hover:text-[#182033] dark:text-slate-300'}`}
             >
               {range} ngày
             </button>
           ))}
         </div>
-      </div>
-
-      {error && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/30 dark:border-rose-900 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
-          <span>{error}</span>
-          <button type="button" onClick={() => void load()} className="font-semibold underline">Thử lại</button>
-        </div>
-      )}
-
-      <section aria-label="Chỉ số đào tạo" className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${loading ? 'opacity-60' : ''}`}>
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4">
-            <p className="text-[12px] font-medium text-[#5F6B7E] dark:text-slate-400">{kpi.label}</p>
-            <p className="mt-2 text-2xl font-semibold tabular-nums text-[#182033] dark:text-white">{kpi.value}</p>
-            {kpi.trend && <p className="mt-1 text-[12px] font-medium text-[#5F6B7E] dark:text-slate-400">So với kỳ trước: {kpi.trend}</p>}
-          </div>
-        ))}
-      </section>
-
-      <section aria-label="Học vụ cần xử lý">
-        <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Học vụ cần xử lý</h2>
-        <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${loading ? 'opacity-60' : ''}`}>
-          {queues.map((queue) => {
-            const value = Number(queue.value || 0)
-            return (
-              <Link
-                key={queue.label}
-                href={queue.href}
-                className={`group flex items-center gap-3 rounded-2xl border p-4 transition-colors ${value > 0 ? 'border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20' : 'border-[#E4EAF2] bg-white dark:border-white/10 dark:bg-[#131C2B]'} hover:border-[#0A54C2]/40`}
-              >
-                <span className="material-symbols-outlined text-[22px] text-[#475569] dark:text-slate-300" aria-hidden="true">{queue.icon}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-2xl font-semibold tabular-nums text-[#182033] dark:text-white">{count(value)}</span>
-                  <span className="block truncate text-[12px] text-[#5F6B7E] dark:text-slate-400">{queue.label}</span>
-                </span>
-                <span className="text-[12px] font-semibold text-[#0A54C2] dark:text-[#8EC5FF]">Xử lý ›</span>
-              </Link>
-            )
-          })}
-        </div>
-      </section>
-
-      <section aria-label="Xu hướng doanh thu ghi danh" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-5">
-        <div className="mb-4 flex items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold text-[#182033] dark:text-white">Doanh thu ghi danh theo ngày</h2>
-          <span className="text-[12px] text-[#5F6B7E] dark:text-slate-400">Lợi nhuận kỳ này: {money(analytics?.stats?.totalProfit)}</span>
-        </div>
-        {series.length === 0 ? (
-          <p className="py-10 text-center text-sm text-[#5F6B7E]">{loading ? 'Đang tải...' : 'Chưa có dữ liệu trong khoảng này.'}</p>
-        ) : (
-          <div className="flex h-44 items-end gap-[3px]" role="img" aria-label={`Biểu đồ doanh thu ${series.length} ngày, cao nhất ${money(maxIncome)}`}>
-            {series.map((point) => (
-              <div
-                key={point.name}
-                title={`${point.name}: ${money(point.income)}`}
-                className="flex-1 rounded-t bg-[#086FB5]/80 hover:bg-[#086FB5]"
-                style={{ height: `${Math.max(2, (point.income / maxIncome) * 100)}%` }}
-              />
-            ))}
-          </div>
+        <label className="flex min-w-[160px] flex-1 flex-col gap-1 text-[11px] font-semibold text-[#5F6B7E] dark:text-slate-400">
+          Khóa học
+          <select value={courseId} onChange={(e) => { setCourseId(e.target.value); setScheduleId('') }} className={inputCls}>
+            <option value="">Tất cả khóa học</option>
+            {courseOptions.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+          </select>
+        </label>
+        {!isPersonal && (
+          <label className="flex min-w-[160px] flex-1 flex-col gap-1 text-[11px] font-semibold text-[#5F6B7E] dark:text-slate-400">
+            Lớp học phần
+            <select value={scheduleId} onChange={(e) => setScheduleId(e.target.value)} className={inputCls}>
+              <option value="">Tất cả lớp</option>
+              {scheduleOptions.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+            </select>
+          </label>
         )}
-        <div className="mt-2 flex justify-between text-[11px] text-[#8392A5]">
-          <span>{series[0]?.name}</span>
-          <span>{series[series.length - 1]?.name}</span>
-        </div>
-      </section>
-
-      <div className="flex flex-wrap gap-2 text-[13px]">
-        {[
-          { label: 'Đơn hàng & Doanh thu', href: ROUTES.admin_operations },
-          { label: 'Lịch & Lớp học', href: ROUTES.admin_schedules },
-          { label: 'Học viên & GV', href: ROUTES.users },
-        ].map((shortcut) => (
-          <Link key={shortcut.href} href={shortcut.href} className="rounded-full border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] px-3.5 py-1.5 font-semibold text-[#0A54C2] dark:text-[#8EC5FF] hover:border-[#0A54C2]/40">
-            {shortcut.label}
-          </Link>
-        ))}
       </div>
+
+      {exportError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">{exportError}</p>}
+
+      {error ? (
+        <ApiErrorBlock error={error} onRetry={() => void load()} />
+      ) : loading && !data ? (
+        <SkeletonBlock rows={3} className="h-28" />
+      ) : data && k ? (
+        <div className={`space-y-6 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+          <section aria-label="Chỉ số học tập" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Kpi icon="group" label={isPersonal ? 'Khóa đang học' : 'Học viên hoạt động'} value={num(k.activeLearners)} sub={`trong ${data.filters?.days ?? days} ngày`} />
+            <Kpi icon="how_to_reg" label="Tỷ lệ chuyên cần" value={pct(k.attendanceRate)} sub={k.totalAttendanceRecords ? `${frac(k.attendedCount, k.totalAttendanceRecords)} lượt điểm danh` : 'Chưa có dữ liệu điểm danh'} />
+            <Kpi icon="assignment_turned_in" label="Nộp bài đúng hạn" value={pct(k.onTimeSubmissionRate)} sub={k.totalSubmissions ? `${frac(k.onTimeSubmissions, k.totalSubmissions)} bài nộp` : 'Chưa có bài nộp'} />
+            <Kpi icon="play_lesson" label="Hoàn thành bài giảng" value={pct(k.lessonCompletionRate)} sub={k.totalExpectedLessons ? `${frac(k.completedLessons, k.totalExpectedLessons)} bài` : 'Chưa có bài giảng'} />
+            <Kpi
+              icon="grade"
+              label="Điểm TB (thang 10)"
+              value={k.averageScore10 === null || k.averageScore10 === undefined ? '—' : nf.format(k.averageScore10)}
+              sub={`${num(k.gradedSubmissionsCount ?? 0)} bài đã chấm · ${num(ungraded ?? 0)} chưa chấm`}
+            />
+            <Kpi icon="quiz" label="Tỷ lệ đạt đề thi" value={pct(k.examPassRate)} sub={k.releasedExamAttempts ? `${frac(k.passedExamAttempts, k.releasedExamAttempts)} lượt đã công bố` : 'Chưa có lượt thi công bố'} />
+          </section>
+
+          <section aria-label="So sánh theo khóa học" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
+            <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Tiến độ theo khóa học</h2>
+            {data.courses.length === 0 ? (
+              <EmptyBlock icon="menu_book" title="Chưa có khóa học trong phạm vi này" hint="Thử mở rộng khoảng thời gian hoặc bỏ bộ lọc khóa học." />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E4EAF2] text-[12px] text-[#5F6B7E] dark:border-white/10 dark:text-slate-400">
+                      <th className="py-2 pr-3 font-semibold">Khóa học</th>
+                      <th className="px-3 py-2 text-right font-semibold">Học viên</th>
+                      <th className="px-3 py-2 font-semibold">Chuyên cần</th>
+                      <th className="px-3 py-2 font-semibold">Hoàn thành</th>
+                      <th className="py-2 pl-3 text-right font-semibold">Điểm TB</th>
+                    </tr>
+                  </thead>
+                  <tbody className="tabular-nums">
+                    {data.courses.map((c) => (
+                      <tr key={c.courseId} className="border-b border-[#EBF2F5] last:border-0 dark:border-white/5">
+                        <td className="max-w-[260px] truncate py-2.5 pr-3 font-medium text-[#182033] dark:text-white" title={c.courseTitle}>{c.courseTitle}</td>
+                        <td className="px-3 py-2.5 text-right">{num(c.learners)}</td>
+                        <td className="px-3 py-2.5"><div className="flex items-center gap-2"><div className="w-20"><Bar value={c.attendanceRate} /></div><span className="w-12 text-right">{pct(c.attendanceRate)}</span></div></td>
+                        <td className="px-3 py-2.5"><div className="flex items-center gap-2"><div className="w-20"><Bar value={c.completionRate} tone="bg-[#146B34]" /></div><span className="w-12 text-right">{pct(c.completionRate)}</span></div></td>
+                        <td className="py-2.5 pl-3 text-right">{c.averageScore10 === null || c.averageScore10 === undefined ? '—' : nf.format(c.averageScore10)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {isStaff && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section aria-label="Học viên cần hỗ trợ" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
+                <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Học viên cần hỗ trợ</h2>
+                {data.atRiskLearners.length === 0 ? (
+                  <EmptyBlock icon="sentiment_satisfied" title="Không có học viên nào cần hỗ trợ" hint="Chưa phát hiện học viên có nguy cơ trong phạm vi này." />
+                ) : (
+                  <ul className="space-y-2">
+                    {data.atRiskLearners.map((l) => (
+                      <li key={`${l.userId}-${l.courseId}`} className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="font-semibold text-[#182033] dark:text-white">{l.name}{l.studentCode && <span className="ml-1.5 font-mono text-[11px] font-normal text-[#5F6B7E] dark:text-slate-400">{l.studentCode}</span>}</span>
+                          <Link href={`${ROUTES.instructor_grading}?courseId=${encodeURIComponent(l.courseId)}`} className="text-[12px] font-semibold text-[#0A54C2] hover:underline dark:text-[#8EC5FF]">Xem lớp ›</Link>
+                        </div>
+                        <p className="truncate text-[12px] text-[#5F6B7E] dark:text-slate-400">{l.courseTitle}</p>
+                        <ul className="mt-1.5 list-disc pl-4 text-[12px] text-amber-900 dark:text-amber-200">
+                          {(l.reasons || []).map((r, i) => <li key={i}>{r}</li>)}
+                        </ul>
+                        <p className="mt-1.5 text-[12px] tabular-nums text-[#5F6B7E] dark:text-slate-400">
+                          Chuyên cần {pct(l.attendanceRate)} · Điểm TB {l.averageScore10 === null || l.averageScore10 === undefined ? '—' : nf.format(l.averageScore10)} · Quá hạn {num(l.overdueCount ?? 0)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section aria-label="Câu hỏi khó nhất" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
+                <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Câu hỏi khó nhất</h2>
+                {data.hardestQuestions.length === 0 ? (
+                  <EmptyBlock icon="quiz" title="Chưa có dữ liệu câu hỏi" hint="Cần có lượt thi đã công bố để thống kê." />
+                ) : (
+                  <ol className="space-y-3">
+                    {data.hardestQuestions.map((q, i) => (
+                      <li key={q.questionId} className="space-y-1.5">
+                        <div className="flex items-start gap-2">
+                          <span className="mt-0.5 w-5 shrink-0 text-right text-[12px] font-bold tabular-nums text-[#5F6B7E]">{i + 1}</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-sm text-[#182033] dark:text-white">{q.prompt}</p>
+                            <p className="truncate text-[12px] text-[#5F6B7E] dark:text-slate-400">{q.examTitle}</p>
+                          </div>
+                          <div className="shrink-0 text-right text-[12px] tabular-nums">
+                            <div className="font-bold text-[#DC2626] dark:text-rose-300">{pct(q.correctRate)} đúng</div>
+                            <div className="text-[#5F6B7E] dark:text-slate-400">{num(q.attempts ?? 0)} lượt</div>
+                          </div>
+                        </div>
+                        <Bar value={q.correctRate} tone="bg-[#DC2626]" />
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+      ) : (
+        <EmptyBlock icon="insights" title="Chưa có dữ liệu phân tích" />
+      )}
     </div>
   )
 }

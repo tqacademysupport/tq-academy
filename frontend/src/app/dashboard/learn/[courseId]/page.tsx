@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
 import { deliveryModeLabel, type DeliveryMode } from '@/lib/courseDelivery'
+import CourseAiTutorPanel from '@/components/ai/CourseAiTutorPanel'
 
 interface LessonDoc {
   id: string
@@ -401,6 +402,7 @@ export default function CourseLearnPage() {
                       Bài tiếp →
                     </button>
                   </div>
+                  <CourseAiTutorPanel courseId={courseId} lessonId={activeLesson.id} lessonTitle={activeLesson.title} />
                 </div>
               </div>
             )}

@@ -238,6 +238,7 @@ export default function InstructorGradingPage() {
       {target && (
         <GradingWorkspace
           target={target}
+          courseId={courseId}
           hasNext={queue.some((q) => q.cell.submissionId !== target.cell.submissionId)}
           onClose={() => setTarget(null)}
           onNext={goNext}

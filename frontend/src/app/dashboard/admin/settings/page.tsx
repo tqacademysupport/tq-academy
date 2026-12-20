@@ -10,6 +10,7 @@ import {
   type PublicUiCmsConfig,
 } from '@/lib/publicUiCms';
 import EventConceptSettingsPanel from '@/components/admin/EventConceptSettingsPanel';
+import AiFeatureFlagsCard from '@/components/ai/AiFeatureFlagsCard';
 import {
   EVENT_CONCEPT_UPDATED_EVENT,
   parseEventConceptSettings,
@@ -468,7 +469,7 @@ export default function AdminSettingsPage() {
       <div className="glass-panel p-4 md:p-6 space-y-6">
         {/* Tabs */}
         <div className="flex border-b border-outline-variant/30 mt-6 overflow-x-auto custom-scrollbar">
-          {['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram'].map(tab => (
+          {['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram', 'ai'].map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -528,6 +529,12 @@ export default function AdminSettingsPage() {
                   API & Bot
                 </>
               )}
+              {tab === 'ai' && (
+                <>
+                  <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                  Trợ lý AI
+                </>
+              )}
               {tab === 'notifications' && (
                 <>
                   <span className="material-symbols-outlined text-sm">campaign</span>
@@ -540,6 +547,8 @@ export default function AdminSettingsPage() {
 
         {/* Tab Content */}
         <div className="min-h-[300px]">
+          {activeTab === 'ai' && <AiFeatureFlagsCard />}
+
           {activeTab === 'event_concept' && (
             <EventConceptSettingsPanel
               value={eventConceptSettings}
@@ -1367,7 +1376,7 @@ export default function AdminSettingsPage() {
           )}
         </div>
 
-        {activeTab !== 'notifications' && (
+        {activeTab !== 'notifications' && activeTab !== 'ai' && (
         <div className="flex justify-start pt-4 border-t border-white/10">
           <button 
             onClick={handleSave}

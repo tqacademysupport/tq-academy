@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { asList, formatDateTimeVi, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import { btnGhost, inputCls } from '@/components/ui/StateBlocks'
+import TeacherAiDraftButton from '@/components/ai/TeacherAiDraftButton'
 import type { GradeHistoryEntry, GradingTarget } from './types'
 
 interface Props {
   target: GradingTarget
+  courseId?: string
   /** Còn bài kế tiếp để chấm liên tiếp? */
   hasNext: boolean
   onClose: () => void
@@ -17,7 +19,7 @@ interface Props {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-export default function GradingWorkspace({ target, hasNext, onClose, onNext, onSaved }: Props) {
+export default function GradingWorkspace({ target, courseId, hasNext, onClose, onNext, onSaved }: Props) {
   const { student, assignment, cell } = target
   const criteria = assignment.rubric?.criteria ?? []
   const hasRubric = criteria.length > 0
@@ -281,6 +283,25 @@ export default function GradingWorkspace({ target, hasNext, onClose, onNext, onS
               </div>
             )}
 
+            {courseId && (
+              <div className="flex justify-end">
+                <TeacherAiDraftButton
+                  mode="RUBRIC_FEEDBACK"
+                  courseId={courseId}
+                  label="Gợi ý nhận xét bằng AI"
+                  context={{
+                    assignmentId: assignment.id,
+                    assignmentTitle: assignment.title,
+                    submissionId: cell.submissionId,
+                    submissionSnippet: (shownText || '').slice(0, 2000),
+                    rubricCriteria: criteria.map((c) => c.title),
+                    score: score !== '' ? Number(score) : undefined,
+                    maxScore: Number(maxScore) || undefined,
+                  }}
+                  onApply={(t) => setFeedback(t)}
+                />
+              </div>
+            )}
             <label className="block text-xs font-semibold text-[#1B2124] dark:text-slate-200">
               Nhận xét chung gửi học viên
               <textarea rows={3} value={feedback} onChange={(e) => setFeedback(e.target.value)} className={`${inputCls} mt-1`} placeholder="Điểm mạnh và góp ý cần cải thiện..." />

@@ -1,5 +1,6 @@
 'use client'
 
+import TeacherAiDraftButton, { type AiQuestionDraft } from '@/components/ai/TeacherAiDraftButton'
 import { useCallback, useEffect, useState } from 'react'
 import { asList, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import {
@@ -230,6 +231,7 @@ function QuestionForm({
       : [{ content: '', isCorrect: true }, { content: '', isCorrect: false }, { content: '', isCorrect: false }, { content: '', isCorrect: false }],
   )
   const [newCategory, setNewCategory] = useState('')
+  const [aiDrafted, setAiDrafted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -262,6 +264,20 @@ function QuestionForm({
     }
   }
 
+  const applyAiDraft = (d: AiQuestionDraft) => {
+    const t = (d.questionType as QuestionType) || 'SINGLE_CHOICE'
+    setQuestionType(t)
+    if (d.difficulty) setDifficulty(d.difficulty as typeof difficulty)
+    setPrompt(d.prompt || '')
+    if (d.points) setPoints(String(d.points))
+    setExplanation(d.explanation || '')
+    setAnswerKey(d.answerKey || '')
+    setRubricGuide(d.rubricGuide || '')
+    if (d.options && d.options.length > 0) setOptions(d.options.map((o) => ({ content: o.content, isCorrect: !!o.isCorrect })))
+    else if (t === 'TRUE_FALSE') setOptions(defaultTrueFalse())
+    setAiDrafted(true)
+  }
+
   const choiceType = questionType === 'SINGLE_CHOICE' || questionType === 'MULTI_CHOICE' || questionType === 'TRUE_FALSE'
   const manualType = questionType === 'ESSAY' || questionType === 'PRACTICAL'
 
@@ -287,6 +303,7 @@ function QuestionForm({
         prompt: prompt.trim(),
         points: Number(points) || 1,
         explanation: explanation.trim() || null,
+        ...(aiDrafted ? { source: 'AI_DRAFT' } : {}),
         ...(choiceType ? { options: cleaned.map((o) => ({ content: o.content.trim(), isCorrect: o.isCorrect })) } : {}),
         ...(questionType === 'SHORT_ANSWER' ? { answerKey: answerKey.trim() } : {}),
         ...(manualType ? { rubricGuide: rubricGuide.trim() || null } : {}),
@@ -342,6 +359,13 @@ function QuestionForm({
           <input className={inputCls} placeholder="Tạo chủ đề mới…" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} aria-label="Tên chủ đề mới" />
           <button type="button" className={btnGhost} onClick={() => void addCategory()}>Thêm</button>
         </div>
+
+        {courseId && (
+          <div className="flex flex-wrap items-center gap-2">
+            <TeacherAiDraftButton mode="QUESTIONS" courseId={courseId} onApply={applyAiDraft} />
+            {aiDrafted && <span className="text-[11px] font-semibold text-[#4338CA] dark:text-indigo-300">Nội dung từ bản nháp AI — hãy kiểm tra trước khi lưu</span>}
+          </div>
+        )}
 
         <label className={lbl}>Nội dung câu hỏi *
           <textarea rows={3} className={`${inputCls} mt-1`} value={prompt} onChange={(e) => setPrompt(e.target.value)} required />

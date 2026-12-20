@@ -70,6 +70,7 @@ function SsoBridgeContent() {
         try {
           const res = await fetch('/api/auth/handoff/exchange', {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code }),
             cache: 'no-store',

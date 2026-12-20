@@ -34,6 +34,8 @@ import { clearSessionCookie, extractSessionToken, setSessionCookie } from './sec
 import { effectiveRole, isRetiredRole } from './security/roles.js';
 import { registerLms3RubricRoutes } from './routes/lms3RubricRoutes.js';
 import { isAttemptReleased, registerLms3AssessmentRoutes } from './routes/lms3AssessmentRoutes.js';
+import { evaluateCourseCompletion, registerLms3AnalyticsAndCompletionRoutes, setLegacyCompletion } from './routes/lms3AnalyticsAndCompletionRoutes.js';
+import { registerLms3AiRoutes } from './routes/lms3AiRoutes.js';
 import type { Lms3Deps } from './routes/lms3Deps.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
@@ -10189,6 +10191,9 @@ app.get('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (
 });
 
 registerLms3AssessmentRoutes(app, lms3Deps);
+setLegacyCompletion((enrollment) => computeCourseCompletionForCertificate(enrollment));
+registerLms3AnalyticsAndCompletionRoutes(app, lms3Deps);
+registerLms3AiRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
@@ -11054,7 +11059,14 @@ app.get('/api/my/certificates', authenticateToken, requireLmsAccess, async (_req
     const certByCourse = new Map(certs.map((c) => [c.courseId, c]));
     const courseStatuses = await Promise.all(
       enrollments.map(async (enr) => {
-        const completion = await computeCourseCompletionForCertificate(enr);
+        const evaluation = await evaluateCourseCompletion(prisma, { courseId: enr.courseId, userId: enr.userId, legacy: computeCourseCompletionForCertificate });
+        const completion = evaluation?.configured
+          ? {
+            totalCount: evaluation.metrics.totalLessons, completedCount: evaluation.metrics.completedLessons,
+            percent: Math.round(evaluation.metrics.lessonPercent ?? 0), eligible: evaluation.eligible,
+            configured: true, missingReasons: evaluation.missingReasons,
+          }
+          : { ...(evaluation?.legacy ?? await computeCourseCompletionForCertificate(enr)), configured: false, missingReasons: evaluation?.missingReasons ?? [] };
         const existing = certByCourse.get(enr.courseId);
         return {
           courseId: enr.courseId,
@@ -11102,8 +11114,17 @@ app.post('/api/my/certificates/issue', authenticateToken, requireLmsAccess, asyn
       return res.json({ success: true, alreadyIssued: true, certificate: serializeCertificate(existing) });
     }
 
-    const completion = await computeCourseCompletionForCertificate(enrollment);
-    if (!completion.eligible) {
+    const evaluation = await evaluateCourseCompletion(prisma, { courseId, userId, legacy: computeCourseCompletionForCertificate });
+    if (evaluation && !evaluation.eligible) {
+      if (evaluation.configured) {
+        return res.status(400).json({
+          error: `Bạn chưa đạt điều kiện hoàn thành khóa học: ${evaluation.missingReasons.join(' ')}`,
+          code: 'COMPLETION_CRITERIA_NOT_MET',
+          missingReasons: evaluation.missingReasons,
+          completion: evaluation,
+        });
+      }
+      const completion = evaluation.legacy!;
       return res.status(400).json({
         error: `Bạn cần hoàn thành 100% khóa học trước khi nhận chứng nhận (hiện tại: ${completion.percent}%).`,
         code: 'INCOMPLETE_COURSE',
