@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAdminStats, fetchPublicSettings } from '@/lib/clientCache'
-import SurfaceLink from '@/components/SurfaceLink'
 import {
   ROUTES,
   type NavItem,
@@ -395,28 +394,8 @@ export default function Sidebar({
           })}
         </div>
 
-        {/* Bottom Dock: Storefront Switch + Compact User Card */}
-        <div className="shrink-0 border-t border-[#DBE6EB] dark:border-white/10 p-3 space-y-2 bg-white dark:bg-[#0E1520]">
-          <SurfaceLink
-            surface="storefront"
-            href="/academy"
-            title={isCollapsed ? 'Về trang khóa học' : undefined}
-            aria-label={isCollapsed ? 'Về trang khóa học' : undefined}
-            onClick={closeMobile}
-            className={`flex h-9 items-center gap-2.5 rounded-lg border border-[#E2ECF1] dark:border-white/10 bg-[#F7FAFC] dark:bg-white/[0.03] px-2.5 text-[13px] font-medium text-[#075992] dark:text-[#8EC5FF] hover:bg-[#EAF3FD] dark:hover:bg-[#132A47]/80 transition-colors duration-150 active:scale-[0.985] ${
-              isCollapsed ? 'md:mx-auto md:size-9 md:justify-center md:px-0' : ''
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px] w-5 shrink-0 text-center" aria-hidden="true">
-              storefront
-            </span>
-            <span className={`truncate flex-1 ${isCollapsed ? 'md:hidden' : ''}`}>Trang khóa học</span>
-            {!isCollapsed && (
-              <span className="material-symbols-outlined text-[15px] opacity-70" aria-hidden="true">
-                north_east
-              </span>
-            )}
-          </SurfaceLink>
+        {/* Bottom Dock: Compact User Card (LMS-focused, no redundant storefront link) */}
+        <div className="shrink-0 border-t border-[#DBE6EB] dark:border-white/10 p-3 bg-white dark:bg-[#0E1520]">
 
           {isCollapsed ? (
             <div className="hidden md:flex flex-col items-center gap-1.5 pt-0.5">

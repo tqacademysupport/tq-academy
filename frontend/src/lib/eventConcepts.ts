@@ -2,6 +2,7 @@ export type EventConceptMode =
   | 'auto'
   | 'default'
   | 'christmas'
+  | 'christmas_frost'
   | 'tet'
   | 'new_year'
   | 'reunification'
@@ -16,6 +17,7 @@ export type EventEffectsIntensity = 'off' | 'subtle' | 'festive'
 export type EventParticleKind =
   | 'none'
   | 'snow'
+  | 'snow_heavy'
   | 'blossom'
   | 'sparkle'
   | 'star'
@@ -31,7 +33,9 @@ export interface EventConceptSettings {
   bannerCtaHref: string
   primaryColor: string
   secondaryColor: string
+  buttonColor: string
   particleColor: string
+  applyGlobalColors: boolean
 }
 
 export interface EventConceptMeta {
@@ -45,6 +49,7 @@ export interface EventConceptMeta {
   accentStrong: string
   accentSoft: string
   border: string
+  buttonBg: string
   bannerBg: string
   bannerText: string
   bannerCtaBg: string
@@ -52,6 +57,10 @@ export interface EventConceptMeta {
   heroBg: string
   heroEmColor: string
   heroTint: string
+  heroGlow: string
+  heroScreenBg: string
+  heroScreenBorder: string
+  ctaBannerBg: string
   particleKind: EventParticleKind
   particleDirection: 'fall' | 'rise'
   particleColors: [string, string, string]
@@ -62,7 +71,6 @@ export interface EventConceptMeta {
 
 export const EVENT_CONCEPT_PREVIEW_EVENT = 'tq_event_concept_preview'
 export const EVENT_CONCEPT_UPDATED_EVENT = 'tq_event_concept_updated'
-export const EVENT_EFFECTS_MUTED_KEY = 'tq_event_effects_muted'
 
 export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = {
   default: {
@@ -70,19 +78,24 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
     label: 'Mặc định TQ Academy',
     shortTag: 'Chuẩn học viện',
     dateRangeLabel: 'Quanh năm',
-    description: 'Giữ nguyên bảng màu xanh học viện tiêu chuẩn, không bật thanh sự kiện hay hạt rơi.',
+    description: 'Giữ bảng màu xanh học viện tiêu chuẩn, không bật thanh sự kiện hay hiệu ứng rơi.',
     swatches: ['#0872b6', '#225e4d', '#f7f9fc'],
     accent: '#0872b6',
     accentStrong: '#065e98',
     accentSoft: '#eaf3fb',
     border: '#dbe6eb',
-    bannerBg: '#0b213f',
+    buttonBg: '#ec6a3c',
+    bannerBg: 'linear-gradient(90deg, #0b213f 0%, #0872b6 100%)',
     bannerText: '#ffffff',
     bannerCtaBg: '#ffffff',
     bannerCtaText: '#0b213f',
     heroBg: '',
     heroEmColor: '#ffce61',
     heroTint: 'transparent',
+    heroGlow: 'rgba(9, 141, 229, 0.28)',
+    heroScreenBg: 'linear-gradient(145deg, #1157ab, #032e75)',
+    heroScreenBorder: 'rgba(187, 235, 255, 0.85)',
+    ctaBannerBg: 'linear-gradient(115deg, #fa5e2d, #ff8b0b)',
     particleKind: 'none',
     particleDirection: 'fall',
     particleColors: ['#0872b6', '#225e4d', '#94a3b8'],
@@ -92,53 +105,94 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
   },
   christmas: {
     id: 'christmas',
-    label: 'Giáng sinh · Noel',
+    label: 'Noel 1 · Giáng Sinh Ấm Áp',
     shortTag: 'Noel An Lành',
     dateRangeLabel: '15/12 – 28/12',
-    description: 'Sắc xanh thông trầm phối đỏ ấm cùng bông tuyết rơi nhẹ và viền nhấn mùa lễ hội.',
-    swatches: ['#165b33', '#b91c1c', '#ecfdf5'],
-    accent: '#165b33',
-    accentStrong: '#114728',
-    accentSoft: '#eaf6ef',
-    border: '#c7e3d1',
-    bannerBg: 'linear-gradient(90deg, #134e30 0%, #1d5c3b 52%, #991b1b 100%)',
+    description: 'Xanh thông Bắc Âu phối đỏ nhung ấm, dây đèn vàng lấp lánh trên Hero và tuyết tinh thể rơi nhẹ.',
+    swatches: ['#0f5132', '#c81e1e', '#ecfdf5'],
+    accent: '#0f5132',
+    accentStrong: '#0b3d25',
+    accentSoft: '#eaf6f0',
+    border: '#c2e2d2',
+    buttonBg: '#c81e1e',
+    bannerBg: 'linear-gradient(95deg, #082b1d 0%, #114b33 50%, #991b1b 100%)',
     bannerText: '#ffffff',
     bannerCtaBg: '#fef3c7',
     bannerCtaText: '#7c2d12',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(239, 68, 68, 0.32) 0%, transparent 48%), linear-gradient(115deg, #0b2e1d 0%, #14532d 58%, #7f1d1d 100%)',
+      'radial-gradient(ellipse at 86% 20%, rgba(251, 191, 36, 0.25) 0%, transparent 44%), radial-gradient(ellipse at 76% 78%, rgba(220, 38, 38, 0.26) 0%, transparent 48%), linear-gradient(118deg, #061d16 0%, #0e3f2d 52%, #4a121b 100%)',
     heroEmColor: '#fde68a',
-    heroTint: 'rgba(22, 91, 51, 0.08)',
+    heroTint: 'rgba(15, 81, 50, 0.08)',
+    heroGlow: 'rgba(253, 224, 71, 0.26)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(16, 78, 56, 0.78), rgba(9, 34, 28, 0.92))',
+    heroScreenBorder: 'rgba(253, 230, 138, 0.56)',
+    ctaBannerBg: 'linear-gradient(115deg, #0b3b29 0%, #14532d 48%, #a61b1b 100%)',
     particleKind: 'snow',
     particleDirection: 'fall',
-    particleColors: ['#93c5fd', '#cbd5e1', '#e0f2fe'],
+    particleColors: ['#60a5fa', '#93c5fd', '#f59e0b'],
     defaultBannerText: 'Giáng sinh An Lành cùng TQ Academy — Ưu đãi học phí đặc biệt mùa lễ hội tháng 12.',
     defaultCtaLabel: 'Xem khóa học ưu đãi',
     defaultCtaHref: '/academy',
   },
+  christmas_frost: {
+    id: 'christmas_frost',
+    label: 'Noel 2 · Tuyết Rơi Mùa Đông',
+    shortTag: 'Winter Snow',
+    dateRangeLabel: 'Mùa Đông · Noel',
+    description: 'Tông xanh băng Bắc Cực huyền ảo với hiệu ứng tuyết rơi dày mượt đa lớp, bông tuyết tinh thể và ánh cực quang.',
+    swatches: ['#0e4a8a', '#38bdf8', '#eff8ff'],
+    accent: '#0e5cad',
+    accentStrong: '#0a4380',
+    accentSoft: '#edf6ff',
+    border: '#bfdbfe',
+    buttonBg: '#0284c7',
+    bannerBg: 'linear-gradient(95deg, #061836 0%, #0d3c78 52%, #1d63b8 100%)',
+    bannerText: '#f0f9ff',
+    bannerCtaBg: '#ffffff',
+    bannerCtaText: '#0c4a6e',
+    heroBg:
+      'radial-gradient(ellipse at 82% 24%, rgba(125, 211, 252, 0.34) 0%, transparent 46%), radial-gradient(ellipse at 20% 88%, rgba(56, 189, 248, 0.22) 0%, transparent 44%), linear-gradient(118deg, #05132b 0%, #0b2f66 52%, #15539e 100%)',
+    heroEmColor: '#bae6fd',
+    heroTint: 'rgba(14, 92, 173, 0.08)',
+    heroGlow: 'rgba(125, 211, 252, 0.34)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(16, 72, 148, 0.78), rgba(6, 23, 56, 0.92))',
+    heroScreenBorder: 'rgba(186, 230, 253, 0.65)',
+    ctaBannerBg: 'linear-gradient(115deg, #07224d 0%, #0e4a8a 52%, #0284c7 100%)',
+    particleKind: 'snow_heavy',
+    particleDirection: 'fall',
+    particleColors: ['#38bdf8', '#93c5fd', '#e0f2fe'],
+    defaultBannerText: 'Mùa Đông Tuyết Rơi cùng TQ Academy — Học trực chiến ấm áp cùng giảng viên & nhận quà cuối năm.',
+    defaultCtaLabel: 'Nhận ưu đãi mùa đông',
+    defaultCtaHref: '/academy',
+  },
   tet: {
     id: 'tet',
-    label: 'Tết Nguyên Đán',
+    label: 'Tết Nguyên Đán · Đỏ Son Rực Rỡ',
     shortTag: 'Khai Xuân Bứt Phá',
     dateRangeLabel: '15/01 – 22/02',
-    description: 'Đỏ son hoàng kim kết hợp cánh hoa mai và hoa đào bay nhẹ nhàng trên toàn trang.',
-    swatches: ['#b91c1c', '#d97706', '#fffbeb'],
-    accent: '#b91c1c',
-    accentStrong: '#991b1b',
-    accentSoft: '#fef2f2',
-    border: '#fecaca',
-    bannerBg: 'linear-gradient(90deg, #991b1b 0%, #b91c1c 55%, #b45309 100%)',
+    description: 'Sắc đỏ son rực rỡ may mắn phối vàng hoàng kim, đèn lồng đỏ đung đưa cùng hoa mai, hoa đào xoay 3D và kim sa.',
+    swatches: ['#d11524', '#f59e0b', '#fff5f5'],
+    accent: '#d11524',
+    accentStrong: '#a30d19',
+    accentSoft: '#fff2f2',
+    border: '#fecdd3',
+    buttonBg: '#d91826',
+    bannerBg: 'linear-gradient(95deg, #8a0814 0%, #c91222 50%, #e11d2e 100%)',
     bannerText: '#fffbeb',
-    bannerCtaBg: '#fde68a',
-    bannerCtaText: '#78350f',
+    bannerCtaBg: '#fde047',
+    bannerCtaText: '#7f0a14',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(245, 158, 11, 0.34) 0%, transparent 48%), linear-gradient(115deg, #690c18 0%, #991b1b 58%, #92400e 100%)',
+      'radial-gradient(ellipse at 86% 24%, rgba(255, 215, 0, 0.34) 0%, transparent 45%), radial-gradient(ellipse at 18% 88%, rgba(251, 113, 133, 0.24) 0%, transparent 44%), linear-gradient(120deg, #6e0410 0%, #b90e1e 50%, #dc1f2f 100%)',
     heroEmColor: '#fde047',
-    heroTint: 'rgba(217, 119, 6, 0.09)',
+    heroTint: 'rgba(209, 21, 36, 0.08)',
+    heroGlow: 'rgba(255, 215, 0, 0.34)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(176, 16, 32, 0.74), rgba(92, 6, 16, 0.92))',
+    heroScreenBorder: 'rgba(253, 224, 71, 0.64)',
+    ctaBannerBg: 'linear-gradient(115deg, #8a0814 0%, #cc1424 52%, #e11d2e 100%)',
     particleKind: 'blossom',
     particleDirection: 'fall',
-    particleColors: ['#f59e0b', '#fb7185', '#fbbf24'],
-    defaultBannerText: 'Chúc Mừng Năm Mới — Khai xuân tri thức, đăng ký lộ trình thực chiến cùng TQ Academy.',
+    particleColors: ['#facc15', '#fb7185', '#f59e0b'],
+    defaultBannerText: 'Chúc Mừng Năm Mới — Khai xuân rực rỡ, nhận lì xì học phí cho mọi lộ trình thực chiến TQ Academy.',
     defaultCtaLabel: 'Nhận lì xì học phí',
     defaultCtaHref: '/academy',
   },
@@ -147,23 +201,28 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
     label: 'Chào Năm Mới',
     shortTag: 'New Year',
     dateRangeLabel: '29/12 – 05/01',
-    description: 'Xanh đêm thanh lịch kết hợp ánh sao vàng champagne bay lên nhẹ nhàng chào năm mới.',
+    description: 'Xanh đêm sapphire thanh lịch cùng ánh sao 4 cánh lấp lánh và bokeh champagne bay lên đón năm mới.',
     swatches: ['#1e3a8a', '#ca8a04', '#eff6ff'],
     accent: '#1e3a8a',
     accentStrong: '#172554',
     accentSoft: '#eff6ff',
     border: '#bfdbfe',
-    bannerBg: 'linear-gradient(90deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%)',
+    buttonBg: '#b45309',
+    bannerBg: 'linear-gradient(95deg, #071026 0%, #173073 58%, #312e81 100%)',
     bannerText: '#f8fafc',
     bannerCtaBg: '#fde047',
     bannerCtaText: '#1e293b',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(234, 179, 8, 0.28) 0%, transparent 48%), linear-gradient(115deg, #0b1332 0%, #1e3a8a 60%, #172554 100%)',
+      'radial-gradient(ellipse at 82% 28%, rgba(250, 204, 21, 0.26) 0%, transparent 45%), radial-gradient(ellipse at 22% 86%, rgba(56, 189, 248, 0.2) 0%, transparent 46%), linear-gradient(118deg, #060e26 0%, #132b6e 56%, #1f1b52 100%)',
     heroEmColor: '#fde047',
     heroTint: 'rgba(30, 58, 138, 0.08)',
+    heroGlow: 'rgba(250, 204, 21, 0.28)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(24, 54, 132, 0.78), rgba(11, 20, 58, 0.92))',
+    heroScreenBorder: 'rgba(253, 224, 71, 0.52)',
+    ctaBannerBg: 'linear-gradient(115deg, #0c1b47 0%, #1e3a8a 56%, #92400e 100%)',
     particleKind: 'sparkle',
     particleDirection: 'rise',
-    particleColors: ['#eab308', '#38bdf8', '#fbbf24'],
+    particleColors: ['#eab308', '#38bdf8', '#fde047'],
     defaultBannerText: 'Chào Năm Mới — Lập mục tiêu kỹ năng mới và nhận lịch khai giảng đầu năm tại TQ Academy.',
     defaultCtaLabel: 'Xem lịch khai giảng',
     defaultCtaHref: '/academy?tab=schedule',
@@ -173,20 +232,25 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
     label: 'Đại lễ 30/4 – 1/5',
     shortTag: 'Đại lễ 30/4',
     dateRangeLabel: '25/04 – 03/05',
-    description: 'Sắc đỏ cờ trang trọng cùng ánh sao vàng nhẹ tạo điểm nhấn dịp nghỉ lễ 30/4 – 1/5.',
-    swatches: ['#b91c1c', '#eab308', '#fef2f2'],
-    accent: '#b91c1c',
+    description: 'Sắc đỏ lễ hội trang trọng kết hợp sao vàng tỏa sáng và dải lụa kỷ niệm bay nhẹ trong gió.',
+    swatches: ['#c81020', '#eab308', '#fef2f2'],
+    accent: '#c81020',
     accentStrong: '#991b1b',
     accentSoft: '#fef2f2',
     border: '#fecaca',
-    bannerBg: 'linear-gradient(90deg, #991b1b 0%, #dc2626 65%, #b45309 100%)',
+    buttonBg: '#c81020',
+    bannerBg: 'linear-gradient(95deg, #7a0c16 0%, #c81020 60%, #d97706 100%)',
     bannerText: '#ffffff',
     bannerCtaBg: '#fef08a',
     bannerCtaText: '#7f1d1d',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(234, 179, 8, 0.3) 0%, transparent 48%), linear-gradient(115deg, #6b0f1a 0%, #b91c1c 60%, #7c2d12 100%)',
+      'radial-gradient(ellipse at 84% 30%, rgba(250, 204, 21, 0.3) 0%, transparent 45%), linear-gradient(118deg, #5c0812 0%, #b31222 56%, #c9202c 100%)',
     heroEmColor: '#fef08a',
-    heroTint: 'rgba(185, 28, 28, 0.07)',
+    heroTint: 'rgba(200, 16, 32, 0.07)',
+    heroGlow: 'rgba(254, 240, 138, 0.28)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(155, 20, 32, 0.78), rgba(74, 10, 18, 0.92))',
+    heroScreenBorder: 'rgba(254, 240, 138, 0.54)',
+    ctaBannerBg: 'linear-gradient(115deg, #7f101a 0%, #c81020 56%, #b45309 100%)',
     particleKind: 'star',
     particleDirection: 'fall',
     particleColors: ['#eab308', '#ef4444', '#f59e0b'],
@@ -199,20 +263,25 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
     label: 'Quốc Khánh 2/9',
     shortTag: 'Mừng 2/9',
     dateRangeLabel: '25/08 – 05/09',
-    description: 'Tông đỏ lễ kỷ niệm kết hợp điểm nhấn vàng trang nhã và hiệu ứng sao lấp lánh nhẹ.',
-    swatches: ['#b91c1c', '#d97706', '#fff7ed'],
-    accent: '#b91c1c',
+    description: 'Đỏ ruby trang nhã phối ánh sao vàng bay lên và hào quang ấm áp cho dịp lễ Quốc Khánh 2/9.',
+    swatches: ['#c81020', '#d97706', '#fff7ed'],
+    accent: '#c81020',
     accentStrong: '#991b1b',
     accentSoft: '#fff1f2',
     border: '#fecdd3',
-    bannerBg: 'linear-gradient(90deg, #7f1d1d 0%, #b91c1c 58%, #92400e 100%)',
+    buttonBg: '#c81020',
+    bannerBg: 'linear-gradient(95deg, #750a15 0%, #bd1220 58%, #b45309 100%)',
     bannerText: '#ffffff',
     bannerCtaBg: '#fde68a',
     bannerCtaText: '#7c2d12',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(245, 158, 11, 0.3) 0%, transparent 48%), linear-gradient(115deg, #5c0d16 0%, #991b1b 58%, #78350f 100%)',
+      'radial-gradient(ellipse at 84% 30%, rgba(251, 191, 36, 0.32) 0%, transparent 45%), linear-gradient(118deg, #570711 0%, #ad1020 54%, #c71f2c 100%)',
     heroEmColor: '#fde68a',
-    heroTint: 'rgba(185, 28, 28, 0.07)',
+    heroTint: 'rgba(200, 16, 32, 0.07)',
+    heroGlow: 'rgba(251, 191, 36, 0.3)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(148, 18, 30, 0.78), rgba(66, 9, 16, 0.92))',
+    heroScreenBorder: 'rgba(253, 230, 138, 0.54)',
+    ctaBannerBg: 'linear-gradient(115deg, #750a15 0%, #bd1220 56%, #92400e 100%)',
     particleKind: 'star',
     particleDirection: 'rise',
     particleColors: ['#f59e0b', '#dc2626', '#fbbf24'],
@@ -225,23 +294,28 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
     label: 'Siêu Sale · 20/11 & Black Friday',
     shortTag: 'Ưu Đãi Lớn',
     dateRangeLabel: '15/11 – 30/11',
-    description: 'Nền than chì hiện đại phối ánh vàng hổ phách sắc nét cho đợt ưu đãi lớn cuối năm.',
+    description: 'Nền than chì cao cấp phối ánh vàng champagne cùng bụi kim tuyến đa diện sắc nét cho đợt ưu đãi lớn.',
     swatches: ['#111827', '#d97706', '#fef3c7'],
     accent: '#b45309',
     accentStrong: '#92400e',
     accentSoft: '#fffbeb',
     border: '#fde68a',
-    bannerBg: 'linear-gradient(90deg, #0f172a 0%, #1e293b 55%, #92400e 100%)',
+    buttonBg: '#d97706',
+    bannerBg: 'linear-gradient(95deg, #090d16 0%, #1c2436 56%, #92400e 100%)',
     bannerText: '#fefce8',
     bannerCtaBg: '#f59e0b',
     bannerCtaText: '#111827',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(245, 158, 11, 0.34) 0%, transparent 48%), linear-gradient(115deg, #090d16 0%, #1e293b 58%, #78350f 100%)',
+      'radial-gradient(ellipse at 82% 32%, rgba(245, 158, 11, 0.3) 0%, transparent 46%), radial-gradient(ellipse at 18% 82%, rgba(251, 191, 36, 0.12) 0%, transparent 40%), linear-gradient(118deg, #090c14 0%, #141a29 56%, #2b1d0d 100%)',
     heroEmColor: '#fbbf24',
     heroTint: 'rgba(217, 119, 6, 0.08)',
+    heroGlow: 'rgba(245, 158, 11, 0.28)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(30, 38, 56, 0.82), rgba(11, 15, 25, 0.94))',
+    heroScreenBorder: 'rgba(251, 191, 36, 0.5)',
+    ctaBannerBg: 'linear-gradient(115deg, #0f172a 0%, #1e293b 50%, #92400e 100%)',
     particleKind: 'diamond',
     particleDirection: 'fall',
-    particleColors: ['#f59e0b', '#fbbf24', '#94a3b8'],
+    particleColors: ['#d97706', '#f59e0b', '#94a3b8'],
     defaultBannerText: 'Tuần lễ Tri ân 20/11 & Black Friday — Tiết kiệm lớn cho các lộ trình Combo TQ Academy.',
     defaultCtaLabel: 'Săn ưu đãi Combo',
     defaultCtaHref: '/academy',
@@ -251,20 +325,25 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
     label: 'Mùa Tựu Trường',
     shortTag: 'Back to School',
     dateRangeLabel: '06/09 – 25/09',
-    description: 'Sắc cam đất ấm áp kết hợp xanh học viện cùng lá thu rơi chậm đầy cảm hứng học tập.',
+    description: 'Sắc cam đất trầm ấm kết hợp xanh rêu học viện cùng lá thu chao lượn 3D và nắng vàng dịu nhẹ.',
     swatches: ['#c2410c', '#146b34', '#fff7ed'],
     accent: '#c2410c',
     accentStrong: '#9a3412',
     accentSoft: '#fff7ed',
     border: '#fed7aa',
-    bannerBg: 'linear-gradient(90deg, #7c2d12 0%, #c2410c 58%, #14532d 100%)',
+    buttonBg: '#c2410c',
+    bannerBg: 'linear-gradient(95deg, #69230c 0%, #b43c0e 58%, #14532d 100%)',
     bannerText: '#fff7ed',
     bannerCtaBg: '#ffedd5',
     bannerCtaText: '#7c2d12',
     heroBg:
-      'radial-gradient(ellipse at 82% 38%, rgba(249, 115, 22, 0.3) 0%, transparent 48%), linear-gradient(115deg, #581c0c 0%, #9a3412 58%, #14532d 100%)',
+      'radial-gradient(ellipse at 84% 32%, rgba(251, 146, 60, 0.28) 0%, transparent 46%), linear-gradient(118deg, #351208 0%, #7c2d12 52%, #133928 100%)',
     heroEmColor: '#fed7aa',
     heroTint: 'rgba(194, 65, 12, 0.07)',
+    heroGlow: 'rgba(251, 146, 60, 0.26)',
+    heroScreenBg: 'linear-gradient(145deg, rgba(114, 42, 16, 0.78), rgba(20, 52, 36, 0.92))',
+    heroScreenBorder: 'rgba(254, 215, 170, 0.48)',
+    ctaBannerBg: 'linear-gradient(115deg, #7c2d12 0%, #c2410c 54%, #14532d 100%)',
     particleKind: 'leaf',
     particleDirection: 'fall',
     particleColors: ['#ea580c', '#d97706', '#65a30d'],
@@ -276,14 +355,15 @@ export const EVENT_CONCEPTS: Record<ResolvedEventConceptId, EventConceptMeta> = 
 
 export const EVENT_CONCEPT_ORDER: EventConceptMode[] = [
   'auto',
-  'default',
   'christmas',
+  'christmas_frost',
   'tet',
   'new_year',
   'reunification',
   'national_day',
   'black_friday',
   'autumn',
+  'default',
 ]
 
 export function isValidEventConceptMode(value: unknown): value is EventConceptMode {
@@ -382,15 +462,32 @@ export function pickReadableTextColor(bgHex: string): '#ffffff' | '#111827' {
 
 export function applyCustomEventColors(
   base: EventConceptMeta,
-  config: Pick<EventConceptSettings, 'primaryColor' | 'secondaryColor' | 'particleColor'>
-): EventConceptMeta & { hasCustomColors: boolean; effectivePrimary: string; effectiveSecondary: string; effectiveParticle: string } {
+  config: Pick<
+    EventConceptSettings,
+    'primaryColor' | 'secondaryColor' | 'buttonColor' | 'particleColor'
+  >
+): EventConceptMeta & {
+  hasCustomColors: boolean
+  effectivePrimary: string
+  effectiveSecondary: string
+  effectiveButton: string
+  effectiveButtonHover: string
+  effectiveButtonText: '#ffffff' | '#111827'
+  effectiveParticle: string
+} {
   const customPrimary = sanitizeHexColor(config.primaryColor)
   const customSecondary = sanitizeHexColor(config.secondaryColor)
+  const customButton = sanitizeHexColor(config.buttonColor)
   const customParticle = sanitizeHexColor(config.particleColor)
-  const hasCustomColors = Boolean(customPrimary || customSecondary || customParticle)
+  const hasCustomColors = Boolean(
+    customPrimary || customSecondary || customButton || customParticle
+  )
 
   const effectivePrimary = customPrimary || base.swatches[0]
   const effectiveSecondary = customSecondary || base.swatches[1]
+  const effectiveButton = customButton || (customPrimary ? customPrimary : base.buttonBg)
+  const effectiveButtonHover = mixHex(effectiveButton, '#000000', 0.16)
+  const effectiveButtonText = pickReadableTextColor(effectiveButton)
   const effectiveParticle = customParticle || base.particleColors[0]
 
   if (!hasCustomColors) {
@@ -399,15 +496,19 @@ export function applyCustomEventColors(
       hasCustomColors: false,
       effectivePrimary,
       effectiveSecondary,
+      effectiveButton,
+      effectiveButtonHover,
+      effectiveButtonText,
       effectiveParticle,
     }
   }
 
   const [pr, pg, pb] = hexToRgb(effectivePrimary)
+  const [sr, sg, sb] = hexToRgb(effectiveSecondary)
   const accentStrong = mixHex(effectivePrimary, '#000000', 0.22)
   const accentSoft = mixHex(effectivePrimary, '#ffffff', 0.9)
   const border = mixHex(effectivePrimary, '#ffffff', 0.68)
-  const bannerBg = `linear-gradient(90deg, ${effectivePrimary} 0%, ${effectiveSecondary} 100%)`
+  const bannerBg = `linear-gradient(95deg, ${mixHex(effectivePrimary, '#060c1a', 0.2)} 0%, ${effectivePrimary} 48%, ${effectiveSecondary} 100%)`
   const midColor = mixHex(effectivePrimary, effectiveSecondary, 0.5)
   const bannerText = pickReadableTextColor(midColor)
   const bannerCtaBg = bannerText === '#ffffff' ? '#ffffff' : '#111827'
@@ -415,16 +516,18 @@ export function applyCustomEventColors(
   const particleColors: [string, string, string] = customParticle
     ? [
         customParticle,
-        mixHex(customParticle, '#ffffff', 0.28),
+        mixHex(customParticle, '#ffffff', 0.25),
         mixHex(customParticle, effectiveSecondary, 0.35),
       ]
     : base.particleColors
 
   const heroDeepA = mixHex(effectivePrimary, '#060c1a', 0.52)
-  const heroDeepB = mixHex(effectivePrimary, '#060c1a', 0.24)
-  const heroDeepC = mixHex(effectiveSecondary, '#060c1a', 0.32)
-  const [sr, sg, sb] = hexToRgb(effectiveSecondary)
-  const heroBg = `radial-gradient(ellipse at 82% 38%, rgba(${sr}, ${sg}, ${sb}, 0.34) 0%, transparent 48%), linear-gradient(115deg, ${heroDeepA} 0%, ${heroDeepB} 58%, ${heroDeepC} 100%)`
+  const heroDeepB = mixHex(effectivePrimary, '#060c1a', 0.22)
+  const heroDeepC = mixHex(effectiveSecondary, '#060c1a', 0.28)
+  const heroBg = `radial-gradient(ellipse at 84% 28%, rgba(${sr}, ${sg}, ${sb}, 0.34) 0%, transparent 46%), radial-gradient(ellipse at 18% 88%, rgba(${pr}, ${pg}, ${pb}, 0.2) 0%, transparent 44%), linear-gradient(118deg, ${heroDeepA} 0%, ${heroDeepB} 54%, ${heroDeepC} 100%)`
+  const heroScreenBg = `linear-gradient(145deg, rgba(${pr}, ${pg}, ${pb}, 0.58), rgba(6, 12, 26, 0.9))`
+  const heroScreenBorder = `rgba(${Math.min(255, sr + 85)}, ${Math.min(255, sg + 85)}, ${Math.min(255, sb + 85)}, 0.54)`
+  const ctaBannerBg = `linear-gradient(115deg, ${mixHex(effectivePrimary, '#060c1a', 0.22)} 0%, ${effectivePrimary} 52%, ${effectiveSecondary} 100%)`
 
   return {
     ...base,
@@ -432,6 +535,7 @@ export function applyCustomEventColors(
     accentStrong,
     accentSoft,
     border,
+    buttonBg: effectiveButton,
     bannerBg,
     bannerText,
     bannerCtaBg,
@@ -439,11 +543,18 @@ export function applyCustomEventColors(
     heroBg,
     heroEmColor: '#fde68a',
     heroTint: `rgba(${pr}, ${pg}, ${pb}, 0.09)`,
+    heroGlow: `rgba(${sr}, ${sg}, ${sb}, 0.28)`,
+    heroScreenBg,
+    heroScreenBorder,
+    ctaBannerBg,
     particleColors,
     swatches: [effectivePrimary, effectiveSecondary, accentSoft],
     hasCustomColors: true,
     effectivePrimary,
     effectiveSecondary,
+    effectiveButton,
+    effectiveButtonHover,
+    effectiveButtonText,
     effectiveParticle,
   }
 }
@@ -465,7 +576,9 @@ export function parseEventConceptSettings(
     typeof raw?.event_banner_cta_href === 'string' ? raw.event_banner_cta_href : ''
   const primaryColor = sanitizeHexColor(raw?.event_primary_color)
   const secondaryColor = sanitizeHexColor(raw?.event_secondary_color)
+  const buttonColor = sanitizeHexColor(raw?.event_button_color)
   const particleColor = sanitizeHexColor(raw?.event_particle_color)
+  const applyGlobalColors = raw?.event_apply_global_colors === 'false' ? false : true
 
   return {
     concept,
@@ -476,6 +589,8 @@ export function parseEventConceptSettings(
     bannerCtaHref,
     primaryColor,
     secondaryColor,
+    buttonColor,
     particleColor,
+    applyGlobalColors,
   }
 }

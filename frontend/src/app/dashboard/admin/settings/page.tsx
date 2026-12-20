@@ -337,7 +337,9 @@ export default function AdminSettingsPage() {
         event_banner_cta_href: eventConceptSettings.bannerCtaHref,
         event_primary_color: eventConceptSettings.primaryColor,
         event_secondary_color: eventConceptSettings.secondaryColor,
+        event_button_color: eventConceptSettings.buttonColor,
         event_particle_color: eventConceptSettings.particleColor,
+        event_apply_global_colors: eventConceptSettings.applyGlobalColors ? 'true' : 'false',
         telegram_bot_token: telegramSettings.telegram_bot_token,
           telegram_chat_id: telegramSettings.telegram_chat_id,
           groq_api_key: telegramSettings.groq_api_key,
@@ -545,6 +547,7 @@ export default function AdminSettingsPage() {
                 eventConceptDirtyRef.current = true;
                 setEventConceptSettings(next);
               }}
+              onQuickSave={handleSave}
             />
           )}
 

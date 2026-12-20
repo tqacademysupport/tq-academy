@@ -9,6 +9,7 @@ import { usePathname, useRouter } from 'next/navigation'
 
 import { useRole } from '@/context/RoleContext'
 import { useTheme } from '@/context/ThemeContext'
+import { getAcademicRoleMeta } from '@/lib/constants'
 import {
   fetchNotifications as fetchCachedNotifications,
   invalidateClientCache,
@@ -19,6 +20,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   const router = useRouter()
   const { role, user, logout } = useRole()
   const { theme, toggleTheme } = useTheme()
+  const roleMeta = getAcademicRoleMeta(role)
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [notifications, setNotifications] = useState<any[]>([])
@@ -160,7 +162,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             </form>
           </div>
           <div className="flex items-center gap-2.5">
-        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background transition-colors" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
+        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-lg border border-outline-variant/50 hover:bg-background active:scale-95 transition-[background-color,transform] duration-150" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
           <span className="material-symbols-outlined text-[20px] text-on-surface-variant hover:text-on-surface transition-colors">
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
           </span>
@@ -267,63 +269,93 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
           )}
         </div>
         <div className="relative" ref={profileRef}>
-          <button type="button" aria-label="Tùy chọn tài khoản" aria-expanded={showProfileMenu} onClick={() => setShowProfileMenu(!showProfileMenu)} className="grid size-10 place-items-center rounded-full bg-primary-container text-sm font-semibold text-on-primary-container hover:ring-2 hover:ring-primary/30">
-            <span aria-hidden="true">{initials}</span>
+          <button
+            type="button"
+            aria-label="Tùy chọn tài khoản"
+            aria-expanded={showProfileMenu}
+            onClick={() => setShowProfileMenu(!showProfileMenu)}
+            className="inline-flex items-center gap-2 h-10 rounded-full border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#172130] pl-1.5 pr-2.5 hover:bg-[#F6F9FC] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-[background-color,transform] duration-150"
+          >
+            <span className="grid size-7 place-items-center rounded-full bg-primary-container text-xs font-bold text-on-primary-container" aria-hidden="true">
+              {initials}
+            </span>
+            <span className="hidden md:inline max-w-[140px] truncate text-[13px] font-semibold text-[#182033] dark:text-slate-100">
+              {user?.name || 'Tài khoản'}
+            </span>
+            <span
+              className={`hidden md:inline material-symbols-outlined text-[18px] text-[#64748B] transition-transform duration-150 ${showProfileMenu ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            >
+              expand_more
+            </span>
           </button>
-          
+
           {showProfileMenu && (
-            <div className="absolute right-0 top-full mt-3 w-56 glass-panel rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] overflow-hidden z-50 border border-outline-variant/30">
-              <div className="py-2">
-                <Link href={ROUTES.profile} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                  <span className="material-symbols-outlined text-[20px] text-on-surface-variant">account_circle</span>
-                  <span className="text-[15px] text-on-surface">Hồ sơ cá nhân</span>
+            <div className="absolute right-0 top-full mt-2 w-64 origin-top-right rounded-2xl bg-white dark:bg-[#131C2B] shadow-[0_16px_48px_rgba(15,23,42,0.16)] overflow-hidden z-50 border border-[#DBE6EB] dark:border-white/10">
+              <div className="px-4 py-3.5 border-b border-[#EBF0F4] dark:border-white/10">
+                <p className="text-sm font-semibold text-[#182033] dark:text-white truncate">
+                  {user?.name || 'Thành viên TQ Academy'}
+                </p>
+                {user?.email && (
+                  <p className="text-xs text-[#64748B] dark:text-slate-400 truncate mt-0.5">
+                    {user.email}
+                  </p>
+                )}
+                <span className="mt-2 inline-flex items-center rounded-md bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container">
+                  {roleMeta.label}
+                </span>
+              </div>
+              <div className="py-1.5">
+                <Link href={ROUTES.profile} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                  <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">account_circle</span>
+                  <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Hồ sơ cá nhân</span>
                 </Link>
                 {role === 'INSTRUCTOR' ? (
                   <>
-                    <Link href={ROUTES.instructor_schedule} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">event_available</span>
-                      <span className="text-[15px] text-on-surface">Lịch dạy của tôi</span>
+                    <Link href={ROUTES.instructor_schedule} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                      <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">event_available</span>
+                      <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Lịch dạy của tôi</span>
                     </Link>
-                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_view_week</span>
-                      <span className="text-[15px] text-on-surface">Quản lý Ca học</span>
+                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                      <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">calendar_view_week</span>
+                      <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Quản lý Ca học</span>
                     </Link>
                   </>
                 ) : role === 'ADMIN' ? (
                   <>
-                    <Link href={ROUTES.admin_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">play_lesson</span>
-                      <span className="text-[15px] text-on-surface">Quản lý khóa học</span>
+                    <Link href={ROUTES.admin_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                      <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">play_lesson</span>
+                      <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Quản lý khóa học</span>
                     </Link>
-                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_view_week</span>
-                      <span className="text-[15px] text-on-surface">Quản lý Ca học</span>
+                    <Link href={ROUTES.admin_schedules} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                      <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">calendar_view_week</span>
+                      <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Quản lý Ca học</span>
                     </Link>
                   </>
                 ) : (
                   <>
-                    <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">local_library</span>
-                      <span className="text-[15px] text-on-surface">Lớp học của tôi</span>
+                    <Link href={ROUTES.my_courses} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                      <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">local_library</span>
+                      <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Lớp học của tôi</span>
                     </Link>
-                    <Link href={ROUTES.assignments} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors">
-                      <span className="material-symbols-outlined text-[20px] text-on-surface-variant">assignment</span>
-                      <span className="text-[15px] text-on-surface">Bài tập của tôi</span>
+                    <Link href={ROUTES.assignments} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">
+                      <span className="material-symbols-outlined text-[19px] text-[#64748B] dark:text-slate-400">assignment</span>
+                      <span className="text-[13.5px] font-medium text-[#182033] dark:text-slate-100">Bài tập của tôi</span>
                     </Link>
                   </>
                 )}
               </div>
-              <div className="py-2 border-t border-outline-variant/30">
-                <button 
+              <div className="py-1.5 border-t border-[#EBF0F4] dark:border-white/10">
+                <button
                   onClick={() => {
                     invalidateClientCache();
                     localStorage.removeItem('tq_user');
                     logout();
                   }}
-                  className="w-full flex items-center gap-3 px-5 py-2.5 hover:bg-surface-variant/50 transition-colors"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[20px] text-on-surface-variant">logout</span>
-                  <span className="text-[15px] text-on-surface">Đăng xuất</span>
+                  <span className="material-symbols-outlined text-[19px]">logout</span>
+                  <span className="text-[13.5px] font-medium">Đăng xuất</span>
                 </button>
               </div>
             </div>

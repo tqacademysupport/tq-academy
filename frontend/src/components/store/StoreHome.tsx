@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
+import HeroSeasonalDecor from '@/components/layout/HeroSeasonalDecor'
 import SurfaceLink from '@/components/SurfaceLink'
 import { formatVnd } from '@/components/store/CourseCard'
 import { groupByInstructor } from '@/components/store/Instructors'
@@ -12,6 +13,13 @@ import { usePublicUiCms } from '@/hooks/usePublicUiCms'
 import { useRole } from '@/context/RoleContext'
 import { useMyCourseOrders } from '@/lib/courseOrders'
 import { deliveryModeLabel } from '@/lib/courseDelivery'
+import {
+  EVENT_CONCEPT_PREVIEW_EVENT,
+  EVENT_CONCEPT_UPDATED_EVENT,
+  parseEventConceptSettings,
+  resolveActiveEventConcept,
+  type EventConceptSettings,
+} from '@/lib/eventConcepts'
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import { isLmsPath } from '@/lib/siteSurface'
 import { fetchCachedJson } from '@/lib/clientCache'
@@ -44,7 +52,7 @@ const FAQS = [
 ]
 
 export default function StoreHome() {
-  const { role, user } = useRole()
+  const { role, user, settings } = useRole()
   const { pendingCourseIds } = useMyCourseOrders(user)
   const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
     useCourses({ status: 'active' })
@@ -52,6 +60,60 @@ export default function StoreHome() {
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; activeCourseCount: number }>>([])
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [publicReviews, setPublicReviews] = useState<Array<{ id: string; courseId: string; courseTitle: string; authorName: string; rating: number; comment: string; createdAt: string }>>([])
+  const [conceptOverride, setConceptOverride] = useState<EventConceptSettings | null>(null)
+  const homeContainerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const onPreview = (ev: Event) => {
+      setConceptOverride((ev as CustomEvent<EventConceptSettings | null>).detail || null)
+    }
+    const onUpdated = (ev: Event) => {
+      setConceptOverride((ev as CustomEvent<EventConceptSettings | null>).detail || null)
+    }
+    window.addEventListener(EVENT_CONCEPT_PREVIEW_EVENT, onPreview)
+    window.addEventListener(EVENT_CONCEPT_UPDATED_EVENT, onUpdated)
+    return () => {
+      window.removeEventListener(EVENT_CONCEPT_PREVIEW_EVENT, onPreview)
+      window.removeEventListener(EVENT_CONCEPT_UPDATED_EVENT, onUpdated)
+    }
+  }, [])
+
+  const activeConcept = resolveActiveEventConcept(
+    (conceptOverride || parseEventConceptSettings(settings)).concept
+  )
+
+  // Progressive once-only scroll reveal for below-the-fold sections (respects prefers-reduced-motion)
+  useEffect(() => {
+    const root = homeContainerRef.current
+    if (!root || typeof window === 'undefined') return
+    if (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return
+    }
+    const sections = Array.from(root.querySelectorAll<HTMLElement>('section.section'))
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.setAttribute('data-tq-reveal', 'shown')
+            observer.unobserve(entry.target)
+          }
+        }
+      },
+      { threshold: 0.06, rootMargin: '0px 0px -24px 0px' }
+    )
+    const vh = window.innerHeight || 800
+    for (const el of sections) {
+      const rect = el.getBoundingClientRect()
+      if (rect.top > vh * 0.92) {
+        el.setAttribute('data-tq-reveal', 'pending')
+        observer.observe(el)
+      }
+    }
+    return () => observer.disconnect()
+  }, [courses.length, publicReviews.length])
 
   useEffect(() => {
     Promise.all([
@@ -79,13 +141,14 @@ export default function StoreHome() {
     <div className="min-h-screen flex flex-col bg-white">
       <TopNavbar />
       <main className="ref provided-fe flex-1">
-        <div className="container reference-home">
+        <div ref={homeContainerRef} className="container reference-home">
           {heroImage ? (
             <section className="reference-cms-banner" aria-label="Nội dung nổi bật">
               <Link href={cms.hero.primaryCtaHref}><img src={heroImage} alt={`${cms.hero.titleLine1} ${cms.hero.titleLine2}`} /></Link>
             </section>
           ) : (
             <section className="hero reference-hero">
+              <HeroSeasonalDecor conceptId={activeConcept.id} />
               <div className="reference-hero-copy">
                 <span className="eyebrow">{cms.hero.eyebrow}</span>
                 <h1>{keepAdsTogether(cms.hero.titleLine1)}<br /><em>{keepAdsTogether(cms.hero.titleLine2)}</em></h1>
@@ -166,11 +229,13 @@ export default function StoreHome() {
                   const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
                   return (
                     <Link key={course.id} className="course-card" href={`/academy/${encodeURIComponent(course.id)}`}>
-                      {image ? (
-                        <img className="course-image" src={image} alt="" loading="lazy" />
-                      ) : (
-                        <div className="course-placeholder" aria-hidden="true">TQ Academy</div>
-                      )}
+                      <div className="course-media-wrap">
+                        {image ? (
+                          <img className="course-image" src={image} alt="" loading="lazy" />
+                        ) : (
+                          <div className="course-placeholder" aria-hidden="true">TQ Academy</div>
+                        )}
+                      </div>
                       <div className="card-body">
                         <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : pendingCourseIds.has(course.id) ? 'Đang chờ duyệt' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
                         <span className="instructor">Hình thức: {deliveryModeLabel(course.deliveryMode)}</span>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import SurfaceLink from '@/components/SurfaceLink'
+import CelebrationBurst from '@/components/ui/CelebrationBurst'
 
 interface CertificateItem {
   id: string
@@ -38,6 +39,7 @@ export default function StudentCertificatesPage() {
   const [issuingCourseId, setIssuingCourseId] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [previewCert, setPreviewCert] = useState<CertificateItem | null>(null)
+  const [justIssued, setJustIssued] = useState(false)
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -80,6 +82,7 @@ export default function StudentCertificatesPage() {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error || 'Chưa đủ điều kiện cấp chứng nhận.')
       await loadData()
+      setJustIssued(true)
       if (data?.certificate) setPreviewCert(data.certificate)
     } catch (err: any) {
       setError(err?.message || 'Không thể cấp chứng nhận lúc này.')
@@ -101,6 +104,7 @@ export default function StudentCertificatesPage() {
 
   return (
     <div className="space-y-6">
+      <CelebrationBurst active={justIssued} />
       <style>{`
         @media print {
           body * { visibility: hidden !important; }

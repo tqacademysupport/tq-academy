@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import SurfaceLink from '@/components/SurfaceLink'
+import CelebrationBurst from '@/components/ui/CelebrationBurst'
 import { useRole } from '@/context/RoleContext'
 import { ROUTES } from '@/lib/constants'
 import { formatVnd } from '@/components/store/CourseCard'
@@ -111,6 +112,7 @@ function CheckoutResultContent() {
 
   return (
     <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-10 space-y-6">
+      <CelebrationBurst active={order?.status === 'PAID'} />
       {loading ? (
         <div className="h-56 rounded-2xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
       ) : error || !order ? (
