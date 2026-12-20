@@ -4,11 +4,11 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import '@/components/store/store.css'
-import Image from 'next/image'
 import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole, UserRole } from '@/context/RoleContext'
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
 import SurfaceLink from '@/components/SurfaceLink'
+import TqBrandLogo from '@/components/layout/TqBrandLogo'
 import { getClientSiteSurface, isLmsPath, startSurfaceHandoff } from '@/lib/siteSurface'
 
 
@@ -268,23 +268,16 @@ export default function LoginPage() {
 
   return (
     <main className="academy-dashboard-shell min-h-[100dvh] bg-white dark:bg-[#0B1017] text-[#182033] dark:text-slate-100 grid md:grid-cols-12">
-      {/* Left Aurora Split Panel: Top-left Logo + Centered Pastel Illustration */}
+      {/* Left Split Panel: Unified TQ Academy Logo + Original Clean Minimal Layout */}
       <aside className="hidden md:flex md:col-span-6 flex-col justify-between border-r border-[#e5e8ee] dark:border-white/10 bg-[#eef5fc] dark:bg-[#111822] p-8 lg:p-12">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <SurfaceLink surface="storefront" href="/" aria-label="TQ Academy, trang chủ" className="inline-flex items-center">
-            <Image
-              src={settings?.ui_logo || '/tq-academy-header.svg'}
-              alt="TQ Academy"
-              width={172}
-              height={38}
-              priority
-              className="h-8 w-auto object-contain dark:rounded dark:bg-white dark:px-2 dark:py-1"
-            />
+            <TqBrandLogo customLogoUrl={settings?.ui_logo} variant="auto" size="md" />
           </SurfaceLink>
           <SurfaceLink
             surface="storefront"
             href="/academy"
-            className="text-xs font-semibold text-[#5f6b7e] dark:text-slate-300 hover:text-[#0872b6] no-underline"
+            className="text-xs font-semibold text-[#5f6b7e] dark:text-slate-300 hover:text-[#0872b6] no-underline transition-colors"
           >
             ← Xem chương trình học
           </SurfaceLink>
@@ -308,27 +301,19 @@ export default function LoginPage() {
           <p className="mt-2 text-xs sm:text-sm text-[#5f6b7e] dark:text-slate-400 leading-relaxed">
             {settings?.login_subtitle || t.subtitle}
           </p>
-
         </div>
 
-        <div className="flex items-center justify-between text-xs text-[#5f6b7e]">
+        <div className="flex items-center justify-between text-xs text-[#5f6b7e] dark:text-slate-400">
           <span>Cổng Học viên &amp; Giảng viên</span>
           <span>© 2026 TQ Academy</span>
         </div>
       </aside>
 
-      {/* Right Aurora Form Column */}
+      {/* Right Auth Form Column */}
       <section lang={lang} className="md:col-span-6 flex flex-col justify-between p-6 sm:p-10 lg:p-14 bg-white dark:bg-[#0B1017]">
         <div className="flex items-center justify-between">
           <SurfaceLink surface="storefront" href="/" className="md:hidden inline-flex items-center" aria-label="TQ Academy, trang chủ">
-            <Image
-              src={settings?.ui_logo || '/tq-academy-header.svg'}
-              alt="TQ Academy"
-              width={154}
-              height={34}
-              priority
-              className="h-7 w-auto object-contain dark:rounded dark:bg-white dark:px-2"
-            />
+            <TqBrandLogo customLogoUrl={settings?.ui_logo} variant="auto" size="sm" />
           </SurfaceLink>
           <div className="ms-auto flex items-center gap-1 rounded-full bg-[#eef5fc] dark:bg-[#172130] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button

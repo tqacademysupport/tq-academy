@@ -63,7 +63,11 @@ export function resolveSiteSurface(host?: string | null): SiteSurface {
   const normalized = normalizeHostname(host)
   if (!normalized) return 'all'
   if (getLmsHosts().includes(normalized)) return 'lms'
-  if (getStorefrontHosts().includes(normalized)) return 'storefront'
+  // Chỉ tự tách Storefront -> lms.tqacademy.click khi bật NEXT_PUBLIC_DUAL_SURFACE=true
+  // (tránh chuyển hướng sang lms.tqacademy.click khi bản ghi DNS phụ chưa kích hoạt).
+  if (process.env.NEXT_PUBLIC_DUAL_SURFACE === 'true' && getStorefrontHosts().includes(normalized)) {
+    return 'storefront'
+  }
   return 'all'
 }
 

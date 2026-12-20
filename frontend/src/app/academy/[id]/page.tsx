@@ -7,6 +7,8 @@ import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import SurfaceLink from '@/components/SurfaceLink'
 import CourseCard, { CoursePrice, CourseThumb } from '@/components/store/CourseCard'
+import CourseStarRating from '@/components/store/CourseStarRating'
+import { getCourseDisplayRating } from '@/lib/courseRating'
 import { useCourses, type Course } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
@@ -168,9 +170,18 @@ export default function CourseDetailPage() {
     setSubmitting(false)
   }
   const students = course?.realStudentCount ?? 0
+  const displayRating = course
+    ? getCourseDisplayRating({
+        id: course.id,
+        title: course.title,
+        rating: reviewSummary.averageRating ?? course.rating,
+        reviewCount: reviewSummary.reviewCount,
+        type: course.type,
+      })
+    : null
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-white tq-sf-scope">
       <TopNavbar />
       <main className="tqs tqs-container flex-1">
         <p className="tqs-crumbs">
@@ -202,17 +213,25 @@ export default function CourseDetailPage() {
                 </>
               )}
               <h1>{publicCourseTitle(course.title)}</h1>
-              {(course.instructor || students > 0 || reviewSummary.reviewCount > 0) && (
-                <p className="tqs-muted" style={{ marginTop: 10 }}>
-                  {[
-                    course.instructor && `Giảng viên: ${course.instructor}`,
-                    students > 0 && `${students} học viên đã ghi danh`,
-                    reviewSummary.reviewCount > 0 && reviewSummary.averageRating !== null && `★ ${reviewSummary.averageRating}/5 (${reviewSummary.reviewCount} đánh giá)`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 18px', marginTop: 12 }}>
+                {displayRating && (
+                  <CourseStarRating
+                    score={displayRating.score}
+                    reviewCount={displayRating.reviewCount}
+                    size="lg"
+                  />
+                )}
+                {(course.instructor || students > 0) && (
+                  <span className="tqs-muted">
+                    {[
+                      course.instructor && `Giảng viên: ${course.instructor}`,
+                      students > 0 && `${students} học viên đã ghi danh`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
+              </div>
               <p className="tqs-desc">{course.description?.trim() || 'Nội dung giới thiệu đang được cập nhật.'}</p>
               {course.videoDemo && /^https?:\/\//.test(course.videoDemo) && (
                 <div className="tqs-actions">
@@ -332,7 +351,13 @@ export default function CourseDetailPage() {
                 ) : course.curriculum?.length ? (
                   <ol className="tqs-lessons">
                     {course.curriculum.map((lesson, index) => (
-                      <li key={index}><span>Buổi {index + 1}: {lesson}</span></li>
+                      <li key={index}>
+                        <span>
+                          {/^\s*(buổi|bài|module|chương)\s+\d+/i.test(lesson)
+                            ? lesson
+                            : `Buổi ${index + 1}: ${lesson}`}
+                        </span>
+                      </li>
                     ))}
                   </ol>
                 ) : (
@@ -405,7 +430,15 @@ export default function CourseDetailPage() {
               <h2>Khóa học khác</h2>
               <Link href="/academy">Xem tất cả ↗</Link>
             </div>
-            <div className="tqs-grid">
+            <div
+              className={
+                related.length === 1
+                  ? 'tq-sf-course-grid is-solo'
+                  : related.length === 2
+                  ? 'tq-sf-course-grid is-duo'
+                  : 'tq-sf-course-grid'
+              }
+            >
               {related.map((item) => (
                 <CourseCard key={item.id} course={item} enrolled={purchasedCourseIds.has(item.id)} />
               ))}

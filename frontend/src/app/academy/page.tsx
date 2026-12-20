@@ -18,6 +18,7 @@ import { publicCourseTitle } from '@/lib/publicCourseTitle';
 import { matchesCourseSearch } from '@/lib/searchNormalize';
 import { writeQuery } from '@/lib/urlQuery';
 import { fetchCachedJson } from '@/lib/clientCache';
+import '@/components/store/storefront-v2.css';
 import { isLmsPath } from '@/lib/siteSurface';
 
 type SchoolTab = 'classes' | 'schedule' | 'instructors';
@@ -173,7 +174,7 @@ export default function AcademyPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-white tq-sf-scope">
       <Suspense fallback={null}>
         <AcademyQuerySync onSearch={handleSearchQuery} onTab={setActiveTab} />
       </Suspense>
@@ -182,11 +183,14 @@ export default function AcademyPage() {
       <main className="tqs tqs-container flex-1">
         <div className="tqs-section-head">
           <div>
+            <span className="tq-sf-pill-eyebrow">Danh mục chương trình</span>
             <h1>{cms.academyBannerTitle || 'Khám phá khóa học'}</h1>
-            <p>Chọn lộ trình phù hợp và xem lịch học đang mở.</p>
+            <p>Chọn lộ trình thực chiến phù hợp và theo dõi các khung lịch khai giảng dự kiến.</p>
           </div>
           {user && enrolledCount > 0 && (
-            <SurfaceLink surface="lms" href="/dashboard/my-courses">Lớp của tôi ({enrolledCount}) ↗</SurfaceLink>
+            <SurfaceLink surface="lms" href="/dashboard/my-courses" className="tq-sf-text-link">
+              Lớp của tôi ({enrolledCount}) →
+            </SurfaceLink>
           )}
         </div>
 
@@ -205,49 +209,51 @@ export default function AcademyPage() {
 
         {activeTab === 'classes' && (
           <>
-            <form className="tqs-searchbar" role="search" onSubmit={(e) => e.preventDefault()}>
-              <input
-                type="search"
-                className="tqs-field"
-                value={searchQuery}
-                maxLength={200}
-                onChange={(e) => updateSearchQuery(e.target.value)}
-                placeholder="Tìm khóa học, giảng viên…"
-                aria-label="Lọc khóa học theo tên hoặc giảng viên"
-              />
-              <button type="submit" className="tqs-btn green">Tìm kiếm</button>
-            </form>
-            <div className="tqs-filters">
-              <select className="tqs-field" value={courseFilter} onChange={(e) => setCourseFilter(e.target.value as typeof courseFilter)} aria-label="Lọc theo loại khóa">
-                <option value="all">Mọi loại khóa</option>
-                <option value="combo">Lộ trình</option>
-                <option value="single">Môn lẻ</option>
-              </select>
-              <select className="tqs-field" value={priceFilter} onChange={(e) => setPriceFilter(e.target.value as typeof priceFilter)} aria-label="Lọc theo học phí">
-                <option value="all">Mọi học phí</option>
-                <option value="free">Miễn phí</option>
-                <option value="paid">Có phí</option>
-              </select>
-              <select className="tqs-field" value={deliveryFilter} onChange={(e) => setDeliveryFilter(e.target.value as typeof deliveryFilter)} aria-label="Lọc theo hình thức học">
-                <option value="all">Mọi hình thức học</option>
-                {DELIVERY_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-              {categories.length > 0 && (
-                <select className="tqs-field" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Lọc theo danh mục">
-                  <option value="all">Mọi danh mục</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}{cat.activeCourseCount > 0 ? ` (${cat.activeCourseCount})` : ''}
-                    </option>
-                  ))}
+            <div className="tqs-toolbar">
+              <form className="tqs-searchbar" role="search" onSubmit={(e) => e.preventDefault()}>
+                <input
+                  type="search"
+                  className="tqs-field"
+                  value={searchQuery}
+                  maxLength={200}
+                  onChange={(e) => updateSearchQuery(e.target.value)}
+                  placeholder="Tìm khóa học, giảng viên…"
+                  aria-label="Lọc khóa học theo tên hoặc giảng viên"
+                />
+                <button type="submit" className="tqs-btn green">Tìm kiếm</button>
+              </form>
+              <div className="tqs-filters">
+                <select className="tqs-field" value={courseFilter} onChange={(e) => setCourseFilter(e.target.value as typeof courseFilter)} aria-label="Lọc theo loại khóa">
+                  <option value="all">Mọi loại khóa</option>
+                  <option value="combo">Lộ trình</option>
+                  <option value="single">Môn lẻ</option>
                 </select>
-              )}
-              <select className="tqs-field" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sắp xếp">
-                <option value="default">Mặc định</option>
-                <option value="price-asc">Giá tăng dần</option>
-                <option value="price-desc">Giá giảm dần</option>
-                <option value="title">Tên A–Z</option>
-              </select>
+                <select className="tqs-field" value={priceFilter} onChange={(e) => setPriceFilter(e.target.value as typeof priceFilter)} aria-label="Lọc theo học phí">
+                  <option value="all">Mọi học phí</option>
+                  <option value="free">Miễn phí</option>
+                  <option value="paid">Có phí</option>
+                </select>
+                <select className="tqs-field" value={deliveryFilter} onChange={(e) => setDeliveryFilter(e.target.value as typeof deliveryFilter)} aria-label="Lọc theo hình thức học">
+                  <option value="all">Mọi hình thức học</option>
+                  {DELIVERY_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+                {categories.length > 0 && (
+                  <select className="tqs-field" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Lọc theo danh mục">
+                    <option value="all">Mọi danh mục</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}{cat.activeCourseCount > 0 ? ` (${cat.activeCourseCount})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <select className="tqs-field" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sắp xếp">
+                  <option value="default">Mặc định</option>
+                  <option value="price-asc">Giá tăng dần</option>
+                  <option value="price-desc">Giá giảm dần</option>
+                  <option value="title">Tên A–Z</option>
+                </select>
+              </div>
             </div>
             {!isCatalogLoading && !loadFailed && (
               <p className="tqs-muted tqs-count" role="status">{filteredCourses.length} khóa học</p>
@@ -266,7 +272,15 @@ export default function AcademyPage() {
                 )}
               </div>
             ) : (
-              <div className="tqs-grid">
+              <div
+                className={
+                  filteredCourses.length === 1
+                    ? 'tq-sf-course-grid is-solo'
+                    : filteredCourses.length === 2
+                    ? 'tq-sf-course-grid is-duo'
+                    : 'tq-sf-course-grid'
+                }
+              >
                 {filteredCourses.map((course) => (
                   <CourseCard key={course.id} course={course} enrolled={purchasedCourseIds.has(course.id)} pending={pendingCourseIds.has(course.id)} />
                 ))}

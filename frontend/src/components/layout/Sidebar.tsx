@@ -10,6 +10,7 @@ import {
   getAcademicRoleMeta,
 } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
+import TqBrandLogo from '@/components/layout/TqBrandLogo'
 
 interface SidebarSection {
   id: string
@@ -239,17 +240,12 @@ export default function Sidebar({
             className="flex items-center gap-2 min-w-0"
             aria-label="TQ Academy LMS, tổng quan học tập"
           >
-            <div className="size-8 shrink-0 rounded-lg bg-[#0B213F] dark:bg-[#173357] text-white flex items-center justify-center text-xs font-extrabold tracking-tight">
-              <span className="text-[#ff7849]">T</span>Q
-            </div>
-            <div className={`flex items-center gap-1.5 min-w-0 ${isCollapsed ? 'md:hidden' : ''}`}>
-              <span className="text-[17px] font-extrabold tracking-tight truncate">
-                <span className="text-[#0B213F] dark:text-white">Academy</span>
-              </span>
-              <span className="rounded-md bg-[#EAF3FD] dark:bg-[#143560] px-1.5 py-0.5 text-[10px] font-semibold text-[#075992] dark:text-[#8EC5FF]">
-                LMS
-              </span>
-            </div>
+            <TqBrandLogo
+              variant="auto"
+              size="sm"
+              badge="LMS"
+              compact={isCollapsed}
+            />
           </Link>
 
           {!isCollapsed && (

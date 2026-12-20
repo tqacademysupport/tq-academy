@@ -100,7 +100,7 @@ export default function StudentOrdersPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Đơn hàng &amp; Thanh toán</h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-0.5">
-            Theo dõi lịch sử đặt mua khóa học, liên kết thanh toán payOS và trạng thái cấp quyền.
+            Theo dõi lịch sử đặt mua khóa học, mã QR SePay / liên kết thanh toán và trạng thái cấp quyền.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -160,6 +160,15 @@ export default function StudentOrdersPage() {
                     >
                       Chi tiết
                     </SurfaceLink>
+                    {order.status === 'PENDING' && order.paymentMethod === 'SEPAY' && (
+                      <SurfaceLink
+                        surface="storefront"
+                        href={`/checkout/result?orderId=${encodeURIComponent(order.id)}`}
+                        className="rounded-lg bg-[#0A54C2] px-3 py-1.5 text-xs font-bold text-white no-underline"
+                      >
+                        Quét QR SePay
+                      </SurfaceLink>
+                    )}
                     {order.status === 'PENDING' && order.checkoutUrl && (
                       <a
                         href={order.checkoutUrl}

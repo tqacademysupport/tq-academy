@@ -242,7 +242,6 @@ export default function EventConceptLayer() {
           className="tq-event-ribbon"
           aria-label={`Thông báo sự kiện ${activeConcept.label}`}
         >
-          <div className="tq-event-ribbon-sheen" aria-hidden="true" />
           <div className="relative mx-auto flex max-w-[1248px] items-center justify-center gap-3 px-10 py-1.5 text-[12px] sm:px-12">
             <span
               className="hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tracking-wide"

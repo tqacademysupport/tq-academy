@@ -3,6 +3,7 @@ import { useState, Suspense } from 'react';
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import TqBrandLogo from '@/components/layout/TqBrandLogo';
 import '@/components/store/store.css';
 
 
@@ -134,10 +135,8 @@ export default function ResetPasswordPage() {
     <div className="tqs-auth min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
       <div className="academy-auth-panel">
         <div className="text-center mb-8">
-          <Link href="/" className="inline-block mb-4">
-            <span className="font-heading text-lg font-semibold text-primary">
-              TQ Academy
-            </span>
+          <Link href="/" className="inline-flex items-center justify-center mb-4">
+            <TqBrandLogo variant="auto" size="md" />
           </Link>
           <h1 className="academy-page-title mb-2">Đặt lại mật khẩu</h1>
           <p className="text-on-surface-variant text-sm">Nhập mật khẩu mới cho tài khoản của bạn</p>

@@ -1,8 +1,10 @@
 /* =====================================================================
-   TQ Academy — Art-Directed Site-Wide Seasonal Concepts & Tactile Motion
-   - Zero taskbar clutter: no extra viewport hairlines or navbar noise.
-   - Only GPU-composited properties (transform, opacity) are animated.
-   - Strictly gated by prefers-reduced-motion & fine pointer media queries.
+   TQ Academy — Seasonal Concept Outer Coat ("Áo mặc ngoài của web")
+   - Base storefront (.tq-sf-scope) stands completely on its own as a bright
+     luminous white/pastel EdTech canvas.
+   - Seasonal concepts layer cleanly over Hero, CTA accents, announcement bar,
+     and subtle Canvas effects when Admin enables them.
+   - Brand logo TQ Academy ALWAYS preserves its official original colors.
    ===================================================================== */
 
 :root {
@@ -13,7 +15,7 @@
   --event-accent-soft: #eaf3fb;
   --event-border: #dbe6eb;
   --event-hero-tint: transparent;
-  --event-hero-glow: rgba(9, 141, 229, 0.25);
+  --event-hero-glow: rgba(9, 141, 229, 0.22);
 }
 
 /* Fullscreen Canvas atmospheric layer (pointer-events-none, strictly composited) */
@@ -25,41 +27,15 @@
   display: block;
 }
 
-/* Ultra-slim editorial seasonal announcement bar (Storefront only, Admin-controlled) */
+/* Slim editorial announcement bar (Storefront only, Admin-controlled) */
 .tq-event-ribbon {
   position: relative;
-  z-index: 30;
+  z-index: 50;
   overflow: hidden;
-  background: var(--event-banner-bg, #0b213f);
+  background: var(--event-banner-bg, #0b1c36);
   color: var(--event-banner-text, #ffffff);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   animation: tq-ribbon-enter 220ms var(--tq-ease-out) both;
-}
-
-.tq-event-ribbon-sheen {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    105deg,
-    transparent 35%,
-    rgba(255, 255, 255, 0.12) 48%,
-    rgba(255, 255, 255, 0.18) 50%,
-    rgba(255, 255, 255, 0.12) 52%,
-    transparent 65%
-  );
-  transform: translate3d(-120%, 0, 0);
-  animation: tq-ribbon-sheen 11s var(--tq-ease-in-out) infinite;
-}
-
-@keyframes tq-ribbon-sheen {
-  0%,
-  70% {
-    transform: translate3d(-120%, 0, 0);
-  }
-  100% {
-    transform: translate3d(120%, 0, 0);
-  }
 }
 
 @keyframes tq-ribbon-enter {
@@ -75,8 +51,8 @@
 
 .tq-event-ribbon-cta {
   background: var(--event-cta-bg, #ffffff);
-  color: var(--event-cta-text, #0b213f) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: var(--event-cta-text, #0b1c36) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   transition: transform 160ms var(--tq-ease-out), opacity 160ms ease;
 }
 
@@ -100,86 +76,7 @@
 }
 
 /* =====================================================================
-   Storefront Hero Seasonal Art-Direction & Harmonization
-   ===================================================================== */
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .hero.reference-hero,
-html[data-event-custom-color='1'] .ref.provided-fe .hero.reference-hero {
-  background: var(--event-hero-bg);
-  border-color: var(--event-border);
-  color: #ffffff;
-  box-shadow: 0 18px 48px -20px rgba(15, 23, 42, 0.42);
-  transition: border-color 220ms var(--tq-ease-out);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero .eyebrow,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-hero .eyebrow {
-  color: rgba(255, 255, 255, 0.86);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero h1,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-hero h1 {
-  color: #ffffff;
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero h1 em,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-hero h1 em {
-  color: var(--event-hero-em, #fde68a);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero p,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-hero p {
-  color: rgba(255, 255, 255, 0.88);
-}
-
-/* Harmonize Hero Illustration Card so it NEVER clashes as bright neon blue on Noel/Tết */
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-screen,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-screen {
-  background: var(--event-hero-screen-bg, linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(15, 23, 42, 0.85)));
-  border-color: var(--event-hero-screen-border, rgba(255, 255, 255, 0.42));
-  box-shadow: 10px 18px 36px rgba(0, 0, 0, 0.34), 0 0 42px var(--event-hero-glow, rgba(255, 255, 255, 0.16));
-  backdrop-filter: blur(8px);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-orbit,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-orbit {
-  border-color: rgba(255, 255, 255, 0.24);
-  box-shadow: 0 0 0 22px rgba(255, 255, 255, 0.03), 0 0 0 44px rgba(255, 255, 255, 0.02);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-screen-dot,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-screen-dot {
-  background: var(--event-hero-em, #fde68a);
-  box-shadow: 10px 0 rgba(255, 255, 255, 0.55), 20px 0 rgba(255, 255, 255, 0.35);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-play,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-play {
-  background: var(--event-btn-bg, #ec6a3c);
-  color: var(--event-btn-text, #ffffff);
-  box-shadow: 0 0 0 9px rgba(255, 255, 255, 0.14), 0 10px 24px rgba(0, 0, 0, 0.28);
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-spark,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-spark {
-  color: var(--event-hero-em, #fde68a);
-}
-
-/* Harmonize Storefront Bottom Learning CTA Banner */
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-learning-cta,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-learning-cta {
-  background: var(--event-cta-banner-bg, var(--event-banner-bg));
-  border-radius: 16px;
-}
-
-html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-learning-cta .button,
-html[data-event-custom-color='1'] .ref.provided-fe .reference-learning-cta .button {
-  background: #ffffff;
-  color: var(--event-accent-strong, #0b213f) !important;
-  border-color: transparent;
-}
-
-/* =====================================================================
-   Hero Seasonal Decorative Scene Overlay (Noel 1 lights, Noel 2 frost, Tết lanterns)
+   Storefront Hero Seasonal Coat (Layers over .tq-sf-hero cleanly)
    ===================================================================== */
 .tq-hero-decor {
   position: absolute;
@@ -189,151 +86,172 @@ html[data-event-custom-color='1'] .ref.provided-fe .reference-learning-cta .butt
   z-index: 1;
 }
 
+.tq-hero-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  transform: scale(1.01);
+}
+
+.tq-hero-photo-scrim {
+  position: absolute;
+  inset: 0;
+}
+
 .tq-hero-aurora {
   position: absolute;
-  top: -30%;
-  right: -10%;
-  width: 58%;
+  top: -28%;
+  right: -8%;
+  width: 56%;
   height: 140%;
   border-radius: 9999px;
-  background: radial-gradient(circle, var(--event-hero-glow, rgba(255, 255, 255, 0.2)) 0%, transparent 68%);
-  opacity: 0.72;
-  transform: translate3d(0, 0, 0);
-  animation: tq-aurora-breathe 12s var(--tq-ease-in-out) infinite alternate;
+  background: radial-gradient(circle, var(--event-hero-glow, rgba(255, 255, 255, 0.16)) 0%, transparent 68%);
+  opacity: 0.6;
 }
 
-@keyframes tq-aurora-breathe {
-  0% {
-    opacity: 0.52;
-    transform: translate3d(-12px, -6px, 0) scale(0.98);
-  }
-  100% {
-    opacity: 0.85;
-    transform: translate3d(14px, 8px, 0) scale(1.06);
-  }
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero,
+html[data-event-custom-color='1'] .tq-sf-hero {
+  background: var(--event-hero-bg);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  box-shadow: 0 22px 52px -30px rgba(9, 23, 46, 0.42);
 }
 
-/* Noel 1 subtle warm fairy-light bulbs */
-.tq-fairy-bulb {
-  animation: tq-bulb-twinkle 3.4s ease-in-out infinite alternate;
+/* Full-bleed seasonal photo layout: left editorial copy, right open to studio photograph */
+.tq-sf-hero.has-seasonal-photo {
+  min-height: 368px;
 }
 
-.tq-fairy-bulb.is-alt {
-  animation-delay: 1.5s;
-  animation-duration: 4.1s;
+.tq-sf-hero.has-seasonal-photo .tq-sf-hero-copy {
+  max-width: 600px;
 }
 
-@keyframes tq-bulb-twinkle {
-  0% {
-    opacity: 0.58;
-  }
-  100% {
-    opacity: 1;
-  }
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero-eyebrow,
+html[data-event-custom-color='1'] .tq-sf-hero-eyebrow {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
 }
 
-/* Tết gentle swaying lanterns (compositor transform only) */
-.tq-tet-lantern {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: tq-lantern-sway 5.6s ease-in-out infinite alternate;
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero h1,
+html[data-event-custom-color='1'] .tq-sf-hero h1 {
+  color: #ffffff;
 }
 
-.tq-tet-lantern.is-second {
-  animation-delay: -2.2s;
-  animation-duration: 6.4s;
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero h1 em,
+html[data-event-custom-color='1'] .tq-sf-hero h1 em {
+  color: var(--event-hero-em, #fde68a);
 }
 
-@keyframes tq-lantern-sway {
-  0% {
-    transform: rotate(-3.2deg);
-  }
-  100% {
-    transform: rotate(3.2deg);
-  }
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero-desc,
+html[data-event-custom-color='1'] .tq-sf-hero-desc {
+  color: rgba(241, 245, 249, 0.9);
 }
 
-/* Gentle subtle hero entrance choreography (once on load) */
-.ref.provided-fe .reference-hero-copy > * {
-  animation: tq-hero-enter 340ms var(--tq-ease-out) both;
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero .tq-sf-btn-soft,
+html[data-event-custom-color='1'] .tq-sf-hero .tq-sf-btn-soft {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff !important;
+  box-shadow: none;
 }
 
-.ref.provided-fe .reference-hero-copy > :nth-child(1) {
-  animation-delay: 0ms;
-}
-.ref.provided-fe .reference-hero-copy > :nth-child(2) {
-  animation-delay: 45ms;
-}
-.ref.provided-fe .reference-hero-copy > :nth-child(3) {
-  animation-delay: 85ms;
-}
-.ref.provided-fe .reference-hero-copy > :nth-child(4) {
-  animation-delay: 120ms;
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero .tq-sf-btn-soft:hover,
+html[data-event-custom-color='1'] .tq-sf-hero .tq-sf-btn-soft:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.5);
 }
 
-@keyframes tq-hero-enter {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+/* Harmonize Combo Spotlight & Bottom Learning CTA Banner when seasonal coat is active */
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-combo-spotlight,
+html[data-event-custom-color='1'] .tq-sf-combo-spotlight,
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-cta-banner,
+html[data-event-custom-color='1'] .tq-sf-cta-banner {
+  background: var(--event-cta-banner-bg, var(--event-banner-bg));
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  box-shadow: 0 20px 46px -26px rgba(15, 23, 42, 0.45);
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-cta-banner h2,
+html[data-event-custom-color='1'] .tq-sf-cta-banner h2 {
+  color: #ffffff;
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-cta-banner h2 em,
+html[data-event-custom-color='1'] .tq-sf-cta-banner h2 em {
+  color: var(--event-hero-em, #fde68a);
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-cta-banner p,
+html[data-event-custom-color='1'] .tq-sf-cta-banner p {
+  color: rgba(241, 245, 249, 0.9);
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-cta-banner .tq-sf-btn-ghost,
+html[data-event-custom-color='1'] .tq-sf-cta-banner .tq-sf-btn-ghost {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff !important;
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .tq-sf-cta-banner .tq-sf-btn-ghost:hover,
+html[data-event-custom-color='1'] .tq-sf-cta-banner .tq-sf-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 /* =====================================================================
-   Global Seasonal Color Synchronization (Storefront + LMS Light Mode)
+   Brand Logo Color Lock — TQ Academy NEVER changes color with themes
    ===================================================================== */
-html[data-event-global-colors='1'] .ref.provided-fe {
-  --accent: var(--event-btn-bg, #ec6a3c);
+.tq-sf-brand-mark,
+.ref.provided-fe .brand-mark,
+html[data-event-global-colors='1'] .tq-sf-brand-mark,
+html[data-event-global-colors='1'] .ref.provided-fe .brand-mark {
+  color: #f05a28 !important;
 }
 
-html[data-event-global-colors='1'] .ref.provided-fe .button:not(.secondary):not(.green),
-html[data-event-global-colors='1'] .ref.provided-fe .primary {
-  background: var(--event-btn-bg, #ec6a3c);
-  border-color: var(--event-btn-bg, #ec6a3c);
-  color: var(--event-btn-text, #ffffff) !important;
-  transition: background-color 160ms var(--tq-ease-out),
-    border-color 160ms var(--tq-ease-out),
-    transform 140ms var(--tq-ease-out),
-    box-shadow 180ms var(--tq-ease-out);
+.tq-sf-brand-name,
+.ref.provided-fe .brand-name,
+html[data-event-global-colors='1'] .tq-sf-brand-name,
+html[data-event-global-colors='1'] .ref.provided-fe .brand-name {
+  color: #0872b6 !important;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  html[data-event-global-colors='1'] .ref.provided-fe .button:not(.secondary):not(.green):hover,
-  html[data-event-global-colors='1'] .ref.provided-fe .primary:hover {
-    background: var(--event-btn-hover, #c2410c);
-    border-color: var(--event-btn-hover, #c2410c);
-    box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.35);
-  }
+.tq-sf-footer .tq-sf-brand-mark,
+html[data-event-global-colors='1'] .tq-sf-footer .tq-sf-brand-mark {
+  color: #ff774e !important;
 }
 
-.ref.provided-fe .button:active,
-.ref.provided-fe .primary:active,
-.academy-dashboard-shell .btn-primary:active {
-  transform: scale(0.97);
+.tq-sf-footer .tq-sf-brand-name,
+html[data-event-global-colors='1'] .tq-sf-footer .tq-sf-brand-name {
+  color: #ffffff !important;
 }
 
-html[data-event-global-colors='1'] .ref.provided-fe .shortcut-icon {
+/* =====================================================================
+   Global Seasonal Color Synchronization (Quiet chrome + cohesive CTA)
+   Only activates when Admin selects a seasonal concept or custom colors.
+   ===================================================================== */
+html[data-event-global-colors='1'] .tq-sf-scope {
+  --sf-cta: var(--event-btn-bg, #f05a28);
+  --sf-cta-hover: var(--event-btn-hover, #d94a1c);
+  --sf-cta-text: var(--event-btn-text, #ffffff);
+}
+
+html[data-event-global-colors='1'] .tq-sf-shortcut-icon {
   background: var(--event-accent-soft, #eaf3fb);
   color: var(--event-accent, #0872b6);
-  transition: transform 180ms var(--tq-ease-out),
-    background-color 180ms ease,
-    box-shadow 180ms var(--tq-ease-out);
 }
 
-html[data-event-global-colors='1'] .ref.provided-fe .brand-mark {
-  color: var(--event-btn-bg, #ec6a3c);
-  transition: color 200ms var(--tq-ease-out);
+html[data-event-global-colors='1'] .tqs .tqs-btn:not(.secondary) {
+  background: var(--event-btn-bg, #f05a28);
+  border-color: var(--event-btn-bg, #f05a28);
+  color: var(--event-btn-text, #ffffff) !important;
 }
 
-html[data-event-global-colors='1'] .ref.provided-fe .pill {
-  background: var(--event-accent-soft, #edf5fc);
-  color: var(--event-accent-strong, #086ba5);
-}
-
-/* Dashboard light-mode global seasonal sync (surfaces remain crisp neutral, only accents adapt) */
+/* Dashboard light-mode global seasonal sync (surfaces remain crisp neutral) */
 html:not(.dark)[data-event-global-colors='1'] .academy-dashboard-shell {
   --color-primary: var(--event-accent);
   --academy-accent: var(--event-accent);
@@ -358,59 +276,7 @@ html[data-event-global-colors='1'] .academy-dashboard-shell .btn-primary {
   }
 }
 
-/* =====================================================================
-   Tactile Storefront Micro-Interactions (Fine Pointer Only)
-   ===================================================================== */
-.ref.provided-fe .course-media-wrap {
-  overflow: hidden;
-  border-radius: 12px;
-}
-
-.ref.provided-fe .course-media-wrap .course-image,
-.ref.provided-fe .course-media-wrap .course-placeholder {
-  transition: transform 260ms var(--tq-ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ref .course-card,
-  .ref .shortcut,
-  .ref .instructor-card,
-  .ref .upcoming-card,
-  .ref .tq-class {
-    transition: transform 200ms var(--tq-ease-out),
-      box-shadow 200ms var(--tq-ease-out),
-      border-color 200ms var(--tq-ease-out);
-  }
-
-  .ref.provided-fe .course-card:hover .course-media-wrap .course-image,
-  .ref.provided-fe .course-card:hover .course-media-wrap .course-placeholder {
-    transform: scale(1.035);
-  }
-
-  .ref.provided-fe .reference-home .shortcut:hover .shortcut-icon {
-    transform: translate3d(0, -2px, 0);
-    box-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.25);
-  }
-
-  html[data-event-concept]:not([data-event-concept='default']) .ref .tq-class:hover,
-  html[data-event-concept]:not([data-event-concept='default']) .ref .instructor-card:hover {
-    border-color: var(--event-border);
-  }
-}
-
-/* Storefront scroll reveal (GPU transform + opacity, once-only, reduced-motion safe) */
-[data-tq-reveal='pending'] {
-  opacity: 0;
-  transform: translate3d(0, 12px, 0);
-}
-
-[data-tq-reveal='shown'] {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-  transition: opacity 280ms var(--tq-ease-out), transform 280ms var(--tq-ease-out);
-}
-
-/* Physics Canvas celebration overlay (checkout paid / certificate issued / Admin test) */
+/* Physics Canvas celebration overlay */
 .tq-celebration-canvas {
   position: fixed;
   inset: 0;
@@ -419,23 +285,23 @@ html[data-event-global-colors='1'] .academy-dashboard-shell .btn-primary {
   display: block;
 }
 
-/* Reduced motion: soften decorative sweeps & positional entrances while honoring Admin's explicit seasonal toggle */
-@media (prefers-reduced-motion: reduce) {
-  .tq-event-ribbon-sheen {
-    display: none !important;
+@media (max-width: 640px) {
+  html[data-event-concept]:not([data-event-concept='default']) .tq-sf-hero,
+  html[data-event-custom-color='1'] .tq-sf-hero {
+    padding: 26px 20px;
+    border-radius: 18px;
+    min-height: 280px;
   }
+}
 
-  .tq-event-ribbon,
-  .tq-hero-aurora,
-  .ref.provided-fe .reference-hero-copy > * {
+@media (prefers-reduced-motion: reduce) {
+  .tq-event-ribbon {
     animation: none !important;
   }
 
   .tq-event-ribbon-cta,
-  .tq-event-ribbon-arrow,
-  [data-tq-reveal] {
+  .tq-event-ribbon-arrow {
     transition: none !important;
-    opacity: 1 !important;
     transform: none !important;
   }
 }

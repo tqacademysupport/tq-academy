@@ -6,10 +6,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useRole } from '@/context/RoleContext'
 import { useCart } from '@/lib/cart'
 import SurfaceLink from '@/components/SurfaceLink'
+import TqBrandLogo from '@/components/layout/TqBrandLogo'
 import '@/components/store/store.css'
-import '@/components/store/sample.css'
+import '@/components/store/storefront-v2.css'
 
-// Ô tìm ở header hiển thị đúng ?q= khi đang ở trang khóa học.
 function HeaderSearchSync({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }) {
   const pathname = usePathname()
   const q = useSearchParams().get('q') || ''
@@ -22,84 +22,162 @@ function HeaderSearchSync({ inputRef }: { inputRef: RefObject<HTMLInputElement |
 }
 
 export default function TopNavbar() {
-  const pathname = usePathname()
+  const pathname = usePathname() || '/'
   const router = useRouter()
   const cart = useCart()
   const { user, hasLmsAccess, settings } = useRole()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const search = (event: FormEvent<HTMLFormElement>) => {
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const q = String(new FormData(event.currentTarget).get('q') || '').trim()
+    setMobileOpen(false)
     router.push(q ? `/academy?q=${encodeURIComponent(q)}` : '/academy')
   }
-  const current = (href: string) => (pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined)
+
+  const isCurrent = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined
+
+  const navItems: Array<{ label: string; href: string; surface: 'storefront' | 'lms' }> = [
+    { label: 'Khóa học', href: '/academy', surface: 'storefront' },
+    { label: 'Lịch khai giảng', href: '/academy?tab=schedule', surface: 'storefront' },
+    { label: 'Học liệu', href: '/documents', surface: 'storefront' },
+    { label: 'Giảng viên', href: '/about', surface: 'storefront' },
+    ...(hasLmsAccess ? [{ label: 'Cổng LMS', href: '/dashboard', surface: 'lms' as const }] : []),
+  ]
 
   return (
-    <div className="ref provided-fe ref-chrome">
-      <header className="site-header">
-        <div className="header-inner">
-          <SurfaceLink surface="storefront" href="/" className="brand" aria-label="TQ Academy trang chủ">
-            {settings?.ui_logo && !settings.ui_logo.endsWith('tq-academy-header.svg') ? (
-              <img src={settings.ui_logo} alt="TQ Academy" style={{ height: 36, width: 'auto' }} />
-            ) : (
-              <>
-                <span className="brand-mark" aria-hidden="true">TQ</span>
-                <span className="brand-name">Academy</span>
-              </>
-            )}
-          </SurfaceLink>
-          <div
-            className="reference-categories"
-            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false) }}
-            onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}
-          >
-            <button type="button" aria-label="Danh mục và điều hướng" aria-expanded={menuOpen} aria-controls="course-navigation" onClick={() => setMenuOpen((v) => !v)}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
-            </button>
-            <nav id="course-navigation" className="reference-category-menu" aria-label="Danh mục TQ Academy" hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
-              <SurfaceLink surface="storefront" href="/academy">Tất cả khóa học</SurfaceLink>
-              <SurfaceLink surface="storefront" href="/documents">Kho tài liệu</SurfaceLink>
-              <SurfaceLink surface="storefront" href="/about">Giảng viên &amp; trung tâm</SurfaceLink>
-              <SurfaceLink surface="storefront" href="/contact">Liên hệ</SurfaceLink>
+    <div className="tq-sf-scope ref-chrome">
+      <header className="tq-sf-header">
+        <div className="tq-sf-header-inner">
+          <div className="tq-sf-header-left">
+            <SurfaceLink surface="storefront" href="/" className="tq-sf-brand" aria-label="TQ Academy trang chủ">
+              <TqBrandLogo customLogoUrl={settings?.ui_logo} variant="light" size="md" />
+            </SurfaceLink>
+
+            <nav className="tq-sf-nav" aria-label="Điều hướng chính">
+              {navItems.map((item) => (
+                <SurfaceLink
+                  key={item.href}
+                  surface={item.surface}
+                  href={item.href}
+                  aria-current={item.href.includes('?') ? undefined : isCurrent(item.href)}
+                >
+                  {item.label}
+                </SurfaceLink>
+              ))}
             </nav>
           </div>
-          <form className="header-search" role="search" onSubmit={search}>
-            <input ref={searchRef} name="q" type="search" maxLength={200} placeholder="Tìm khóa học, giảng viên" aria-label="Tìm khóa học hoặc giảng viên" autoComplete="off" />
-            <button type="submit" aria-label="Tìm">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
-            </button>
-          </form>
-          <Suspense fallback={null}>
-            <HeaderSearchSync inputRef={searchRef} />
-          </Suspense>
-          <nav className="reference-primary-nav" aria-label="Điều hướng chính">
-            <SurfaceLink surface="storefront" href="/academy" aria-current={current('/academy')}>Khóa học</SurfaceLink>
-            {hasLmsAccess && <SurfaceLink surface="lms" href="/dashboard">Cổng LMS</SurfaceLink>}
-          </nav>
-          <div className="account-nav">
-            <SurfaceLink surface="storefront" className="header-cart" href="/cart" aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              {cart.ids.length > 0 && <span className="cart-count" aria-hidden="true">{cart.ids.length}</span>}
+
+          <div className="tq-sf-header-right">
+            <form className="tq-sf-search" role="search" onSubmit={handleSearch}>
+              <input
+                ref={searchRef}
+                name="q"
+                type="search"
+                maxLength={200}
+                placeholder="Tìm khóa học, giảng viên..."
+                aria-label="Tìm khóa học hoặc giảng viên"
+                autoComplete="off"
+              />
+              <button type="submit" aria-label="Tìm kiếm">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="6.5" />
+                  <path d="m16 16 4.5 4.5" strokeLinecap="round" />
+                </svg>
+              </button>
+            </form>
+            <Suspense fallback={null}>
+              <HeaderSearchSync inputRef={searchRef} />
+            </Suspense>
+
+            <SurfaceLink
+              surface="storefront"
+              className="tq-sf-icon-btn"
+              href="/cart"
+              aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M2.5 4h2.8l2.5 11.5h10.7l2.5-8.5H6.2M9 20.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM17.5 20.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {cart.ids.length > 0 && (
+                <span className="tq-sf-cart-badge" aria-hidden="true">
+                  {cart.ids.length}
+                </span>
+              )}
             </SurfaceLink>
+
             {user ? (
               hasLmsAccess ? (
-                <SurfaceLink surface="lms" href="/dashboard" className="button">
-                  <span className="account-name">Vào học</span>
+                <SurfaceLink surface="lms" href="/dashboard" className="tq-sf-btn-primary">
+                  Vào học
                 </SurfaceLink>
               ) : (
-                <SurfaceLink surface="lms" href="/dashboard/orders" className="button">
-                  <span className="account-name">Đơn hàng</span>
+                <SurfaceLink surface="lms" href="/dashboard/orders" className="tq-sf-btn-primary">
+                  Đơn hàng
                 </SurfaceLink>
               )
             ) : (
-              <Link href="/login" className="button">
-                <span className="account-name">Đăng nhập</span>
+              <Link href="/login" className="tq-sf-btn-primary">
+                Đăng nhập
               </Link>
             )}
+
+            <button
+              type="button"
+              className="tq-sf-icon-btn tq-sf-mobile-toggle"
+              aria-label={mobileOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen((v) => !v)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+                {mobileOpen ? (
+                  <path d="M6 6l12 12M18 6L6 18" />
+                ) : (
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                )}
+              </svg>
+            </button>
           </div>
         </div>
+
+        {mobileOpen && (
+          <div className="tq-sf-mobile-drawer">
+            <form className="tq-sf-search" style={{ width: '100%' }} role="search" onSubmit={handleSearch}>
+              <input
+                name="q"
+                type="search"
+                maxLength={200}
+                placeholder="Tìm khóa học, giảng viên..."
+                aria-label="Tìm khóa học hoặc giảng viên"
+                autoComplete="off"
+              />
+              <button type="submit" aria-label="Tìm kiếm">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="6.5" />
+                  <path d="m16 16 4.5 4.5" strokeLinecap="round" />
+                </svg>
+              </button>
+            </form>
+            <nav className="tq-sf-mobile-links" aria-label="Điều hướng di động">
+              {navItems.map((item) => (
+                <SurfaceLink
+                  key={item.href}
+                  surface={item.surface}
+                  href={item.href}
+                  aria-current={item.href.includes('?') ? undefined : isCurrent(item.href)}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {item.label}
+                </SurfaceLink>
+              ))}
+              <SurfaceLink surface="storefront" href="/contact" onClick={() => setMobileOpen(false)}>
+                Liên hệ học vụ
+              </SurfaceLink>
+            </nav>
+          </div>
+        )}
       </header>
     </div>
   )

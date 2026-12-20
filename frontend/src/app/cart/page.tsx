@@ -25,7 +25,7 @@ export default function CartPage() {
   const [voucherCode, setVoucherCode] = useState('')
   const [voucherDiscount, setVoucherDiscount] = useState(0)
   const [voucherMessage, setVoucherMessage] = useState('')
-  const [payosEnabled, setPayosEnabled] = useState(false)
+  const [activeProvider, setActiveProvider] = useState<'SEPAY' | 'PAYOS' | 'MANUAL'>('MANUAL')
   const [submitting, setSubmitting] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
   const canOrder = !user || canSelfEnroll(user.role)
@@ -33,7 +33,15 @@ export default function CartPage() {
   useEffect(() => {
     fetch('/api/payments/config')
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setPayosEnabled(Boolean(d?.enabled)))
+      .then((d) => {
+        if (d?.activeProvider === 'SEPAY' || d?.activeProvider === 'PAYOS') {
+          setActiveProvider(d.activeProvider)
+        } else if (d?.enabled) {
+          setActiveProvider(d?.provider === 'sepay' ? 'SEPAY' : 'PAYOS')
+        } else {
+          setActiveProvider('MANUAL')
+        }
+      })
       .catch(() => {})
   }, [])
 
@@ -247,9 +255,11 @@ export default function CartPage() {
               {voucherMessage && <p className="tqs-muted" style={{ fontSize: 12 }}>{voucherMessage}</p>}
 
               <p className="tqs-muted">
-                {payosEnabled
-                  ? 'Thanh toán qua payOS (QR/Chuyển khoản) sẽ tự động cấp quyền học ngay sau khi xác nhận.'
-                  : 'Hệ thống đang mở đặt mua duyệt tay: đơn hàng sẽ được tạo ngay để quản trị viên xác nhận và cấp quyền học.'}
+                {activeProvider === 'SEPAY'
+                  ? 'Thanh toán chuyển khoản QR qua SePay sẽ tự động xác nhận và cấp quyền học ngay sau vài giây.'
+                  : activeProvider === 'PAYOS'
+                    ? 'Thanh toán qua payOS (QR/Chuyển khoản) sẽ tự động cấp quyền học ngay sau khi xác nhận.'
+                    : 'Hệ thống đang mở đặt mua duyệt tay: đơn hàng sẽ được tạo ngay để quản trị viên xác nhận và cấp quyền học.'}
               </p>
 
               {orderable.length > 0 && (
@@ -267,7 +277,13 @@ export default function CartPage() {
                   disabled={submitting || isRoleLoading || myOrders.loading || !isLoaded || !orderable.length}
                   onClick={() => void handleCheckout()}
                 >
-                  {submitting ? 'Đang tạo đơn…' : payosEnabled ? 'Thanh toán qua payOS' : 'Tạo đơn đặt mua'}
+                  {submitting
+                    ? 'Đang tạo đơn…'
+                    : activeProvider === 'SEPAY'
+                      ? 'Thanh toán QR SePay'
+                      : activeProvider === 'PAYOS'
+                        ? 'Thanh toán qua payOS'
+                        : 'Tạo đơn đặt mua'}
                 </button>
               ) : (
                 <p className="tqs-muted">Chỉ tài khoản học viên mới đặt mua được khóa học.</p>

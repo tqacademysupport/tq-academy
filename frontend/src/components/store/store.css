@@ -1,16 +1,17 @@
 /* Giao diện bán khóa học: chuyển từ bản mẫu tĩnh, gói trong .tqs */
 /* --accent đậm hơn bản mẫu (#ec6a3c) để chữ trắng và chữ giá đủ tương phản. */
-.tqs { --ink:#182033; --muted:#5f6b7e; --line:#e5e8ee; --accent:#d9480f; --green:#0872b6; --card:#fff; --paper:#f7f9fc; --soft:#eef5fc; --soft-line:#dbe9f6; --placeholder:linear-gradient(135deg,#e6f1fb,#fff4ec); color:var(--ink); font-family:"Inter TQ","Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.6; }
+.tqs { --ink:#0f172a; --muted:#64748b; --line:#e5ebf2; --accent:#e85322; --green:#0872b6; --card:#fff; --paper:#f6f8fb; --soft:#eef6fc; --soft-line:#dbe9f6; --placeholder:linear-gradient(135deg,#eaf2fa,#f8fafc); color:var(--ink); font-family:"Plus Jakarta Sans","Inter TQ","Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.6; }
 .tqs h1,.tqs h2,.tqs h3,.tqs h4,.tqs p { margin:0; font-family:inherit; color:var(--ink); }
-.tqs h1 { font-size:42px; font-weight:700; line-height:1.2; letter-spacing:-1.4px; text-wrap:balance; }
-.tqs h2 { font-size:26px; font-weight:700; line-height:1.35; letter-spacing:-.6px; }
-.tqs h3 { font-size:15px; font-weight:650; line-height:1.5; letter-spacing:0; }
+.tqs h1 { font-size:clamp(28px, 3vw, 38px); font-weight:700; line-height:1.2; letter-spacing:-0.025em; text-wrap:balance; }
+.tqs h2 { font-size:24px; font-weight:700; line-height:1.3; letter-spacing:-0.02em; }
+.tqs h3 { font-size:15.5px; font-weight:650; line-height:1.45; letter-spacing:-0.01em; }
 .tqs a { color:inherit; text-decoration:none; }
 .tqs a:focus-visible,.tqs button:focus-visible,.tqs input:focus-visible,.tqs select:focus-visible,.tqs summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.tqs-container { max-width:1240px; width:100%; margin:auto; padding:36px 24px 64px; }
-.tqs-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:9px 18px; border-radius:9px; border:1px solid #d9480f; background:#d9480f; color:#fff; font:650 13px/1.4 "Segoe UI",Arial,sans-serif; text-align:center; cursor:pointer; }
+.tqs-container { max-width:1248px; width:100%; margin:auto; padding:36px 24px 72px; }
+.tqs-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:9px 18px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:600 13.5px/1.4 inherit; text-align:center; cursor:pointer; transition:background-color 160ms ease, border-color 160ms ease, transform 140ms ease; }
+.tqs-btn:active { transform:scale(0.97); }
 .tqs a.tqs-btn { color:#fff; }
-.tqs-btn.green { background:#d9480f; border-color:#d9480f; }
+.tqs-btn.green { background:var(--accent); border-color:var(--accent); }
 .tqs-btn.secondary,.tqs a.tqs-btn.secondary { background:var(--card); border-color:var(--line); color:var(--ink); }
 .tqs-btn.small { min-height:34px; padding:6px 12px; font-size:12px; }
 
@@ -102,14 +103,17 @@
 .tqs-empty .tqs-actions { justify-content:center; margin-top:14px; }
 
 /* Danh mục khóa học */
-.tqs-tabs { display:flex; gap:6px; overflow-x:auto; margin:22px 0; border-bottom:1px solid var(--line); }
-.tqs-tabs button { flex:0 0 auto; padding:10px 12px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); font-size:13px; font-weight:600; cursor:pointer; }
+.tqs-tabs { display:flex; gap:6px; overflow-x:auto; margin:20px 0 22px; border-bottom:1px solid var(--line); }
+.tqs-tabs button { flex:0 0 auto; padding:10px 14px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); font-size:14px; font-weight:600; cursor:pointer; transition:color 150ms ease, border-color 150ms ease; }
+.tqs-tabs button:hover { color:var(--ink); }
 .tqs-tabs button[aria-pressed=true] { color:var(--green); border-bottom-color:var(--green); }
-.tqs-searchbar { display:flex; gap:12px; max-width:800px; }
-.tqs-field { min-width:0; padding:10px 13px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--ink); font-size:13px; }
+.tqs-toolbar { padding:18px 20px; border-radius:16px; border:1px solid var(--line); background:var(--paper); }
+.tqs-searchbar { display:flex; gap:10px; max-width:100%; }
+.tqs-field { min-width:0; height:42px; padding:0 14px; border:1px solid #d5dfe9; border-radius:10px; background:var(--card); color:var(--ink); font-size:13.5px; transition:border-color 150ms ease, box-shadow 150ms ease; }
+.tqs-field:focus { outline:none; border-color:var(--green); box-shadow:0 0 0 3px rgba(8,114,182,0.12); }
 .tqs-searchbar .tqs-field { flex:1; }
-.tqs select.tqs-field { padding-right:34px; }
-.tqs-filters { display:flex; flex-wrap:wrap; gap:12px; padding:16px 0 0; }
+.tqs select.tqs-field { padding-right:34px; cursor:pointer; }
+.tqs-filters { display:flex; flex-wrap:wrap; gap:10px; padding:12px 0 0; }
 .tqs .tqs-count { margin:20px 0 14px; }
 .tqs-rows { display:flex; flex-direction:column; gap:12px; list-style:none; margin:0; padding:0; }
 .tqs-row { display:flex; justify-content:space-between; align-items:center; gap:16px; min-width:0; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
@@ -267,10 +271,10 @@ body:has(.ref-chrome) [class*="hover:bg-[#157336]"]:hover { background:#075f98; 
 .ref .tq-class-when span { display:block; margin-top:2px; font-size:13px; color:#5f6b7e; }
 .ref .tq-class-more { font-size:13px; font-weight:650; color:#d9480f; }
 
-/* Catalogue cards use the sample's borderless course card, same as the home page. */
-.tqs a.tqs-card { border:0; border-radius:0; overflow:visible; background:transparent; }
-.tqs a.tqs-card:hover { box-shadow:none; }
-.tqs a.tqs-card .tqs-thumb { border-radius:10px; overflow:hidden; }
-.tqs a.tqs-card .tqs-card-body { padding:10px 0 0; }
-.tqs a.tqs-card .tqs-card-price { color:#d9480f; }
-.tqs a.tqs-card .tqs-price { font-size:18px; color:#182033; }
+/* Catalogue cards use structured card framing matching StoreHome. */
+.tqs a.tqs-card:not(.tq-course-card) { border:0; border-radius:0; overflow:visible; background:transparent; }
+.tqs a.tqs-card:not(.tq-course-card):hover { box-shadow:none; }
+.tqs a.tqs-card:not(.tq-course-card) .tqs-thumb { border-radius:10px; overflow:hidden; }
+.tqs a.tqs-card:not(.tq-course-card) .tqs-card-body { padding:10px 0 0; }
+.tqs a.tqs-card:not(.tq-course-card) .tqs-card-price { color:#d9480f; }
+.tqs a.tqs-card:not(.tq-course-card) .tqs-price { font-size:18px; color:#182033; }

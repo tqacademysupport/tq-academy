@@ -21,6 +21,17 @@ interface CheckoutOrderItem {
   unitPriceVnd: number
 }
 
+interface SepayPaymentInfo {
+  provider: 'SEPAY'
+  bankCode: string
+  accountNumber: string
+  accountName: string
+  orderPrefix: string
+  transferContent: string
+  amountVnd: number
+  qrUrl: string
+}
+
 interface CheckoutOrder {
   id: string
   orderCode: number
@@ -31,6 +42,9 @@ interface CheckoutOrder {
   totalVnd: number
   voucherCode: string | null
   checkoutUrl: string | null
+  qrCode: string | null
+  paymentLinkId: string | null
+  sepayPayment?: SepayPaymentInfo | null
   paidAt: string | null
   createdAt: string
   items: CheckoutOrderItem[]
@@ -59,14 +73,25 @@ function CheckoutResultContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [cancelling, setCancelling] = useState(false)
+  const [copiedKey, setCopiedKey] = useState('')
 
-  const loadOrder = useCallback(async () => {
+  const copyValue = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedKey(key)
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? '' : prev)), 1800)
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
+  const loadOrder = useCallback(async (silent = false) => {
     if (!orderId) {
       setError('Thiếu mã đơn hàng.')
       setLoading(false)
       return
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
@@ -85,15 +110,26 @@ function CheckoutResultContent() {
         void refreshUser()
       }
     } catch (err: any) {
-      setError(err?.message || 'Không thể tải trạng thái đơn hàng.')
+      if (!silent) setError(err?.message || 'Không thể tải trạng thái đơn hàng.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [orderId, refreshUser])
 
   useEffect(() => {
     void loadOrder()
   }, [loadOrder])
+
+  // Tự động kiểm tra trạng thái đơn SePay mỗi 4 giây trong lúc chờ chuyển khoản
+  useEffect(() => {
+    if (!order || order.status !== 'PENDING' || order.paymentMethod !== 'SEPAY') return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadOrder(true)
+      }
+    }, 4000)
+    return () => window.clearInterval(timer)
+  }, [order, loadOrder])
 
   const handleCancel = async () => {
     if (!order || cancelling) return
@@ -171,6 +207,108 @@ function CheckoutResultContent() {
               <span className="tabular-nums">{formatVnd(order.totalVnd)}</span>
             </div>
           </div>
+
+          {order.status === 'PENDING' && order.paymentMethod === 'SEPAY' && (order.sepayPayment || order.qrCode) && (
+            <div className="rounded-2xl border border-[#CFE0F5] dark:border-sky-500/30 bg-[#F7FAFF] dark:bg-sky-950/20 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#0A54C2] dark:text-sky-300">
+                    Chuyển khoản nhanh qua SePay (VietQR)
+                  </p>
+                  <p className="text-xs text-[#4D595E] dark:text-slate-400 mt-0.5">
+                    Quét mã QR hoặc chuyển đúng nội dung bên dưới để hệ thống tự động kích hoạt khóa học.
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 dark:bg-sky-900/50 px-3 py-1 text-[11px] font-bold text-sky-800 dark:text-sky-200">
+                  <span className="h-2 w-2 rounded-full bg-sky-500 animate-pulse" />
+                  Đang tự động kiểm tra
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-5 items-center">
+                <div className="mx-auto w-[210px] rounded-xl border border-[#DBE6EB] bg-white p-2.5 shadow-sm">
+                  <img
+                    src={order.sepayPayment?.qrUrl || order.qrCode || ''}
+                    alt={`Mã QR chuyển khoản đơn #${order.orderCode}`}
+                    className="w-full h-auto rounded-lg block"
+                  />
+                </div>
+
+                <dl className="space-y-2.5 text-sm">
+                  {order.sepayPayment?.bankCode && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#111822] border border-[#E6EEF8] dark:border-white/10 px-3.5 py-2.5">
+                      <div>
+                        <dt className="text-[11px] font-semibold text-[#64748B]">Ngân hàng</dt>
+                        <dd className="font-bold text-[#0F172A] dark:text-white">{order.sepayPayment.bankCode}</dd>
+                      </div>
+                    </div>
+                  )}
+
+                  {order.sepayPayment?.accountNumber && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#111822] border border-[#E6EEF8] dark:border-white/10 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <dt className="text-[11px] font-semibold text-[#64748B]">Số tài khoản</dt>
+                        <dd className="font-mono font-bold text-[#0F172A] dark:text-white tabular-nums">
+                          {order.sepayPayment.accountNumber}
+                        </dd>
+                        {order.sepayPayment.accountName && (
+                          <div className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
+                            {order.sepayPayment.accountName}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyValue('acc', order.sepayPayment!.accountNumber)}
+                        className="shrink-0 rounded-lg bg-[#EAF1FF] dark:bg-sky-900/40 px-2.5 py-1.5 text-xs font-bold text-[#0A54C2] dark:text-sky-200"
+                      >
+                        {copiedKey === 'acc' ? 'Đã chép' : 'Sao chép'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#111822] border border-[#E6EEF8] dark:border-white/10 px-3.5 py-2.5">
+                    <div>
+                      <dt className="text-[11px] font-semibold text-[#64748B]">Số tiền chính xác</dt>
+                      <dd className="font-bold text-[#0F172A] dark:text-white tabular-nums">
+                        {formatVnd(order.totalVnd)}
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void copyValue('amt', String(order.totalVnd))}
+                      className="shrink-0 rounded-lg bg-[#EAF1FF] dark:bg-sky-900/40 px-2.5 py-1.5 text-xs font-bold text-[#0A54C2] dark:text-sky-200"
+                    >
+                      {copiedKey === 'amt' ? 'Đã chép' : 'Sao chép'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 px-3.5 py-2.5">
+                    <div>
+                      <dt className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                        Nội dung chuyển khoản (bắt buộc giữ nguyên)
+                      </dt>
+                      <dd className="font-mono text-base font-extrabold text-amber-950 dark:text-amber-100">
+                        {order.sepayPayment?.transferContent || order.paymentLinkId || `TQ${order.orderCode}`}
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyValue(
+                          'des',
+                          order.sepayPayment?.transferContent || order.paymentLinkId || `TQ${order.orderCode}`
+                        )
+                      }
+                      className="shrink-0 rounded-lg bg-amber-600 hover:bg-amber-700 px-2.5 py-1.5 text-xs font-bold text-white"
+                    >
+                      {copiedKey === 'des' ? 'Đã chép' : 'Sao chép'}
+                    </button>
+                  </div>
+                </dl>
+              </div>
+            </div>
+          )}
 
           {order.status === 'PAID' && order.items.some((item) => item.deliveryMode !== 'SELF_PACED') && (
             <p className="text-sm text-[#4D595E] dark:text-slate-400">{PLACEMENT_MESSAGE}</p>

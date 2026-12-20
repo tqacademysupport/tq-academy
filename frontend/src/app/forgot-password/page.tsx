@@ -1,6 +1,7 @@
 "use client";
 import { useState } from 'react';
 import Link from 'next/link';
+import TqBrandLogo from '@/components/layout/TqBrandLogo';
 import '@/components/store/store.css';
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile';
 
@@ -51,10 +52,8 @@ export default function ForgotPasswordPage() {
     <div className="tqs-auth min-h-screen flex items-center justify-center bg-background relative px-4 py-6">
       <div className="academy-auth-panel">
         <div className="text-center mb-8">
-          <Link href="/" className="inline-block mb-4">
-            <span className="font-heading text-lg font-semibold text-primary">
-              TQ Academy
-            </span>
+          <Link href="/" className="inline-flex items-center justify-center mb-4">
+            <TqBrandLogo variant="auto" size="md" />
           </Link>
           <h1 className="academy-page-title mb-2">Quên mật khẩu</h1>
           <p className="text-on-surface-variant text-sm">Nhập email của bạn để nhận link khôi phục</p>

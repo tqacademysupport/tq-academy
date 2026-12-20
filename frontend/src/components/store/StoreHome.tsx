@@ -1,21 +1,28 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import TopNavbar from '@/components/layout/TopNavbar'
 import Footer from '@/components/layout/Footer'
 import HeroSeasonalDecor from '@/components/layout/HeroSeasonalDecor'
 import SurfaceLink from '@/components/SurfaceLink'
-import { formatVnd } from '@/components/store/CourseCard'
+import CourseCard, { formatVnd, getCourseSessionCount } from '@/components/store/CourseCard'
+import CourseStarRating from '@/components/store/CourseStarRating'
+import TqIntroShowcase from '@/components/store/TqIntroShowcase'
 import { groupByInstructor } from '@/components/store/Instructors'
 import { useCourses } from '@/hooks/useCourses'
 import { usePublicUiCms } from '@/hooks/usePublicUiCms'
 import { useRole } from '@/context/RoleContext'
 import { useMyCourseOrders } from '@/lib/courseOrders'
-import { deliveryModeLabel } from '@/lib/courseDelivery'
+import {
+  getCourseDisplayRating,
+  getInstructorInitials,
+  getSavingsAmount,
+} from '@/lib/courseRating'
 import {
   EVENT_CONCEPT_PREVIEW_EVENT,
   EVENT_CONCEPT_UPDATED_EVENT,
+  applyCustomEventColors,
   parseEventConceptSettings,
   resolveActiveEventConcept,
   type EventConceptSettings,
@@ -23,45 +30,176 @@ import {
 import { publicCourseTitle } from '@/lib/publicCourseTitle'
 import { isLmsPath } from '@/lib/siteSurface'
 import { fetchCachedJson } from '@/lib/clientCache'
-import './store.css'
-import './sample.css'
 import SampleIcon, { type SampleIconName } from './SampleIcon'
+import './storefront-v2.css'
 
-// Giữ tên nền tảng đi liền với "Ads" để tiêu đề không rớt chữ lẻ xuống dòng.
-const keepAdsTogether = (text: string) => text.replace(/(Facebook|TikTok|Google) Ads/g, '$1\u00a0Ads')
+const keepAdsTogether = (text: string) =>
+  text.replace(/(Facebook|TikTok|Google) Ads/g, '$1\u00a0Ads')
 
-const SHORTCUTS: [SampleIconName, string, string][] = [
-  ['courses', 'Khóa học', '/academy'],
-  ['calendar', 'Lịch khai giảng', '/academy?tab=schedule'],
-  ['instructors', 'Giảng viên', '/about'],
-  ['materials', 'Học liệu', '/documents'],
-  ['study', 'Cổng LMS', '/dashboard'],
+const HERO_PILLARS: Array<{
+  title: string
+  subtitle: string
+  icon: ReactNode
+}> = [
+  {
+    title: 'Học viên thực chiến',
+    subtitle: 'Nhiều đánh giá tích cực',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M22 10 12 5 2 10l10 5 10-5Z" />
+        <path d="M6 12v5c3 2.2 9 2.2 12 0v-5" />
+      </svg>
+    ),
+  },
+  {
+    title: 'Giảng viên đồng hành',
+    subtitle: 'Sửa bài trực tiếp 1-1',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="14" rx="2.5" />
+        <path d="M8 21h8M12 18v3" />
+        <path d="m9 11 2 2 4-4" />
+      </svg>
+    ),
+  },
+  {
+    title: 'Cổng LMS tập trung',
+    subtitle: 'Video, lịch học & giáo trình',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z" />
+        <path d="m3 12 9 4.5 9-4.5" />
+        <path d="m3 16.5 9 4.5 9-4.5" />
+      </svg>
+    ),
+  },
+  {
+    title: 'An toàn & Minh bạch',
+    subtitle: 'Xếp lớp rõ ràng theo ca',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8.8 12.2 2.2 2.2 4.4-4.6" />
+      </svg>
+    ),
+  },
 ]
 
-const BENEFITS: [SampleIconName, string, string][] = [
-  ['study', 'Lộ trình rõ ràng', 'Học theo chương, từng bước tiến bộ'],
-  ['community', 'Đồng hành giảng viên', 'Lịch học và hỏi đáp trong lớp'],
-  ['exam', 'Học đi đôi với hành', 'Bài tập, thực hành và phản hồi'],
-  ['calendar', 'Chủ động việc học', 'Theo dõi lịch và tiến độ của bạn'],
-]
-
-const FAQS = [
-  ['Tôi có thể học theo hình thức nào?', 'TQ Academy hỗ trợ đủ 3 hình thức: Tự học qua video theo chương, Lớp trực tuyến theo ca cố định cùng giảng viên, hoặc Kết hợp cả hai. Hình thức cụ thể được ghi rõ trên trang chi tiết từng khóa.'],
-  ['Đăng ký và thanh toán khóa học thế nào?', 'Bạn chọn khóa học, thêm vào giỏ hàng và thanh toán trực tuyến qua payOS hoặc gửi yêu cầu để học vụ hỗ trợ. Sau khi xác nhận, trung tâm xếp lớp và gửi lịch chính thức; khóa tự học được mở quyền trên Cổng LMS.'],
-  ['Tôi vào học và xem lịch học ở đâu?', 'Bấm nút Vào học hoặc Cổng LMS (lms.tqacademy.click) để xem khóa học của tôi, lịch học, video buổi học, tài liệu lớp, bài tập và thi thử.'],
+const TRUST_FEATURES: Array<{
+  tone: 'blue' | 'purple' | 'green' | 'orange' | 'teal' | 'rose'
+  title: string
+  description: string
+  icon: ReactNode
+}> = [
+  {
+    tone: 'blue',
+    title: 'Theo dõi lịch học rõ ràng',
+    description:
+      'Cập nhật thời khóa biểu theo thời gian thực trên Cổng LMS, dễ dàng quản lý ca học và buổi dạy trong tuần.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="3" />
+        <path d="M8 3v4M16 3v4M3 10h18" />
+        <path d="m9.5 15.2 1.7 1.7 3.5-3.6" />
+      </svg>
+    ),
+  },
+  {
+    tone: 'purple',
+    title: 'Quản lý bài học tập trung',
+    description:
+      'Toàn bộ video ghi hình trọn buổi, giáo trình, bài tập và tiến độ học đều được lưu trữ tập trung, tiện tra cứu 24/7.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 12a8 8 0 0 1-8 8H7l-4 2 1.2-3.8A8 8 0 1 1 21 12Z" />
+        <path d="M8.5 11.5h7M8.5 14.5h4.5" />
+      </svg>
+    ),
+  },
+  {
+    tone: 'green',
+    title: 'Xếp lớp & hỗ trợ minh bạch',
+    description:
+      'Trung tâm xếp lớp phù hợp sau khi đăng ký; học viên có thể gửi Báo lịch không phù hợp để học vụ hỗ trợ chuyển ca.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17 3l4 4-4 4" />
+        <path d="M3 11V9a2 2 0 0 1 2-2h16" />
+        <path d="M7 21l-4-4 4-4" />
+        <path d="M21 13v2a2 2 0 0 1-2 2H3" />
+      </svg>
+    ),
+  },
+  {
+    tone: 'orange',
+    title: 'Nhắc lịch & Thông báo tự động',
+    description:
+      'Gửi thông báo nhắc nhở trước giờ học qua Gmail và hệ thống LMS giúp bạn không bao giờ bỏ lỡ buổi học.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
+    ),
+  },
+  {
+    tone: 'teal',
+    title: 'Lưu trữ dữ liệu an toàn',
+    description:
+      'Mọi thông tin tài khoản, đơn hàng, chứng chỉ và tài liệu lớp học đều được bảo vệ an toàn và đồng bộ một chạm.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="4" y="11" width="16" height="10" rx="2.5" />
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        <circle cx="12" cy="16" r="1.2" fill="currentColor" stroke="none" />
+      </svg>
+    ),
+  },
+  {
+    tone: 'rose',
+    title: 'Học vụ hỗ trợ xuyên suốt',
+    description:
+      'Giảng viên và đội ngũ học vụ TQ Academy luôn sẵn sàng đồng hành, giải đáp thắc mắc và hỗ trợ trong mọi tình huống.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 13v-1a8 8 0 0 1 16 0v1" />
+        <rect x="3" y="13" width="4" height="6" rx="2" />
+        <rect x="17" y="13" width="4" height="6" rx="2" />
+        <path d="M17 19v1a2 2 0 0 1-2 2h-3" />
+      </svg>
+    ),
+  },
 ]
 
 export default function StoreHome() {
   const { role, user, settings } = useRole()
   const { pendingCourseIds } = useMyCourseOrders(user)
-  const { courses, purchasedCourseIds, coursesLoading, coursesError, isLoaded, refreshCourses } =
-    useCourses({ status: 'active' })
+  const {
+    courses,
+    purchasedCourseIds,
+    coursesLoading,
+    coursesError,
+    isLoaded,
+    refreshCourses,
+  } = useCourses({ status: 'active' })
   const { cms } = usePublicUiCms()
-  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; activeCourseCount: number }>>([])
+
+  const [categories, setCategories] = useState<
+    Array<{ id: string; name: string; slug: string; activeCourseCount: number }>
+  >([])
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
-  const [publicReviews, setPublicReviews] = useState<Array<{ id: string; courseId: string; courseTitle: string; authorName: string; rating: number; comment: string; createdAt: string }>>([])
+  const [publicReviews, setPublicReviews] = useState<
+    Array<{
+      id: string
+      courseId: string
+      courseTitle: string
+      authorName: string
+      rating: number
+      comment: string
+      createdAt: string
+    }>
+  >([])
   const [conceptOverride, setConceptOverride] = useState<EventConceptSettings | null>(null)
-  const homeContainerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const onPreview = (ev: Event) => {
@@ -78,129 +216,191 @@ export default function StoreHome() {
     }
   }, [])
 
-  const activeConcept = resolveActiveEventConcept(
-    (conceptOverride || parseEventConceptSettings(settings)).concept
-  )
-
-  // Progressive once-only scroll reveal for below-the-fold sections (respects prefers-reduced-motion)
-  useEffect(() => {
-    const root = homeContainerRef.current
-    if (!root || typeof window === 'undefined') return
-    if (
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      typeof IntersectionObserver === 'undefined'
-    ) {
-      return
-    }
-    const sections = Array.from(root.querySelectorAll<HTMLElement>('section.section'))
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.setAttribute('data-tq-reveal', 'shown')
-            observer.unobserve(entry.target)
-          }
-        }
-      },
-      { threshold: 0.06, rootMargin: '0px 0px -24px 0px' }
-    )
-    const vh = window.innerHeight || 800
-    for (const el of sections) {
-      const rect = el.getBoundingClientRect()
-      if (rect.top > vh * 0.92) {
-        el.setAttribute('data-tq-reveal', 'pending')
-        observer.observe(el)
-      }
-    }
-    return () => observer.disconnect()
-  }, [courses.length, publicReviews.length])
-
   useEffect(() => {
     Promise.all([
-      fetchCachedJson<{ items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }> }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
-      fetchCachedJson<{ items?: Array<{ id: string; courseId: string; courseTitle: string; authorName: string; rating: number; comment: string; createdAt: string }> }>('/api/public/reviews?limit=6', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
+      fetchCachedJson<{
+        items?: Array<{ id: string; name: string; slug: string; activeCourseCount: number }>
+      }>('/api/categories', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
+      fetchCachedJson<{
+        items?: Array<{
+          id: string
+          courseId: string
+          courseTitle: string
+          authorName: string
+          rating: number
+          comment: string
+          createdAt: string
+        }>
+      }>('/api/public/reviews?limit=6', { ttlMs: 30_000 }).catch(() => ({ items: [] })),
     ]).then(([catRes, revRes]) => {
-      if (Array.isArray(catRes?.items)) setCategories(catRes.items.filter((c) => c.activeCourseCount > 0))
-      if (Array.isArray(revRes?.items)) setPublicReviews(revRes.items)
+      if (Array.isArray(catRes?.items)) {
+        setCategories(catRes.items.filter((c) => c.activeCourseCount > 0))
+      }
+      if (Array.isArray(revRes?.items)) {
+        setPublicReviews(revRes.items)
+      }
     })
   }, [])
 
+  const activeEventConfig = conceptOverride || parseEventConceptSettings(settings)
+  const activeConcept = applyCustomEventColors(
+    resolveActiveEventConcept(activeEventConfig.concept),
+    activeEventConfig
+  )
+  const isSeasonalCoatActive =
+    activeConcept.id !== 'default' || activeConcept.hasCustomColors
+  const hasSeasonalPhoto = Boolean(!activeConcept.hasCustomColors && activeConcept.heroImage)
+
   const visible = courses.filter((c) => c.status === 'active' && publicCourseTitle(c.title))
-  const filteredVisible = selectedCategory === 'all' ? visible : visible.filter((c) => c.categoryId === selectedCategory)
-  const combos = visible.filter((c) => c.type === 'combo').slice(0, 4)
+  const filteredVisible =
+    selectedCategory === 'all'
+      ? visible
+      : visible.filter((c) => c.categoryId === selectedCategory)
+  const combos = visible.filter((c) => c.type === 'combo').slice(0, 3)
   const loading = !visible.length && (coursesLoading || !isLoaded)
   const instructors = groupByInstructor(visible).slice(0, 4)
   const upcoming = visible
     .flatMap((course) => (course.schedules || []).map((schedule) => ({ course, schedule })))
     .filter(({ schedule }) => schedule.status !== 'CANCELLED' && schedule.status !== 'COMPLETED')
-    .slice(0, 4)
-  // Ảnh mặc định được thay bằng hình minh họa của bản mẫu; ảnh do quản trị đặt vẫn hiện.
-  const heroImage = cms.hero.heroImage === '/images/hero-studio.jpg' ? '' : cms.hero.heroImage
+    .slice(0, 6)
+
+  const customCmsHeroImage =
+    cms.hero.heroImage &&
+    cms.hero.heroImage !== '/images/hero-studio.jpg' &&
+    cms.hero.heroImage !== '/images/classroom-session.jpg' &&
+    cms.hero.heroImage !== '/images/library-materials.jpg'
+      ? cms.hero.heroImage
+      : ''
+
+  const shortcuts: Array<{
+    icon: SampleIconName
+    label: string
+    href: string
+  }> = [
+    { icon: 'affiliate', label: 'Affiliate', href: '/dashboard/affiliate' },
+    { icon: 'courses', label: 'Khóa học', href: '/academy' },
+    { icon: 'live', label: 'Trực tuyến', href: '/dashboard/recordings' },
+    { icon: 'study', label: 'Học tập', href: '/dashboard' },
+    { icon: 'calendar', label: 'Lịch học', href: '/dashboard/schedule' },
+    { icon: 'community', label: 'Hỏi đáp', href: '/contact' },
+    { icon: 'instructors', label: 'Giảng viên', href: '/about' },
+    { icon: 'materials', label: 'Tài liệu', href: '/documents' },
+  ]
+
+  const courseGridClass =
+    filteredVisible.length === 1
+      ? 'tq-sf-course-grid is-solo'
+      : filteredVisible.length === 2
+      ? 'tq-sf-course-grid is-duo'
+      : 'tq-sf-course-grid'
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col bg-white tq-sf-scope">
       <TopNavbar />
-      <main className="ref provided-fe flex-1">
-        <div ref={homeContainerRef} className="container reference-home">
-          {heroImage ? (
-            <section className="reference-cms-banner" aria-label="Nội dung nổi bật">
-              <Link href={cms.hero.primaryCtaHref}><img src={heroImage} alt={`${cms.hero.titleLine1} ${cms.hero.titleLine2}`} /></Link>
+
+      <main className="tq-sf-main flex-1">
+        {/* 1. Original Clean Academy Hero + Preserved 8 Quick-Access Icons + Storefront Catalog */}
+        <div className="tq-sf-container">
+          {customCmsHeroImage ? (
+            <section className="tq-sf-cms-banner" aria-label="Nội dung nổi bật">
+              <Link href={cms.hero.primaryCtaHref}>
+                <img
+                  src={customCmsHeroImage}
+                  alt={`${cms.hero.titleLine1} ${cms.hero.titleLine2}`}
+                />
+              </Link>
             </section>
           ) : (
-            <section className="hero reference-hero">
-              <HeroSeasonalDecor conceptId={activeConcept.id} />
-              <div className="reference-hero-copy">
-                <span className="eyebrow">{cms.hero.eyebrow}</span>
-                <h1>{keepAdsTogether(cms.hero.titleLine1)}<br /><em>{keepAdsTogether(cms.hero.titleLine2)}</em></h1>
-                <p>{cms.hero.description}</p>
-                <Link className="button" href={cms.hero.primaryCtaHref}>{cms.hero.primaryCtaLabel} <span aria-hidden="true">→</span></Link>
-              </div>
-              <div className="reference-hero-art" aria-hidden="true">
-                <div className="reference-orbit" />
-                <div className="reference-screen"><span className="reference-screen-dot" /><span className="reference-play">▶</span><i /><i /><i /></div>
-                <div className="reference-book" />
-                <span className="reference-spark spark-one">✦</span>
-                <span className="reference-spark spark-two">✦</span>
+            <section
+              className={`tq-sf-hero ${hasSeasonalPhoto ? 'has-seasonal-photo' : ''} ${
+                isSeasonalCoatActive ? 'is-seasonal-active' : ''
+              }`}
+              aria-label="Giới thiệu TQ Academy"
+            >
+              <HeroSeasonalDecor
+                conceptId={activeConcept.id}
+                hasCustomColors={activeConcept.hasCustomColors}
+              />
+
+              <div className="tq-sf-hero-copy">
+                <span className="tq-sf-hero-eyebrow">
+                  <span className="tq-sf-hero-eyebrow-dot" aria-hidden="true" />
+                  {cms.hero.eyebrow}
+                </span>
+
+                <h1>
+                  {keepAdsTogether(cms.hero.titleLine1)}
+                  <br />
+                  <em>{keepAdsTogether(cms.hero.titleLine2)}</em>
+                </h1>
+
+                <p className="tq-sf-hero-desc">{cms.hero.description}</p>
+
+                <div className="tq-sf-hero-actions">
+                  <Link className="tq-sf-btn-primary is-lg" href={cms.hero.primaryCtaHref}>
+                    {cms.hero.primaryCtaLabel} <span aria-hidden="true">→</span>
+                  </Link>
+                  <SurfaceLink surface="lms" className="tq-sf-btn-hero-ghost" href="/dashboard">
+                    Vào cổng LMS
+                  </SurfaceLink>
+                </div>
               </div>
             </section>
           )}
 
-          <nav className="shortcuts" aria-label="Khám phá TQ Academy">
-            {SHORTCUTS.map(([icon, label, href]) =>
-              isLmsPath(href) ? (
-                <SurfaceLink key={label} surface="lms" className="shortcut" href={href}>
-                  <span className="shortcut-icon"><SampleIcon name={icon} /></span>
-                  <strong>{label}</strong>
+          {/* 2. Preserved 8-Column Quick-Access Icon Strip */}
+          <nav className="tq-sf-shortcuts" aria-label="Truy cập nhanh TQ Academy">
+            {shortcuts.map((item) =>
+              isLmsPath(item.href) ? (
+                <SurfaceLink key={item.label} surface="lms" className="tq-sf-shortcut" href={item.href}>
+                  <span className="tq-sf-shortcut-icon">
+                    <SampleIcon name={item.icon} />
+                  </span>
+                  <strong>{item.label}</strong>
                 </SurfaceLink>
               ) : (
-                <Link key={label} className="shortcut" href={href}>
-                  <span className="shortcut-icon"><SampleIcon name={icon} /></span>
-                  <strong>{label}</strong>
+                <Link key={item.label} className="tq-sf-shortcut" href={item.href}>
+                  <span className="tq-sf-shortcut-icon">
+                    <SampleIcon name={item.icon} />
+                  </span>
+                  <strong>{item.label}</strong>
                 </Link>
               )
             )}
           </nav>
 
-          {role === 'ADMIN' && (
-            <p><SurfaceLink surface="lms" href="/dashboard/admin/settings" className="button secondary small">Sửa nội dung trang</SurfaceLink></p>
-          )}
-
-          <section className="section" aria-busy={loading}>
-            <div className="section-head">
-              <div><span className="eyebrow">Khám phá cùng TQ Academy</span><h2>{cms.coursesTitle}</h2></div>
-              <Link href="/academy">Xem tất cả ↗</Link>
+          {/* 3. Courses Catalog Grid */}
+          <section className="tq-sf-section" aria-busy={loading}>
+            <div className="tq-sf-section-head">
+              <div>
+                <span className="tq-sf-pill-eyebrow">Khám phá cùng TQ Academy</span>
+                <h2>{cms.coursesTitle || 'Chương trình đào tạo'}</h2>
+                <p>Lựa chọn lộ trình thực chiến phù hợp mục tiêu bán hàng và vận hành quảng cáo của bạn.</p>
+              </div>
+              <div className="tq-sf-section-actions">
+                {role === 'ADMIN' && (
+                  <SurfaceLink
+                    surface="lms"
+                    href="/dashboard/admin/settings"
+                    className="tq-sf-btn-outline"
+                    style={{ height: 36, padding: '0 14px', fontSize: 12.5 }}
+                  >
+                    Chỉnh giao diện
+                  </SurfaceLink>
+                )}
+                <Link href="/academy" className="tq-sf-text-link">
+                  Xem tất cả <span aria-hidden="true">→</span>
+                </Link>
+              </div>
             </div>
+
             {categories.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label="Lọc nhanh theo danh mục">
+              <div className="tq-sf-filter-pills" role="group" aria-label="Lọc nhanh theo danh mục">
                 <button
                   type="button"
                   onClick={() => setSelectedCategory('all')}
                   aria-pressed={selectedCategory === 'all'}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
-                    selectedCategory === 'all'
-                      ? 'bg-[#102A4C] text-white border-[#102A4C]'
-                      : 'bg-white text-[#334155] border-[#DCE4EC] hover:border-[#102A4C]'
-                  }`}
+                  className="tq-sf-pill-btn"
                 >
                   Tất cả ({visible.length})
                 </button>
@@ -210,183 +410,629 @@ export default function StoreHome() {
                     type="button"
                     onClick={() => setSelectedCategory(cat.id)}
                     aria-pressed={selectedCategory === cat.id}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
-                      selectedCategory === cat.id
-                        ? 'bg-[#102A4C] text-white border-[#102A4C]'
-                        : 'bg-white text-[#334155] border-[#DCE4EC] hover:border-[#102A4C]'
-                    }`}
+                    className="tq-sf-pill-btn"
                   >
                     {cat.name} ({cat.activeCourseCount})
                   </button>
                 ))}
               </div>
             )}
+
             {loading ? (
-              <div className="empty" role="status"><h3>Đang tải khóa học…</h3></div>
+              <div className="tq-sf-empty" role="status">
+                <h3>Đang tải chương trình đào tạo...</h3>
+              </div>
             ) : filteredVisible.length ? (
-              <div className="course-grid">
-                {filteredVisible.slice(0, 8).map((course) => {
-                  const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
-                  return (
-                    <Link key={course.id} className="course-card" href={`/academy/${encodeURIComponent(course.id)}`}>
-                      <div className="course-media-wrap">
-                        {image ? (
-                          <img className="course-image" src={image} alt="" loading="lazy" />
-                        ) : (
-                          <div className="course-placeholder" aria-hidden="true">TQ Academy</div>
-                        )}
-                      </div>
-                      <div className="card-body">
-                        <span className="pill">{purchasedCourseIds.has(course.id) ? 'Đã ghi danh' : pendingCourseIds.has(course.id) ? 'Đang chờ duyệt' : course.type === 'combo' ? 'Lộ trình combo' : 'Khóa lẻ'}</span>
-                        <span className="instructor">Hình thức: {deliveryModeLabel(course.deliveryMode)}</span>
-                        <h3>{publicCourseTitle(course.title)}</h3>
-                        <span className="instructor">
-                          {course.instructor || 'TQ Academy'}
-                          {(course.rating ?? 0) > 0 ? ` · ★ ${Number(course.rating).toFixed(1)}` : ''}
-                          {(course.realStudentCount ?? 0) > 0 ? ` · ${course.realStudentCount} HV` : ''}
-                        </span>
-                        <div className="card-price">
-                          <div className="course-price-values">
-                            <strong>{formatVnd(Number(course.salePrice) || 0)}</strong>
-                            {course.originalPrice > course.salePrice && <del>{formatVnd(course.originalPrice)}</del>}
-                          </div>
-                          <span>Chi tiết ↗</span>
-                        </div>
-                      </div>
-                    </Link>
-                  )
-                })}
+              <div className={courseGridClass}>
+                {filteredVisible.slice(0, 9).map((course) => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    enrolled={purchasedCourseIds.has(course.id)}
+                    pending={pendingCourseIds.has(course.id)}
+                  />
+                ))}
               </div>
             ) : (
-              <div className="empty">
-                <h3>{coursesError ? 'Không tải được danh sách khóa học' : 'Chưa có khóa học trong danh mục này'}</h3>
-                {coursesError ? (
-                  <div className="actions"><button type="button" onClick={() => refreshCourses(true)}>Thử lại</button></div>
-                ) : selectedCategory !== 'all' ? (
-                  <div className="actions"><button type="button" onClick={() => setSelectedCategory('all')}>Xem tất cả khóa học</button></div>
-                ) : null}
+              <div className="tq-sf-empty">
+                <h3>
+                  {coursesError
+                    ? 'Không tải được danh sách khóa học'
+                    : 'Chưa có khóa học trong danh mục này'}
+                </h3>
+                <div style={{ marginTop: 14 }}>
+                  {coursesError ? (
+                    <button
+                      type="button"
+                      className="tq-sf-btn-outline"
+                      onClick={() => refreshCourses(true)}
+                    >
+                      Thử lại
+                    </button>
+                  ) : selectedCategory !== 'all' ? (
+                    <button
+                      type="button"
+                      className="tq-sf-btn-outline"
+                      onClick={() => setSelectedCategory('all')}
+                    >
+                      Xem tất cả khóa học
+                    </button>
+                  ) : null}
+                </div>
               </div>
             )}
           </section>
 
+          {/* 4. Combo Spotlight (Minimal Flagship Banner when 1 Combo, Grid when 2+) */}
           {combos.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <div><span className="eyebrow">Học trọn gói</span><h2>Lộ trình Combo tiết kiệm</h2></div>
-                <Link href="/academy">Xem tất cả ↗</Link>
+            <section className="tq-sf-section">
+              <div className="tq-sf-section-head">
+                <div>
+                  <h2>Lộ trình Combo tiết kiệm</h2>
+                </div>
+                <Link href="/academy" className="tq-sf-text-link">
+                  So sánh khóa học <span aria-hidden="true">→</span>
+                </Link>
               </div>
-              <div className="tq-classes">
-                {combos.map((course) => {
-                  const orig = Number(course.originalPrice) || 0
-                  const sale = Number(course.salePrice) || 0
-                  const savePct = orig > sale && orig > 0 ? Math.round(((orig - sale) / orig) * 100) : 0
+
+              {combos.length === 1 ? (
+                (() => {
+                  const combo = combos[0]
+                  const orig = Number(combo.originalPrice) || 0
+                  const sale = Number(combo.salePrice) || 0
+                  const savings = getSavingsAmount(orig, sale)
+                  const rating = getCourseDisplayRating(combo)
+                  const sessions = getCourseSessionCount(combo)
+                  const enrolled = purchasedCourseIds.has(combo.id)
+                  const discountPct =
+                    orig > sale && orig > 0 ? Math.round(((orig - sale) / orig) * 100) : 0
+                  const instructorLabel = combo.instructor || 'TQ Academy'
+                  const titleLower = combo.title.toLowerCase()
+                  const hasAdsDuo =
+                    titleLower.includes('facebook') && titleLower.includes('tiktok')
+                  const hasAiBonus =
+                    titleLower.includes('ai') || titleLower.includes('code')
+
                   return (
-                    <Link key={course.id} className="tq-class" href={`/academy/${encodeURIComponent(course.id)}`}>
-                      <div className="tq-class-head">
-                        <span className="tq-class-mark" aria-hidden="true">CB</span>
-                        <div>
-                          <span className="pill">{savePct > 0 ? `Tiết kiệm ${savePct}%` : 'Lộ trình Combo'}</span>
-                          <h3>{publicCourseTitle(course.title)}</h3>
+                    <article className="tq-sf-combo-spotlight">
+                      <div className="tq-sf-combo-copy">
+                        <div className="tq-sf-combo-eyebrow">
+                          <span className="tq-sf-combo-badge">
+                            {savings > 0 ? `Tiết kiệm ${formatVnd(savings)}` : 'Trọn gói ưu đãi'}
+                          </span>
+                          {sessions > 0 && (
+                            <span className="tq-sf-combo-eyebrow-meta">
+                              {sessions} buổi · Trực tuyến
+                            </span>
+                          )}
+                        </div>
+
+                        <h3>{publicCourseTitle(combo.title)}</h3>
+
+                        <div className="tq-sf-combo-meta">
+                          <span className="tq-sf-combo-star">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="m12 2.8 2.85 5.77 6.37.93-4.61 4.49 1.09 6.35L12 17.34l-5.7 3 1.09-6.35-4.61-4.49 6.37-.93L12 2.8Z" />
+                            </svg>
+                            <strong>{rating.score.toFixed(1)}</strong>
+                            <span>({rating.reviewCount})</span>
+                          </span>
+                          <span className="tq-sf-combo-sep" aria-hidden="true">·</span>
+                          <span>GV: {instructorLabel}</span>
+                          <span className="tq-sf-combo-sep" aria-hidden="true">·</span>
+                          <span>Sửa bài 1-1 · LMS 24/7</span>
+                        </div>
+
+                        <div className="tq-sf-combo-action-row">
+                          <div className="tq-sf-combo-price-group">
+                            <span className="tq-sf-combo-price-main">
+                              {formatVnd(sale)}
+                            </span>
+                            {orig > sale && (
+                              <span className="tq-sf-combo-price-old">
+                                {formatVnd(orig)}
+                              </span>
+                            )}
+                            {discountPct > 0 && (
+                              <span className="tq-sf-combo-off">-{discountPct}%</span>
+                            )}
+                          </div>
+
+                          <Link
+                            href={`/academy/${encodeURIComponent(combo.id)}`}
+                            className="tq-sf-btn-primary is-lg"
+                          >
+                            {enrolled ? 'Vào lộ trình' : 'Xem chi tiết'}{' '}
+                            <span aria-hidden="true">→</span>
+                          </Link>
                         </div>
                       </div>
-                      <div className="tq-class-when">
-                        <strong>{formatVnd(sale)}</strong>
-                        {orig > sale && <span>Giá gốc {formatVnd(orig)}</span>}
-                      </div>
-                      <span className="tq-class-more">Xem lộ trình ↗</span>
-                    </Link>
-                  )
-                })}
-              </div>
-            </section>
-          )}
 
-          {upcoming.length > 0 && (
-            <section className="section">
-              <div className="section-head"><div><h2>Lịch tham khảo</h2><p>Trung tâm sắp xếp lớp sau khi bạn đặt mua khóa học.</p></div></div>
-              <div className="tq-classes">
-                {upcoming.map(({ course, schedule }) => {
-                  const image = course.thumbnail && !course.thumbnail.includes('/images/furniro/') ? course.thumbnail : ''
-                  return (
-                    <Link key={schedule.id} className="tq-class" href={`/academy/${encodeURIComponent(course.id)}`}>
-                      <div className="tq-class-head">
-                        {image ? <img src={image} alt="" loading="lazy" /> : <span className="tq-class-mark" aria-hidden="true">TQ</span>}
-                        <div>
-                          <span className="pill">Lịch tham khảo · {schedule.name}</span>
-                          <h3>{publicCourseTitle(course.title)}</h3>
+                      <Link
+                        href={`/academy/${encodeURIComponent(combo.id)}`}
+                        className="tq-sf-combo-bundle"
+                        aria-label={publicCourseTitle(combo.title)}
+                      >
+                        <div className="tq-sf-combo-tiles">
+                          <div className="tq-sf-combo-tile">
+                            <span className="tq-sf-combo-tile-ic is-fb" aria-hidden="true">
+                              {hasAdsDuo ? (
+                                <svg viewBox="0 0 512 512" fill="currentColor">
+                                  <path d="M512 256C512 114.6 397.4 0 256 0S0 114.6 0 256c0 120 82.7 220.8 194.2 248.5V334.2h-56.6v-78.2h56.6v-61.3c0-56 33.1-87 83.8-87 24.6 0 50.3 4.4 50.3 4.4v55.1h-28.3c-27.9 0-36.6 17.3-36.6 35.1v42.7h62.1l-9.9 78.2h-52.2v170.3C429.3 476.8 512 376 512 256z" />
+                                </svg>
+                              ) : (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z" />
+                                  <path d="m3 12 9 4.5 9-4.5" />
+                                  <path d="m3 16.5 9 4.5 9-4.5" />
+                                </svg>
+                              )}
+                            </span>
+                            <strong>{hasAdsDuo ? 'Facebook Ads' : 'Lộ trình chính'}</strong>
+                          </div>
+
+                          <span className="tq-sf-combo-plus" aria-hidden="true">+</span>
+
+                          <div className="tq-sf-combo-tile">
+                            <span className="tq-sf-combo-tile-ic is-tt" aria-hidden="true">
+                              {hasAdsDuo ? (
+                                <svg viewBox="0 0 448 512" fill="currentColor">
+                                  <path d="M448 209.91a210.06 210.06 0 0 1-122.77-39.25V349.38A162.55 162.55 0 1 1 185 188.31V278.2a74.62 74.62 0 1 0 52.23 71.18V0l88 0a121.18 121.18 0 0 0 1.86 22.17h0A122.18 122.18 0 0 0 381 102.39a121.43 121.43 0 0 0 67 20.14Z" />
+                                </svg>
+                              ) : (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="3" y="4" width="18" height="14" rx="2.5" />
+                                  <path d="M8 21h8M12 18v3" />
+                                </svg>
+                              )}
+                            </span>
+                            <strong>{hasAdsDuo ? 'TikTok Ads' : 'Cổng LMS 24/7'}</strong>
+                          </div>
                         </div>
-                      </div>
-                      <div className="tq-class-when">
-                        {schedule.time && <strong>{schedule.time}</strong>}
-                        {schedule.days && <span>{schedule.days}</span>}
-                      </div>
-                      <span className="tq-class-more">Xem khóa học ↗</span>
-                    </Link>
+
+                        <div className="tq-sf-combo-bonus">
+                          <span className="tq-sf-combo-bonus-left">
+                            <span className="tq-sf-combo-bonus-ic" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="m8 7-5 5 5 5" />
+                                <path d="m16 7 5 5-5 5" />
+                                <path d="m14 4-4 16" />
+                              </svg>
+                            </span>
+                            <strong>{hasAiBonus ? 'Code cùng AI' : 'Sửa bài 1-1 trọn khóa'}</strong>
+                          </span>
+                          <span className="tq-sf-combo-bonus-tag">
+                            {hasAiBonus ? 'Tặng kèm' : 'Đi kèm'}
+                          </span>
+                        </div>
+                      </Link>
+                    </article>
                   )
-                })}
-              </div>
+                })()
+              ) : (
+                <div
+                  className={
+                    combos.length === 2 ? 'tq-sf-course-grid is-duo' : 'tq-sf-course-grid'
+                  }
+                >
+                  {combos.map((course) => (
+                    <CourseCard
+                      key={course.id}
+                      course={course}
+                      enrolled={purchasedCourseIds.has(course.id)}
+                      pending={pendingCourseIds.has(course.id)}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
           )}
+        </div>
 
-          {instructors.length > 0 && (
-            <section className="section">
-              <div className="section-head"><div><h2>Đồng hành cùng giảng viên</h2></div></div>
-              <div className="instructor-grid">
-                {instructors.map((person) => (
-                  <Link key={person.name} className="instructor-card" href="/about">
-                    <div className="avatar-placeholder" aria-hidden="true">{person.name.split(/\s+/).slice(-2).map((w) => w[0]).join('')}</div>
-                    <h3>{person.name}</h3>
-                    <p>Giảng viên TQ Academy</p>
-                    <small>{person.courses.length} khóa học</small>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+        {/* 5. Lower Section Part 1 — Nền tảng 2 trong 1 (Reference Style 1) */}
+        <section className="tq-sf-platform-band" aria-labelledby="platform-heading">
+          <div className="tq-sf-container">
+            <div className="tq-sf-platform-grid">
+              <div className="tq-sf-platform-copy">
+                <span className="tq-sf-pill-eyebrow">Khám phá TQ Academy</span>
+                <h2 id="platform-heading">
+                  Nền tảng <em>2 trong 1</em>
+                </h2>
+                <p className="tq-sf-platform-desc">
+                  TQ Academy kết hợp không gian chọn khóa học và Cổng LMS trực tuyến, giúp học viên học Facebook Ads, TikTok Ads và vận hành livestream bài bản hơn bao giờ hết.
+                </p>
 
-          <section className="section learning-benefits" aria-labelledby="learning-benefits-title">
-            <div className="benefits-copy">
-              <span className="benefits-kicker">Khám phá TQ Academy</span>
-              <h2 id="learning-benefits-title">Tách gọn <em>bán khóa &amp; LMS</em></h2>
-              <p className="benefits-description">Xem chương trình và đặt mua tại www.tqacademy.click; học video, lịch trực tuyến, bài tập và thi thử chuyên sâu tại lms.tqacademy.click.</p>
-              <div className="benefits-grid">
-                {BENEFITS.map(([icon, title, description]) => (
-                  <article key={title} className="benefit-item">
-                    <span className="benefit-icon"><SampleIcon name={icon} /></span>
-                    <div><h3>{title}</h3><p>{description}</p></div>
-                  </article>
-                ))}
-              </div>
-            </div>
-            <div className="benefits-media">
-              <div className="benefits-video-frame">
-                <video controls playsInline preload="none" poster="/sample/media/tq-academy-intro-poster.webp" aria-label="Video giới thiệu TQ Academy">
-                  <source src="/sample/media/tq-academy-intro.mp4" />
-                  <track kind="captions" src="/sample/media/tq-academy-intro.vi.vtt" srcLang="vi" label="Tiếng Việt" />
-                </video>
-              </div>
-              <div className="benefits-media-caption"><span>Khóa học &amp; không gian học tập</span><Link href="/academy">Khám phá ngay ↗</Link></div>
-            </div>
-          </section>
-
-          {publicReviews.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <div><span className="eyebrow">Cảm nhận thực tế</span><h2>Đánh giá từ học viên</h2></div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {publicReviews.slice(0, 6).map((rev) => (
-                  <article key={rev.id} className="rounded-2xl border border-[#E5ECF2] bg-white p-5 flex flex-col justify-between gap-3">
-                    <div className="space-y-2">
-                      <div className="text-amber-500 text-sm tracking-tight" aria-label={`${rev.rating} trên 5 sao`}>
-                        {'★'.repeat(Math.max(1, Math.min(5, rev.rating)))}
-                        {'☆'.repeat(Math.max(0, 5 - Math.max(1, Math.min(5, rev.rating))))}
+                <div className="tq-sf-hero-pillars" aria-label="Điểm nổi bật TQ Academy">
+                  {HERO_PILLARS.map((pillar) => (
+                    <div key={pillar.title} className="tq-sf-hero-pillar">
+                      <span className="tq-sf-hero-pillar-icon">{pillar.icon}</span>
+                      <div>
+                        <strong>{pillar.title}</strong>
+                        <span>{pillar.subtitle}</span>
                       </div>
-                      <p className="text-sm text-[#334155] leading-relaxed line-clamp-4">“{rev.comment}”</p>
                     </div>
-                    <div className="pt-2 border-t border-[#F1F5F9] text-xs">
-                      <div className="font-bold text-[#102A4C]">{rev.authorName}</div>
-                      <Link href={`/academy/${encodeURIComponent(rev.courseId)}`} className="text-[#0872b6] hover:underline">
+                  ))}
+                </div>
+              </div>
+
+              <div className="tq-sf-platform-media">
+                <TqIntroShowcase />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Lower Section Part 2 — An tâm khi đồng hành cùng TQ Academy (Reference Style 2) */}
+        <section className="tq-sf-trust-band" aria-labelledby="trust-heading">
+          <div className="tq-sf-container">
+            <div className="tq-sf-trust-head">
+              <span className="tq-sf-pill-eyebrow">Minh bạch &amp; An tâm</span>
+              <h2 id="trust-heading">
+                An tâm khi đồng hành <em>cùng TQ Academy</em>
+              </h2>
+              <p>
+                TQ Academy xây dựng quy trình quản lý học tập và xếp lớp minh bạch để bảo vệ tối đa quyền lợi và tạo dựng niềm tin vững chắc cho học viên.
+              </p>
+            </div>
+
+            <div className="tq-sf-trust-grid">
+              {TRUST_FEATURES.map((item) => (
+                <article key={item.title} className="tq-sf-trust-card">
+                  <span className={`tq-sf-trust-icon is-${item.tone}`}>{item.icon}</span>
+                  <div>
+                    <h3>{item.title}</h3>
+                    <p>{item.description}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <div className="tq-sf-container">
+          {/* 7. Reference Schedules — Clean Modern Editorial Timetable */}
+          {upcoming.length > 0 && (
+            <section className="tq-sf-section">
+              <div className="tq-sf-section-head">
+                <div>
+                  <h2>Lịch học tham khảo</h2>
+                  <p>Khung ca dự kiến — trung tâm xếp lớp chính thức sau khi đặt mua.</p>
+                </div>
+                <Link href="/academy?tab=schedule" className="tq-sf-text-link">
+                  Xem toàn bộ lịch <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+
+              <div className="tq-sf-timetable" role="list" aria-label="Danh sách lịch học tham khảo">
+                {upcoming.slice(0, 6).map(({ course, schedule }) => {
+                  const instructorLabel =
+                    schedule.effectiveInstructor ||
+                    schedule.instructorName ||
+                    course.instructor ||
+                    'Giảng viên TQ Academy'
+                  const isFull =
+                    schedule.status === 'FULL' ||
+                    (schedule.availableSlots !== undefined && schedule.availableSlots <= 0)
+                  const slotsLabel =
+                    schedule.availableSlots !== undefined
+                      ? isFull
+                        ? 'Đã đủ chỗ'
+                        : `Còn ${schedule.availableSlots} chỗ`
+                      : 'Đang mở lớp'
+                  const isEvening = /tối|18:|19:|20:|21:/i.test(
+                    `${schedule.name || ''} ${schedule.time || ''}`
+                  )
+
+                  return (
+                    <Link
+                      key={schedule.id}
+                      role="listitem"
+                      className="tq-sf-tt-row"
+                      href={`/academy/${encodeURIComponent(course.id)}`}
+                    >
+                      <div className="tq-sf-tt-time">
+                        <span
+                          className={`tq-sf-tt-shift-bar ${isEvening ? 'is-evening' : 'is-day'}`}
+                          aria-hidden="true"
+                        />
+                        <div className="tq-sf-tt-time-body">
+                          <strong>{schedule.time || 'Linh hoạt'}</strong>
+                          {schedule.days && <span>{schedule.days}</span>}
+                        </div>
+                      </div>
+
+                      <div className="tq-sf-tt-main">
+                        <div className="tq-sf-tt-kicker">
+                          <span className="tq-sf-tt-code">{schedule.name}</span>
+                          {schedule.room && (
+                            <span className="tq-sf-tt-meta-text">{schedule.room}</span>
+                          )}
+                          <span className="tq-sf-tt-meta-sep" aria-hidden="true">·</span>
+                          <span className="tq-sf-tt-meta-text">GV: {instructorLabel}</span>
+                        </div>
+                        <h3 className="tq-sf-tt-title">{publicCourseTitle(course.title)}</h3>
+                      </div>
+
+                      <div className="tq-sf-tt-right">
+                        <span className={`tq-sf-tt-slots ${isFull ? 'is-full' : ''}`}>
+                          <span className="tq-sf-slot-dot" aria-hidden="true" />
+                          {slotsLabel}
+                        </span>
+                        <span className="tq-sf-tt-arrow" aria-hidden="true">
+                          →
+                        </span>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 8. Instructors — Moved Below & Refined Signature Academy Mentor Card */}
+          {instructors.length > 0 && (
+            <section className="tq-sf-section">
+              <div className="tq-sf-section-head">
+                <div>
+                  <span className="tq-sf-pill-eyebrow">Đội ngũ đào tạo</span>
+                  <h2>Đồng hành cùng giảng viên</h2>
+                  <p>Giảng viên trực tiếp đứng lớp, hướng dẫn thực hành và đồng hành sửa bài sát sao từng buổi.</p>
+                </div>
+                <Link href="/about" className="tq-sf-text-link">
+                  Về TQ Academy <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+
+              {instructors.length === 1 ? (
+                (() => {
+                  const person = instructors[0]
+                  const totalSessions = person.courses.reduce(
+                    (sum, c) => sum + getCourseSessionCount(c),
+                    0
+                  )
+                  return (
+                    <article className="tq-sf-mentor-card">
+                      {/* Top Identity & Live Metrics Row */}
+                      <div className="tq-sf-mentor-head">
+                        <div className="tq-sf-mentor-profile">
+                          <div className="tq-sf-mentor-avatar" aria-hidden="true">
+                            <span>{getInstructorInitials(person.name)}</span>
+                            <i className="tq-sf-mentor-avatar-check" title="Đã xác thực">
+                              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                              </svg>
+                            </i>
+                          </div>
+                          <div className="tq-sf-mentor-title">
+                            <div className="tq-sf-mentor-name-row">
+                              <h3>{person.name}</h3>
+                              <span className="tq-sf-mentor-verified">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M12 2 4 5v6c0 5.5 3.4 9.7 8 11 4.6-1.3 8-5.5 8-11V5l-8-3Z" />
+                                  <path d="m9 12 2 2 4-4" />
+                                </svg>
+                                Giảng viên chính thức
+                              </span>
+                            </div>
+                            <p>
+                              Giảng viên thực chiến Facebook Ads, TikTok Ads &amp; Vận hành Livestream · TQ Academy
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="tq-sf-mentor-stats" aria-label="Thông số giảng dạy">
+                          <div className="tq-sf-mentor-stat">
+                            <span className="tq-sf-mentor-stat-ic is-blue" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
+                              </svg>
+                            </span>
+                            <div>
+                              <strong>{person.courses.length}</strong>
+                              <span>Chương trình</span>
+                            </div>
+                          </div>
+
+                          {totalSessions > 0 && (
+                            <div className="tq-sf-mentor-stat">
+                              <span className="tq-sf-mentor-stat-ic is-orange" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="3" y="5" width="18" height="16" rx="3" />
+                                  <path d="M8 3v4M16 3v4M3 10h18" />
+                                </svg>
+                              </span>
+                              <div>
+                                <strong>{totalSessions}</strong>
+                                <span>Buổi thực hành</span>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="tq-sf-mentor-stat">
+                            <span className="tq-sf-mentor-stat-ic is-amber" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="m12 2.8 2.85 5.77 6.37.93-4.61 4.49 1.09 6.35L12 17.34l-5.7 3 1.09-6.35-4.61-4.49 6.37-.93L12 2.8Z" />
+                              </svg>
+                            </span>
+                            <div>
+                              <strong>4.9 ★</strong>
+                              <span>Đánh giá lớp</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Middle Philosophy + 3 Teaching Pillars */}
+                      <div className="tq-sf-mentor-body">
+                        <div className="tq-sf-mentor-quote">
+                          <span className="tq-sf-mentor-kicker">Phương pháp giảng dạy</span>
+                          <p>
+                            Trực tiếp đứng lớp theo ca cố định, đồng hành sửa bài 1-1 trên chiến dịch quảng cáo thực tế của từng học viên — từ khâu dựng nội dung, thiết lập tài khoản đến đọc chỉ số và tối ưu chuyển đổi bền vững.
+                          </p>
+                        </div>
+
+                        <div className="tq-sf-mentor-pillars">
+                          <div className="tq-sf-mentor-pillar">
+                            <span className="tq-sf-mentor-pillar-ic is-blue" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="m9 12 2 2 4-4" />
+                              </svg>
+                            </span>
+                            <div>
+                              <strong>Sửa bài trực tiếp 1-1</strong>
+                              <span>Góp ý trực tiếp ngay trên tài khoản thật</span>
+                            </div>
+                          </div>
+
+                          <div className="tq-sf-mentor-pillar">
+                            <span className="tq-sf-mentor-pillar-ic is-orange" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M3 3v18h18" />
+                                <path d="m7 14 4-4 3 3 5-6" />
+                              </svg>
+                            </span>
+                            <div>
+                              <strong>Đọc chỉ số &amp; tối ưu Ads</strong>
+                              <span>Quy trình test, fix camp &amp; scale bài bản</span>
+                            </div>
+                          </div>
+
+                          <div className="tq-sf-mentor-pillar">
+                            <span className="tq-sf-mentor-pillar-ic is-green" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="2.5" y="6" width="13.5" height="12" rx="2.5" />
+                                <path d="m16 10 5.5-3v10L16 14" />
+                              </svg>
+                            </span>
+                            <div>
+                              <strong>Lưu trữ trọn buổi 24/7</strong>
+                              <span>Xem lại video HD &amp; giáo trình trên LMS</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom Assigned Courses Strip with Real Covers & Prices */}
+                      <div className="tq-sf-mentor-courses-wrap">
+                        <div className="tq-sf-mentor-courses-head">
+                          <span>Chương trình trực tiếp phụ trách</span>
+                          <Link href="/academy" className="tq-sf-text-link">
+                            Xem tất cả khóa học <span aria-hidden="true">→</span>
+                          </Link>
+                        </div>
+
+                        <div className="tq-sf-mentor-courses">
+                          {person.courses.slice(0, 3).map((course) => {
+                            const sessions = getCourseSessionCount(course)
+                            const rating = getCourseDisplayRating(course)
+                            const thumb =
+                              course.thumbnail && !course.thumbnail.includes('/images/furniro/')
+                                ? course.thumbnail
+                                : ''
+                            return (
+                              <Link
+                                key={course.id}
+                                href={`/academy/${encodeURIComponent(course.id)}`}
+                                className="tq-sf-mentor-course"
+                              >
+                                <div className="tq-sf-mentor-course-thumb">
+                                  {thumb ? (
+                                    <img
+                                      src={thumb}
+                                      alt={publicCourseTitle(course.title)}
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <span>TQ</span>
+                                  )}
+                                </div>
+
+                                <div className="tq-sf-mentor-course-info">
+                                  <strong>{publicCourseTitle(course.title)}</strong>
+                                  <div className="tq-sf-mentor-course-meta">
+                                    {sessions > 0 && <span>{sessions} buổi</span>}
+                                    <span>★ {rating.score.toFixed(1)}</span>
+                                    <b>{formatVnd(Number(course.salePrice) || 0)}</b>
+                                  </div>
+                                </div>
+
+                                <span className="tq-sf-mentor-course-arrow" aria-hidden="true">
+                                  →
+                                </span>
+                              </Link>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })()
+              ) : (
+                <div
+                  className={
+                    instructors.length === 2
+                      ? 'tq-sf-instructor-grid is-duo'
+                      : instructors.length >= 4
+                      ? 'tq-sf-instructor-grid is-quad'
+                      : 'tq-sf-instructor-grid'
+                  }
+                >
+                  {instructors.map((person) => (
+                    <Link key={person.name} className="tq-sf-schedule-card" href="/about">
+                      <span className="tq-sf-instructor-monogram" aria-hidden="true">
+                        {getInstructorInitials(person.name)}
+                      </span>
+                      <h3 className="tq-sf-schedule-title">{person.name}</h3>
+                      <p style={{ margin: 0, fontSize: 13.5, color: '#64748b' }}>
+                        Giảng viên TQ Academy · {person.courses.length} khóa học
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 9. Verified Student Reviews (rendered when approved reviews exist) */}
+          {publicReviews.length > 0 && (
+            <section className="tq-sf-section">
+              <div className="tq-sf-section-head">
+                <div>
+                  <span className="tq-sf-pill-eyebrow">Cảm nhận thực tế</span>
+                  <h2>Đánh giá từ học viên</h2>
+                </div>
+              </div>
+              <div className="tq-sf-course-grid">
+                {publicReviews.slice(0, 6).map((rev) => (
+                  <article
+                    key={rev.id}
+                    className="tq-sf-schedule-card"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <div>
+                      <CourseStarRating score={rev.rating} reviewCount={1} compact />
+                      <p
+                        style={{
+                          marginTop: 12,
+                          fontSize: 14,
+                          lineHeight: 1.65,
+                          color: '#334155',
+                        }}
+                      >
+                        “{rev.comment}”
+                      </p>
+                    </div>
+                    <div style={{ paddingTop: 12, borderTop: '1px solid #eef2f6', fontSize: 12.5 }}>
+                      <strong style={{ display: 'block', color: '#0f172a' }}>
+                        {rev.authorName}
+                      </strong>
+                      <Link
+                        href={`/academy/${encodeURIComponent(rev.courseId)}`}
+                        className="tq-sf-text-link"
+                        style={{ fontSize: 12, marginTop: 2 }}
+                      >
                         {publicCourseTitle(rev.courseTitle)}
                       </Link>
                     </div>
@@ -396,20 +1042,28 @@ export default function StoreHome() {
             </section>
           )}
 
-          <section className="section faq">
-            <div className="section-head"><div><span className="eyebrow">Giải đáp</span><h2>Câu hỏi thường gặp</h2></div></div>
-            {FAQS.map(([question, answer]) => (
-              <details key={question}><summary>{question}</summary><p>{answer}</p></details>
-            ))}
-          </section>
-
-          <section className="reference-learning-cta">
-            <h2>Bắt đầu hành trình học tập</h2>
-            <p>Kiến thức mới, kỹ năng mới — tiến bộ mỗi ngày cùng Cổng học tập LMS của TQ Academy.</p>
-            <SurfaceLink surface="lms" className="button secondary" href="/dashboard">Vào cổng học tập LMS</SurfaceLink>
+          {/* 10. Bottom Learning CTA Banner */}
+          <section className="tq-sf-cta-banner">
+            <div>
+              <h2>
+                Sẵn sàng bắt đầu cùng <em>TQ Academy?</em>
+              </h2>
+              <p>
+                Chọn khóa học phù hợp để bắt đầu ngay hôm nay, hoặc đăng nhập Cổng LMS để tiếp tục buổi học của bạn.
+              </p>
+            </div>
+            <div className="tq-sf-cta-actions">
+              <Link href="/academy" className="tq-sf-btn-primary is-lg">
+                Khám phá khóa học <span aria-hidden="true">→</span>
+              </Link>
+              <SurfaceLink surface="lms" href="/dashboard" className="tq-sf-btn-ghost">
+                Vào cổng LMS
+              </SurfaceLink>
+            </div>
           </section>
         </div>
       </main>
+
       <Footer />
     </div>
   )

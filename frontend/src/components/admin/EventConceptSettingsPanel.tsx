@@ -25,12 +25,12 @@ const QUICK_COLOR_SWATCHES: Array<{
   button: string
   particle: string
 }> = [
-  { label: 'Đỏ Tết Hoàng Kim', primary: '#d11524', secondary: '#f59e0b', button: '#d91826', particle: '#facc15' },
-  { label: 'Noel 1 Thông Đỏ', primary: '#0f5132', secondary: '#c81e1e', button: '#c81e1e', particle: '#93c5fd' },
-  { label: 'Noel 2 Tuyết Băng', primary: '#0e5cad', secondary: '#38bdf8', button: '#0284c7', particle: '#93c5fd' },
-  { label: 'Xanh TQ', primary: '#0872b6', secondary: '#0f4c81', button: '#0872b6', particle: '#60a5fa' },
-  { label: 'Cam Đất', primary: '#c2410c', secondary: '#146b34', button: '#c2410c', particle: '#f97316' },
-  { label: 'Tím Đậm', primary: '#6d28d9', secondary: '#db2777', button: '#6d28d9', particle: '#c084fc' },
+  { label: 'Đỏ Tết', primary: '#b81422', secondary: '#e5a93c', button: '#c81625', particle: '#f5c242' },
+  { label: 'Noel 1 · Thông Đỏ', primary: '#0f4730', secondary: '#b91c1c', button: '#b91c1c', particle: '#ffffff' },
+  { label: 'Noel 2 · Tuyết Băng', primary: '#0f4c8a', secondary: '#60a5fa', button: '#0369a1', particle: '#ffffff' },
+  { label: 'Xanh TQ', primary: '#0872b6', secondary: '#0f4c81', button: '#0872b6', particle: '#93c5fd' },
+  { label: 'Cam Đất', primary: '#b84214', secondary: '#146b34', button: '#b84214', particle: '#d96426' },
+  { label: 'Tím Đậm', primary: '#6d28d9', secondary: '#db2777', button: '#6d28d9', particle: '#e9d5ff' },
 ]
 
 interface Props {
@@ -135,7 +135,7 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
   )
   const [burstKey, setBurstKey] = useState(0)
   const [savingQuick, setSavingQuick] = useState(false)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showBannerEditor, setShowBannerEditor] = useState(false)
 
   useEffect(() => {
     if (value.intensity !== 'off') {
@@ -143,12 +143,12 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
     }
   }, [value.intensity])
 
-  // Broadcast live preview so Admin immediately sees colors & canvas effects across the screen
+  // Broadcast live preview so Admin sees exact look immediately
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(EVENT_CONCEPT_PREVIEW_EVENT, { detail: value }))
   }, [value])
 
-  // Clear live preview override when leaving this tab without saving
+  // Clear preview when leaving tab without saving
   useEffect(() => {
     return () => {
       window.dispatchEvent(new CustomEvent(EVENT_CONCEPT_PREVIEW_EVENT, { detail: null }))
@@ -170,8 +170,6 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
   }
 
   const selectConcept = (mode: EventConceptMode) => {
-    // Switching concept clears previous custom color overrides so the chosen theme shines cleanly.
-    // Also auto-enables subtle effects when picking a festive concept from default while off.
     const nextIntensity =
       mode !== 'default' && value.concept === 'default' && value.intensity === 'off'
         ? 'subtle'
@@ -199,9 +197,10 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
   const previewHeadline =
     value.bannerText.trim() ||
     effectiveTheme.defaultBannerText ||
-    'Thông báo sự kiện tùy chỉnh của TQ Academy'
+    'Thông báo sự kiện TQ Academy'
   const previewCta = value.bannerCtaLabel.trim() || effectiveTheme.defaultCtaLabel
   const ribbonFg = effectiveTheme.bannerText
+  const hasPhotoStage = Boolean(!effectiveTheme.hasCustomColors && effectiveTheme.heroImage)
   const showPreviewCanvas =
     effectiveTheme.id !== 'default' &&
     effectsOn &&
@@ -219,10 +218,9 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
         ]}
       />
 
-      {/* Top 1-Click Master Control Bar (Admin-only ON/OFF + Intensity + Quick Save) */}
+      {/* Top 1-Click Master Bar */}
       <div className="rounded-2xl border border-[#DCE4EE] dark:border-white/10 bg-white dark:bg-[#0b1220] p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Master ON/OFF Toggle */}
           <button
             type="button"
             role="switch"
@@ -245,10 +243,9 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                 }`}
               />
             </span>
-            <span>{effectsOn ? 'Hiệu ứng sự kiện: Đang BẬT' : 'Hiệu ứng sự kiện: Đang TẮT'}</span>
+            <span>{effectsOn ? 'Hiệu ứng theo mùa: Đang bật' : 'Hiệu ứng theo mùa: Đang tắt'}</span>
           </button>
 
-          {/* Compact 2-level intensity switch when ON */}
           {effectsOn && (
             <div
               className="inline-flex rounded-xl border border-[#DCE4EE] dark:border-white/10 bg-[#F4F7FA] dark:bg-[#111827] p-0.5"
@@ -258,7 +255,7 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
               {(
                 [
                   { id: 'subtle', label: 'Nhẹ nhàng' },
-                  { id: 'festive', label: 'Sinh động' },
+                  { id: 'festive', label: 'Rõ hơn' },
                 ] as const
               ).map((opt) => {
                 const active = value.intensity === opt.id
@@ -285,7 +282,7 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
           <button
             type="button"
             onClick={() => setBurstKey((k) => k + 1)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE4EE] dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs font-semibold text-[#334155] dark:text-slate-200 hover:bg-[#F1F5FA] dark:hover:bg-white/10 active:scale-[0.98] transition-[background-color,transform] duration-150"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE4EE] dark:border-white/15 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F1F5FA] dark:hover:bg-white/10 active:scale-[0.98] transition-[background-color,transform] duration-150"
           >
             <span className="material-symbols-outlined text-[16px]">celebration</span>
             Thử pháo chúc mừng
@@ -295,50 +292,49 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
               type="button"
               onClick={handleQuickSave}
               disabled={savingQuick}
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-sm active:scale-[0.98] transition-[opacity,transform] duration-150 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm active:scale-[0.98] transition-[opacity,transform] duration-150 disabled:opacity-60"
               style={{
                 backgroundColor: effectiveTheme.effectiveButton,
                 color: effectiveTheme.effectiveButtonText,
               }}
             >
               <span className="material-symbols-outlined text-[16px]">save</span>
-              {savingQuick ? 'Đang lưu...' : 'Lưu & Áp dụng ngay'}
+              {savingQuick ? 'Đang lưu...' : 'Lưu áp dụng'}
             </button>
           )}
         </div>
       </div>
 
-      {/* Live Interactive Stage Preview (Ribbon + Mini Seasonal Hero + Real Canvas Snow/Blossoms) */}
+      {/* Live Preview Stage */}
       <div className="rounded-2xl border border-[#DCE4EE] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#0f172a] overflow-hidden">
         <div className="px-4 py-2.5 border-b border-[#E5E8EE] dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             <span className="text-xs font-semibold text-[#182033] dark:text-slate-100">
-              Xem trước trực tiếp: {effectiveTheme.label}
+              Xem trước: {effectiveTheme.label}
             </span>
             {value.concept === 'auto' && (
-              <span className="rounded-full bg-[#EAF3FB] dark:bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#0872b6] dark:text-sky-300">
-                Tự động theo lịch VN
+              <span className="rounded-full bg-[#EAF3FB] dark:bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-[#0872b6] dark:text-sky-300">
+                Theo lịch Việt Nam
               </span>
             )}
           </div>
-          <span className="text-[11px] text-[#5F6B7E] dark:text-slate-400">
-            Chỉ Admin bật/tắt · Không thêm nút rác lên thanh công cụ
+          <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+            Logo TQ Academy luôn giữ nguyên màu thương hiệu gốc
           </span>
         </div>
 
         <div className="p-4 space-y-3">
-          {/* Simulated Slim Storefront Ribbon */}
           {value.bannerEnabled && (effectiveTheme.id !== 'default' || value.bannerText.trim()) && (
             <div
-              className="rounded-lg px-3.5 py-2 flex items-center justify-center gap-2.5 text-[11.5px] shadow-sm"
+              className="rounded-lg px-3.5 py-2 flex items-center justify-center gap-2.5 text-[11.5px]"
               style={{ background: effectiveTheme.bannerBg, color: ribbonFg }}
             >
               <span
                 className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
                 style={{
                   backgroundColor:
-                    ribbonFg === '#ffffff' ? 'rgba(255,255,255,0.14)' : 'rgba(17,24,39,0.1)',
+                    ribbonFg === '#ffffff' ? 'rgba(255,255,255,0.14)' : 'rgba(17,24,39,0.08)',
                   borderColor:
                     ribbonFg === '#ffffff' ? 'rgba(255,255,255,0.22)' : 'rgba(17,24,39,0.14)',
                   color: ribbonFg,
@@ -364,16 +360,22 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
             </div>
           )}
 
-          {/* Mini Storefront Hero Stage with Real Live Canvas Animation */}
+          {/* Mini Storefront Hero Preview */}
           <div
-            className="relative overflow-hidden rounded-xl px-5 py-5 sm:px-7 sm:py-6 text-white shadow-md"
+            className="relative overflow-hidden rounded-xl px-6 py-7 sm:px-8 sm:py-8 shadow-sm min-h-[188px] flex items-center border"
             style={{
               background:
-                effectiveTheme.heroBg ||
-                'radial-gradient(ellipse at 83% 40%, #098de5 0%, transparent 44%), linear-gradient(115deg, #061c55, #064a9f 70%, #042c77)',
+                effectiveTheme.id === 'default' && !effectiveTheme.hasCustomColors
+                  ? 'radial-gradient(ellipse 56% 80% at 88% 22%, rgba(56, 152, 236, 0.28) 0%, transparent 56%), linear-gradient(118deg, #06183a 0%, #0a2d66 54%, #0c448e 100%)'
+                  : effectiveTheme.heroBg,
+              borderColor: 'rgba(255, 255, 255, 0.14)',
+              color: '#ffffff',
             }}
           >
-            <HeroSeasonalDecor conceptId={effectiveTheme.id} compact />
+            <HeroSeasonalDecor
+              conceptId={effectiveTheme.id}
+              hasCustomColors={effectiveTheme.hasCustomColors}
+            />
             {showPreviewCanvas && (
               <EventCanvasEffects
                 kind={effectiveTheme.particleKind}
@@ -383,26 +385,36 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                 contained
               />
             )}
-            <div className="relative z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1.5 max-w-md">
+            <div className="relative z-20 flex w-full flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-2 max-w-md">
                 <p
-                  className="text-[10px] font-semibold uppercase tracking-[0.14em]"
-                  style={{ color: 'rgba(255, 255, 255, 0.84)' }}
+                  className="inline-flex rounded-full px-3 py-1 text-[10.5px] font-semibold"
+                  style={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                    color: '#e2eeff',
+                  }}
                 >
-                  TUYỂN SINH KHÓA MỚI · 2026
+                  Tuyển sinh Khóa mới · 2026
                 </p>
                 <p
-                  className="text-lg sm:text-xl font-bold leading-snug"
-                  style={{ color: '#ffffff' }}
+                  className="text-lg sm:text-[21px] font-extrabold leading-snug tracking-tight"
+                  style={{ color: '#ffffff', textShadow: '0 2px 14px rgba(0,0,0,0.28)' }}
                 >
                   Học Facebook Ads, TikTok Ads{' '}
-                  <span style={{ color: effectiveTheme.heroEmColor }}>
+                  <span
+                    style={{
+                      color:
+                        effectiveTheme.id === 'default' && !effectiveTheme.hasCustomColors
+                          ? '#ffd070'
+                          : effectiveTheme.heroEmColor,
+                    }}
+                  >
                     và vận hành livestream
                   </span>
                 </p>
-                <div className="pt-2 flex items-center gap-2">
+                <div className="pt-1.5">
                   <span
-                    className="inline-flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-sm"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold shadow-sm"
                     style={{
                       backgroundColor: effectiveTheme.effectiveButton,
                       color: effectiveTheme.effectiveButtonText,
@@ -410,44 +422,6 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                   >
                     Khám phá Khóa học →
                   </span>
-                  <span className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white/90">
-                    {effectsOn
-                      ? effectiveTheme.id === 'default'
-                        ? 'Nền chuẩn không hạt'
-                        : value.intensity === 'festive'
-                        ? 'Hiệu ứng sinh động'
-                        : 'Hiệu ứng nhẹ nhàng'
-                      : 'Hiệu ứng đang tắt'}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                className="hidden sm:flex flex-col justify-between w-44 h-28 rounded-xl border p-3 shadow-lg shrink-0"
-                style={{
-                  background: effectiveTheme.heroScreenBg,
-                  borderColor: effectiveTheme.heroScreenBorder,
-                }}
-              >
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: effectiveTheme.heroEmColor }}
-                  />
-                  <span className="h-1.5 w-1.5 rounded-full bg-white/50" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-white/30" />
-                </div>
-                <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full shadow-md text-xs"
-                  style={{
-                    backgroundColor: effectiveTheme.effectiveButton,
-                    color: effectiveTheme.effectiveButtonText,
-                  }}
-                >
-                  ▶
-                </div>
-                <div className="space-y-1">
-                  <div className="h-1 w-full rounded bg-white/30" />
-                  <div className="h-1 w-2/3 rounded bg-white/20" />
                 </div>
               </div>
             </div>
@@ -455,17 +429,15 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
         </div>
       </div>
 
-      {/* 1. One-Tap Concept Selection Grid */}
+      {/* 1. Theme Cards */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-[#182033] dark:text-white">
-              1. Chọn nhanh Concept sự kiện (1 chạm)
-            </h3>
-            <p className="text-xs text-[#5F6B7E] dark:text-slate-400 mt-0.5">
-              Bấm chọn để xem ngay bản dựng trực tiếp phía trên; nổi bật nhất là Noel 1, Noel 2 (tuyết rơi) và Tết đỏ son.
-            </p>
-          </div>
+        <div>
+          <h3 className="text-sm font-semibold text-[#182033] dark:text-white">
+            1. Chọn chủ đề sự kiện
+          </h3>
+          <p className="text-xs text-[#5F6B7E] dark:text-slate-400 mt-0.5">
+            Chọn trực tiếp chủ đề để xem trước ở khung phía trên, sau đó nhấn Lưu áp dụng.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -479,37 +451,36 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                   onClick={() => selectConcept('auto')}
                   className={`text-left rounded-xl border overflow-hidden transition-[border-color,box-shadow,transform] duration-150 active:scale-[0.99] ${
                     isSelected
-                      ? 'border-[#0872b6] bg-[#EAF3FB]/60 dark:bg-sky-500/[0.14] ring-2 ring-[#0872b6]/20'
+                      ? 'border-[#0872b6] bg-[#EAF3FB]/55 dark:bg-sky-500/[0.14] ring-2 ring-[#0872b6]/20'
                       : 'border-[#DCE4EE] dark:border-white/10 bg-white dark:bg-[#0b1220] hover:border-[#94A3B8] dark:hover:border-white/25'
                   }`}
                 >
-                  <div
-                    className="h-2 w-full"
-                    style={{ background: autoResolved.bannerBg }}
-                  />
+                  <div className="h-14 w-full relative overflow-hidden" style={{ background: autoResolved.bannerBg }}>
+                    {autoResolved.heroImage && (
+                      <img
+                        src={autoResolved.heroImage}
+                        alt=""
+                        className="h-full w-full object-cover object-right opacity-85"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/25 to-transparent" />
+                    <span className="absolute left-3 bottom-2 text-[11px] font-semibold text-white">
+                      Hôm nay: {autoResolved.shortTag}
+                    </span>
+                  </div>
                   <div className="p-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="h-8 w-8 rounded-lg bg-[#EAF3FB] dark:bg-sky-500/20 text-[#0872b6] dark:text-sky-300 flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-[18px]">event_repeat</span>
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-[#182033] dark:text-white">
-                            Tự động theo lịch VN
-                          </p>
-                          <p className="text-[11px] text-[#0872b6] dark:text-sky-300 font-medium truncate">
-                            Hôm nay: {autoResolved.shortTag}
-                          </p>
-                        </div>
-                      </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[13px] font-semibold text-[#182033] dark:text-white">
+                        Tự động theo lịch Việt Nam
+                      </p>
                       {isSelected && (
                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0872b6] text-white">
                           <span className="material-symbols-outlined text-[13px]">check</span>
                         </span>
                       )}
                     </div>
-                    <p className="mt-2 text-[11.5px] leading-relaxed text-[#5F6B7E] dark:text-slate-400 line-clamp-2">
-                      Tự bật Noel, Năm Mới, Tết, 30/4, 2/9, Tựu trường, Black Friday đúng lịch; ngày thường tự về Mặc định.
+                    <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#5F6B7E] dark:text-slate-400 line-clamp-2">
+                      Tự đổi theo mùa Noel, Năm Mới, Tết, 30/4, 2/9, Tựu trường và Black Friday.
                     </p>
                   </div>
                 </button>
@@ -517,8 +488,6 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
             }
 
             const meta = EVENT_CONCEPTS[mode]
-            const isFeatured =
-              meta.id === 'christmas' || meta.id === 'christmas_frost' || meta.id === 'tet'
             return (
               <button
                 key={meta.id}
@@ -530,56 +499,39 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                     : 'border-[#DCE4EE] dark:border-white/10 bg-white dark:bg-[#0b1220] hover:border-[#94A3B8] dark:hover:border-white/25'
                 }`}
               >
-                {/* Theme visual color strip */}
                 <div
-                  className="h-2 w-full"
+                  className="h-14 w-full relative overflow-hidden"
                   style={{
                     background:
                       meta.id === 'default'
-                        ? 'linear-gradient(90deg, #0872b6, #225e4d)'
-                        : meta.bannerBg,
+                        ? 'linear-gradient(115deg, #061c55, #0872b6)'
+                        : meta.heroBg || meta.bannerBg,
                   }}
-                />
+                >
+                  {meta.heroImage && (
+                    <img
+                      src={meta.heroImage}
+                      alt=""
+                      className="h-full w-full object-cover object-right"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/45 via-black/15 to-transparent" />
+                  <span className="absolute left-3 bottom-2 text-[10.5px] font-medium text-white/90">
+                    {meta.dateRangeLabel}
+                  </span>
+                </div>
                 <div className="p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-8 w-8 rounded-lg shrink-0 flex items-center justify-center border border-black/5"
-                        style={{ backgroundColor: meta.accentSoft, color: meta.accent }}
-                      >
-                        {meta.particleKind === 'none' ? (
-                          <span className="material-symbols-outlined text-[17px]">school</span>
-                        ) : (
-                          <EventEmblemSvg kind={meta.particleKind} color={meta.accent} size={17} />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-[#182033] dark:text-white truncate">
-                          {meta.label}
-                        </p>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-[#64748B] dark:text-slate-400">
-                            {meta.dateRangeLabel}
-                          </span>
-                          {isFeatured && (
-                            <span
-                              className="rounded px-1.5 py-0 text-[9.5px] font-bold"
-                              style={{ backgroundColor: meta.accentSoft, color: meta.accent }}
-                            >
-                              Nổi bật
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[13px] font-semibold text-[#182033] dark:text-white truncate">
+                      {meta.label}
+                    </p>
                     {isSelected && (
                       <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0872b6] text-white">
                         <span className="material-symbols-outlined text-[13px]">check</span>
                       </span>
                     )}
                   </div>
-
-                  <p className="mt-2 text-[11.5px] leading-relaxed text-[#5F6B7E] dark:text-slate-400 line-clamp-2">
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#5F6B7E] dark:text-slate-400 line-clamp-2">
                     {meta.description}
                   </p>
                 </div>
@@ -589,19 +541,19 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
         </div>
       </div>
 
-      {/* 2. Quick Color Customization */}
+      {/* 2. Optional Color Tuning */}
       <div className="rounded-2xl border border-[#DCE4EE] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.02] p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-[#182033] dark:text-white">
-              2. Chỉnh màu sắc theo ý muốn
+              2. Chỉnh màu sắc tùy chọn
             </h3>
             <p className="text-xs text-[#5F6B7E] dark:text-slate-400 mt-0.5">
-              Chọn bộ màu phối sẵn bằng 1 chạm hoặc tự chọn mã màu chi tiết.
+              Giữ mặc định để dùng ảnh nền studio theo từng dịp, hoặc chọn màu riêng khi cần.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#182033] dark:text-slate-200 cursor-pointer select-none">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#182033] dark:text-slate-200 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={value.applyGlobalColors}
@@ -609,7 +561,7 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                 className="sr-only peer"
               />
               <span className="relative inline-block w-9 h-5 bg-[#CBD5E1] dark:bg-slate-700 rounded-full peer-checked:bg-[#0872b6] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-4" />
-              <span>Đồng bộ màu nút toàn web</span>
+              <span>Đồng bộ màu nút toàn trang</span>
             </label>
             {effectiveTheme.hasCustomColors && (
               <button
@@ -625,13 +577,12 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                 className="inline-flex items-center gap-1 rounded-lg border border-[#DCE4EE] dark:border-white/15 bg-white dark:bg-white/[0.05] px-2.5 py-1 text-xs font-semibold text-[#334155] dark:text-slate-200 hover:bg-[#F1F5FA] dark:hover:bg-white/10 transition-colors"
               >
                 <span className="material-symbols-outlined text-[15px]">restart_alt</span>
-                Khôi phục màu gốc
+                Về màu gốc
               </button>
             )}
           </div>
         </div>
 
-        {/* 1-Click Color Presets */}
         <div className="flex flex-wrap items-center gap-2">
           {QUICK_COLOR_SWATCHES.map((preset) => (
             <button
@@ -645,7 +596,7 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
                   particleColor: preset.particle,
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE4EE] dark:border-white/10 bg-white dark:bg-[#0b1220] hover:border-[#0872b6] px-3 py-1.5 text-xs font-semibold text-[#334155] dark:text-slate-200 active:scale-[0.98] transition-[border-color,transform] duration-150"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE4EE] dark:border-white/10 bg-white dark:bg-[#0b1220] hover:border-[#0872b6] px-3 py-1.5 text-xs font-medium text-[#334155] dark:text-slate-200 active:scale-[0.98] transition-[border-color,transform] duration-150"
             >
               <span
                 className="h-3.5 w-3.5 rounded-full border border-black/10"
@@ -661,31 +612,31 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <ColorPickerField
             label="Màu chủ đạo"
-            hint="Hero & điểm nhấn"
+            hint="Nền Hero & điểm nhấn"
             customHex={value.primaryColor}
             effectiveHex={effectiveTheme.effectivePrimary}
             onChange={(hex) => update({ primaryColor: hex })}
             onReset={() => update({ primaryColor: '' })}
           />
           <ColorPickerField
-            label="Màu phụ phối dải"
-            hint="Ánh chuyển sắc nền"
+            label="Màu phụ"
+            hint="Chuyển sắc dải nền"
             customHex={value.secondaryColor}
             effectiveHex={effectiveTheme.effectiveSecondary}
             onChange={(hex) => update({ secondaryColor: hex })}
             onReset={() => update({ secondaryColor: '' })}
           />
           <ColorPickerField
-            label="Màu nút bấm (CTA)"
-            hint="Nút chính toàn trang"
+            label="Màu nút bấm"
+            hint="Nút chính trên trang"
             customHex={value.buttonColor}
             effectiveHex={effectiveTheme.effectiveButton}
             onChange={(hex) => update({ buttonColor: hex })}
             onReset={() => update({ buttonColor: '' })}
           />
           <ColorPickerField
-            label="Màu hạt hiệu ứng"
-            hint="Tuyết, hoa, sao, lá"
+            label="Màu hiệu ứng rơi"
+            hint="Tuyết, cánh hoa, ánh sáng"
             customHex={value.particleColor}
             effectiveHex={effectiveTheme.effectiveParticle}
             onChange={(hex) => update({ particleColor: hex })}
@@ -694,15 +645,15 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
         </div>
       </div>
 
-      {/* 3. Optional Storefront Announcement Banner (clean collapsible details so interface stays tidy) */}
+      {/* 3. Optional Storefront Announcement Bar */}
       <div className="rounded-2xl border border-[#DCE4EE] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.02] p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-[#182033] dark:text-white">
-              3. Thanh thông báo đầu trang bán khóa học (tùy chọn)
+              3. Thanh thông báo đầu trang chủ
             </h3>
             <p className="text-xs text-[#5F6B7E] dark:text-slate-400 mt-0.5">
-              Chỉ hiển thị một dòng siêu mỏng trên trang bán khóa học, không bao giờ hiện trên thanh công cụ LMS.
+              Hiển thị gọn một dòng ở phía trên trang giới thiệu khóa học.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -717,19 +668,19 @@ export default function EventConceptSettingsPanel({ value, onChange, onQuickSave
             </label>
             <button
               type="button"
-              onClick={() => setShowAdvanced((v) => !v)}
+              onClick={() => setShowBannerEditor((v) => !v)}
               className="text-xs font-semibold text-[#0872b6] dark:text-sky-400 hover:underline"
             >
-              {showAdvanced ? 'Thu gọn chữ & link' : 'Sửa nội dung chữ'}
+              {showBannerEditor ? 'Thu gọn' : 'Chỉnh câu chữ'}
             </button>
           </div>
         </div>
 
-        {showAdvanced && value.bannerEnabled && (
+        {showBannerEditor && value.bannerEnabled && (
           <div className="space-y-2.5 pt-2 border-t border-[#E5E8EE] dark:border-white/10">
             <div>
               <label className="block text-xs font-semibold text-[#182033] dark:text-slate-200 mb-1">
-                Nội dung thông báo (để trống sẽ tự dùng câu chuẩn theo sự kiện)
+                Nội dung thông báo
               </label>
               <input
                 type="text"

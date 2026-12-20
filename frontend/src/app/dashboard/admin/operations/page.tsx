@@ -112,6 +112,33 @@ function AdminOperationsContent() {
   const [orderFilter, setOrderFilter] = useState(() => (searchParams.get('status') === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'ALL'));
   const [orders, setOrders] = useState<CheckoutOrderRow[]>([]);
   const [analytics, setAnalytics] = useState<RevenueAnalytics | null>(null);
+  const [sepayStatus, setSepayStatus] = useState<{
+    enabled: boolean;
+    apiEnabled: boolean;
+    bankCode: string;
+    accountNumber: string;
+    accountName: string;
+    orderPrefix: string;
+    qrTemplate?: string;
+    webhookKeyConfigured: boolean;
+    webhookKeyHint?: string;
+    apiTokenConfigured: boolean;
+    apiTokenHint?: string;
+    webhookPath: string;
+    sampleQrUrl?: string;
+  } | null>(null);
+  const [sepayFormOpen, setSepayFormOpen] = useState(false);
+  const [sepaySaving, setSepaySaving] = useState(false);
+  const [sepayCopied, setSepayCopied] = useState(false);
+  const [sepayForm, setSepayForm] = useState({
+    bankCode: 'MB',
+    accountNumber: '',
+    accountName: '',
+    orderPrefix: 'TQ',
+    qrTemplate: 'compact',
+    webhookApiKey: '',
+    apiToken: '',
+  });
 
   // Categories
   const [categories, setCategories] = useState<AdminCategory[]>([]);
@@ -133,9 +160,10 @@ function AdminOperationsContent() {
 
   const loadOrdersAndAnalytics = useCallback(async () => {
     const params = orderFilter !== 'ALL' ? `?status=${encodeURIComponent(orderFilter)}` : '';
-    const [ordRes, revRes] = await Promise.all([
+    const [ordRes, revRes, sepayRes] = await Promise.all([
       fetch(`/api/admin/checkout/orders${params}`, { headers: authHeaders() }),
       fetch('/api/admin/analytics/revenue', { headers: authHeaders() }),
+      fetch('/api/admin/payments/sepay-status', { headers: authHeaders() }),
     ]);
     if (ordRes.ok) {
       const data = await ordRes.json();
@@ -143,6 +171,18 @@ function AdminOperationsContent() {
     }
     if (revRes.ok) {
       setAnalytics(await revRes.json());
+    }
+    if (sepayRes.ok) {
+      const sData = await sepayRes.json();
+      setSepayStatus(sData);
+      setSepayForm((prev) => ({
+        ...prev,
+        bankCode: sData?.bankCode || prev.bankCode || 'MB',
+        accountNumber: sData?.accountNumber || '',
+        accountName: sData?.accountName || '',
+        orderPrefix: sData?.orderPrefix || 'TQ',
+        qrTemplate: sData?.qrTemplate ?? 'compact',
+      }));
     }
   }, [orderFilter]);
 
@@ -193,13 +233,69 @@ function AdminOperationsContent() {
     void refreshActiveTab();
   }, [refreshActiveTab]);
 
+  const saveSepayConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSepaySaving(true);
+    try {
+      const res = await fetch('/api/admin/payments/sepay-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          bankCode: sepayForm.bankCode.trim(),
+          accountNumber: sepayForm.accountNumber.trim(),
+          accountName: sepayForm.accountName.trim(),
+          orderPrefix: sepayForm.orderPrefix.trim() || 'TQ',
+          qrTemplate: sepayForm.qrTemplate,
+          ...(sepayForm.webhookApiKey.trim() ? { webhookApiKey: sepayForm.webhookApiKey.trim() } : {}),
+          ...(sepayForm.apiToken.trim() ? { apiToken: sepayForm.apiToken.trim() } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await Swal.fire({ icon: 'error', title: 'Chưa lưu được cấu hình SePay', text: data?.error || 'Vui lòng kiểm tra lại.' });
+      } else {
+        if (data?.status) setSepayStatus(data.status);
+        setSepayForm((prev) => ({ ...prev, webhookApiKey: '', apiToken: '' }));
+        await Swal.fire({
+          icon: 'success',
+          title: data?.status?.enabled ? 'Đã bật kết nối SePay!' : 'Đã lưu thông tin SePay',
+          text: data?.status?.enabled
+            ? 'Trang giỏ hàng và thanh toán đã chuyển sang VietQR SePay tự động.'
+            : 'Điền đủ Mã ngân hàng, Số tài khoản và Webhook API Key để bật nhận tiền tự động.',
+          timer: 2200,
+          showConfirmButton: false,
+        });
+      }
+    } finally {
+      setSepaySaving(false);
+    }
+  };
+
+  const copyWebhookUrl = async () => {
+    const origin =
+      typeof window !== 'undefined' && window.location.hostname === 'localhost'
+        ? 'https://tq-academy-bhx2.vercel.app'
+        : typeof window !== 'undefined'
+          ? window.location.origin
+          : 'https://tq-academy-bhx2.vercel.app';
+    const fullUrl = `${origin}${sepayStatus?.webhookPath || '/api/webhooks/sepay'}`;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setSepayCopied(true);
+      setTimeout(() => setSepayCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
   const reconcileOrder = async (order: CheckoutOrderRow, manualConfirm: boolean) => {
+    const providerLabel = order.paymentMethod === 'SEPAY' ? 'SePay' : 'payOS';
     const confirm = await Swal.fire({
       icon: 'question',
-      title: manualConfirm ? 'Xác nhận đối soát thủ công?' : 'Kiểm tra trạng thái từ payOS?',
+      title: manualConfirm ? 'Xác nhận đối soát thủ công?' : `Kiểm tra trạng thái từ ${providerLabel}?`,
       text: `Đơn #${order.orderCode} · ${order.user?.name || order.user?.email || 'Học viên'} · ${formatVnd(order.totalVnd)}`,
       showCancelButton: true,
-      confirmButtonText: manualConfirm ? 'Xác nhận & cấp quyền' : 'Đối soát payOS',
+      confirmButtonText: manualConfirm ? 'Xác nhận & cấp quyền' : `Đối soát ${providerLabel}`,
       cancelButtonText: 'Đóng',
     });
     if (!confirm.isConfirmed) return;
@@ -391,6 +487,205 @@ function AdminOperationsContent() {
             </div>
           )}
 
+          {sepayStatus && (
+            <div className="rounded-xl border border-outline-variant bg-surface p-4 space-y-4 text-xs">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-on-surface">Cổng thanh toán SePay (VietQR)</span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-bold ${
+                        sepayStatus.enabled
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {sepayStatus.enabled ? 'Đã kết nối' : 'Chưa cấu hình'}
+                    </span>
+                  </div>
+                  <p className="text-on-surface-variant">
+                    {sepayStatus.enabled
+                      ? `Tài khoản nhận: ${sepayStatus.bankCode} · ${sepayStatus.accountNumber}${sepayStatus.accountName ? ` (${sepayStatus.accountName})` : ''} · Tiền tố: ${sepayStatus.orderPrefix}`
+                      : 'Nhập Ngân hàng, Số tài khoản và Webhook API Key SePay để kích hoạt QR chuyển khoản tự động ngay.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void copyWebhookUrl()}
+                    className="rounded-xl border border-outline-variant bg-surface-container/60 px-3 py-1.5 font-mono text-[11px] font-semibold text-on-surface hover:bg-surface-container"
+                    title="Sao chép Webhook URL để dán vào trang quản trị SePay"
+                  >
+                    {sepayCopied ? 'Đã sao chép Webhook URL' : `Chép Webhook (${sepayStatus.webhookPath})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSepayFormOpen((v) => !v)}
+                    className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-3.5 py-1.5 text-xs font-bold text-white"
+                  >
+                    {sepayFormOpen ? 'Thu gọn cấu hình' : 'Cấu hình SePay'}
+                  </button>
+                </div>
+              </div>
+
+              {sepayFormOpen && (
+                <form onSubmit={saveSepayConfig} className="pt-4 border-t border-outline-variant/60 grid grid-cols-1 lg:grid-cols-[1fr_210px] gap-5 items-start">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="font-bold text-on-surface-variant">Ngân hàng (mã SePay) *</span>
+                      <input
+                        type="text"
+                        list="sepay-bank-list"
+                        required
+                        value={sepayForm.bankCode}
+                        onChange={(e) => setSepayForm((p) => ({ ...p, bankCode: e.target.value }))}
+                        placeholder="VD: MB, Vietcombank, ACB, Techcombank..."
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm text-on-surface"
+                      />
+                      <datalist id="sepay-bank-list">
+                        <option value="MB" />
+                        <option value="Vietcombank" />
+                        <option value="ACB" />
+                        <option value="Techcombank" />
+                        <option value="BIDV" />
+                        <option value="VPBank" />
+                        <option value="TPBank" />
+                        <option value="VietinBank" />
+                        <option value="Sacombank" />
+                        <option value="OCB" />
+                        <option value="VIB" />
+                        <option value="MSB" />
+                      </datalist>
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="font-bold text-on-surface-variant">Số tài khoản nhận (hoặc VA) *</span>
+                      <input
+                        type="text"
+                        required
+                        value={sepayForm.accountNumber}
+                        onChange={(e) => setSepayForm((p) => ({ ...p, accountNumber: e.target.value }))}
+                        placeholder="Nhập số tài khoản ngân hàng"
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm font-mono text-on-surface"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="font-bold text-on-surface-variant">Tên chủ tài khoản</span>
+                      <input
+                        type="text"
+                        value={sepayForm.accountName}
+                        onChange={(e) => setSepayForm((p) => ({ ...p, accountName: e.target.value }))}
+                        placeholder="VD: LAM TRAN QUAN"
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm text-on-surface"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block space-y-1">
+                        <span className="font-bold text-on-surface-variant">Tiền tố nội dung</span>
+                        <input
+                          type="text"
+                          maxLength={10}
+                          value={sepayForm.orderPrefix}
+                          onChange={(e) => setSepayForm((p) => ({ ...p, orderPrefix: e.target.value.toUpperCase() }))}
+                          placeholder="TQ"
+                          className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm font-mono uppercase text-on-surface"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-bold text-on-surface-variant">Mẫu ảnh QR</span>
+                        <select
+                          value={sepayForm.qrTemplate}
+                          onChange={(e) => setSepayForm((p) => ({ ...p, qrTemplate: e.target.value }))}
+                          className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm text-on-surface"
+                        >
+                          <option value="compact">Compact (Chuẩn)</option>
+                          <option value="qronly">Chỉ mã QR</option>
+                          <option value="">Tiêu chuẩn VietQR</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="block space-y-1 sm:col-span-2">
+                      <span className="font-bold text-on-surface-variant">
+                        Webhook API Key SePay *{' '}
+                        {sepayStatus.webhookKeyConfigured && (
+                          <span className="font-normal text-emerald-700 dark:text-emerald-300">
+                            (Đã lưu {sepayStatus.webhookKeyHint || '••••'} — để trống nếu giữ nguyên)
+                          </span>
+                        )}
+                      </span>
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        value={sepayForm.webhookApiKey}
+                        onChange={(e) => setSepayForm((p) => ({ ...p, webhookApiKey: e.target.value }))}
+                        placeholder={
+                          sepayStatus.webhookKeyConfigured
+                            ? 'Nhập khóa mới nếu muốn thay đổi'
+                            : 'Nhập API Key trùng với cấu hình Webhook trên SePay'
+                        }
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm font-mono text-on-surface"
+                      />
+                    </label>
+
+                    <label className="block space-y-1 sm:col-span-2">
+                      <span className="font-bold text-on-surface-variant">
+                        SePay API Token (tùy chọn — dùng cho nút “Kiểm SePay”){' '}
+                        {sepayStatus.apiTokenConfigured && (
+                          <span className="font-normal text-emerald-700 dark:text-emerald-300">
+                            (Đã lưu {sepayStatus.apiTokenHint || '••••'})
+                          </span>
+                        )}
+                      </span>
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        value={sepayForm.apiToken}
+                        onChange={(e) => setSepayForm((p) => ({ ...p, apiToken: e.target.value }))}
+                        placeholder="Bearer Token trong mục Quản lý API của SePay (không bắt buộc)"
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm font-mono text-on-surface"
+                      />
+                    </label>
+
+                    <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-[11px] text-on-surface-variant">
+                        Trong SePay → Webhooks: chọn xác thực <strong>API Key</strong>, URL{' '}
+                        <code className="font-mono">https://tq-academy-bhx2.vercel.app/api/webhooks/sepay</code>.
+                      </p>
+                      <button
+                        type="submit"
+                        disabled={sepaySaving}
+                        className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        {sepaySaving ? 'Đang lưu…' : 'Lưu cấu hình SePay'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-outline-variant/80 bg-white p-3 text-center space-y-2">
+                    <p className="text-[11px] font-bold text-slate-700">Xem trước VietQR mẫu</p>
+                    {sepayForm.bankCode.trim() && sepayForm.accountNumber.trim() ? (
+                      <img
+                        src={`https://qr.sepay.vn/img?acc=${encodeURIComponent(sepayForm.accountNumber.trim())}&bank=${encodeURIComponent(sepayForm.bankCode.trim())}&amount=10000&des=${encodeURIComponent(`${(sepayForm.orderPrefix.trim() || 'TQ').toUpperCase()}999999`)}&template=${encodeURIComponent(sepayForm.qrTemplate)}`}
+                        alt="Xem trước mã QR SePay"
+                        className="w-full h-auto rounded-lg block mx-auto"
+                      />
+                    ) : (
+                      <div className="py-10 text-[11px] text-slate-400">
+                        Nhập ngân hàng &amp; số tài khoản để xem trước mã QR
+                      </div>
+                    )}
+                    <p className="text-[10.5px] text-slate-500 font-mono">
+                      {(sepayForm.orderPrefix.trim() || 'TQ').toUpperCase()}999999 · 10.000đ
+                    </p>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2">
             {([
               ['ALL', 'Tất cả'],
@@ -456,14 +751,14 @@ function AdminOperationsContent() {
                           >
                             {busyId === order.id ? 'Đang xử lý…' : 'Đối soát thủ công'}
                           </button>
-                          {order.paymentMethod === 'PAYOS' && (
+                          {(order.paymentMethod === 'SEPAY' || order.paymentMethod === 'PAYOS') && (
                             <button
                               type="button"
                               disabled={Boolean(busyId)}
                               onClick={() => void reconcileOrder(order, false)}
                               className="rounded-xl border border-outline-variant px-3.5 py-2 text-xs font-bold text-on-surface disabled:opacity-50"
                             >
-                              Kiểm payOS
+                              {order.paymentMethod === 'SEPAY' ? 'Kiểm SePay' : 'Kiểm payOS'}
                             </button>
                           )}
                         </div>

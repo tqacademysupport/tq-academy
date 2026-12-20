@@ -8,38 +8,40 @@ interface EventCanvasEffectsProps {
   direction: 'fall' | 'rise'
   colors: [string, string, string]
   intensity: EventEffectsIntensity
-  /** Quiet lower-density layout on LMS dashboard pages */
+  /** Ultra-calm edge-weighted layout on LMS dashboard pages */
   isDashboard?: boolean
-  /** Render inside a relative container (e.g., Admin Settings live preview) instead of fixed viewport */
+  /** Render inside a relative preview stage instead of fixed viewport */
   contained?: boolean
   className?: string
 }
 
-interface Particle {
+interface NaturalParticle {
   x: number
   y: number
+  /** Base horizontal & vertical terminal velocity */
   vx: number
   vy: number
-  /** 0 = far bokeh, 1 = mid crisp motif, 2 = near hero motif */
-  layer: 0 | 1 | 2
+  /** 0 = far lens mist, 1 = crisp mid plane, 2 = close soft bokeh */
+  depth: 0 | 1 | 2
   size: number
   rot: number
   rotSpeed: number
+  /** Aerodynamic pitch/flutter angle for petals & leaves */
+  flutterPhase: number
+  flutterFreq: number
+  flutterAmp: number
   pitch: number
   pitchSpeed: number
-  swayPhase: number
-  swayFreq: number
-  swayAmp: number
-  twinklePhase: number
-  twinkleSpeed: number
-  baseAlpha: number
+  alpha: number
   colorIdx: number
-  subtype: 0 | 1 | 2
+  seed: number
+  /** Slight natural irregularity ratio */
+  aspect: number
 }
 
 function hexToRgbTuple(hex: string): [number, number, number] {
-  const clean = (hex || '#60a5fa').replace('#', '').trim()
-  if (clean.length !== 6) return [96, 165, 250]
+  const clean = (hex || '#ffffff').replace('#', '').trim()
+  if (clean.length !== 6) return [255, 255, 255]
   return [
     parseInt(clean.slice(0, 2), 16) || 0,
     parseInt(clean.slice(2, 4), 16) || 0,
@@ -51,355 +53,258 @@ function rgba(rgb: [number, number, number], a: number): string {
   return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`
 }
 
-function createParticle(
+function createNaturalParticle(
   w: number,
   h: number,
   kind: EventParticleKind,
   direction: 'fall' | 'rise',
   initialScatter: boolean,
   contained: boolean
-): Particle {
+): NaturalParticle {
   const r = Math.random()
-  const layer: 0 | 1 | 2 = r < 0.42 ? 0 : r < 0.84 ? 1 : 2
-  const scaleMod = contained ? 0.8 : 1
+  // Natural depth distribution: mostly delicate far/mid specks, few soft foreground lens bokeh
+  const depth: 0 | 1 | 2 = r < 0.48 ? 0 : r < 0.87 ? 1 : 2
+  const scale = contained ? 0.82 : 1
+  const isSnow = kind === 'snow' || kind === 'snow_heavy'
+  const isPetal = kind === 'blossom' || kind === 'leaf'
 
-  const baseSize =
-    layer === 0
-      ? (3.2 + Math.random() * 3.8) * scaleMod
-      : layer === 1
-      ? (6.5 + Math.random() * 5.2) * scaleMod
-      : (10.5 + Math.random() * 5.5) * scaleMod
+  let size: number
+  if (isSnow) {
+    // Real snow: fine natural flakes (1.4px–7.5px), NOT giant cartoon symbols
+    size =
+      depth === 0
+        ? (1.4 + Math.random() * 1.4) * scale
+        : depth === 1
+        ? (2.4 + Math.random() * 2.2) * scale
+        : (4.6 + Math.random() * 3.2) * scale
+  } else if (isPetal) {
+    // Organic curved petals & autumn leaves
+    size =
+      depth === 0
+        ? (2.2 + Math.random() * 1.8) * scale
+        : depth === 1
+        ? (5.2 + Math.random() * 3.2) * scale
+        : (7.6 + Math.random() * 3.4) * scale
+  } else {
+    // Champagne dust, soft embers, subtle silk glints
+    size =
+      depth === 0
+        ? (1.2 + Math.random() * 1.3) * scale
+        : depth === 1
+        ? (2.2 + Math.random() * 2.0) * scale
+        : (4.0 + Math.random() * 2.4) * scale
+  }
 
+  // Real terminal velocity scales naturally with depth plane
   const speedBase =
-    layer === 0
-      ? 0.24 + Math.random() * 0.22
-      : layer === 1
-      ? 0.48 + Math.random() * 0.36
-      : 0.78 + Math.random() * 0.44
+    depth === 0
+      ? 0.22 + Math.random() * 0.2
+      : depth === 1
+      ? 0.45 + Math.random() * 0.34
+      : 0.72 + Math.random() * 0.42
 
-  const speedMul =
-    kind === 'leaf'
-      ? 0.92
-      : kind === 'blossom'
-      ? 0.86
-      : kind === 'snow_heavy'
-      ? 1.05
-      : kind === 'sparkle'
-      ? 0.72
-      : kind === 'diamond'
+  const kindSpeedMul =
+    kind === 'snow_heavy'
+      ? 1.08
+      : kind === 'snow'
       ? 0.78
-      : 0.82
+      : kind === 'blossom'
+      ? 0.76
+      : kind === 'leaf'
+      ? 0.88
+      : 0.62
 
-  const vy = (direction === 'rise' ? -1 : 1) * speedBase * speedMul * (contained ? 0.72 : 1)
+  const vy = (direction === 'rise' ? -1 : 1) * speedBase * kindSpeedMul * (contained ? 0.78 : 1)
   const vx =
-    kind === 'diamond'
-      ? (0.28 + Math.random() * 0.3) * (layer + 0.7) * 0.45
-      : kind === 'snow_heavy'
-      ? (0.18 + Math.random() * 0.28) * (layer * 0.35 + 0.5)
-      : (Math.random() - 0.5) * 0.25
+    kind === 'snow_heavy'
+      ? (0.14 + Math.random() * 0.26) * (depth * 0.28 + 0.55)
+      : kind === 'blossom' || kind === 'leaf'
+      ? (0.12 + Math.random() * 0.24) * (Math.random() < 0.72 ? 1 : -0.5)
+      : (Math.random() - 0.5) * 0.16
 
-  const margin = 24
+  const margin = 20
   const x = Math.random() * (w + margin * 2) - margin
   const y = initialScatter
     ? Math.random() * h
     : direction === 'rise'
-    ? h + margin + Math.random() * 40
-    : -margin - Math.random() * 40
+    ? h + margin + Math.random() * 28
+    : -margin - Math.random() * 28
 
-  const baseAlpha =
-    layer === 0
-      ? 0.32 + Math.random() * 0.26
-      : layer === 1
-      ? 0.56 + Math.random() * 0.28
-      : 0.68 + Math.random() * 0.24
-
-  const subtypeRoll = Math.random()
-  const subtype: 0 | 1 | 2 = subtypeRoll < 0.45 ? 0 : subtypeRoll < 0.82 ? 1 : 2
+  const alpha = isSnow
+    ? depth === 0
+      ? 0.38 + Math.random() * 0.28
+      : depth === 1
+      ? 0.58 + Math.random() * 0.28
+      : 0.34 + Math.random() * 0.22 // foreground lens bokeh stays soft & translucent
+    : depth === 0
+    ? 0.34 + Math.random() * 0.24
+    : depth === 1
+    ? 0.62 + Math.random() * 0.26
+    : 0.48 + Math.random() * 0.22
 
   return {
     x,
     y,
     vx,
     vy,
-    layer,
-    size: baseSize,
+    depth,
+    size,
     rot: Math.random() * Math.PI * 2,
-    rotSpeed: (Math.random() - 0.5) * (kind === 'snow' ? 0.012 : 0.022),
+    rotSpeed: (Math.random() - 0.5) * (isPetal ? 0.022 : 0.008),
+    flutterPhase: Math.random() * Math.PI * 2,
+    flutterFreq: 0.0008 + Math.random() * 0.0011,
+    flutterAmp: isPetal ? 0.55 + Math.random() * 0.55 : 0.16 + Math.random() * 0.24,
     pitch: Math.random() * Math.PI * 2,
-    pitchSpeed: 0.014 + Math.random() * 0.024,
-    swayPhase: Math.random() * Math.PI * 2,
-    swayFreq: 0.0007 + Math.random() * 0.0009,
-    swayAmp: (layer === 0 ? 0.14 : layer === 1 ? 0.34 : 0.52) * (kind === 'leaf' ? 1.45 : 1),
-    twinklePhase: Math.random() * Math.PI * 2,
-    twinkleSpeed: 0.0018 + Math.random() * 0.0026,
-    baseAlpha,
+    pitchSpeed: 0.012 + Math.random() * 0.022,
+    alpha,
     colorIdx: Math.floor(Math.random() * 3),
-    subtype,
+    seed: Math.random() * 100,
+    aspect: 0.78 + Math.random() * 0.36,
   }
 }
 
-function drawBokehOrb(
+/**
+ * Photographic camera-lens snow particle:
+ * Soft bright white core + whisper-thin cool ice-slate rim so it looks completely natural
+ * both over dark photography (luminous white snow) and over light white surfaces (delicate frost).
+ */
+function drawNaturalSnow(
+  ctx: CanvasRenderingContext2D,
+  p: NaturalParticle,
+  tintRgb: [number, number, number],
+  alpha: number
+) {
+  const r = p.size
+  if (p.depth === 2) {
+    // Out-of-focus foreground snow bokeh (soft optical blur)
+    const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 1.45)
+    grad.addColorStop(0, rgba([255, 255, 255], alpha * 0.92))
+    grad.addColorStop(0.55, rgba(tintRgb, alpha * 0.45))
+    grad.addColorStop(1, rgba(tintRgb, 0))
+    ctx.fillStyle = grad
+    ctx.beginPath()
+    ctx.ellipse(0, 0, r * 1.45, r * 1.45 * p.aspect, 0, 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+
+  // Soft icy halo for natural contrast on both dark and light areas
+  const outerR = r * 1.65
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, outerR)
+  grad.addColorStop(0, rgba([255, 255, 255], alpha))
+  grad.addColorStop(0.45, rgba([241, 248, 255], alpha * 0.82))
+  grad.addColorStop(0.75, rgba(tintRgb, alpha * 0.34))
+  grad.addColorStop(1, rgba(tintRgb, 0))
+  ctx.fillStyle = grad
+  ctx.beginPath()
+  ctx.ellipse(0, 0, outerR, outerR * (0.86 + (p.aspect - 0.78) * 0.3), 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+/**
+ * Organic single Vietnamese apricot (hoa mai) or peach (hoa đào) petal.
+ * Asymmetric natural curve + subtle translucent gradient + 3D wind tumble.
+ */
+function drawNaturalPetal(
+  ctx: CanvasRenderingContext2D,
+  p: NaturalParticle,
+  rgb: [number, number, number],
+  alpha: number
+) {
+  const s = p.size
+  // 3D tumble squash + natural light reflection as petal turns
+  const cosPitch = Math.cos(p.pitch)
+  const squash = 0.28 + 0.72 * Math.abs(cosPitch)
+  ctx.scale(1, squash)
+
+  const highlight: [number, number, number] = [
+    Math.min(255, rgb[0] + 45),
+    Math.min(255, rgb[1] + 42),
+    Math.min(255, rgb[2] + 35),
+  ]
+  const shade: [number, number, number] = [
+    Math.max(0, rgb[0] - 28),
+    Math.max(0, rgb[1] - 32),
+    Math.max(0, rgb[2] - 18),
+  ]
+
+  const grad = ctx.createLinearGradient(-s * 0.4, -s * 0.9, s * 0.5, s * 0.85)
+  grad.addColorStop(0, rgba(cosPitch >= 0 ? highlight : rgb, alpha * 0.94))
+  grad.addColorStop(0.55, rgba(rgb, alpha * 0.88))
+  grad.addColorStop(1, rgba(shade, alpha * 0.78))
+  ctx.fillStyle = grad
+
+  // Asymmetric organic heart-teardrop petal contour (not geometric clipart)
+  ctx.beginPath()
+  ctx.moveTo(0, s * 0.85)
+  ctx.bezierCurveTo(-s * 0.72, s * 0.42, -s * 0.82, -s * 0.48, -s * 0.14, -s * 0.88)
+  ctx.quadraticCurveTo(s * 0.04, -s * 0.64, s * 0.22, -s * 0.82)
+  ctx.bezierCurveTo(s * 0.84, -s * 0.42, s * 0.64, s * 0.45, 0, s * 0.85)
+  ctx.closePath()
+  ctx.fill()
+}
+
+function drawSoftMote(
   ctx: CanvasRenderingContext2D,
   radius: number,
   rgb: [number, number, number],
   alpha: number
 ) {
-  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius)
-  grad.addColorStop(0, rgba([255, 255, 255], alpha * 0.95))
-  grad.addColorStop(0.35, rgba(rgb, alpha * 0.72))
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.8)
+  grad.addColorStop(0, rgba([255, 252, 240], alpha * 0.95))
+  grad.addColorStop(0.4, rgba(rgb, alpha * 0.6))
   grad.addColorStop(1, rgba(rgb, 0))
   ctx.fillStyle = grad
   ctx.beginPath()
-  ctx.arc(0, 0, radius, 0, Math.PI * 2)
+  ctx.arc(0, 0, radius * 1.8, 0, Math.PI * 2)
   ctx.fill()
 }
 
-function drawSnowCrystal(
+function drawNaturalLeaf(
   ctx: CanvasRenderingContext2D,
-  size: number,
+  p: NaturalParticle,
   rgb: [number, number, number],
-  alpha: number,
-  detailed: boolean
+  alpha: number
 ) {
-  // Subtle frost halo so snowflake looks luminous on dark hero AND crisp on white page
-  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.45)
-  halo.addColorStop(0, rgba([255, 255, 255], alpha * 0.55))
-  halo.addColorStop(0.55, rgba(rgb, alpha * 0.26))
-  halo.addColorStop(1, rgba(rgb, 0))
-  ctx.fillStyle = halo
-  ctx.beginPath()
-  ctx.arc(0, 0, size * 1.45, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.strokeStyle = rgba(rgb, alpha * 0.92)
-  ctx.lineWidth = Math.max(0.95, size * 0.115)
-  ctx.lineCap = 'round'
-
-  for (let i = 0; i < 6; i += 1) {
-    ctx.save()
-    ctx.rotate((i * Math.PI) / 3)
-    ctx.beginPath()
-    ctx.moveTo(0, 0)
-    ctx.lineTo(0, -size)
-    ctx.stroke()
-
-    if (detailed) {
-      const b1 = -size * 0.56
-      const arm1 = size * 0.28
-      ctx.beginPath()
-      ctx.moveTo(-arm1 * 0.78, b1 - arm1 * 0.62)
-      ctx.lineTo(0, b1)
-      ctx.lineTo(arm1 * 0.78, b1 - arm1 * 0.62)
-      ctx.stroke()
-
-      const b2 = -size * 0.8
-      const arm2 = size * 0.17
-      ctx.beginPath()
-      ctx.moveTo(-arm2 * 0.75, b2 - arm2 * 0.6)
-      ctx.lineTo(0, b2)
-      ctx.lineTo(arm2 * 0.75, b2 - arm2 * 0.6)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-
-  // Luminous frost core dot
-  ctx.fillStyle = rgba([255, 255, 255], alpha * 0.92)
-  ctx.beginPath()
-  ctx.arc(0, 0, Math.max(1.2, size * 0.18), 0, Math.PI * 2)
-  ctx.fill()
-}
-
-function drawBlossom(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  rgb: [number, number, number],
-  alpha: number,
-  pitch: number,
-  isSinglePetal: boolean
-) {
-  const squash = 0.42 + 0.58 * Math.abs(Math.cos(pitch))
+  const s = p.size
+  const squash = 0.34 + 0.66 * Math.abs(Math.cos(p.pitch))
   ctx.scale(1, squash)
+  const grad = ctx.createLinearGradient(-s, -s, s, s)
+  grad.addColorStop(0, rgba([Math.min(255, rgb[0] + 32), Math.min(255, rgb[1] + 24), rgb[2]], alpha * 0.9))
+  grad.addColorStop(1, rgba([Math.max(0, rgb[0] - 32), Math.max(0, rgb[1] - 26), Math.max(0, rgb[2] - 10)], alpha * 0.82))
+  ctx.fillStyle = grad
 
-  if (isSinglePetal) {
-    // Graceful curved apricot/peach single petal with soft tonal gradient
-    const grad = ctx.createLinearGradient(0, -size, 0, size * 0.8)
-    grad.addColorStop(0, rgba([255, 248, 232], alpha * 0.95))
-    grad.addColorStop(0.45, rgba(rgb, alpha * 0.92))
-    grad.addColorStop(1, rgba([Math.max(0, rgb[0] - 28), Math.max(0, rgb[1] - 32), Math.max(0, rgb[2] - 20)], alpha * 0.86))
-    ctx.fillStyle = grad
-    ctx.beginPath()
-    ctx.moveTo(0, size * 0.78)
-    ctx.bezierCurveTo(-size * 0.78, size * 0.25, -size * 0.68, -size * 0.72, 0, -size * 0.92)
-    ctx.bezierCurveTo(size * 0.68, -size * 0.72, size * 0.78, size * 0.25, 0, size * 0.78)
-    ctx.fill()
-    return
-  }
-
-  // Full 5-petal mai/đào blossom
-  const petalR = size * 0.48
-  const dist = size * 0.46
-  for (let i = 0; i < 5; i += 1) {
-    const a = (i * Math.PI * 2) / 5
-    const px = Math.cos(a) * dist
-    const py = Math.sin(a) * dist
-    const pGrad = ctx.createRadialGradient(px * 0.55, py * 0.55, 0, px, py, petalR * 1.15)
-    pGrad.addColorStop(0, rgba([255, 250, 235], alpha * 0.95))
-    pGrad.addColorStop(0.65, rgba(rgb, alpha * 0.9))
-    pGrad.addColorStop(1, rgba(rgb, alpha * 0.72))
-    ctx.fillStyle = pGrad
-    ctx.beginPath()
-    ctx.arc(px, py, petalR, 0, Math.PI * 2)
-    ctx.fill()
-  }
-
-  // Warm amber-gold flower center
-  ctx.fillStyle = rgba([217, 119, 6], alpha * 0.95)
   ctx.beginPath()
-  ctx.arc(0, 0, size * 0.22, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = rgba([254, 240, 138], alpha * 0.95)
-  ctx.beginPath()
-  ctx.arc(0, 0, size * 0.11, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-function drawFourPointStar(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  rgb: [number, number, number],
-  alpha: number
-) {
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.6)
-  glow.addColorStop(0, rgba(rgb, alpha * 0.45))
-  glow.addColorStop(1, rgba(rgb, 0))
-  ctx.fillStyle = glow
-  ctx.beginPath()
-  ctx.arc(0, 0, size * 1.6, 0, Math.PI * 2)
-  ctx.fill()
-
-  const inner = size * 0.2
-  ctx.fillStyle = rgba(rgb, alpha * 0.94)
-  ctx.beginPath()
-  ctx.moveTo(0, -size)
-  ctx.quadraticCurveTo(inner * 0.6, -inner * 0.6, size, 0)
-  ctx.quadraticCurveTo(inner * 0.6, inner * 0.6, 0, size)
-  ctx.quadraticCurveTo(-inner * 0.6, inner * 0.6, -size, 0)
-  ctx.quadraticCurveTo(-inner * 0.6, -inner * 0.6, 0, -size)
-  ctx.closePath()
-  ctx.fill()
-
-  ctx.fillStyle = rgba([255, 255, 255], alpha * 0.95)
-  ctx.beginPath()
-  ctx.arc(0, 0, size * 0.22, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-function drawFivePointStar(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  rgb: [number, number, number],
-  alpha: number
-) {
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.55)
-  glow.addColorStop(0, rgba(rgb, alpha * 0.42))
-  glow.addColorStop(1, rgba(rgb, 0))
-  ctx.fillStyle = glow
-  ctx.beginPath()
-  ctx.arc(0, 0, size * 1.55, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.fillStyle = rgba(rgb, alpha * 0.94)
-  ctx.beginPath()
-  for (let i = 0; i < 10; i += 1) {
-    const rad = i % 2 === 0 ? size : size * 0.42
-    const ang = -Math.PI / 2 + (i * Math.PI) / 5
-    const x = Math.cos(ang) * rad
-    const y = Math.sin(ang) * rad
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
+  ctx.moveTo(0, -s)
+  ctx.bezierCurveTo(s * 0.66, -s * 0.45, s * 0.68, s * 0.36, 0, s * 0.95)
+  ctx.bezierCurveTo(-s * 0.56, s * 0.32, -s * 0.62, -s * 0.52, 0, -s)
   ctx.closePath()
   ctx.fill()
 }
 
-function drawSilkRibbon(
+function drawSilkGlint(
   ctx: CanvasRenderingContext2D,
-  size: number,
+  p: NaturalParticle,
   rgb: [number, number, number],
-  alpha: number,
-  pitch: number
+  alpha: number
 ) {
-  const tilt = Math.cos(pitch)
-  const w = size * 1.35
-  const h = Math.max(1.6, size * 0.46 * Math.abs(tilt))
-  const sheen = tilt > 0 ? 0.32 : 0.08
+  const tilt = Math.cos(p.pitch)
+  const w = p.size * 1.7
+  const h = Math.max(1.2, p.size * 0.52 * Math.abs(tilt))
   const grad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0)
-  grad.addColorStop(0, rgba(rgb, alpha * 0.85))
-  grad.addColorStop(0.5, rgba([Math.min(255, rgb[0] + 65), Math.min(255, rgb[1] + 65), Math.min(255, rgb[2] + 65)], alpha * (0.8 + sheen)))
-  grad.addColorStop(1, rgba(rgb, alpha * 0.85))
+  grad.addColorStop(0, rgba(rgb, alpha * 0.72))
+  grad.addColorStop(
+    0.5,
+    rgba(
+      [Math.min(255, rgb[0] + 70), Math.min(255, rgb[1] + 70), Math.min(255, rgb[2] + 70)],
+      alpha * (tilt > 0 ? 0.95 : 0.75)
+    )
+  )
+  grad.addColorStop(1, rgba(rgb, alpha * 0.72))
   ctx.fillStyle = grad
   ctx.beginPath()
-  ctx.roundRect(-w / 2, -h / 2, w, h, h * 0.45)
+  ctx.roundRect(-w / 2, -h / 2, w, h, h * 0.5)
   ctx.fill()
-}
-
-function drawFacetedDiamond(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  rgb: [number, number, number],
-  alpha: number,
-  pitch: number
-) {
-  const w = size * 0.72 * (0.45 + 0.55 * Math.abs(Math.cos(pitch)))
-  const h = size * 1.15
-  // Left facet (bright specular)
-  ctx.fillStyle = rgba([Math.min(255, rgb[0] + 55), Math.min(255, rgb[1] + 55), Math.min(255, rgb[2] + 55)], alpha * 0.92)
-  ctx.beginPath()
-  ctx.moveTo(0, -h)
-  ctx.lineTo(-w, 0)
-  ctx.lineTo(0, h)
-  ctx.closePath()
-  ctx.fill()
-  // Right facet (deeper metallic tone)
-  ctx.fillStyle = rgba(rgb, alpha * 0.86)
-  ctx.beginPath()
-  ctx.moveTo(0, -h)
-  ctx.lineTo(w, 0)
-  ctx.lineTo(0, h)
-  ctx.closePath()
-  ctx.fill()
-}
-
-function drawAutumnLeaf(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  rgb: [number, number, number],
-  alpha: number,
-  pitch: number
-) {
-  const squash = 0.42 + 0.58 * Math.abs(Math.cos(pitch))
-  ctx.scale(1, squash)
-  const grad = ctx.createLinearGradient(-size, -size, size, size)
-  grad.addColorStop(0, rgba([Math.min(255, rgb[0] + 35), Math.min(255, rgb[1] + 30), rgb[2]], alpha * 0.94))
-  grad.addColorStop(1, rgba([Math.max(0, rgb[0] - 32), Math.max(0, rgb[1] - 24), Math.max(0, rgb[2] - 12)], alpha * 0.88))
-  ctx.fillStyle = grad
-
-  ctx.beginPath()
-  ctx.moveTo(0, -size)
-  ctx.bezierCurveTo(size * 0.72, -size * 0.52, size * 0.78, size * 0.35, 0, size)
-  ctx.bezierCurveTo(-size * 0.78, size * 0.35, -size * 0.72, -size * 0.52, 0, -size)
-  ctx.closePath()
-  ctx.fill()
-
-  // Delicate center vein
-  ctx.strokeStyle = rgba([255, 247, 237], alpha * 0.5)
-  ctx.lineWidth = Math.max(0.8, size * 0.08)
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(0, -size * 0.76)
-  ctx.lineTo(0, size * 0.92)
-  ctx.stroke()
 }
 
 export default function EventCanvasEffects({
@@ -417,14 +322,15 @@ export default function EventCanvasEffects({
   useEffect(() => {
     if (kind === 'none' || intensity === 'off') return
     if (typeof window === 'undefined') return
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const motionMul = reducedMotion ? 0.62 : 1
-    const densityMul = reducedMotion ? 0.72 : 1
 
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const motionMul = reducedMotion ? 0.68 : 1
+    const densityMul = reducedMotion ? 0.8 : 1
 
     const rgbPalette: [
       [number, number, number],
@@ -432,22 +338,42 @@ export default function EventCanvasEffects({
       [number, number, number]
     ] = [hexToRgbTuple(colors[0]), hexToRgbTuple(colors[1]), hexToRgbTuple(colors[2])]
 
+    // Subtle cool snow tint for natural visibility on light & dark surfaces
+    const snowRimRgb: [number, number, number] =
+      kind === 'snow' || kind === 'snow_heavy'
+        ? [
+            Math.round((rgbPalette[0][0] + 148) / 2),
+            Math.round((rgbPalette[0][1] + 184) / 2),
+            Math.round((rgbPalette[0][2] + 220) / 2),
+          ]
+        : rgbPalette[0]
+
     let width = 0
     let height = 0
     let dpr = 1
-    let particles: Particle[] = []
+    let particles: NaturalParticle[] = []
     let rafId = 0
     let lastTime = performance.now()
     let paused = document.hidden
 
-    const pointer = { x: -9999, y: -9999, active: false }
+    const pointer = { x: -9999, y: -9999, vx: 0, active: false }
     const isFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches
 
     const desiredCount = (() => {
-      const snowHeavyMul = kind === 'snow_heavy' ? 1.52 : 1
-      if (contained) return Math.round((intensity === 'festive' ? 42 : 26) * snowHeavyMul * densityMul)
-      if (isDashboard) return Math.round((intensity === 'festive' ? 28 : 16) * (kind === 'snow_heavy' ? 1.25 : 1) * densityMul)
-      return Math.round((intensity === 'festive' ? 72 : 44) * snowHeavyMul * densityMul)
+      const isHeavySnow = kind === 'snow_heavy'
+      const isSnow = kind === 'snow'
+      if (contained) {
+        if (isHeavySnow) return Math.round((intensity === 'festive' ? 78 : 50) * densityMul)
+        if (isSnow) return Math.round((intensity === 'festive' ? 48 : 30) * densityMul)
+        return Math.round((intensity === 'festive' ? 30 : 18) * densityMul)
+      }
+      if (isDashboard) {
+        // Keep LMS dashboard ultra-calm & unobtrusive
+        return Math.round((intensity === 'festive' ? 22 : 13) * densityMul)
+      }
+      if (isHeavySnow) return Math.round((intensity === 'festive' ? 115 : 72) * densityMul)
+      if (isSnow) return Math.round((intensity === 'festive' ? 68 : 42) * densityMul)
+      return Math.round((intensity === 'festive' ? 42 : 24) * densityMul)
     })()
 
     const resize = () => {
@@ -465,7 +391,7 @@ export default function EventCanvasEffects({
 
       if (particles.length === 0) {
         particles = Array.from({ length: desiredCount }, () =>
-          createParticle(width, height, kind, direction, true, contained)
+          createNaturalParticle(width, height, kind, direction, true, contained)
         )
       }
     }
@@ -479,6 +405,7 @@ export default function EventCanvasEffects({
     }
     const onPointerMove = (e: PointerEvent) => {
       if (contained) return
+      pointer.vx = Math.max(-18, Math.min(18, e.clientX - pointer.x)) * 0.08
       pointer.x = e.clientX
       pointer.y = e.clientY
       pointer.active = true
@@ -504,68 +431,73 @@ export default function EventCanvasEffects({
 
       ctx.clearRect(0, 0, width, height)
 
-      // Gentle global wind breeze oscillation
-      const breeze = Math.sin(now * 0.00042) * 0.24 + Math.sin(now * 0.00105) * 0.1
+      // Smooth non-harmonic natural wind breeze (never repeats robotically)
+      const gust =
+        Math.sin(now * 0.00027) * 0.24 +
+        Math.cos(now * 0.00063) * 0.12 +
+        Math.sin(now * 0.00011) * 0.16
 
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i]
 
-        // Organic sinusoidal drift + global wind
-        const sway = Math.sin(now * p.swayFreq + p.swayPhase) * p.swayAmp
-        p.x += (p.vx + sway + breeze * (p.layer * 0.35 + 0.35)) * dt
-        p.y += p.vy * dt
-        p.rot += p.rotSpeed * dt
+        // Spatial wind eddy so nearby flakes move with gentle organic cohesion
+        const eddy =
+          Math.sin(now * 0.00035 + p.y * 0.0034 + p.seed * 0.07) * 0.22 +
+          Math.cos(now * p.flutterFreq + p.flutterPhase) * p.flutterAmp
+
+        const isPetal = kind === 'blossom' || kind === 'leaf'
+        // Petals slow slightly as they glide sideways, just like real falling petals
+        const flutterBrake = isPetal ? 0.72 + 0.28 * Math.abs(Math.sin(now * p.flutterFreq + p.flutterPhase)) : 1
+
+        p.x += (p.vx + eddy + gust * (p.depth * 0.3 + 0.35)) * dt
+        p.y += p.vy * flutterBrake * dt
+        p.rot += (p.rotSpeed + (isPetal ? eddy * 0.015 : 0)) * dt
         p.pitch += p.pitchSpeed * dt
 
-        // Soft desktop mouse air-current (subtle, calm deflection)
+        // Soft ambient air wake around desktop cursor (extremely subtle)
         if (pointer.active && !contained) {
           const dx = p.x - pointer.x
           const dy = p.y - pointer.y
           const distSq = dx * dx + dy * dy
-          const radius = 115
+          const radius = 95
           if (distSq > 1 && distSq < radius * radius) {
             const dist = Math.sqrt(distSq)
-            const force = ((radius - dist) / radius) * 0.55 * (p.layer * 0.25 + 0.5)
-            p.x += (dx / dist) * force * dt
-            p.y += (dy / dist) * force * 0.4 * dt
+            const falloff = (radius - dist) / radius
+            p.x += ((dx / dist) * 0.28 + pointer.vx * 0.35) * falloff * dt
+            p.y += (dy / dist) * 0.16 * falloff * dt
           }
         }
 
-        // Seamless wrap-around
-        const pad = 28
+        const pad = 22
         if (direction === 'fall' && p.y > height + pad) {
-          particles[i] = createParticle(width, height, kind, direction, false, contained)
+          particles[i] = createNaturalParticle(width, height, kind, direction, false, contained)
           continue
         }
         if (direction === 'rise' && p.y < -pad) {
-          particles[i] = createParticle(width, height, kind, direction, false, contained)
+          particles[i] = createNaturalParticle(width, height, kind, direction, false, contained)
           continue
         }
         if (p.x < -pad * 1.5) p.x = width + pad
         if (p.x > width + pad * 1.5) p.x = -pad
 
-        // Edge fade-in/out vertically so particles never pop abruptly
-        const fadeEdge = Math.min(72, height * 0.16)
-        const edgeFade =
-          p.y < fadeEdge
-            ? Math.max(0, p.y / fadeEdge)
-            : p.y > height - fadeEdge
-            ? Math.max(0, (height - p.y) / fadeEdge)
+        // Smooth top/bottom viewport feathering
+        const fadeBand = Math.min(64, height * 0.16)
+        const vFade =
+          p.y < fadeBand
+            ? Math.max(0, p.y / fadeBand)
+            : p.y > height - fadeBand
+            ? Math.max(0, (height - p.y) / fadeBand)
             : 1
 
-        // On LMS dashboard pages, soften center-reading-column particles slightly
-        let dashboardFade = 1
+        // On LMS dashboard pages, keep center work area extra quiet
+        let quietMul = 1
         if (isDashboard && !contained) {
-          const centerNorm = Math.abs(p.x / width - 0.55)
-          dashboardFade = centerNorm < 0.28 ? 0.45 : 0.78
+          const distFromCenter = Math.abs(p.x / width - 0.56)
+          quietMul = distFromCenter < 0.3 ? 0.32 : 0.68
         }
 
-        const twinkle =
-          kind === 'sparkle' || p.layer === 0
-            ? 0.55 + 0.45 * Math.sin(now * p.twinkleSpeed + p.twinklePhase)
-            : 0.84 + 0.16 * Math.sin(now * p.twinkleSpeed + p.twinklePhase)
-
-        const alpha = p.baseAlpha * edgeFade * dashboardFade * twinkle
+        const shimmer = 0.82 + 0.18 * Math.sin(now * 0.0018 + p.seed)
+        const alpha = p.alpha * vFade * quietMul * shimmer
         if (alpha <= 0.015) continue
 
         const rgb = rgbPalette[p.colorIdx]
@@ -575,72 +507,36 @@ export default function EventCanvasEffects({
         ctx.rotate(p.rot)
 
         if (kind === 'snow' || kind === 'snow_heavy') {
-          if (p.layer === 0) {
-            const bokehRgb = kind === 'snow_heavy' ? rgbPalette[0] : p.colorIdx === 2 ? rgb : rgbPalette[0]
-            drawBokehOrb(ctx, p.size * (kind === 'snow_heavy' ? 1.45 : 1.25), bokehRgb, alpha * 0.9)
-          } else if (kind === 'snow_heavy' && p.subtype === 1) {
-            // Soft fluffy snow puff with icy luminous rim (distinctive winter storm depth)
-            const puffR = p.size * 0.76
-            const puffGrad = ctx.createRadialGradient(-puffR * 0.2, -puffR * 0.2, 0, 0, 0, puffR * 1.25)
-            puffGrad.addColorStop(0, rgba([255, 255, 255], alpha * 0.98))
-            puffGrad.addColorStop(0.55, rgba(rgbPalette[1], alpha * 0.8))
-            puffGrad.addColorStop(1, rgba(rgbPalette[0], 0))
-            ctx.fillStyle = puffGrad
-            ctx.beginPath()
-            ctx.arc(0, 0, puffR * 1.25, 0, Math.PI * 2)
-            ctx.fill()
+          if (kind === 'snow' && p.depth === 0 && p.colorIdx === 2 && p.seed > 78) {
+            // Rare warm candlelight dust bokeh in Noel 1
+            drawSoftMote(ctx, p.size * 0.9, [253, 224, 138], alpha * 0.72)
           } else {
-            const snowRgb =
-              kind === 'snow' && p.colorIdx === 2 && p.subtype === 2
-                ? rgbPalette[2]
-                : rgbPalette[p.colorIdx % 2]
-            if (kind === 'snow' && p.colorIdx === 2 && p.subtype === 2) {
-              drawFourPointStar(ctx, p.size * 0.68, snowRgb, alpha * 0.88)
-            } else {
-              drawSnowCrystal(
-                ctx,
-                p.size * (kind === 'snow_heavy' ? 1.08 : 1),
-                snowRgb,
-                alpha,
-                p.layer === 2 || p.subtype === 0
-              )
-            }
+            drawNaturalSnow(ctx, p, snowRimRgb, alpha)
           }
         } else if (kind === 'blossom') {
-          if (p.layer === 0 && p.subtype === 2) {
-            drawFourPointStar(ctx, p.size * 0.9, [250, 204, 21], alpha * 0.9)
-          } else if (p.layer === 0) {
-            drawBokehOrb(ctx, p.size * 1.2, rgb, alpha * 0.8)
+          if (p.depth === 0) {
+            // Subtle sunlit golden dust motes
+            drawSoftMote(ctx, p.size * 0.75, [250, 214, 110], alpha * 0.75)
           } else {
-            drawBlossom(ctx, p.size, rgb, alpha, p.pitch, p.subtype !== 0)
-          }
-        } else if (kind === 'sparkle') {
-          if (p.layer === 0 && p.subtype !== 0) {
-            drawBokehOrb(ctx, p.size * 1.5, rgb, alpha * 0.85)
-          } else {
-            drawFourPointStar(ctx, p.size * 0.92, rgb, alpha)
-          }
-        } else if (kind === 'star') {
-          if (p.layer === 0) {
-            drawBokehOrb(ctx, p.size * 1.35, rgb, alpha * 0.8)
-          } else if (p.subtype === 1) {
-            drawSilkRibbon(ctx, p.size, rgb, alpha * 0.88, p.pitch)
-          } else {
-            drawFivePointStar(ctx, p.size * 0.78, rgb, alpha)
-          }
-        } else if (kind === 'diamond') {
-          if (p.layer === 0) {
-            drawBokehOrb(ctx, p.size * 1.2, rgb, alpha * 0.85)
-          } else if (p.subtype === 2) {
-            drawFourPointStar(ctx, p.size * 0.72, rgb, alpha * 0.92)
-          } else {
-            drawFacetedDiamond(ctx, p.size * 0.78, rgb, alpha, p.pitch)
+            drawNaturalPetal(ctx, p, rgb, alpha)
           }
         } else if (kind === 'leaf') {
-          if (p.layer === 0) {
-            drawBokehOrb(ctx, p.size * 1.25, [251, 191, 36], alpha * 0.72)
+          if (p.depth === 0) {
+            drawSoftMote(ctx, p.size * 0.75, [251, 191, 96], alpha * 0.65)
           } else {
-            drawAutumnLeaf(ctx, p.size * 0.92, rgb, alpha, p.pitch)
+            drawNaturalLeaf(ctx, p, rgb, alpha)
+          }
+        } else if (kind === 'sparkle' || kind === 'diamond') {
+          if (p.depth === 1 && p.seed > 62) {
+            drawSilkGlint(ctx, p, rgb, alpha * 0.8)
+          } else {
+            drawSoftMote(ctx, p.size, rgb, alpha)
+          }
+        } else if (kind === 'star') {
+          if (p.depth === 0) {
+            drawSoftMote(ctx, p.size * 0.9, rgb, alpha * 0.78)
+          } else {
+            drawSilkGlint(ctx, p, rgb, alpha * 0.85)
           }
         }
 

@@ -34,9 +34,25 @@ import {
   createPayosPaymentLink,
   getPayosPaymentStatus,
   isPayosConfigured,
-  payosConfigHandler,
   verifyPayosSignature,
 } from './payments/payos.js';
+import {
+  buildSepayQrUrl,
+  buildSepayTransferContent,
+  findSepayTransactionForOrder,
+  getAdminSepayStatus,
+  getPublicSepayPaymentInfo,
+  getSepayConfig,
+  isSepayApiConfigReady,
+  isSepayConfigReady,
+  normalizeSepayPrefix,
+  parseSepayWebhookPayload,
+  SEPAY_SECRET_SETTING_KEYS,
+  SEPAY_SETTING_KEYS,
+  verifySepayWebhookAuth,
+  type SepayConfig,
+  type SepayDbOverrides,
+} from './payments/sepay.js';
 
 const otp = new OTP()
 
@@ -449,7 +465,7 @@ const sanitizeObject = (obj: any) => {
   }
 }
 app.use((req, res, next) => {
-  if (req.path === '/api/webhooks/payos') return next()
+  if (req.path === '/api/webhooks/payos' || req.path === '/api/webhooks/sepay') return next()
   if (req.body) sanitizeObject(req.body)
   if (req.query) sanitizeObject(req.query)
   if (req.params) sanitizeObject(req.params)
@@ -473,8 +489,63 @@ const globalLimiter = rateLimit({
 })
 app.use('/api', globalLimiter)
 
-// Công khai: frontend hỏi xem đã bật thanh toán trực tuyến chưa.
-app.get('/api/payments/config', payosConfigHandler)
+let sepayDbCache: { expiresAt: number; overrides: SepayDbOverrides } | null = null;
+const invalidateSepayConfigCache = () => {
+  sepayDbCache = null;
+};
+
+async function loadEffectiveSepayConfig(): Promise<SepayConfig> {
+  const now = Date.now();
+  if (!sepayDbCache || sepayDbCache.expiresAt <= now) {
+    try {
+      const rows = await (prisma as any).setting.findMany({
+        where: { key: { in: Object.values(SEPAY_SETTING_KEYS) } },
+      });
+      const map = new Map<string, string>(
+        (rows || []).map((r: { key: string; value: string }) => [r.key, String(r.value ?? '')])
+      );
+      sepayDbCache = {
+        expiresAt: now + 5_000,
+        overrides: {
+          bankCode: map.get(SEPAY_SETTING_KEYS.bankCode) || '',
+          accountNumber: map.get(SEPAY_SETTING_KEYS.accountNumber) || '',
+          accountName: map.get(SEPAY_SETTING_KEYS.accountName) || '',
+          orderPrefix: map.get(SEPAY_SETTING_KEYS.orderPrefix) || '',
+          qrTemplate: map.get(SEPAY_SETTING_KEYS.qrTemplate) || '',
+          webhookApiKey: map.get(SEPAY_SETTING_KEYS.webhookApiKey) || '',
+          apiToken: map.get(SEPAY_SETTING_KEYS.apiToken) || '',
+        },
+      };
+    } catch {
+      return getSepayConfig(process.env);
+    }
+  }
+  return getSepayConfig(process.env, sepayDbCache.overrides);
+}
+
+// Công khai: frontend hỏi xem đã bật thanh toán trực tuyến chưa (không bao giờ trả khóa bí mật).
+app.get('/api/payments/config', async (_req, res) => {
+  const sepayCfg = await loadEffectiveSepayConfig();
+  const sepayEnabled = isSepayConfigReady(sepayCfg);
+  const payosEnabled = isPayosConfigured();
+  const activeProvider = sepayEnabled ? 'SEPAY' : payosEnabled ? 'PAYOS' : 'MANUAL';
+  res.json({
+    provider: sepayEnabled ? 'sepay' : payosEnabled ? 'payos' : 'sepay',
+    enabled: sepayEnabled || payosEnabled,
+    activeProvider,
+    sepay: {
+      enabled: sepayEnabled,
+      apiEnabled: isSepayApiConfigReady(sepayCfg),
+      bankCode: sepayEnabled ? sepayCfg.bankCode : '',
+      accountNumber: sepayEnabled ? sepayCfg.accountNumber : '',
+      accountName: sepayEnabled ? sepayCfg.accountName : '',
+      orderPrefix: sepayCfg.orderPrefix,
+    },
+    payos: {
+      enabled: payosEnabled,
+    },
+  });
+});
 
 // 5. Auth Rate Limiting (Anti-Brute Force for auth routes)
 const authLimiter = rateLimit({
@@ -5968,10 +6039,12 @@ async function buildStudentPlacements(
   }[],
   schedules: TimetableSchedule[],
 ) {
-  const requests = await client.scheduleConflictRequest.findMany({
-    where: { userId, enrollmentId: { in: enrollments.map((row) => row.id) } },
-    orderBy: { createdAt: 'desc' },
-  });
+  const requests = await client.scheduleConflictRequest
+    .findMany({
+      where: { userId, enrollmentId: { in: enrollments.map((row) => row.id) } },
+      orderBy: { createdAt: 'desc' },
+    })
+    .catch(() => [] as ConflictRow[]);
   const schedulesById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
   return enrollments.map((enrollment) => {
     const selfPaced = enrollment.course.deliveryMode === 'SELF_PACED';
@@ -6421,6 +6494,7 @@ app.get('/api/admin/settings', authenticateToken, requireAdmin, async (req, res)
   try {
     const settings = await (prisma as any).setting.findMany();
     const settingsObj = settings.reduce((acc: any, curr: any) => {
+      if (SEPAY_SECRET_SETTING_KEYS.has(curr.key)) return acc;
       acc[curr.key] = curr.value;
       return acc;
     }, {});
@@ -6447,6 +6521,7 @@ app.put('/api/admin/settings', authenticateToken, requireAdmin, async (req, res)
     ]);
     const allowedEventIntensities = new Set(['off', 'subtle', 'festive']);
     for (const [key, rawValue] of Object.entries(settings || {})) {
+      if (SEPAY_SECRET_SETTING_KEYS.has(key)) continue;
       let value = String(rawValue ?? '');
       if (key === 'event_concept') {
         value = allowedEventConcepts.has(value) ? value : 'auto';
@@ -6512,7 +6587,7 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (_req, res) =
           where: { status: { not: 'CANCELLED' } },
           select: { id: true, courseId: true, status: true, isPublished: true, meetLink: true, endDate: true },
         }),
-        prisma.scheduleConflictRequest.count({ where: { status: 'OPEN' } }),
+        prisma.scheduleConflictRequest.count({ where: { status: 'OPEN' } }).catch(() => 0),
         prisma.courseOrder.count({ where: { status: 'NEEDS_REVIEW' } }),
         prisma.payment.aggregate({ where: { status: 'SUCCEEDED' }, _sum: { amountVnd: true } }),
       ]);
@@ -8135,6 +8210,13 @@ const checkoutOrderInclude = {
   },
 } satisfies Prisma.CourseOrderInclude;
 
+const attachOrderPaymentMeta = <
+  T extends { paymentMethod: string; orderCode: number; totalVnd: number; qrCode?: string | null; paymentLinkId?: string | null }
+>(order: T, sepayCfg: SepayConfig) => ({
+  ...order,
+  sepayPayment: order.paymentMethod === 'SEPAY' ? getPublicSepayPaymentInfo(order, sepayCfg) : null,
+});
+
 app.get('/api/cart', authenticateToken, requireStudentEnrollment, async (_req, res) => {
   try {
     const userId = res.locals.userId as string;
@@ -8169,7 +8251,16 @@ app.get('/api/cart', authenticateToken, requireStudentEnrollment, async (_req, r
     const subtotalVnd = items
       .filter((item) => !item.alreadyEnrolled)
       .reduce((sum, item) => sum + item.effectivePriceVnd, 0);
-    res.json({ items, subtotalVnd, payosEnabled: isPayosConfigured() });
+    const sepayCfg = await loadEffectiveSepayConfig();
+    const sepayEnabled = isSepayConfigReady(sepayCfg);
+    const payosEnabled = isPayosConfigured();
+    res.json({
+      items,
+      subtotalVnd,
+      payosEnabled,
+      sepayEnabled,
+      activePaymentProvider: sepayEnabled ? 'SEPAY' : payosEnabled ? 'PAYOS' : 'MANUAL',
+    });
   } catch (error) {
     academicError(res, error);
   }
@@ -8370,6 +8461,9 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
       return res.status(400).json({ error: 'Idempotency-Key không hợp lệ.' });
     }
 
+    const sepayCfg = await loadEffectiveSepayConfig();
+    const sepayReady = isSepayConfigReady(sepayCfg);
+
     if (idempotencyKey) {
       const replay = await prisma.courseOrder.findUnique({
         where: { idempotencyKey },
@@ -8377,7 +8471,7 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
       });
       if (replay) {
         if (replay.userId !== userId) return res.status(409).json({ error: 'Khóa chống lặp đã được sử dụng.' });
-        return res.status(200).json({ success: true, replayed: true, order: replay });
+        return res.status(200).json({ success: true, replayed: true, order: attachOrderPaymentMeta(replay, sepayCfg) });
       }
     }
 
@@ -8446,7 +8540,17 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
       }
       const totalVnd = Math.max(0, subtotalVnd - discountVnd);
       const orderCode = await nextUniqueOrderCode(tx);
-      const paymentMethod = totalVnd > 0 && isPayosConfigured() ? 'PAYOS' : 'MANUAL';
+      const requestedProvider = academicText(req.body?.paymentMethod).toUpperCase();
+      const paymentMethod =
+        totalVnd <= 0
+          ? 'MANUAL'
+          : requestedProvider === 'PAYOS' && isPayosConfigured()
+            ? 'PAYOS'
+            : sepayReady
+              ? 'SEPAY'
+              : isPayosConfigured()
+                ? 'PAYOS'
+                : 'MANUAL';
 
       const order = await tx.courseOrder.create({
         data: {
@@ -8474,7 +8578,22 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
     });
 
     let order = created.order;
-    if (order.paymentMethod === 'PAYOS' && order.totalVnd > 0) {
+    if (order.paymentMethod === 'SEPAY' && order.totalVnd > 0) {
+      const transferContent = buildSepayTransferContent(order.orderCode, sepayCfg);
+      const qrUrl = buildSepayQrUrl(
+        {
+          amountVnd: order.totalVnd,
+          orderCode: order.orderCode,
+          description: transferContent,
+        },
+        sepayCfg
+      );
+      order = await prisma.courseOrder.update({
+        where: { id: order.id },
+        data: { checkoutUrl: null, qrCode: qrUrl, paymentLinkId: transferContent },
+        include: checkoutOrderInclude,
+      });
+    } else if (order.paymentMethod === 'PAYOS' && order.totalVnd > 0) {
       const defaultReturn = new URL('/checkout/result', siteOrigin);
       defaultReturn.searchParams.set('orderId', order.id);
       const defaultCancel = new URL('/checkout/result', siteOrigin);
@@ -8507,12 +8626,12 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
         });
         return res.status(502).json({
           error: 'Không tạo được liên kết thanh toán payOS. Đơn đã được lưu để thử lại hoặc hỗ trợ duyệt.',
-          order,
+          order: attachOrderPaymentMeta(order, sepayCfg),
         });
       }
     }
 
-    res.status(201).json({ success: true, order });
+    res.status(201).json({ success: true, order: attachOrderPaymentMeta(order, sepayCfg) });
   } catch (error) {
     academicError(res, error);
   }
@@ -8520,12 +8639,15 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
 
 app.get('/api/checkout/orders/mine', authenticateToken, async (_req, res) => {
   try {
-    const orders = await prisma.courseOrder.findMany({
-      where: { userId: res.locals.userId },
-      include: checkoutOrderInclude,
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json(orders);
+    const [orders, sepayCfg] = await Promise.all([
+      prisma.courseOrder.findMany({
+        where: { userId: res.locals.userId },
+        include: checkoutOrderInclude,
+        orderBy: { createdAt: 'desc' },
+      }),
+      loadEffectiveSepayConfig(),
+    ]);
+    res.json(orders.map((order) => attachOrderPaymentMeta(order, sepayCfg)));
   } catch (error) {
     academicError(res, error);
   }
@@ -8534,13 +8656,16 @@ app.get('/api/checkout/orders/mine', authenticateToken, async (_req, res) => {
 app.get('/api/checkout/orders/:id', authenticateToken, async (req, res) => {
   try {
     const id = String(req.params.id);
-    const dbUser = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
-    const order = await prisma.courseOrder.findUnique({ where: { id }, include: checkoutOrderInclude });
+    const [dbUser, order, sepayCfg] = await Promise.all([
+      prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } }),
+      prisma.courseOrder.findUnique({ where: { id }, include: checkoutOrderInclude }),
+      loadEffectiveSepayConfig(),
+    ]);
     if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
     if (order.userId !== res.locals.userId && dbUser?.role !== 'ADMIN') {
       return res.status(403).json({ error: 'Bạn không có quyền xem đơn hàng này.' });
     }
-    res.json(order);
+    res.json(attachOrderPaymentMeta(order, sepayCfg));
   } catch (error) {
     academicError(res, error);
   }
@@ -8564,6 +8689,57 @@ app.post('/api/checkout/orders/:id/cancel', authenticateToken, async (req, res) 
       include: checkoutOrderInclude,
     });
     res.json({ success: true, order: updated });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
+// Webhook SePay: xác thực header `Authorization: Apikey <KEY>`, chống lặp theo (SEPAY, providerTxnId), cấp quyền nguyên tử.
+app.post('/api/webhooks/sepay', async (req, res) => {
+  try {
+    const sepayCfg = await loadEffectiveSepayConfig();
+    if (!isSepayConfigReady(sepayCfg)) {
+      return res.status(503).json({ success: false, error: 'Thanh toán SePay chưa được cấu hình.' });
+    }
+    if (!verifySepayWebhookAuth(req.headers.authorization, sepayCfg.webhookApiKey)) {
+      return res.status(401).json({ success: false, error: 'API Key webhook SePay không hợp lệ.', code: 'INVALID_API_KEY' });
+    }
+    const parsed = parseSepayWebhookPayload(req.body, sepayCfg);
+    if (parsed.ignored || !parsed.orderCode) {
+      return res.json({ success: true, received: true, ignored: true, reason: parsed.reason || 'IGNORED' });
+    }
+
+    const existingOrder = await prisma.courseOrder.findUnique({
+      where: { orderCode: parsed.orderCode },
+      select: { id: true },
+    });
+    if (!existingOrder) {
+      return res.json({ success: true, received: true, ignored: true, reason: 'ORDER_NOT_FOUND' });
+    }
+
+    const result = await scheduleTransaction((tx) =>
+      fulfillCourseOrderInTx(tx, {
+        orderId: existingOrder.id,
+        provider: 'SEPAY',
+        providerTxnId: parsed.providerTxnId,
+        amountVnd: parsed.amountVnd,
+        rawPayload: JSON.stringify(req.body ?? {}),
+        actorNote: 'Thanh toán tự động qua SePay',
+      }), true).catch(async (error) => {
+        await flagCourseOrderForReview(existingOrder.id);
+        throw error;
+      });
+
+    invalidateAdminStatsCache();
+    academicStudentsCache.clear();
+    notificationsCache.clear();
+    res.json({
+      success: true,
+      received: true,
+      duplicate: result.duplicate,
+      status: result.order.status,
+      orderId: result.order.id,
+    });
   } catch (error) {
     academicError(res, error);
   }
@@ -8626,6 +8802,89 @@ app.post('/api/webhooks/payos', async (req, res) => {
   }
 });
 
+app.get('/api/admin/payments/sepay-status', authenticateToken, requireAdmin, async (_req, res) => {
+  const sepayCfg = await loadEffectiveSepayConfig();
+  res.json(getAdminSepayStatus(sepayCfg));
+});
+
+app.put('/api/admin/payments/sepay-config', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const bankCode = academicText(req.body?.bankCode).slice(0, 40);
+    const accountNumber = academicText(req.body?.accountNumber).replace(/\s+/g, '').slice(0, 32);
+    const accountName = academicText(req.body?.accountName).slice(0, 100);
+    const orderPrefix = normalizeSepayPrefix(req.body?.orderPrefix || 'TQ');
+    const rawTemplate = academicText(req.body?.qrTemplate).toLowerCase();
+    const allowedTemplates = new Set(['', 'compact', 'qronly', 'standee']);
+    const qrTemplate = allowedTemplates.has(rawTemplate) ? rawTemplate : 'compact';
+
+    if (bankCode && !/^[A-Za-z0-9._\-\s]{2,40}$/.test(bankCode)) {
+      return res.status(400).json({ error: 'Mã / tên ngân hàng không hợp lệ.' });
+    }
+    if (accountNumber && !/^[A-Za-z0-9]{4,32}$/.test(accountNumber)) {
+      return res.status(400).json({ error: 'Số tài khoản ngân hàng chỉ gồm chữ hoặc số (4–32 ký tự).' });
+    }
+
+    const updates: Array<[string, string]> = [
+      [SEPAY_SETTING_KEYS.bankCode, bankCode],
+      [SEPAY_SETTING_KEYS.accountNumber, accountNumber],
+      [SEPAY_SETTING_KEYS.accountName, accountName],
+      [SEPAY_SETTING_KEYS.orderPrefix, orderPrefix],
+      [SEPAY_SETTING_KEYS.qrTemplate, qrTemplate],
+    ];
+
+    const newWebhookKey = typeof req.body?.webhookApiKey === 'string' ? req.body.webhookApiKey.trim() : '';
+    if (req.body?.clearWebhookApiKey === true) {
+      updates.push([SEPAY_SETTING_KEYS.webhookApiKey, '']);
+    } else if (newWebhookKey) {
+      if (newWebhookKey.length < 8 || newWebhookKey.length > 256) {
+        return res.status(400).json({ error: 'Webhook API Key SePay cần từ 8 đến 256 ký tự.' });
+      }
+      updates.push([SEPAY_SETTING_KEYS.webhookApiKey, newWebhookKey]);
+    }
+
+    const newApiToken = typeof req.body?.apiToken === 'string' ? req.body.apiToken.trim() : '';
+    if (req.body?.clearApiToken === true) {
+      updates.push([SEPAY_SETTING_KEYS.apiToken, '']);
+    } else if (newApiToken) {
+      if (newApiToken.length < 8 || newApiToken.length > 512) {
+        return res.status(400).json({ error: 'SePay API Token cần từ 8 đến 512 ký tự.' });
+      }
+      updates.push([SEPAY_SETTING_KEYS.apiToken, newApiToken]);
+    }
+
+    await scheduleTransaction(async (tx) => {
+      for (const [key, value] of updates) {
+        await tx.setting.upsert({
+          where: { key },
+          update: { value },
+          create: { key, value },
+        });
+      }
+    });
+
+    invalidateSepayConfigCache();
+    const resolved = await loadEffectiveSepayConfig();
+    const status = getAdminSepayStatus(resolved);
+    await recordActivityLog({
+      actorId: res.locals.userId,
+      action: 'SEPAY_CONFIG_UPDATED',
+      entityType: 'PaymentConfig',
+      entityId: 'sepay',
+      metadata: {
+        bankCode: status.bankCode,
+        accountNumberTail: status.accountNumber ? status.accountNumber.slice(-4) : '',
+        orderPrefix: status.orderPrefix,
+        enabled: status.enabled,
+        apiEnabled: status.apiEnabled,
+      },
+      ipAddress: req.ip,
+    });
+    res.json({ success: true, status });
+  } catch (error) {
+    academicError(res, error);
+  }
+});
+
 app.get('/api/admin/checkout/orders', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const status = getQueryString(req.query.status);
@@ -8674,7 +8933,29 @@ app.post('/api/admin/checkout/orders/:id/reconcile', authenticateToken, requireA
     let amountVnd = order.totalVnd;
     let rawPayload = JSON.stringify({ reconciledBy: res.locals.userId, manualConfirm: true });
 
-    if (!manualConfirm && order.paymentMethod === 'PAYOS' && isPayosConfigured()) {
+    if (!manualConfirm && order.paymentMethod === 'SEPAY') {
+      const sepayCfg = await loadEffectiveSepayConfig();
+      if (!isSepayApiConfigReady(sepayCfg)) {
+        return res.status(400).json({
+          error: 'Chưa cấu hình SePay API Token để đối soát tự động. Hãy nhập API Token trong Cấu hình SePay hoặc chọn đối soát thủ công.',
+        });
+      }
+      const match = await findSepayTransactionForOrder(order.orderCode, sepayCfg);
+      if (!match.found) {
+        return res.status(409).json({
+          error: `Chưa tìm thấy giao dịch khớp mã ${buildSepayTransferContent(order.orderCode, sepayCfg)} trên SePay.`,
+        });
+      }
+      if (match.amountVnd < order.totalVnd) {
+        return res.status(409).json({
+          error: `Giao dịch trên SePay mới ghi nhận ${match.amountVnd.toLocaleString('vi-VN')}đ, chưa đủ ${order.totalVnd.toLocaleString('vi-VN')}đ.`,
+        });
+      }
+      provider = 'SEPAY';
+      providerTxnId = match.providerTxnId;
+      amountVnd = match.amountVnd;
+      rawPayload = JSON.stringify(match.raw);
+    } else if (!manualConfirm && order.paymentMethod === 'PAYOS' && isPayosConfigured()) {
       const statusRes = await getPayosPaymentStatus(order.orderCode);
       if (statusRes.status !== 'PAID') {
         return res.status(409).json({
@@ -8687,7 +8968,7 @@ app.post('/api/admin/checkout/orders/:id/reconcile', authenticateToken, requireA
       amountVnd = Math.round(statusRes.amountPaid);
       rawPayload = JSON.stringify(statusRes.raw);
     } else if (!manualConfirm) {
-      return res.status(400).json({ error: 'Chưa bật payOS. Truyền manualConfirm=true để xác nhận đối soát thủ công.' });
+      return res.status(400).json({ error: 'Chưa bật cổng đối soát tự động. Truyền manualConfirm=true để xác nhận đối soát thủ công.' });
     }
 
     const result = await scheduleTransaction((tx) =>
@@ -8697,7 +8978,12 @@ app.post('/api/admin/checkout/orders/:id/reconcile', authenticateToken, requireA
         providerTxnId,
         amountVnd,
         rawPayload,
-        actorNote: provider === 'PAYOS' ? 'Đối soát thanh toán payOS' : 'Admin xác nhận đối soát đơn hàng',
+        actorNote:
+          provider === 'SEPAY'
+            ? 'Đối soát thanh toán SePay'
+            : provider === 'PAYOS'
+              ? 'Đối soát thanh toán payOS'
+              : 'Admin xác nhận đối soát đơn hàng',
         retryGrant: true,
       }), true).catch(async (error) => {
         await flagCourseOrderForReview(order.id);
