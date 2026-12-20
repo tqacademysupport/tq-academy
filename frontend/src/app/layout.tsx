@@ -74,6 +74,7 @@ export const viewport = {
 
 import { RoleProvider } from '@/context/RoleContext'
 import { ThemeProvider } from '@/context/ThemeContext'
+import EventConceptLayer from '@/components/layout/EventConceptLayer'
 import Chatbot from '@/components/Chatbot'
 
 export default function RootLayout({
@@ -110,6 +111,7 @@ export default function RootLayout({
       <body className="bg-background text-on-background font-body-md min-h-screen antialiased flex flex-col">
         <ThemeProvider>
           <RoleProvider>
+            <EventConceptLayer />
             {children}
             <Chatbot />
           </RoleProvider>

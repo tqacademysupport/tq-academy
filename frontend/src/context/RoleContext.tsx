@@ -29,6 +29,7 @@ interface RoleContextType {
   refreshUser: () => Promise<void>
   logout: () => void
   settings: any
+  settingsLoaded: boolean
 }
 
 const RoleContext = createContext<RoleContextType | undefined>(undefined)
@@ -38,6 +39,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<UserData | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [settings, setSettings] = useState<any>({})
+  const [settingsLoaded, setSettingsLoaded] = useState<boolean>(false)
 
   const logout = () => {
     invalidateClientCache()
@@ -85,6 +87,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
         currentSettings.contact_telegram = formatUrl(currentSettings.contact_telegram);
         setSettings(currentSettings);
       }
+      setSettingsLoaded(true);
 
       let currentRole = 'GUEST';
 
@@ -152,7 +155,8 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
       isLoading,
       refreshUser: fetchUser, 
       logout,
-      settings
+      settings,
+      settingsLoaded
     }}>
       {children}
     </RoleContext.Provider>

@@ -1,0 +1,227 @@
+/* =====================================================================
+   TQ Academy — Site-Wide Event Concepts & Subtle Compositor Motion
+   Only GPU-composited properties (transform, opacity) are animated.
+   Strictly gated by prefers-reduced-motion & fine pointer media queries.
+   ===================================================================== */
+
+:root {
+  --tq-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --event-accent: #0872b6;
+  --event-accent-strong: #065e98;
+  --event-accent-soft: #eaf3fb;
+  --event-border: #dbe6eb;
+  --event-hero-tint: transparent;
+}
+
+/* Top subtle seasonal hairline across Storefront & LMS */
+.tq-event-hairline {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 60;
+  pointer-events: none;
+  background: var(--event-banner-bg, var(--event-accent));
+  opacity: 0.92;
+  transition: opacity 220ms var(--tq-ease-out);
+}
+
+/* Slim seasonal announcement ribbon (document flow on Storefront) */
+.tq-event-ribbon {
+  position: relative;
+  z-index: 30;
+  background: var(--event-banner-bg, #0b213f);
+  color: var(--event-banner-text, #ffffff);
+  animation: tq-ribbon-enter 220ms var(--tq-ease-out) both;
+}
+
+@keyframes tq-ribbon-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.tq-event-ribbon-cta {
+  background: var(--event-cta-bg, #ffffff);
+  color: var(--event-cta-text, #0b213f) !important;
+  transition: transform 160ms var(--tq-ease-out), opacity 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tq-event-ribbon-cta:hover {
+    opacity: 0.94;
+    transform: translate3d(0, -1px, 0);
+  }
+}
+
+.tq-event-ribbon-cta:active {
+  transform: scale(0.98);
+}
+
+/* GPU-composited ambient particle overlay */
+.tq-event-particles {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+.tq-event-particle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+  opacity: 0;
+  animation-name: tq-particle-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.tq-event-particle.is-rising {
+  animation-name: tq-particle-rise;
+}
+
+@keyframes tq-particle-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--p-x), -8vh, 0) rotate(0deg) scale(0.88);
+  }
+  12% {
+    opacity: var(--p-opacity, 0.55);
+  }
+  50% {
+    transform: translate3d(calc(var(--p-x) + var(--p-drift, 24px)), 48vh, 0)
+      rotate(var(--p-rot-mid, 140deg)) scale(1);
+  }
+  86% {
+    opacity: var(--p-opacity, 0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--p-x) - var(--p-drift, 16px)), 106vh, 0)
+      rotate(var(--p-rot-end, 290deg)) scale(0.92);
+  }
+}
+
+@keyframes tq-particle-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--p-x), 104vh, 0) rotate(0deg) scale(0.85);
+  }
+  15% {
+    opacity: var(--p-opacity, 0.55);
+  }
+  52% {
+    transform: translate3d(calc(var(--p-x) + var(--p-drift, 18px)), 50vh, 0)
+      rotate(var(--p-rot-mid, 90deg)) scale(1.04);
+  }
+  88% {
+    opacity: var(--p-opacity, 0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--p-x) - var(--p-drift, 14px)), -8vh, 0)
+      rotate(var(--p-rot-end, 180deg)) scale(0.9);
+  }
+}
+
+/* Seasonal accents on Storefront hero (preserve deep high-contrast gradient + crisp white text) */
+html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .hero.reference-hero,
+html[data-event-custom-color='1'] .ref.provided-fe .hero.reference-hero {
+  background: var(--event-hero-bg);
+  border-color: var(--event-border);
+  color: #ffffff;
+  transition: border-color 220ms var(--tq-ease-out);
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .hero.reference-hero::before,
+html[data-event-custom-color='1'] .ref.provided-fe .hero.reference-hero::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--event-banner-bg, var(--event-accent));
+  opacity: 0.95;
+  pointer-events: none;
+  z-index: 3;
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero .eyebrow,
+html[data-event-custom-color='1'] .ref.provided-fe .reference-hero .eyebrow {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero h1,
+html[data-event-custom-color='1'] .ref.provided-fe .reference-hero h1 {
+  color: #ffffff;
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero h1 em,
+html[data-event-custom-color='1'] .ref.provided-fe .reference-hero h1 em {
+  color: var(--event-hero-em, #fde68a);
+}
+
+html[data-event-concept]:not([data-event-concept='default']) .ref.provided-fe .reference-hero p,
+html[data-event-custom-color='1'] .ref.provided-fe .reference-hero p {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+html[data-event-custom-color='1'] .ref.provided-fe .brand-mark {
+  color: var(--event-accent);
+  transition: color 200ms var(--tq-ease-out);
+}
+
+/* When Admin sets custom primary color, sync subtle Dashboard active accent too */
+html:not(.dark)[data-event-custom-color='1'] .academy-dashboard-shell {
+  --color-primary: var(--event-accent);
+  --academy-accent: var(--event-accent);
+  --color-primary-container: var(--event-accent-soft);
+  --color-on-primary-container: var(--event-accent-strong);
+}
+
+html:not(.dark)[data-event-custom-color='1'] .academy-dashboard-shell nav a[aria-current='page'] {
+  background: var(--event-accent-soft);
+  color: var(--event-accent);
+}
+
+/* Subtle interactive motion on Storefront cards & buttons (fine-pointer only) */
+@media (hover: hover) and (pointer: fine) {
+  .ref .course-card,
+  .ref .shortcut,
+  .ref .instructor-card,
+  .ref .upcoming-card {
+    transition: transform 200ms var(--tq-ease-out),
+      box-shadow 200ms var(--tq-ease-out),
+      border-color 200ms var(--tq-ease-out);
+  }
+
+  html[data-event-concept]:not([data-event-concept='default']) .ref .course-card:hover,
+  html[data-event-concept]:not([data-event-concept='default']) .ref .shortcut:hover {
+    border-color: var(--event-border);
+  }
+}
+
+/* Reduced motion: disable particle drift & positional entrances, keep static seasonal tint */
+@media (prefers-reduced-motion: reduce) {
+  .tq-event-particles {
+    display: none !important;
+  }
+
+  .tq-event-ribbon {
+    animation: none !important;
+  }
+
+  .tq-event-ribbon-cta {
+    transition: none !important;
+  }
+}

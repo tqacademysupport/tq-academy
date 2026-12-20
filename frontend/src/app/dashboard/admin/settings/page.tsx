@@ -9,6 +9,12 @@ import {
   parsePublicUiCms,
   type PublicUiCmsConfig,
 } from '@/lib/publicUiCms';
+import EventConceptSettingsPanel from '@/components/admin/EventConceptSettingsPanel';
+import {
+  EVENT_CONCEPT_UPDATED_EVENT,
+  parseEventConceptSettings,
+  type EventConceptSettings,
+} from '@/lib/eventConcepts';
 import {
   fetchNotifications as fetchCachedNotifications,
   fetchPublicPage,
@@ -101,6 +107,11 @@ export default function AdminSettingsPage() {
     logo: '',
     favicon: ''
   });
+
+  const [eventConceptSettings, setEventConceptSettings] = useState<EventConceptSettings>(() =>
+    parseEventConceptSettings(null)
+  );
+  const eventConceptDirtyRef = React.useRef(false);
 
   // Page CMS settings
   const [selectedPage, setSelectedPage] = useState('terms');
@@ -213,6 +224,9 @@ export default function AdminSettingsPage() {
           logo: data.ui_logo || '',
           favicon: data.ui_favicon || ''
         });
+        if (!eventConceptDirtyRef.current) {
+          setEventConceptSettings(parseEventConceptSettings(data));
+        }
         setDiscountSettings({
           discount_HOC_VIEN: data.discount_HOC_VIEN || '10'
         });
@@ -315,6 +329,15 @@ export default function AdminSettingsPage() {
         affiliate_enabled: homeSettings.affiliate_enabled,
         ui_logo: uiSettings.logo,
         ui_favicon: uiSettings.favicon,
+        event_concept: eventConceptSettings.concept,
+        event_effects_intensity: eventConceptSettings.intensity,
+        event_banner_enabled: eventConceptSettings.bannerEnabled ? 'true' : 'false',
+        event_banner_text: eventConceptSettings.bannerText,
+        event_banner_cta_label: eventConceptSettings.bannerCtaLabel,
+        event_banner_cta_href: eventConceptSettings.bannerCtaHref,
+        event_primary_color: eventConceptSettings.primaryColor,
+        event_secondary_color: eventConceptSettings.secondaryColor,
+        event_particle_color: eventConceptSettings.particleColor,
         telegram_bot_token: telegramSettings.telegram_bot_token,
           telegram_chat_id: telegramSettings.telegram_chat_id,
           groq_api_key: telegramSettings.groq_api_key,
@@ -367,6 +390,9 @@ export default function AdminSettingsPage() {
       invalidateClientCache('/api/settings');
       invalidateClientCache('/api/pages/home-furniro');
       if (responses.some(res => !res.ok)) throw new Error('save failed');
+      window.dispatchEvent(
+        new CustomEvent(EVENT_CONCEPT_UPDATED_EVENT, { detail: eventConceptSettings })
+      );
       MySwal.fire({ icon: 'success', title: 'Thành công', text: 'Đã lưu toàn bộ cấu hình & giao diện!' })
     } catch (err) {
       MySwal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể lưu cài đặt' });
@@ -440,7 +466,7 @@ export default function AdminSettingsPage() {
       <div className="glass-panel p-4 md:p-6 space-y-6">
         {/* Tabs */}
         <div className="flex border-b border-outline-variant/30 mt-6 overflow-x-auto custom-scrollbar">
-          {['home', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram'].map(tab => (
+          {['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram'].map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -454,6 +480,12 @@ export default function AdminSettingsPage() {
                 <>
                   <span className="material-symbols-outlined text-sm">home</span>
                   Cấu hình chung
+                </>
+              )}
+              {tab === 'event_concept' && (
+                <>
+                  <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                  Concept sự kiện
                 </>
               )}
               {tab === 'landing' && (
@@ -506,6 +538,16 @@ export default function AdminSettingsPage() {
 
         {/* Tab Content */}
         <div className="min-h-[300px]">
+          {activeTab === 'event_concept' && (
+            <EventConceptSettingsPanel
+              value={eventConceptSettings}
+              onChange={(next) => {
+                eventConceptDirtyRef.current = true;
+                setEventConceptSettings(next);
+              }}
+            />
+          )}
+
           {activeTab === 'home' && (
             <div className="space-y-4 max-w-2xl">
               <div className="space-y-2 p-4 rounded-xl bg-orange-500/10 border border-orange-500/30 mb-6">
