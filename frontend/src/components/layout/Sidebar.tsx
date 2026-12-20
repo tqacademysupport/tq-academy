@@ -414,17 +414,15 @@ export default function Sidebar({
               </button>
             </div>
           ) : (
-            <div
-              className={`flex items-center gap-2 rounded-xl border p-1.5 transition-colors ${
-                profileActive
-                  ? 'border-[#B8D7F4] bg-[#EAF3FD]/60 dark:border-[#244975] dark:bg-[#132A47]/60'
-                  : 'border-[#E6EEF2] dark:border-white/10 bg-[#FAFBFD] dark:bg-white/[0.03]'
-              }`}
-            >
+            <div className="space-y-2">
               <Link
                 href={ROUTES.profile}
                 onClick={closeMobile}
-                className="flex flex-1 items-center gap-2.5 min-w-0 rounded-lg p-1 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
+                className={`flex items-center gap-2.5 min-w-0 rounded-xl border p-2 transition-colors ${
+                  profileActive
+                    ? 'border-[#B8D7F4] bg-[#EAF3FD]/60 dark:border-[#244975] dark:bg-[#132A47]/60'
+                    : 'border-[#E6EEF2] dark:border-white/10 bg-[#FAFBFD] dark:bg-white/[0.03] hover:bg-[#F2F6F9] dark:hover:bg-white/[0.06]'
+                }`}
                 title="Mở hồ sơ cá nhân"
               >
                 <div
@@ -443,12 +441,14 @@ export default function Sidebar({
               </Link>
               <button
                 type="button"
-                onClick={logout}
-                title="Đăng xuất"
-                aria-label="Đăng xuất"
-                className="size-8 shrink-0 rounded-lg flex items-center justify-center text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95 transition-colors duration-150"
+                onClick={() => {
+                  closeMobile()
+                  logout()
+                }}
+                className="w-full h-9 rounded-lg border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-white/[0.03] hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[#425260] dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 text-[12.5px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.985] transition-colors duration-150"
               >
-                <span className="material-symbols-outlined text-[18px]">logout</span>
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">logout</span>
+                <span>Đăng xuất</span>
               </button>
             </div>
           )}

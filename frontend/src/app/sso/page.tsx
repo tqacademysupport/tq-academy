@@ -6,6 +6,8 @@ import { invalidateClientCache } from '@/lib/clientCache'
 import { useRole } from '@/context/RoleContext'
 import {
   getClientSiteSurface,
+  getLmsOrigin,
+  getStorefrontOrigin,
   isLmsPath,
   sanitizeRelativePath,
   startSurfaceHandoff,
@@ -22,6 +24,22 @@ function SsoBridgeContent() {
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
+
+    // Đồng bộ đăng xuất xuyên 2 tên miền (www.tqacademy.click <-> lms.tqacademy.click)
+    if (searchParams.get('logout') === '1') {
+      setStatusText('Đang đăng xuất khỏi TQ Academy...')
+      localStorage.removeItem('tq_token')
+      localStorage.removeItem('tq_user')
+      invalidateClientCache()
+      const from = searchParams.get('from')?.trim().toLowerCase()
+      const currentSurface = getClientSiteSurface()
+      if (from === 'lms') {
+        window.location.replace(currentSurface === 'all' ? '/login' : `${getLmsOrigin()}/login`)
+      } else {
+        window.location.replace(currentSurface === 'all' ? '/' : `${getStorefrontOrigin()}/`)
+      }
+      return
+    }
 
     const code = searchParams.get('code')?.trim() || ''
     const toParam = searchParams.get('to')?.trim().toLowerCase()

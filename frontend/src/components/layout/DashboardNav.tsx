@@ -347,6 +347,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               </div>
               <div className="py-1.5 border-t border-[#EBF0F4] dark:border-white/10">
                 <button
+                  type="button"
                   onClick={() => {
                     invalidateClientCache();
                     localStorage.removeItem('tq_user');
@@ -361,6 +362,21 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            invalidateClientCache();
+            localStorage.removeItem('tq_user');
+            logout();
+          }}
+          title="Đăng xuất tài khoản"
+          aria-label="Đăng xuất"
+          className="inline-flex items-center gap-1.5 h-10 px-3 rounded-full border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#172130] text-[#425260] dark:text-slate-200 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 text-[13px] font-semibold transition-colors active:scale-[0.98]"
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+          <span className="hidden sm:inline">Đăng xuất</span>
+        </button>
       </div>
     </header>
   )

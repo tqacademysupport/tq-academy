@@ -722,6 +722,20 @@ export default function StoreHome() {
                   const isEvening = /tối|18:|19:|20:|21:/i.test(
                     `${schedule.name || ''} ${schedule.time || ''}`
                   )
+                  const rawDays = (schedule.days || '').trim()
+                  const isoMatch = rawDays.match(/^(\d{4})-(\d{2})-(\d{2})\s*[,·\-|]?\s*(.*)$/)
+                  const startDateLabel = isoMatch ? `Khai giảng ${isoMatch[3]}/${isoMatch[2]}` : null
+                  const cleanDays = isoMatch
+                    ? isoMatch[4].trim() || `Ngày ${isoMatch[3]}/${isoMatch[2]}`
+                    : rawDays
+                  const cleanCode = (schedule.name || '')
+                    .replace(/\(\s+/g, '(')
+                    .replace(/\s+\)/g, ')')
+                    .replace(/\s{2,}/g, ' ')
+                    .trim()
+                    .replace(/CA TỐI/g, 'Ca Tối')
+                    .replace(/CA CHIỀU/g, 'Ca Chiều')
+                    .replace(/CA SÁNG/g, 'Ca Sáng')
 
                   return (
                     <Link
@@ -737,16 +751,19 @@ export default function StoreHome() {
                         />
                         <div className="tq-sf-tt-time-body">
                           <strong>{schedule.time || 'Linh hoạt'}</strong>
-                          {schedule.days && <span>{schedule.days}</span>}
+                          {cleanDays && <span>{cleanDays}</span>}
+                          {startDateLabel && <span className="tq-sf-tt-start">{startDateLabel}</span>}
                         </div>
                       </div>
 
                       <div className="tq-sf-tt-main">
                         <div className="tq-sf-tt-kicker">
-                          <span className="tq-sf-tt-code">{schedule.name}</span>
-                          {schedule.room && (
-                            <span className="tq-sf-tt-meta-text">{schedule.room}</span>
-                          )}
+                          <span className={`tq-sf-tt-code ${isEvening ? '' : 'is-day'}`}>
+                            {cleanCode || 'Ca học dự kiến'}
+                          </span>
+                          <span className="tq-sf-tt-meta-text">
+                            {schedule.room || 'Online · Google Meet'}
+                          </span>
                           <span className="tq-sf-tt-meta-sep" aria-hidden="true">·</span>
                           <span className="tq-sf-tt-meta-text">GV: {instructorLabel}</span>
                         </div>

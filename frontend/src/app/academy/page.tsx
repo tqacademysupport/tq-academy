@@ -23,6 +23,37 @@ import { isLmsPath } from '@/lib/siteSurface';
 
 type SchoolTab = 'classes' | 'schedule' | 'instructors';
 
+function parseScheduleDays(rawDays?: string | null): { startDateLabel: string | null; cleanDays: string } {
+  const text = (rawDays || '').trim();
+  if (!text) return { startDateLabel: null, cleanDays: 'Theo lịch trung tâm' };
+  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})\s*[,·\-|]?\s*(.*)$/);
+  if (isoMatch) {
+    const [, , month, day, rest] = isoMatch;
+    return {
+      startDateLabel: `Khai giảng ${day}/${month}`,
+      cleanDays: rest.trim() || `Ngày ${day}/${month}`,
+    };
+  }
+  return { startDateLabel: null, cleanDays: text };
+}
+
+function formatScheduleCode(rawName?: string | null): string {
+  const cleaned = (rawName || '')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!cleaned) return 'Ca học dự kiến';
+  return cleaned
+    .replace(/CA TỐI/g, 'Ca Tối')
+    .replace(/CA CHIỀU/g, 'Ca Chiều')
+    .replace(/CA SÁNG/g, 'Ca Sáng');
+}
+
+function isEveningSchedule(name?: string | null, time?: string | null): boolean {
+  return /tối|18:|19:|20:|21:/i.test(`${name || ''} ${time || ''}`);
+}
+
 // Liên kết cũ /academy?course=ID chuyển sang trang chi tiết; ?q= đến từ ô tìm ở header, ?tab= mở đúng tab.
 function AcademyQuerySync({
   onSearch,
@@ -69,6 +100,7 @@ export default function AcademyPage() {
   const { pendingCourseIds } = useMyCourseOrders(user);
 
   const [activeTab, setActiveTab] = useState<SchoolTab>('classes');
+  const [scheduleShift, setScheduleShift] = useState<'all' | 'evening' | 'day'>('all');
   const [courseFilter, setCourseFilter] = useState<'all' | 'combo' | 'single'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
@@ -142,11 +174,24 @@ export default function AcademyPage() {
         ...sched,
         courseId: course.id,
         courseTitle: publicCourseTitle(course.title),
-        instructor: course.instructor,
+        instructor: sched.effectiveInstructor || sched.instructorName || course.instructor || 'Giảng viên TQ Academy',
         isEnrolled: purchasedCourseIds.has(course.id),
+        isEvening: isEveningSchedule(sched.name, sched.time),
       }))
     );
   }, [activeCourses, purchasedCourseIds]);
+
+  const scheduleShiftCounts = useMemo(() => {
+    const evening = allSchedules.filter((s) => s.isEvening).length;
+    const day = allSchedules.length - evening;
+    return { all: allSchedules.length, evening, day };
+  }, [allSchedules]);
+
+  const visibleSchedules = useMemo(() => {
+    if (scheduleShift === 'evening') return allSchedules.filter((s) => s.isEvening);
+    if (scheduleShift === 'day') return allSchedules.filter((s) => !s.isEvening);
+    return allSchedules;
+  }, [allSchedules, scheduleShift]);
 
   const instructors = useMemo(() => groupByInstructor(activeCourses), [activeCourses]);
   const enrolledCount = activeCourses.filter((c) => purchasedCourseIds.has(c.id)).length;
@@ -294,32 +339,121 @@ export default function AcademyPage() {
             : loadFailed ? failure('Không tải được lịch học trực tuyến.')
             : allSchedules.length === 0 ? status('Chưa có lịch học trực tuyến.')
             : (
-              <>
-              <p className="tqs-muted">Lịch tham khảo. Trung tâm sẽ xếp lớp và gửi lịch chính thức sau khi bạn đặt mua khóa học.</p>
-              <ul className="tqs-rows">
-                {allSchedules.map((item) => (
-                  <li key={item.id} className="tqs-row">
-                    <div>
-                      <h3><Link href={`/academy/${encodeURIComponent(item.courseId)}`}>{item.courseTitle}</Link></h3>
-                      <p>{[item.name, item.days, item.time, item.instructor].filter(Boolean).join(' · ')}</p>
-                      {item.availableSlots !== undefined && (
-                        <p>{item.status === 'FULL' || item.availableSlots <= 0 ? 'Lớp đã đủ sĩ số' : `Còn ${item.availableSlots} chỗ`}</p>
-                      )}
+              <div className="tq-sf-sched-wrap">
+                <div className="tq-sf-sched-bar">
+                  <div className="tq-sf-sched-note">
+                    <span className="tq-sf-sched-note-ic" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="3" />
+                        <path d="M16 2v4M8 2v4M3 10h18" />
+                      </svg>
+                    </span>
+                    <p>
+                      <strong>Lịch khai giảng dự kiến</strong> — Trung tâm xếp lớp và gửi lịch chính thức ngay sau khi bạn hoàn tất đặt mua.
+                    </p>
+                  </div>
+
+                  {scheduleShiftCounts.evening > 0 && scheduleShiftCounts.day > 0 && (
+                    <div className="tq-sf-sched-pills" role="group" aria-label="Lọc theo khung ca học">
+                      {([
+                        ['all', `Tất cả (${scheduleShiftCounts.all})`],
+                        ['evening', `Ca Tối (${scheduleShiftCounts.evening})`],
+                        ['day', `Ca Sáng / Chiều (${scheduleShiftCounts.day})`],
+                      ] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={scheduleShift === key}
+                          onClick={() => setScheduleShift(key)}
+                          className={`tq-sf-sched-pill ${scheduleShift === key ? 'is-active' : ''}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                    {(item.isEnrolled || showEnrollmentLink) && (() => {
-                      const href = getEnrollHref(item.courseId, item.isEnrolled);
-                      const label = item.isEnrolled ? 'Vào lớp' : pendingCourseIds.has(item.courseId) ? 'Đang chờ duyệt' : 'Đặt mua';
-                      const cls = `tqs-btn small ${item.isEnrolled ? 'green' : ''}`;
-                      return isLmsPath(href) ? (
-                        <SurfaceLink surface="lms" href={href} className={cls}>{label}</SurfaceLink>
-                      ) : (
-                        <Link href={href} className={cls}>{label}</Link>
-                      );
-                    })()}
-                  </li>
-                ))}
-              </ul>
-              </>
+                  )}
+                </div>
+
+                <div className="tq-sf-timetable" role="list" aria-label="Danh sách lịch khai giảng dự kiến">
+                  {visibleSchedules.map((item) => {
+                    const { startDateLabel, cleanDays } = parseScheduleDays(item.days);
+                    const codeLabel = formatScheduleCode(item.name);
+                    const isFull =
+                      item.status === 'FULL' ||
+                      (item.availableSlots !== undefined && item.availableSlots <= 0);
+                    const slotsLabel =
+                      item.availableSlots !== undefined
+                        ? isFull
+                          ? 'Đã đủ chỗ'
+                          : `Còn ${item.availableSlots} chỗ`
+                        : 'Đang mở lớp';
+                    const isPending = pendingCourseIds.has(item.courseId);
+                    const href = item.isEnrolled || showEnrollmentLink
+                      ? getEnrollHref(item.courseId, item.isEnrolled)
+                      : `/academy/${encodeURIComponent(item.courseId)}`;
+                    const ctaLabel = item.isEnrolled
+                      ? 'Vào lớp'
+                      : isPending
+                        ? 'Đang chờ duyệt'
+                        : showEnrollmentLink
+                          ? 'Xem & đặt mua'
+                          : 'Xem khóa học';
+                    const ctaTone = item.isEnrolled ? 'is-green' : isPending ? 'is-muted' : '';
+
+                    return (
+                      <article key={item.id} role="listitem" className="tq-sf-tt-row is-catalog">
+                        <div className="tq-sf-tt-time">
+                          <span
+                            className={`tq-sf-tt-shift-bar ${item.isEvening ? 'is-evening' : 'is-day'}`}
+                            aria-hidden="true"
+                          />
+                          <div className="tq-sf-tt-time-body">
+                            <strong>{item.time || 'Linh hoạt'}</strong>
+                            <span>{cleanDays}</span>
+                            {startDateLabel && (
+                              <span className="tq-sf-tt-start">{startDateLabel}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="tq-sf-tt-main">
+                          <div className="tq-sf-tt-kicker">
+                            <span className={`tq-sf-tt-code ${item.isEvening ? '' : 'is-day'}`}>
+                              {codeLabel}
+                            </span>
+                            <span className="tq-sf-tt-meta-text">
+                              {item.room || 'Online · Google Meet'}
+                            </span>
+                            <span className="tq-sf-tt-meta-sep" aria-hidden="true">·</span>
+                            <span className="tq-sf-tt-meta-text">GV: {item.instructor}</span>
+                          </div>
+                          <h3 className="tq-sf-tt-title">
+                            <Link href={`/academy/${encodeURIComponent(item.courseId)}`}>
+                              {item.courseTitle}
+                            </Link>
+                          </h3>
+                        </div>
+
+                        <div className="tq-sf-tt-right">
+                          <span className={`tq-sf-tt-slots ${isFull ? 'is-full' : ''}`}>
+                            <span className="tq-sf-slot-dot" aria-hidden="true" />
+                            {slotsLabel}
+                          </span>
+                          {isLmsPath(href) ? (
+                            <SurfaceLink surface="lms" href={href} className={`tq-sf-tt-cta ${ctaTone}`}>
+                              {ctaLabel} <span aria-hidden="true">→</span>
+                            </SurfaceLink>
+                          ) : (
+                            <Link href={href} className={`tq-sf-tt-cta ${ctaTone}`}>
+                              {ctaLabel} <span aria-hidden="true">→</span>
+                            </Link>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
             )
         )}
 

@@ -25,7 +25,7 @@ export default function TopNavbar() {
   const pathname = usePathname() || '/'
   const router = useRouter()
   const cart = useCart()
-  const { user, hasLmsAccess, settings } = useRole()
+  const { user, hasLmsAccess, settings, logout } = useRole()
   const [mobileOpen, setMobileOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -109,15 +109,31 @@ export default function TopNavbar() {
             </SurfaceLink>
 
             {user ? (
-              hasLmsAccess ? (
-                <SurfaceLink surface="lms" href="/dashboard" className="tq-sf-btn-primary">
-                  Vào học
-                </SurfaceLink>
-              ) : (
-                <SurfaceLink surface="lms" href="/dashboard/orders" className="tq-sf-btn-primary">
-                  Đơn hàng
-                </SurfaceLink>
-              )
+              <>
+                {hasLmsAccess ? (
+                  <SurfaceLink surface="lms" href="/dashboard" className="tq-sf-btn-primary">
+                    Vào học
+                  </SurfaceLink>
+                ) : (
+                  <SurfaceLink surface="lms" href="/dashboard/orders" className="tq-sf-btn-primary">
+                    Đơn hàng
+                  </SurfaceLink>
+                )}
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="tq-sf-btn-logout"
+                  title={`Đăng xuất (${user.name || user.email})`}
+                  aria-label="Đăng xuất"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <path d="m16 17 5-5-5-5" />
+                    <path d="M21 12H9" />
+                  </svg>
+                  <span className="tq-sf-btn-logout-label">Đăng xuất</span>
+                </button>
+              </>
             ) : (
               <Link href="/login" className="tq-sf-btn-primary">
                 Đăng nhập
@@ -175,6 +191,18 @@ export default function TopNavbar() {
               <SurfaceLink surface="storefront" href="/contact" onClick={() => setMobileOpen(false)}>
                 Liên hệ học vụ
               </SurfaceLink>
+              {user && (
+                <button
+                  type="button"
+                  className="tq-sf-mobile-logout"
+                  onClick={() => {
+                    setMobileOpen(false)
+                    logout()
+                  }}
+                >
+                  Đăng xuất ({user.name || user.email})
+                </button>
+              )}
             </nav>
           </div>
         )}

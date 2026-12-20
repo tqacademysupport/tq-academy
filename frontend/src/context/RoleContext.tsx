@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { fetchPublicSettings, invalidateClientCache } from '@/lib/clientCache'
-import { getClientSiteSurface } from '@/lib/siteSurface'
+import { getClientSiteSurface, getLmsOrigin, getStorefrontOrigin } from '@/lib/siteSurface'
 
 export type UserRole = 'GUEST' | 'HOC_VIEN' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
 
@@ -44,9 +44,27 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = () => {
     invalidateClientCache()
     localStorage.removeItem('tq_token')
+    localStorage.removeItem('tq_user')
     setUser(null)
     setRole('GUEST')
-    window.location.href = getClientSiteSurface() === 'storefront' ? '/' : '/login'
+    const currentSurface = getClientSiteSurface()
+    const dualSurface = process.env.NEXT_PUBLIC_DUAL_SURFACE === 'true'
+    if (currentSurface === 'lms') {
+      if (dualSurface) {
+        window.location.href = `${getStorefrontOrigin()}/sso?logout=1&from=lms`
+        return
+      }
+      window.location.href = '/login'
+      return
+    }
+    if (currentSurface === 'storefront') {
+      window.location.href = `${getLmsOrigin()}/sso?logout=1&from=storefront`
+      return
+    }
+    window.location.href =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard')
+        ? '/login'
+        : '/'
   }
 
   const fetchUser = async (silent = false) => {
