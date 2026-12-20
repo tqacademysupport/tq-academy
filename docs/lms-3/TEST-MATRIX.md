@@ -33,24 +33,24 @@
 | G4-05 | G4 | Điểm danh/xin vắng/học bù không đổi lớp trái quy tắc | PASS | `test:p02` + `test:v2-wave1` |
 | G4-06 | G4 | Nhắc 30 phút UTC+7, retry outbox chống trùng | PASS | `test:v2-wave23` + `test:step4` |
 | H02 | G5 | Từ session tạo bài, nộp, chấm nháp/công bố | PASS | `test:v2-wave23` + `test:step2` |
-| G5-02 | G5 | Hạn nộp theo server, retry chống bản ghi trùng | NOT_STARTED | Triển khai & kiểm thử ở G5 |
-| G5-03 | G5 | Lịch sử phiên bản bài nộp, học viên không sửa điểm | NOT_STARTED | Triển khai & kiểm thử ở G5 |
-| G5-04 | G5 | Ẩn điểm nháp, cộng Rubric/trọng số/làm tròn, lịch sử sửa điểm | NOT_STARTED | Triển khai & kiểm thử ở G5 |
-| G5-05 | G5 | Chuyển lớp giữ nguyên bài & điểm cũ, không rò chéo lớp | NOT_STARTED | Kiểm thử ở G5 |
-| G5-06 | G5 | Xuất sổ điểm CSV đúng quyền, không rò dữ liệu khác | NOT_STARTED | Triển khai & kiểm thử ở G5 |
-| G6-01 | G6 | CRUD & validate 5 dạng câu hỏi trong ngân hàng | NOT_STARTED | Triển khai ở G6 |
-| G6-02 | G6 | Tạo đề thủ công & rút ngẫu nhiên; báo lỗi khi thiếu câu | NOT_STARTED | Triển khai ở G6 |
-| G6-03 | G6 | Xem trước học viên, publish đúng lớp/window, ẩn đề nháp | NOT_STARTED | Triển khai ở G6 |
-| G6-04 | G6 | Snapshot đóng băng phiên bản đề khi sửa ngân hàng | NOT_STARTED | Triển khai ở G6 |
-| G6-05 | G6 | API Student không lộ answerKey/lời giải sớm | NOT_STARTED | Triển khai ở G6 |
-| G6-06 | G6 | Đủ trạng thái đề + quy tắc gỡ công bố an toàn | NOT_STARTED | Triển khai ở G6 |
-| G7-01 | G7 | Start attempt đúng quyền/giờ/lượt, chống click đúp | NOT_STARTED | Triển khai ở G7 |
-| G7-02 | G7 | Reload giữ thứ tự câu/đáp án/deadline server | NOT_STARTED | Triển khai ở G7 |
-| G7-03 | G7 | Mất mạng/reconnect retry + hòa giải revision + báo chưa lưu | NOT_STARTED | Triển khai ở G7 |
-| G7-04 | G7 | Hết giờ / 2 tab nộp lặp idempotent, khóa chỉnh sau đóng | NOT_STARTED | Triển khai ở G7 |
-| G7-05 | G7 | Auto-grade 4 dạng + chấm thủ công tự luận/rubric | NOT_STARTED | Triển khai ở G7 |
-| G7-06 | G7 | Ẩn điểm nháp trước công bố, phúc khảo có audit log | NOT_STARTED | Triển khai ở G7 |
-| G7-07 | G7 | Kiểm tải 25–30 attempt đồng thời không mất bài/nhân kết quả | NOT_STARTED | Triển khai ở G7 |
+| G5-02 | G5 | Hạn nộp theo server, retry chống bản ghi trùng | PASS | `npm run test:lms3:g5` exit 0 (Rubric CRUD, `409 RUBRIC_IN_USE`, nộp lại tăng `version` & giới hạn `maxAttempts`) |
+| G5-03 | G5 | Lịch sử phiên bản bài nộp, học viên không sửa điểm | PASS | `npm run test:lms3:g5` exit 0 (`submissionHistory`, chặn nộp đè sau công bố, học viên 403 trên API chấm) |
+| G5-04 | G5 | Ẩn điểm nháp, cộng Rubric/trọng số/làm tròn, lịch sử sửa điểm | PASS | `npm run test:lms3:g5` exit 0 (tổng Rubric làm tròn 2 chữ số, ẩn nháp trên `/api/my/grades`, `GradeHistory` có lý do) |
+| G5-05 | G5 | Chuyển lớp giữ nguyên bài & điểm cũ, không rò chéo lớp | PASS | `npm run test:v2-wave1` (X04) + `npm run test:lms3:g5` (sổ điểm tách `null` khỏi `0`, cô lập lớp) |
+| G5-06 | G5 | Xuất sổ điểm CSV đúng quyền, không rò dữ liệu khác | PASS | `npm run test:lms3:g5` exit 0 (UTF-8 BOM, chống CSV formula injection, chặn người ngoài lớp) |
+| G6-01 | G6 | CRUD & validate 5 dạng câu hỏi trong ngân hàng | PASS | `npm run test:lms3:g6g7` exit 0 (6 dạng câu hỏi, validate đáp án, lưu trữ, import lỗi từng dòng) |
+| G6-02 | G6 | Tạo đề thủ công & rút ngẫu nhiên; báo lỗi khi thiếu câu | PASS | `npm run test:lms3:g6g7` exit 0 (`draw-questions` & `400 INSUFFICIENT_QUESTIONS`) |
+| G6-03 | G6 | Xem trước học viên, publish đúng lớp/window, ẩn đề nháp | PASS | `npm run test:lms3:g6g7` exit 0 (`preview` không lộ đáp án, cửa sổ `availableFrom/Until`, lọc lớp ở `/api/my/exams`) |
+| G6-04 | G6 | Snapshot đóng băng phiên bản đề khi sửa ngân hàng | PASS | `npm run test:lms3:g6g7` exit 0 (`snapshotJson` giữ nguyên khi sửa câu trong ngân hàng sau `PUBLISHED`) |
+| G6-05 | G6 | API Student không lộ answerKey/lời giải sớm | PASS | `npm run test:lms3:g6g7` exit 0 (kiểm tra payload đang thi không có `isCorrect`/`answerKey`/`correctOptionIds`) |
+| G6-06 | G6 | Đủ trạng thái đề + quy tắc gỡ công bố an toàn | PASS | `npm run test:lms3:g6g7` exit 0 (`DRAFT/PUBLISHED/CLOSED/ARCHIVED`, chặn gỡ công bố khi có lượt đang thi) |
+| G7-01 | G7 | Start attempt đúng quyền/giờ/lượt, chống click đúp | PASS | `npm run test:lms3:g6g7` exit 0 (tái sử dụng lượt `IN_PROGRESS` còn hạn, đúng lớp/cửa sổ/maxAttempts) |
+| G7-02 | G7 | Reload giữ thứ tự câu/đáp án/deadline server | PASS | `npm run test:lms3:g6g7` exit 0 (`questionOrder` & `optionOrders` cố định khi tải lại) |
+| G7-03 | G7 | Mất mạng/reconnect retry + hòa giải revision + báo chưa lưu | PASS | `npm run test:lms3:g6g7` (`409 REVISION_CONFLICT` + `currentRevision`) + UI `SyncBadge` tự đồng bộ lại khi online |
+| G7-04 | G7 | Hết giờ / 2 tab nộp lặp idempotent, khóa chỉnh sau đóng | PASS | `npm run test:lms3:g6g7` exit 0 (`409 ATTEMPT_EXPIRED` tự chốt bài, submit lặp trả đúng 1 kết quả) |
+| G7-05 | G7 | Auto-grade 4 dạng + chấm thủ công tự luận/rubric | PASS | `npm run test:lms3:g6g7` exit 0 (tự chấm 4 dạng + `PENDING_MANUAL → GRADED → RELEASED`) |
+| G7-06 | G7 | Ẩn điểm nháp trước công bố, phúc khảo có audit log | PASS | `npm run test:lms3:g6g7` exit 0 (điểm ẩn trước `RELEASED`, bắt buộc `reason` khi sửa điểm đã công bố, ghi `AssessmentAuditLog`) |
+| G7-07 | G7 | Kiểm tải 25–30 attempt đồng thời không mất bài/nhân kết quả | PASS | `npm run test:lms3:g6g7` exit 0 (25 lượt đồng thời start + save + submit: 0 lỗi 5xx, không mất đáp án) |
 | G8-01 | G8 | 4 trạng thái placement trên Student Portal | NOT_STARTED | Triển khai ở G8 |
 | G8-02 | G8 | Student Dashboard chọn đúng buổi tiếp theo & hạn gần nhất | NOT_STARTED | Triển khai ở G8 |
 | G8-03 | G8 | Mobile/Desktop học tiếp, làm bài/thi, xem Rubric, hỏi đáp | NOT_STARTED | Triển khai ở G8 |

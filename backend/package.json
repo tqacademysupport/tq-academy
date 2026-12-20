@@ -34,7 +34,9 @@
     "prisma:generate:pg": "prisma generate --schema=prisma/schema.postgresql.prisma",
     "prisma:push:pg": "prisma db push --schema=prisma/schema.postgresql.prisma",
     "seed:prod": "tsx src/seed-production.ts",
-    "vercel-build": "prisma generate --schema=prisma/schema.postgresql.prisma"
+    "vercel-build": "prisma generate --schema=prisma/schema.postgresql.prisma",
+    "test:lms3:g5": "tsx scripts/lms3-g5-rubric-gradebook.test.ts",
+    "test:lms3:g6g7": "tsx scripts/lms3-g6-g7-assessment.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",

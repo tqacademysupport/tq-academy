@@ -12,17 +12,28 @@
 | **G2** | UI System, điều hướng & 3 Portal Dashboard | G0, G1 | **IN_PROGRESS** | `7d9a2e2` | Đã có 3 Portal Sidebar, Breadcrumb, `Ctrl+K`, `/dashboard/admin/analytics`; đang chỉnh Admin Overview theo 4 KPI học vụ B4, nâng cấp Teacher/Student Dashboard & kiểm thử giao diện. |
 | **G3** | Tuyển sinh, quyền học & vận hành lớp (2.0) | G1, G2 | **IN_PROGRESS** | `bb049ef` | X01–X05, G3-06, G3-07 đã PASS (`test:v2-wave1`, `test:step3:sepay`); chờ kiểm UI B01–B02 sau G2. |
 | **G4** | Chương trình đào tạo & giảng dạy theo buổi | G3 | **IN_PROGRESS** | `bb049ef` | H01, G4-02, G4-03, G4-05, G4-06 đã PASS; cần bổ sung lưu/khôi phục `lastPositionSec` trong Phòng học (`G4-04`). |
-| **G5** | Bài tập, dự án, Rubric & sổ điểm 3.0 | G4 | **IN_PROGRESS** | — | Data đang triển khai schema cộng dồn Rubric + GradeHistory song song. |
-| **G6** | Assessment Center: Ngân hàng câu hỏi & đề thi | G4 | **IN_PROGRESS** | — | Data đang triển khai mở rộng Question/Exam/ExamAttempt song song. |
-| **G7** | Phòng thi, chấm thi & công bố kết quả | G5, G6 | **NOT_STARTED** | — | Chờ G5 + G6. |
-| **G8** | Student Portal hoàn chỉnh & chứng chỉ | G4, G5, G7 | **NOT_STARTED** | — | Chờ G4, G5, G7. |
-| **G9** | Learning Analytics & báo cáo vận hành | G3–G8 | **NOT_STARTED** | — | Chờ G3–G8. |
-| **G10** | AI & công nghệ giáo dục mở rộng | G4, G5–G7 | **NOT_STARTED** | — | Triển khai sau khi lõi đạt, mặc định có feature flag & fallback an toàn. |
+| **G5** | Bài tập, dự án, Rubric & sổ điểm 3.0 | G4 | **PASS** | *(Wave 2)* | Rubric CRUD (`409 RUBRIC_IN_USE`), chấm 2 cột + nháp/công bố, `GradeHistory`, sổ điểm trọng số tách `null` vs `0`, xuất CSV UTF-8 BOM, học viên xem Rubric (`test:lms3:g5` 6/6 PASS). |
+| **G6** | Assessment Center: Ngân hàng câu hỏi & đề thi | G4 | **PASS** | *(Wave 2)* | Ngân hàng 6 dạng câu hỏi + import từng dòng, rút câu ngẫu nhiên (`400 INSUFFICIENT_QUESTIONS`), xem trước học viên, đóng băng `snapshotJson` khi `PUBLISHED` (`test:lms3:g6g7` PASS). |
+| **G7** | Phòng thi, chấm thi & công bố kết quả | G5, G6 | **PASS** | *(Wave 2)* | Phòng thi giữ thứ tự/hạn server, chống lộ đáp án, `revision` conflict, nộp idempotent, tự chấm 4 dạng + chấm tự luận `AuditLog` + stress 25 lượt đồng thời 0 lỗi (`test:lms3:g6g7` 8/8 PASS). |
+| **G8** | Student Portal hoàn chỉnh & chứng chỉ | G4, G5, G7 | **IN_PROGRESS** | — | Đang triển khai trong Wave 3 (`completionRule` thật + checklist hoàn thành & chứng chỉ). |
+| **G9** | Learning Analytics & báo cáo vận hành | G3–G8 | **IN_PROGRESS** | — | Đang triển khai trong Wave 3 (Analytics 3 vai trò + đối chiếu seed tính tay + CSV export). |
+| **G10** | AI & công nghệ giáo dục mở rộng | G4, G5–G7 | **IN_PROGRESS** | — | Đang triển khai trong Wave 3 (AI Tutor & Teacher Assistant theo feature flag + đánh giá H5P/SCORM/PWA). |
 | **G11** | Kiểm thử toàn hệ thống, hiệu năng & bàn giao | G0–G9, G10 | **NOT_STARTED** | — | Chạy E01–E10, chụp ảnh Desktop + Mobile 3 vai trò, gửi Preview & báo cáo GO/NO-GO. |
 
 ---
 
 ## Nhật ký Checkpoint
+
+### Checkpoint Wave 2 — G5 Rubric/Gradebook & G6–G7 Assessment Center / Exam Room (2026-12-21 04:14 +07:00)
+- **Phạm vi:** Backend dựng trọn bộ `lms3RubricRoutes.ts` & `lms3AssessmentRoutes.ts` + 2 bộ test `lms3-g5-rubric-gradebook.test.ts` (6 PASS) và `lms3-g6-g7-assessment.test.ts` (8 PASS, gồm stress 25 lượt thi đồng thời). Frontend dựng Thư viện Rubric, Không gian chấm bài 2 cột, Xuất CSV sổ điểm, Bảng điểm học viên xem Rubric, Assessment Center 3 tab và Phòng thi trực tuyến 5 dạng câu hỏi.
+- **Tích hợp QA do Main trực tiếp rà & sửa trước checkpoint:**
+  - Parse `RubricCriterion.levels` từ JSON string thành mảng; thêm `GET /api/admin/submissions/:id` để `GradingWorkspace` tải đầy đủ nội dung & lịch sử phiên bản nộp lại; đồng bộ `actorName`/`weightedTotal`/`maxAttempts`.
+  - Đồng bộ `questionType` alias trong `studentSafeQuestion`, sửa `ExamGradingTab` gọi `GET /api/admin/exam-attempts/:id` và gửi đúng `grades[]` tới `PUT /api/admin/exam-attempts/:id/grade`, bổ sung trạng thái `GRADED`.
+  - Sửa `ExamFormModal` gửi đúng enum `showExplanation` và mảng `drawRule[]`; sửa `QuestionBankTab` lọc `PUBLISHED/DRAFT/ARCHIVED` và đọc `importedCount`; sửa `GET /api/my/exams` lọc theo `scheduleId` lớp và ẩn điểm/đạt của lượt chưa công bố; sửa `exams/page.tsx` đọc `currentRevision` & hiển thị `manualFeedback`/`answerKey` khi đã công bố.
+- **Lệnh xác minh thực tế (Main tự chạy lại sau khi sửa tích hợp):**
+  - `backend`: `npx tsc --noEmit` (0), `test:lms3:g5` (0, 6 PASS), `test:lms3:g6g7` (0, 8 PASS gồm 25 lượt đồng thời), `test:step2` (0), `test:step5` (0), `test:v2-wave23` (0).
+  - `frontend`: `npx tsc --noEmit` (0), `npm run build` (0, 51/51 trang).
+- **Quyết định chuyển bước:** **G5, G6, G7 PASS** về API/logic/build → chuyển sang **Wave 3 song song (Backend + Frontend)** triển khai **G8 (Completion Rules & Chứng chỉ)**, **G9 (Learning Analytics 3 vai trò)** và **G10 (AI Copilot & đánh giá EdTech)**; kiểm thử UI trình duyệt thực tế cho toàn bộ màn hình chạy ở G11.
 
 ### Checkpoint Wave 1 — Schema G5–G10, G2 Dashboards & Regression 18/18 (2026-12-21 03:53 +07:00)
 - **Phạm vi:** Data hoàn thiện migration cộng dồn `20261221040000_lms3_rubric_assessment_ai` (SQLite + PG idempotent, 5 bảng mới + cột/index mở rộng, 0 breaking change); Frontend hoàn thiện G2 (Admin Overview 4 KPI B4, Teacher Workspace, Student Dashboard, Cookie SSO `clientCache`/`useCourses`) và G4-04 (`lastPositionSec`); Main sửa 2 test baseline (`v2-wave23` scoped search ID, `p01b` SePay config).

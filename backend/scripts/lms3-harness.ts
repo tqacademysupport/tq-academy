@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PrismaClient } from '@prisma/client';
+import jwt from 'jsonwebtoken';
+
+/** Khởi động server in-process trên BẢN SAO tạm của dev.db (không bao giờ đụng DB thật). */
+export async function bootLms3(name: string) {
+  const backend = fileURLToPath(new URL('../', import.meta.url));
+  const source = process.env.TQ_SCHEDULE_TEST_SOURCE || join(backend, 'prisma', 'dev.db');
+  const directory = await mkdtemp(join(tmpdir(), `tq-${name}-`));
+  const database = join(directory, `${name}.db`);
+  const jwtSecret = `local-${name}-fixture-secret-without-external-access`;
+  execFileSync(process.env.TQ_SCHEDULE_TEST_PYTHON || 'python', ['-I', '-c', [
+    'import pathlib, sqlite3, sys',
+    'source = sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)',
+    'target = sqlite3.connect(sys.argv[2])',
+    'source.backup(target)',
+    'target.commit(); target.close(); source.close()',
+  ].join('\n'), resolve(source), database], { stdio: 'inherit' });
+
+  Object.assign(process.env, {
+    VERCEL: '1', NODE_ENV: 'test', JWT_SECRET: jwtSecret, TURNSTILE_SECRET_KEY: '',
+    RESEND_API_KEY: 'fixture-key', RESEND_FROM_EMAIL: 'fixture@example.test',
+    SMTP_HOST: '', SMTP_EMAIL: '', SMTP_USER: '', SMTP_PASSWORD: '',
+    TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '', GROQ_API_KEY: '',
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).startsWith('http://127.0.0.1:')) return originalFetch(input, init);
+    return Response.json({ id: 'fixture-mail' });
+  };
+  const log = console.log;
+  console.log = () => {};
+  const db = new PrismaClient({ datasourceUrl: 'file:' + database.replaceAll('\\', '/') });
+  (globalThis as typeof globalThis & { __tqPrisma: PrismaClient }).__tqPrisma = db;
+  const server = await import('../src/server.js');
+  server.httpServer.listen(0, '127.0.0.1');
+  await once(server.httpServer, 'listening');
+  const origin = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
+
+  type User = { id: string; role: string };
+  let serial = 0;
+  const actor = (role = 'HOC_VIEN') => {
+    serial += 1;
+    return db.user.create({
+      data: { name: `${name} ${role} ${serial}`, role, email: `${name}-${serial}@example.test`, password: 'fixture', isEmailVerified: true },
+    });
+  };
+  const raw = async (method: string, path: string, user: User | null, body?: unknown) => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (user) headers.authorization = 'Bearer ' + jwt.sign({ id: user.id, role: user.role }, jwtSecret);
+    return fetch(origin + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  };
+  const call = async (method: string, path: string, user: User | null, body?: unknown, expect = 200): Promise<any> => {
+    const response = await raw(method, path, user, body);
+    const payload: any = await response.json();
+    assert.equal(response.status, expect, `${method} ${path} ${JSON.stringify(payload)}`);
+    return payload;
+  };
+  const pass = (label: string) => process.stdout.write(`PASS ${label}\n`);
+  const close = async () => {
+    globalThis.fetch = originalFetch;
+    console.log = log;
+    await server.io.close();
+    server.httpServer.close();
+    await db.$disconnect();
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
+  };
+  return { db, call, raw, actor, pass, close, origin };
+}
