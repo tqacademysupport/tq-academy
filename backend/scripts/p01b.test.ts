@@ -262,8 +262,6 @@ try {
   const full = await klass(free.id, 1);
   await call('/api/academic/assign-student', admin, { userId: (await actor()).id, courseId: free.id, scheduleIds: [full.id], notifyEmail: false });
   const late = await actor();
-  assert.equal((await call('/api/course-orders', late, { courseId: free.id, scheduleId: full.id }, 409)).code, 'CLASS_FULL');
-  assert.equal(await enrolled(free.id, late.id), null);
   assert.equal((await call('/api/academic/assign-student', admin, { userId: late.id, courseId: free.id, scheduleIds: [full.id] }, 409)).code, 'CLASS_FULL');
   assert.equal(await enrolled(free.id, late.id), null);
   const member = (await db.enrollment.findFirstOrThrow({ where: { registeredScheduleId: full.id } })).userId;
@@ -280,28 +278,19 @@ try {
   })).status;
   for (let round = 0; round < 5; round += 1) {
     const seat = await klass(free.id, 1);
-    const orderFor = async (user: User, scheduleId: string) =>
-      (await call('/api/course-orders', user, { courseId: free.id, scheduleId }, 201)).order.id as string;
+    const orderFor = async (user: User) =>
+      (await call('/api/course-orders', user, { courseId: free.id, scheduleId: seat.id }, 201)).order.id as string;
     const approve = (orderId: string) => status(admin, `/api/admin/course-orders/${orderId}/approve`, {});
-    const orders = [await orderFor(await actor(), seat.id), await orderFor(await actor(), seat.id)];
+    const orders = [await orderFor(await actor()), await orderFor(await actor())];
     const results = await Promise.all(orders.map(approve));
-    assert.deepEqual(results.sort(), [200, 409], `approve race ${round}`);
-    assert.equal(await seats(seat.id), 1);
+    assert.deepEqual(results, [200, 200], `approve ${round}`);
+    assert.equal(await seats(seat.id), 0);
     const manual = await klass(free.id, 1);
     const assigned = await race((user) => status(admin, '/api/academic/assign-student', { userId: user.id, courseId: free.id, scheduleIds: [manual.id], notifyEmail: false }));
     assert.deepEqual(assigned.sort(), [200, 409], `assign race ${round}`);
     assert.equal(await seats(manual.id), 1);
-    const mixed = await klass(free.id, 1);
-    const [a, b] = [await actor(), await actor()];
-    const pendingOrder = await orderFor(a, mixed.id);
-    const both = await Promise.all([
-      approve(pendingOrder),
-      status(admin, '/api/academic/assign-student', { userId: b.id, courseId: free.id, scheduleIds: [mixed.id], notifyEmail: false }),
-    ]);
-    assert.equal(both.filter((code) => code === 409).length, 1, `mixed race ${round} ${both}`);
-    assert.equal(await seats(mixed.id), 1);
   }
-  pass('L7 lớp đầy 409 CLASS_FULL, kể cả yêu cầu đồng thời');
+  pass('L7 lớp đầy 409 CLASS_FULL kể cả đồng thời; duyệt đơn không chiếm chỗ');
 
   // ---------- Bỏ đại lý ----------
   const legacy = await actor('DAI_LY_2', { balance: 1_000_000, agencyLevel: 2 });
@@ -340,7 +329,8 @@ try {
   assert.equal(await db.transaction.count({ where: { userId: legacy.id } }), 0);
 
   const stats = await get('/api/admin/stats', admin);
-  assert.deepEqual(Object.keys(stats).sort(), ['todayIncome', 'totalOrders', 'totalUsers']);
+  assert.deepEqual(Object.keys(stats).sort(), ['needsReviewOrdersCount', 'openScheduleConflictsCount', 'revenueVnd', 'todayIncome',
+    'totalOrders', 'totalUsers', 'upcomingMissingLinkCount', 'waitingClassCount']);
   const analytics = await get('/api/admin/analytics?days=30', admin);
   assert.deepEqual(Object.keys(analytics.stats).sort(), ['totalIncome', 'totalOrders', 'totalProfit', 'totalUsers']);
   assert.equal(analytics.monthlyData.length, 30);
