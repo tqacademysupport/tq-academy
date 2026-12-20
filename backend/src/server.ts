@@ -6380,6 +6380,15 @@ const PUBLIC_SETTING_KEYS = new Set([
   'login_title2',
   'login_subtitle',
   'login_features_list',
+  'event_concept',
+  'event_effects_intensity',
+  'event_banner_enabled',
+  'event_banner_text',
+  'event_banner_cta_label',
+  'event_banner_cta_href',
+  'event_primary_color',
+  'event_secondary_color',
+  'event_particle_color',
 ]);
 
 const SENSITIVE_KEY_PATTERN = /(key|secret|token|pass|password|chat_id|api_url|webhook|private|smtp)/i;
@@ -6422,11 +6431,46 @@ app.get('/api/admin/settings', authenticateToken, requireAdmin, async (req, res)
 app.put('/api/admin/settings', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const settings = req.body;
-    for (const [key, value] of Object.entries(settings)) {
+    const allowedEventConcepts = new Set([
+      'default',
+      'auto',
+      'christmas',
+      'tet',
+      'new_year',
+      'reunification',
+      'national_day',
+      'black_friday',
+      'autumn',
+    ]);
+    const allowedEventIntensities = new Set(['off', 'subtle', 'festive']);
+    for (const [key, rawValue] of Object.entries(settings || {})) {
+      let value = String(rawValue ?? '');
+      if (key === 'event_concept') {
+        value = allowedEventConcepts.has(value) ? value : 'auto';
+      } else if (key === 'event_effects_intensity') {
+        value = allowedEventIntensities.has(value) ? value : 'subtle';
+      } else if (key === 'event_banner_enabled') {
+        value = value === 'false' ? 'false' : 'true';
+      } else if (key === 'event_banner_cta_href') {
+        const trimmed = value.trim();
+        value =
+          trimmed === '' ||
+          trimmed.startsWith('/') ||
+          /^https?:\/\//i.test(trimmed)
+            ? trimmed
+            : '/academy';
+      } else if (
+        key === 'event_primary_color' ||
+        key === 'event_secondary_color' ||
+        key === 'event_particle_color'
+      ) {
+        const trimmed = value.trim();
+        value = /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : '';
+      }
       await (prisma as any).setting.upsert({
         where: { key },
-        update: { value: String(value) },
-        create: { key, value: String(value) }
+        update: { value },
+        create: { key, value }
       });
     }
     publicSettingsCache.clear();

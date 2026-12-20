@@ -215,7 +215,35 @@ try {
   const afterDel = await prisma.course.findUnique({ where: { id: courseId }, select: { categoryId: true } });
   assert.equal(afterDel?.categoryId, null);
 
-  console.log('PASS: step6-storefront-admin-ops (categories, slug, revenue analytics, review moderation, activity logs)');
+  // 7. Site-wide event concept settings (public exposure + sanitization + custom colors)
+  const saveEvent = await call('/api/admin/settings', 'PUT', token(admin), {
+    event_concept: 'tet',
+    event_effects_intensity: 'festive',
+    event_banner_enabled: 'true',
+    event_banner_text: 'Khai xuân bứt phá cùng TQ Academy',
+    event_banner_cta_label: 'Xem ưu đãi Tết',
+    event_banner_cta_href: 'javascript:alert(1)',
+    event_primary_color: '#C81E1E',
+    event_secondary_color: '#D97706',
+    event_particle_color: 'not-a-color',
+    telegram_bot_token: 'secret-token-should-not-leak',
+  });
+  assert.equal(saveEvent.status, 200);
+
+  const pubSettings = await call('/api/settings', 'GET');
+  assert.equal(pubSettings.status, 200);
+  assert.equal(pubSettings.json.event_concept, 'tet');
+  assert.equal(pubSettings.json.event_effects_intensity, 'festive');
+  assert.equal(pubSettings.json.event_banner_enabled, 'true');
+  assert.equal(pubSettings.json.event_banner_text, 'Khai xuân bứt phá cùng TQ Academy');
+  assert.equal(pubSettings.json.event_banner_cta_label, 'Xem ưu đãi Tết');
+  assert.equal(pubSettings.json.event_banner_cta_href, '/academy');
+  assert.equal(pubSettings.json.event_primary_color, '#c81e1e');
+  assert.equal(pubSettings.json.event_secondary_color, '#d97706');
+  assert.equal(pubSettings.json.event_particle_color, '');
+  assert.equal('telegram_bot_token' in pubSettings.json, false);
+
+  console.log('PASS: step6-storefront-admin-ops (categories, slug, revenue analytics, review moderation, activity logs, event concepts)');
 } finally {
   globalThis.fetch = originalFetch;
   if (io) await new Promise<void>((r) => io!.close(() => r()));
