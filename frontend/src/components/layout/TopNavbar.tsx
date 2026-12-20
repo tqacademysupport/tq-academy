@@ -13,7 +13,7 @@ export default function TopNavbar() {
   const pathname = usePathname()
   const router = useRouter()
   const cart = useCart()
-  const { user, settings } = useRole()
+  const { user, hasLmsAccess, settings } = useRole()
   const [menuOpen, setMenuOpen] = useState(false)
 
   const search = (event: FormEvent<HTMLFormElement>) => {
@@ -59,18 +59,24 @@ export default function TopNavbar() {
             </button>
           </form>
           <nav className="reference-primary-nav" aria-label="Điều hướng chính">
-            <Link href="/academy" aria-current={current('/academy')}>Khóa học</Link>
-            <SurfaceLink surface="lms" href="/dashboard">Cổng LMS</SurfaceLink>
+            <SurfaceLink surface="storefront" href="/academy" aria-current={current('/academy')}>Khóa học</SurfaceLink>
+            {hasLmsAccess && <SurfaceLink surface="lms" href="/dashboard">Cổng LMS</SurfaceLink>}
           </nav>
           <div className="account-nav">
-            <Link className="header-cart" href="/cart" aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}>
+            <SurfaceLink surface="storefront" className="header-cart" href="/cart" aria-label={`Giỏ hàng, ${cart.ids.length} khóa`}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {cart.ids.length > 0 && <span className="cart-count" aria-hidden="true">{cart.ids.length}</span>}
-            </Link>
+            </SurfaceLink>
             {user ? (
-              <SurfaceLink surface="lms" href="/dashboard" className="button">
-                <span className="account-name">Vào học</span>
-              </SurfaceLink>
+              hasLmsAccess ? (
+                <SurfaceLink surface="lms" href="/dashboard" className="button">
+                  <span className="account-name">Vào học</span>
+                </SurfaceLink>
+              ) : (
+                <SurfaceLink surface="lms" href="/dashboard/orders" className="button">
+                  <span className="account-name">Đơn hàng</span>
+                </SurfaceLink>
+              )
             ) : (
               <Link href="/login" className="button">
                 <span className="account-name">Đăng nhập</span>

@@ -119,14 +119,35 @@ try {
     data: { courseId: course.id, title: 'Bài 2', orderNo: 2, status: 'PUBLISHED' },
   });
 
-  // 1. Unenrolled student cannot issue certificate
+  // 1. Unenrolled student has no LMS access and is blocked from LMS study endpoints
+  const meBefore = await call('/api/auth/me', 'GET', token(student));
+  assert.equal(meBefore.status, 200);
+  assert.equal(meBefore.json.hasLmsAccess, false);
+  assert.equal(meBefore.json.enrollmentCount, 0);
+
+  const adminMe = await call('/api/auth/me', 'GET', token(admin));
+  assert.equal(adminMe.status, 200);
+  assert.equal(adminMe.json.hasLmsAccess, true);
+
+  for (const blockedPath of ['/api/academic/my-timetable', '/api/my/grades', '/api/my/exams', '/api/my/certificates', '/api/recordings', '/api/absence-requests']) {
+    const blocked = await call(blockedPath, 'GET', token(student));
+    assert.equal(blocked.status, 403, `Expected 403 on ${blockedPath}`);
+    assert.equal(blocked.json.code, 'LMS_ACCESS_REQUIRED', `Expected LMS_ACCESS_REQUIRED on ${blockedPath}`);
+  }
+
   const unenrolled = await call('/api/my/certificates/issue', 'POST', token(student), { courseId: course.id });
   assert.equal(unenrolled.status, 403);
 
-  // 2. Enrolled student with 50% progress is rejected with INCOMPLETE_COURSE
+  // 2. Enrolled student gains LMS access; with 50% progress is rejected with INCOMPLETE_COURSE
   const enrollment = await db.enrollment.create({
     data: { courseId: course.id, userId: student.id, completedCurriculumIndexes: '[]' },
   });
+  const meAfter = await call('/api/auth/me', 'GET', token(student));
+  assert.equal(meAfter.status, 200);
+  assert.equal(meAfter.json.hasLmsAccess, true);
+  assert.equal(meAfter.json.enrollmentCount, 1);
+  const gradesAfter = await call('/api/my/grades', 'GET', token(student));
+  assert.equal(gradesAfter.status, 200);
   await db.lessonProgress.create({
     data: { enrollmentId: enrollment.id, lessonId: lesson1.id, status: 'COMPLETED', progress: 100 },
   });

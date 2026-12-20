@@ -50,7 +50,7 @@ export interface NavItem {
 }
 
 export interface RoleMeta {
-  key: 'STUDENT' | 'INSTRUCTOR' | 'ADMIN'
+  key: 'GUEST' | 'STUDENT' | 'INSTRUCTOR' | 'ADMIN'
   label: string
   shortLabel: string
   badgeClass: string
@@ -83,6 +83,15 @@ export function getAcademicRoleMeta(role?: string | null): RoleMeta {
       shortLabel: 'Giảng viên',
       badgeClass: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
       icon: 'cast_for_education',
+    }
+  }
+  if (role === 'GUEST') {
+    return {
+      key: 'GUEST',
+      label: 'Tài khoản mới',
+      shortLabel: 'Khách hàng',
+      badgeClass: 'bg-slate-500/15 text-slate-500 border-slate-500/30',
+      icon: 'person',
     }
   }
   return {

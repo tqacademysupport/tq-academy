@@ -12,6 +12,8 @@ interface UserData {
   name: string
   email: string
   role: UserRole
+  hasLmsAccess?: boolean
+  enrollmentCount?: number
   phone?: string
   isTwoFactorEnabled?: boolean
   isEmailVerified?: boolean
@@ -22,6 +24,7 @@ interface RoleContextType {
   role: UserRole
   setRole: (role: UserRole) => void
   user: UserData | null
+  hasLmsAccess: boolean
   isLoading: boolean
   refreshUser: () => Promise<void>
   logout: () => void
@@ -133,11 +136,19 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
     // Thường sẽ gọi API để đổi role, nhưng tạm thời fake UI
   }
 
+  const hasLmsAccess = Boolean(
+    user &&
+      (user.role === 'ADMIN' ||
+        user.role === 'INSTRUCTOR' ||
+        user.hasLmsAccess === true)
+  )
+
   return (
     <RoleContext.Provider value={{ 
       role, 
       setRole: handleSetRole, 
       user, 
+      hasLmsAccess,
       isLoading,
       refreshUser: fetchUser, 
       logout,

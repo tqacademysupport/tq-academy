@@ -585,6 +585,42 @@ function isEnrollmentStudentRole(role?: string | null): boolean {
   return current === 'HOC_VIEN' || current === 'USER';
 }
 
+function canReceiveCourseGrant(role?: string | null): boolean {
+  const current = effectiveRole(role);
+  return current === 'HOC_VIEN' || current === 'USER' || current === 'GUEST';
+}
+
+const LMS_ACCESS_REQUIRED = {
+  code: 'LMS_ACCESS_REQUIRED',
+  error: 'Tài khoản của bạn chưa có khóa học nào. Vui lòng mua khóa học hoặc chờ Ban Đào tạo cấp khóa để vào giao diện Học viên.',
+};
+
+async function getUserLmsAccess(userId: string, role?: string | null) {
+  const currentRole = effectiveRole(role);
+  if (currentRole === 'ADMIN' || currentRole === 'INSTRUCTOR') {
+    return { hasLmsAccess: true, enrollmentCount: 0 };
+  }
+  const enrollmentCount = await prisma.enrollment.count({ where: { userId } });
+  return { hasLmsAccess: enrollmentCount > 0, enrollmentCount };
+}
+
+const requireLmsAccess = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = res.locals.userId as string;
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!user) return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' });
+    const access = await getUserLmsAccess(userId, user.role);
+    if (!access.hasLmsAccess) {
+      return res.status(403).json(LMS_ACCESS_REQUIRED);
+    }
+    res.locals.userRole = effectiveRole(user.role);
+    next();
+  } catch (err) {
+    console.error('LMS access check failed:', err);
+    res.status(500).json({ error: 'Không thể kiểm tra quyền truy cập Cổng Học viên.' });
+  }
+};
+
 const requireStudentEnrollment = async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: res.locals.userId }, select: { role: true } });
@@ -899,7 +935,8 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
     }
 
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
+    const lmsAccess = await getUserLmsAccess(user.id, user.role)
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
     if (err instanceof AuthMailError) return res.status(503).json({ error: authMailUnavailable })
     console.error('Login Error:', err)
@@ -1000,11 +1037,12 @@ app.post('/api/auth/handoff/exchange', async (req: Request, res: Response) => {
 
     const role = effectiveRole(user.role)
     const token = jwt.sign({ id: user.id, role }, JWT_SECRET, { expiresIn: '7d' })
+    const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({
       success: true,
       token,
       targetPath: normalizeSafeHandoffPath(record.targetPath),
-      user: { id: user.id, name: user.name, email: user.email, role },
+      user: { id: user.id, name: user.name, email: user.email, role, ...lmsAccess },
     })
   } catch (err) {
     console.error('POST /api/auth/handoff/exchange error:', err)
@@ -1102,7 +1140,8 @@ app.post('/api/auth/2fa/verify-login', async (req, res) => {
     if (!isValid.valid) return res.status(401).json({ error: 'Mã xác thực không đúng' })
 
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
+    const lmsAccess = await getUserLmsAccess(user.id, user.role)
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
     res.status(401).json({ error: 'Phiên bản hoặc mã xác nhận không hợp lệ' })
   }
@@ -1147,7 +1186,8 @@ app.post('/api/auth/verify-login-email', async (req, res) => {
 
     // Nếu không có 2FA, cấp token đăng nhập luôn
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role) } })
+    const lmsAccess = await getUserLmsAccess(user.id, user.role)
+    res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
     res.status(401).json({ error: 'Phiên bản hoặc mã xác nhận không hợp lệ' })
   }
@@ -1192,8 +1232,9 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: res.locals.userId } })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
+    const lmsAccess = await getUserLmsAccess(user.id, user.role)
     
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentCode, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified })
+    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentCode, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, ...lmsAccess })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -5093,7 +5134,7 @@ app.get('/api/admin/schedules/:id/gradebook', authenticateToken, requireAdminOrI
   }
 });
 
-app.get('/api/my/grades', authenticateToken, async (_req, res) => {
+app.get('/api/my/grades', authenticateToken, requireLmsAccess, async (_req, res) => {
   try {
     const userId = res.locals.userId as string;
     const submissions = await prisma.assignmentSubmission.findMany({
@@ -5571,7 +5612,7 @@ async function findStudentAssignments(
   });
 }
 
-app.get('/api/academic/my-assignments', authenticateToken, async (_req, res) => {
+app.get('/api/academic/my-assignments', authenticateToken, requireLmsAccess, async (_req, res) => {
   try {
     const userId = res.locals.userId as string;
     const result = await scheduleTransaction(async (tx) => {
@@ -5630,7 +5671,7 @@ app.get('/api/academic/assignments/:id', authenticateToken, async (req, res) => 
   }
 });
 
-app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, res) => {
+app.post('/api/academic/assignments/:id/submit', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const userId = res.locals.userId as string;
     const id = String(req.params.id);
@@ -5661,7 +5702,7 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, async (req, 
   }
 });
 
-app.get('/api/academic/my-timetable', authenticateToken, async (req, res) => {
+app.get('/api/academic/my-timetable', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const [today, now] = scheduleClock.format(new Date()).split(' ');
     const { startDate, endDate } = req.query;
@@ -7110,7 +7151,7 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       const { email, courseId } = req.body;
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) return res.status(404).json({ error: 'Không tìm thấy user với email này' });
-      if (!isEnrollmentStudentRole(user.role)) {
+      if (!canReceiveCourseGrant(user.role)) {
         return res.status(403).json({ error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' });
       }
 
@@ -7131,6 +7172,9 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
         },
         include: { course: true, user: { select: { id: true, name: true, email: true } } }
       });
+      if (user.role === 'GUEST') {
+        await prisma.user.updateMany({ where: { id: user.id, role: 'GUEST' }, data: { role: 'HOC_VIEN' } });
+      }
       invalidateAdminStatsCache();
       academicStudentsCache.clear();
       publicCoursesCache.clear();
@@ -9231,7 +9275,7 @@ app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInst
   }
 });
 
-app.get('/api/my/exams', authenticateToken, async (_req, res) => {
+app.get('/api/my/exams', authenticateToken, requireLmsAccess, async (_req, res) => {
   try {
     const userId = res.locals.userId as string;
     const enrollments = await prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } });
@@ -9349,7 +9393,7 @@ async function shapeExamAttemptForStudent(attemptId: string) {
   };
 }
 
-app.post('/api/exams/:id/attempts', authenticateToken, async (req, res) => {
+app.post('/api/exams/:id/attempts', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const examId = String(req.params.id);
     const userId = res.locals.userId as string;
@@ -10155,7 +10199,7 @@ function serializeCertificate(cert: {
   };
 }
 
-app.get('/api/my/certificates', authenticateToken, async (_req, res) => {
+app.get('/api/my/certificates', authenticateToken, requireLmsAccess, async (_req, res) => {
   try {
     const userId = String(res.locals.userId || '');
     const [certs, enrollments] = await Promise.all([
@@ -10198,7 +10242,7 @@ app.get('/api/my/certificates', authenticateToken, async (_req, res) => {
   }
 });
 
-app.post('/api/my/certificates/issue', authenticateToken, async (req, res) => {
+app.post('/api/my/certificates/issue', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const userId = String(res.locals.userId || '');
     const courseId = academicText(req.body?.courseId);
@@ -10390,7 +10434,7 @@ app.get('/api/public/certificates/:code', async (req, res) => {
 });
 
 // --- 1. VIDEO RECORDING BUỔI HỌC ---
-app.get('/api/recordings', authenticateToken, async (req, res) => {
+app.get('/api/recordings', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const courseIdFilter = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
     const userId = res.locals.userId;
@@ -10580,7 +10624,7 @@ app.delete('/api/recordings/:id', authenticateToken, requireAdminOrInstructor, a
 });
 
 // --- 2. HỌC VIÊN XIN VẮNG MẶT & GIẢNG VIÊN XÁC NHẬN ---
-app.get('/api/absence-requests', authenticateToken, async (req, res) => {
+app.get('/api/absence-requests', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const userId = res.locals.userId;
     const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
@@ -10619,7 +10663,7 @@ app.get('/api/absence-requests', authenticateToken, async (req, res) => {
   }
 });
 
-app.post('/api/absence-requests', authenticateToken, async (req, res) => {
+app.post('/api/absence-requests', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const { courseId, scheduleId, sessionDate, reason } = req.body;
     const cleanReason = String(reason || '').trim();
@@ -10789,7 +10833,7 @@ app.patch('/api/absence-requests/:id/review', authenticateToken, requireAdminOrI
 });
 
 // --- 3. HỌC VIÊN XEM LỊCH HỌC & GIẢNG VIÊN XẾP LỚP / CA ---
-app.get('/api/academic/my-schedule', authenticateToken, async (req, res) => {
+app.get('/api/academic/my-schedule', authenticateToken, requireLmsAccess, async (req, res) => {
   try {
     const userId = res.locals.userId;
     const enrollments = await prisma.enrollment.findMany({
@@ -10948,7 +10992,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
           },
         };
       }
-      if (!existing && !isEnrollmentStudentRole(student.role)) {
+      if (!existing && !canReceiveCourseGrant(student.role)) {
         return { status: 403, body: { error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' } };
       }
       // Chỉ kiểm sĩ số các lớp học viên chưa ở trong đó.
@@ -10987,6 +11031,10 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
               history: JSON.stringify(historyArr),
             },
           });
+
+      if (student.role === 'GUEST') {
+        await tx.user.updateMany({ where: { id: student.id, role: 'GUEST' }, data: { role: 'HOC_VIEN' } });
+      }
 
       return { enrollment };
     }, true);

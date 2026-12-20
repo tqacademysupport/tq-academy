@@ -80,22 +80,29 @@ const DICT = {
 
 export default function LoginPage() {
   const router = useRouter()
-  const { setRole, settings, user, refreshUser } = useRole()
+  const { setRole, settings, user, hasLmsAccess, refreshUser } = useRole()
   
   const [lang, setLang] = useState<'vi'|'en'>('vi')
   const t = DICT[lang]
 
-  const getSafeRedirectTarget = () => {
-    if (typeof window === 'undefined') return '/dashboard'
+  const getSafeRedirectTarget = (canEnterLms: boolean) => {
+    const fallback = canEnterLms ? '/dashboard' : '/academy'
+    if (typeof window === 'undefined') return fallback
     const raw = new URLSearchParams(window.location.search).get('redirect')
     if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
+      if (!canEnterLms && isLmsPath(raw) && !raw.startsWith('/dashboard/orders') && !raw.startsWith('/dashboard/profile')) {
+        return '/academy'
+      }
       return raw
     }
-    return '/dashboard'
+    return fallback
   }
 
-  const navigateAfterLogin = () => {
-    const target = getSafeRedirectTarget()
+  const navigateAfterLogin = (nextUser?: { role?: string; hasLmsAccess?: boolean } | null) => {
+    const canEnterLms = nextUser
+      ? nextUser.role === 'ADMIN' || nextUser.role === 'INSTRUCTOR' || nextUser.hasLmsAccess === true
+      : hasLmsAccess
+    const target = getSafeRedirectTarget(canEnterLms)
     const currentSurface = getClientSiteSurface()
     if (currentSurface === 'storefront' && isLmsPath(target)) {
       void startSurfaceHandoff('lms', target)
@@ -110,9 +117,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      navigateAfterLogin()
+      navigateAfterLogin(user)
     }
-  }, [user, router])
+  }, [user, hasLmsAccess, router])
 
   const [isLogin, setIsLogin] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
@@ -175,7 +182,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          navigateAfterLogin()
+          navigateAfterLogin(data.user)
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
         }
@@ -199,7 +206,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          navigateAfterLogin()
+          navigateAfterLogin(data.user)
         } else {
           setErrorMsg(data.error || 'Mã xác thực không hợp lệ')
         }
@@ -247,7 +254,7 @@ export default function LoginPage() {
           localStorage.removeItem('pending_invite_code')
           setRole(data.user.role as UserRole)
           await refreshUser()
-          navigateAfterLogin()
+          navigateAfterLogin(data.user)
         } else {
           setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
         }
