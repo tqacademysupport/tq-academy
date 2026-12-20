@@ -1,7 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import SurfaceLink from '@/components/SurfaceLink'
 import { ROUTES } from '@/lib/constants'
 import { formatVnd } from '@/components/store/CourseCard'
 import { cancelCourseOrder, courseOrderStatus, type CourseOrder as LegacyCourseOrder } from '@/lib/courseOrders'
@@ -104,12 +104,12 @@ export default function StudentOrdersPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/cart" className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-3.5 py-2 text-xs font-semibold text-[#1B2124] dark:text-white">
+          <SurfaceLink surface="storefront" href="/cart" className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-3.5 py-2 text-xs font-semibold text-[#1B2124] dark:text-white no-underline">
             Mở giỏ hàng
-          </Link>
-          <Link href={ROUTES.courses} className="rounded-xl bg-[#146B34] px-3.5 py-2 text-xs font-bold text-white">
+          </SurfaceLink>
+          <SurfaceLink surface="storefront" href={ROUTES.academy} className="rounded-xl bg-[#146B34] px-3.5 py-2 text-xs font-bold text-white no-underline">
             Khám phá khóa học
-          </Link>
+          </SurfaceLink>
         </div>
       </div>
 
@@ -153,12 +153,13 @@ export default function StudentOrdersPage() {
                     {order.discountVnd > 0 && <span className="ml-2 text-xs font-normal text-emerald-700 dark:text-emerald-300">(Đã giảm {formatVnd(order.discountVnd)})</span>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link
+                    <SurfaceLink
+                      surface="storefront"
                       href={`/checkout/result?orderId=${encodeURIComponent(order.id)}`}
-                      className="rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#1B2124] dark:text-white"
+                      className="rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#1B2124] dark:text-white no-underline"
                     >
                       Chi tiết
-                    </Link>
+                    </SurfaceLink>
                     {order.status === 'PENDING' && order.checkoutUrl && (
                       <a
                         href={order.checkoutUrl}
