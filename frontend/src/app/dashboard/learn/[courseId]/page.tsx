@@ -146,33 +146,33 @@ export default function CourseLearnPage() {
 
   return (
     <div className="space-y-5 min-w-0">
-      <div className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="tq-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Link href={ROUTES.my_courses} className="font-semibold text-[#3385F0] hover:underline">
+            <Link href={ROUTES.my_courses} className="font-semibold text-primary hover:underline">
               ← Khóa học của tôi
             </Link>
             {data?.course.deliveryMode && (
-              <span className="rounded-full bg-[#EAF3FD] dark:bg-[#143560] px-2.5 py-0.5 text-[11px] font-bold text-[#3385F0] dark:text-[#7DB1F5]">
+              <span className="rounded-md bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container">
                 {deliveryModeLabel(data.course.deliveryMode)}
               </span>
             )}
           </div>
-          <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white break-words">
+          <h1 className="text-lg sm:text-xl font-bold text-on-surface break-words">
             {data?.course.title || 'Phòng học bài giảng'}
           </h1>
         </div>
         {data && (
-          <div className="w-full sm:w-56 shrink-0 space-y-1">
-            <div className="flex items-center justify-between text-xs font-semibold text-on-surface-variant dark:text-slate-300">
-              <span>Tiến độ bài giảng video</span>
-              <span className="tabular-nums text-primary dark:text-primary">
+          <div className="w-full sm:w-56 shrink-0 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-on-surface-variant">
+              <span>Tiến độ bài giảng</span>
+              <span className="tabular-nums text-primary">
                 {data.stats.completedLessons}/{data.stats.totalLessons} ({data.stats.percent}%)
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-surface-container dark:bg-white/10 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-surface-container-high overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#099F69] transition-all"
+                className="h-full rounded-full bg-[#086fb5] transition-all"
                 style={{ width: `${data.stats.percent}%` }}
               />
             </div>
@@ -202,7 +202,7 @@ export default function CourseLearnPage() {
           {/* Main Video & Content */}
           <div className="min-w-0 space-y-4">
             {activeLesson && (
-              <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
+              <div className="tq-card overflow-hidden">
                 {embed && (
                   <div className="aspect-video bg-black">
                     {embed.type === 'iframe' ? (
@@ -222,7 +222,7 @@ export default function CourseLearnPage() {
                           href={embed.src}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-xl bg-[#099F69] px-4 py-2 text-xs font-bold text-white"
+                          className="btn-primary rounded-xl px-4 py-2 text-xs font-semibold !text-white"
                         >
                           Mở video bài học
                         </a>
@@ -247,10 +247,10 @@ export default function CourseLearnPage() {
                       type="button"
                       disabled={savingProgress}
                       onClick={() => void toggleCompleted(activeLesson, activeLesson.myProgress.status !== 'COMPLETED')}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors shrink-0 disabled:opacity-50 ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors shrink-0 disabled:opacity-50 ${
                         activeLesson.myProgress.status === 'COMPLETED'
-                          ? 'border border-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 text-primary dark:text-primary'
-                          : 'bg-primary hover:bg-primary/90 text-white'
+                          ? 'border border-primary/30 bg-primary-container text-on-primary-container'
+                          : 'btn-primary'
                       }`}
                     >
                       <span className="material-symbols-outlined text-[16px]">
@@ -282,7 +282,7 @@ export default function CourseLearnPage() {
                             href={doc.fileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#3385F0] hover:bg-[#EAF3FD] dark:hover:bg-[#143560]/50"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-background px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary-container"
                           >
                             <span className="material-symbols-outlined text-[15px]">description</span>
                             {doc.title}
@@ -316,7 +316,7 @@ export default function CourseLearnPage() {
           </div>
 
           {/* Chapter & Lesson List */}
-          <aside className="min-w-0 rounded-xl border border-outline-variant bg-surface p-4 space-y-4">
+          <aside className="min-w-0 tq-card p-4 space-y-4">
             <h2 className="text-sm font-bold text-on-surface dark:text-white">Nội dung khóa học</h2>
             <div className="space-y-4">
               {data?.chapters.map((chapter) => (

@@ -995,7 +995,7 @@ function InstructorScheduleWorkspaceInner() {
                                   ratio >= 100
                                     ? 'bg-amber-500'
                                     : ratio >= 80
-                                      ? 'bg-[#3385F0]'
+                                      ? 'bg-[#086fb5]'
                                       : 'bg-[#099F69]'
                                 }`}
                                 style={{ width: `${ratio}%` }}
@@ -1683,7 +1683,7 @@ function InstructorScheduleWorkspaceInner() {
                                   ratio >= 100
                                     ? 'bg-amber-500'
                                     : ratio >= 80
-                                      ? 'bg-[#3385F0]'
+                                      ? 'bg-[#086fb5]'
                                       : 'bg-[#099F69]'
                                 }`}
                                 style={{ width: `${ratio}%` }}

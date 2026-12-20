@@ -19,7 +19,7 @@ const DICT = {
     feat1_title: 'Lớp học & giáo trình rõ ràng',
     feat1_desc: 'Xem trước nội dung từng buổi, đăng ký lớp và đánh dấu bài đã hoàn thành.',
     feat2_title: 'Lịch học Live trực tiếp',
-    feat2_desc: 'Chọn khung giờ phù hợp và mở phòng Google Meet ngay trên hệ thống.',
+    feat2_desc: 'Xem lịch học do trung tâm sắp xếp và mở phòng Google Meet ngay trên hệ thống.',
     feat3_title: 'Góc làm việc riêng từng vai trò',
     feat3_desc: 'Học viên, Giảng viên và Ban Đào tạo đều có màn hình gọn gàng, dễ thao tác.',
     login: 'Đăng nhập',
@@ -272,21 +272,27 @@ export default function LoginPage() {
   const fillTestCredentials = (testEmail: string) => { setEmail(testEmail); setPassword('123') }
 
   return (
-    <main className="academy-dashboard-shell tq-auth min-h-[100dvh] flex items-center justify-center p-4 bg-[#eef2f7] dark:bg-[#0B1017] text-[#182033] dark:text-slate-100">
-      {/* Right Aurora Form Column */}
-      <section lang={lang} className="w-full max-w-[430px] flex flex-col rounded-[18px] border border-[#e5e8ee] dark:border-white/10 bg-white dark:bg-[#111822] p-6 sm:p-8 shadow-xl">
+    <main className="academy-dashboard-shell tq-auth min-h-[100dvh] flex items-center justify-center p-4 bg-[#f7f9fc] dark:bg-[#0B1120] text-[#182033] dark:text-slate-100">
+      {/* Auth Card */}
+      <section lang={lang} className="w-full max-w-[432px] flex flex-col rounded-2xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#111827] p-6 sm:p-8 shadow-[0_12px_40px_-16px_rgba(24,32,51,0.12)]">
         <div className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center text-xl font-extrabold tracking-tight no-underline" aria-label="TQ Academy, trang chủ">
-            <span className="text-[#f05a28]">TQ</span><span className="ml-1 text-[#0872b6]">Academy</span>
+          <Link href="/" className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight no-underline" aria-label="TQ Academy, trang chủ">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[10px_10px_10px_3px] bg-[#086fb5] text-xs font-extrabold !text-white shadow-xs">
+              TQ
+            </span>
+            <span>
+              <span className="text-[#f05a28]">TQ</span>
+              <span className="ml-1 text-[#086fb5] dark:text-[#7dc1ff]">Academy</span>
+            </span>
           </Link>
-          <div className="ms-auto flex items-center gap-1 rounded-full bg-[#eef5fc] dark:bg-[#172130] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
+          <div className="ms-auto flex items-center gap-1 rounded-full bg-[#eaf2ff] dark:bg-[#172338] p-1" aria-label={lang === 'vi' ? 'Ngôn ngữ' : 'Language'}>
             <button
               type="button"
               aria-pressed={lang === 'vi'}
               onClick={() => setLang('vi')}
               style={lang === 'vi' ? { color: '#FFFFFF' } : undefined}
               className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                lang === 'vi' ? 'bg-[#0872b6] text-white' : 'text-[#5f6b7e] dark:text-slate-300'
+                lang === 'vi' ? 'bg-[#086fb5] !text-white' : 'text-[#5f6b7e] dark:text-slate-300'
               }`}
             >
               VI
@@ -297,7 +303,7 @@ export default function LoginPage() {
               onClick={() => setLang('en')}
               style={lang === 'en' ? { color: '#FFFFFF' } : undefined}
               className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                lang === 'en' ? 'bg-[#0872b6] text-white' : 'text-[#5f6b7e] dark:text-slate-300'
+                lang === 'en' ? 'bg-[#086fb5] !text-white' : 'text-[#5f6b7e] dark:text-slate-300'
               }`}
             >
               EN
@@ -319,7 +325,7 @@ export default function LoginPage() {
                     setIsLogin(!isLogin)
                     setErrorMsg('')
                   }}
-                  className="text-[#0872b6] dark:text-[#6db8ee] font-semibold hover:underline ml-1"
+                  className="text-[#086fb5] dark:text-[#7dc1ff] font-semibold hover:underline ml-1"
                 >
                   {isLogin ? t.register_now : t.login_now}
                 </button>
@@ -354,7 +360,7 @@ export default function LoginPage() {
                 </label>
                 <input
                   autoFocus
-                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
+                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
                   id="emailcode"
                   placeholder="000000"
                   type="text"
@@ -370,7 +376,7 @@ export default function LoginPage() {
                 </label>
                 <input
                   autoFocus
-                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
+                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
                   id="code"
                   placeholder="000000"
                   type="text"
@@ -387,7 +393,7 @@ export default function LoginPage() {
                       {t.name}
                     </label>
                     <input
-                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                       id="name"
                       placeholder={t.name_ph}
                       type="text"
@@ -402,7 +408,7 @@ export default function LoginPage() {
                     {t.email}
                   </label>
                   <input
-                    className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                    className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                     id="email"
                     placeholder={t.email_ph}
                     type="email"
@@ -417,14 +423,14 @@ export default function LoginPage() {
                       {t.password}
                     </label>
                     {isLogin && (
-                      <Link className="text-xs font-semibold text-[#0872b6] dark:text-[#6db8ee] hover:underline" href="/forgot-password">
+                      <Link className="text-xs font-semibold text-[#086fb5] dark:text-[#7dc1ff] hover:underline" href="/forgot-password">
                         {t.forgot_pw}
                       </Link>
                     )}
                   </div>
                   <div className="relative">
                     <input
-                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 pl-4 pr-11 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 pl-4 pr-11 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                       id="password"
                       placeholder="••••••••"
                       type={showPassword ? 'text' : 'password'}
@@ -467,7 +473,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submittingCredentials || (!(isEmailVerification || is2FA) && !challenge.ready)}
-              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d9480f] hover:bg-[#b93c0b] px-4 text-sm font-bold text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#f05a28] hover:bg-[#d94d1e] px-4 text-sm font-bold !text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ color: '#FFFFFF' }}
             >
               {isEmailVerification || is2FA ? 'Xác thực' : isLogin ? t.continue : t.create}
@@ -503,7 +509,7 @@ export default function LoginPage() {
         </div>
 
         <div className="text-center text-xs text-[#5f6b7e]">
-          <Link href="/contact" className="hover:text-[#0872b6] no-underline">
+          <Link href="/contact" className="hover:text-[#086fb5] no-underline">
             Gặp khó khăn khi đăng nhập? Liên hệ Văn phòng Học vụ
           </Link>
         </div>

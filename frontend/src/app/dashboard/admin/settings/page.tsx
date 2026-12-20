@@ -894,7 +894,7 @@ export default function AdminSettingsPage() {
 
           {activeTab === 'landing' && (
             <div className="space-y-6 animate-fade-in-up max-w-5xl">
-              <div className="p-4 rounded-xl bg-[#EAF3FD] dark:bg-[#143560] border border-[#3385F0]/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 rounded-xl bg-primary-container/60 border border-primary/25 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs sm:text-sm text-on-surface dark:text-white font-medium">
                   Chỉnh sửa trực tiếp toàn bộ nội dung, ảnh, nút bấm và tiêu đề trên <strong>Trang chủ, Khóa học, Tài liệu &amp; Liên hệ</strong>. Admin cũng có thể bấm nút <strong>“Sửa nhanh giao diện”</strong> ở góc trái dưới Trang chủ để gõ sửa tại chỗ.
                 </p>

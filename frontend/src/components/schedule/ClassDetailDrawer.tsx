@@ -1437,7 +1437,7 @@ export default function ClassDetailDrawer({
                                   href={submissionUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#3385F0] hover:underline break-all"
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline break-all"
                                 >
                                   <span className="material-symbols-outlined text-[14px]">link</span>
                                   {submissionUrl}
@@ -1536,7 +1536,7 @@ export default function ClassDetailDrawer({
                                     href={asg.attachmentUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-0.5 text-[#3385F0] hover:underline"
+                                    className="inline-flex items-center gap-0.5 text-primary hover:underline"
                                   >
                                     <span className="material-symbols-outlined text-[14px]">
                                       attach_file

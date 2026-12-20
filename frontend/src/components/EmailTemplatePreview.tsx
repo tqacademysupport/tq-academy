@@ -47,7 +47,7 @@ export default function EmailTemplatePreview({
           <span className="font-bold text-[#086fb5] dark:text-white truncate">
             {subject || '[TQ ACADEMY] Tiêu đề thư học vụ'}
           </span>
-          <span className="inline-flex items-center gap-1 rounded bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 text-[10px] font-semibold text-[#3385F0] dark:text-[#7DB1F5]">
+          <span className="inline-flex items-center gap-1 rounded bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-on-primary-container">
             Xem trước hộp thư đến
           </span>
         </div>

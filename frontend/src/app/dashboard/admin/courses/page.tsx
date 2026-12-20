@@ -490,7 +490,7 @@ export default function AdminCoursesPage() {
       {/* Modal Overlay */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="glass-panel w-full max-w-2xl bg-surface border border-on-surface-variant/20 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-surface w-full max-w-2xl border border-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-6 border-b border-on-surface-variant/20 flex items-center justify-between">
               <h2 className="text-xl font-headline-md text-on-surface">
                 {modalMode === 'add' ? 'Thêm Khóa học Mới' : 'Cập nhật Khóa học'}
@@ -782,7 +782,7 @@ export default function AdminCoursesPage() {
       {/* Progress Modal */}
       {isProgressModalOpen && selectedCourseForProgress && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="glass-panel w-full max-w-4xl bg-surface border border-on-surface-variant/20 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-surface w-full max-w-4xl border border-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-6 border-b border-on-surface-variant/20 flex items-center justify-between">
               <div>
                 <h2 className="text-xl font-headline-md text-on-surface">Tiến độ Học viên</h2>

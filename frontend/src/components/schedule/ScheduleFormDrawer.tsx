@@ -505,7 +505,7 @@ export default function ScheduleFormDrawer({
                       onClick={() => toggleDayChip(day)}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                         active
-                          ? 'border-[#3385F0] bg-[#3385F0] text-white'
+                          ? 'border-[#086fb5] bg-[#086fb5] !text-white'
                           : 'border-outline-variant bg-surface text-on-surface-variant hover:border-primary/50 hover:text-on-surface'
                       }`}
                     >

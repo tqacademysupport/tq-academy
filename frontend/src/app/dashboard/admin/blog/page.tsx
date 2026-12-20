@@ -323,7 +323,7 @@ export default function AdminBlogPage() {
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCloseModal}></div>
-          <div className="glass-panel w-full max-w-2xl relative z-10 rounded-2xl overflow-hidden border border-outline-variant/50 flex flex-col max-h-[90vh] shadow-2xl">
+          <div className="bg-surface w-full max-w-2xl relative z-10 rounded-2xl overflow-hidden border border-outline-variant flex flex-col max-h-[90vh] shadow-2xl">
             <div className="p-6 border-b border-outline-variant/50 flex justify-between items-center bg-surface-container-low">
               <h2 className="text-xl font-bold text-on-surface">
                 {editingPost ? 'Chỉnh sửa Bài viết' : 'Viết Bài mới'}

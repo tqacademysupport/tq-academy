@@ -610,7 +610,7 @@ export default function FullCoursePlanModal({
                 type="button"
                 disabled={previewLoading}
                 onClick={handleGeneratePreview}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#3385F0] hover:bg-[#2B71CC] px-4 py-2 text-xs font-bold text-white transition-colors disabled:opacity-50"
+                className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold !text-white transition-colors disabled:opacity-50"
               >
                 {previewLoading ? (
                   <span className="material-symbols-outlined text-[16px] animate-spin">

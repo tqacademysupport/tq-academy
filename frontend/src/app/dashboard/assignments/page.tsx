@@ -439,7 +439,7 @@ function StudentAssignmentsContent() {
                           href={sub.submissionUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#3385F0] hover:underline break-all"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline break-all"
                         >
                           <span className="material-symbols-outlined text-[14px]">link</span>
                           {sub.submissionUrl}

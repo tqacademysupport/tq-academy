@@ -199,7 +199,7 @@ export default function InstructorExamsPage() {
           {exams.map((exam) => (
             <div key={exam.id} className="rounded-xl border border-outline-variant bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#3385F0]">{exam.course?.title}</div>
+                <div className="text-xs font-semibold text-primary">{exam.course?.title}</div>
                 <h3 className="text-sm sm:text-base font-bold text-on-surface dark:text-white">{exam.title}</h3>
                 <p className="text-xs text-on-surface-variant">
                   {exam._count?.questions ?? 0} câu hỏi · {exam.durationMinutes} phút · {exam._count?.attempts ?? 0} lượt làm

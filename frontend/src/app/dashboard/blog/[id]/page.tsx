@@ -75,13 +75,13 @@ export default async function BlogPostDetailPage({ params }: { params: Promise<{
       </header>
 
       {/* Thumbnail */}
-      <div className="w-full aspect-[21/9] rounded-3xl overflow-hidden mb-10 shadow-2xl relative border border-[var(--outline-variant)]/30">
+      <div className="w-full aspect-[21/9] rounded-2xl overflow-hidden mb-8 shadow-sm relative border border-outline-variant">
         <img src={post.thumbnail} alt={post.title} className="w-full h-full object-cover" />
       </div>
 
       {/* Content */}
-      <div 
-        className="prose prose-invert max-w-none text-[var(--on-surface)] text-lg leading-relaxed prose-headings:text-[var(--on-surface)] prose-a:text-[var(--primary)] prose-strong:text-[var(--on-surface)] prose-blockquote:border-[var(--primary)] prose-blockquote:bg-[var(--surface-container)] prose-blockquote:px-6 prose-blockquote:py-2 prose-blockquote:rounded-r-2xl"
+      <div
+        className="prose dark:prose-invert max-w-none text-on-surface text-base leading-relaxed prose-headings:text-on-surface prose-a:text-primary prose-strong:text-on-surface prose-blockquote:border-primary prose-blockquote:bg-surface-container prose-blockquote:px-5 prose-blockquote:py-2 prose-blockquote:rounded-r-xl"
         dangerouslySetInnerHTML={{ __html: post.content }}
       />
     </article>

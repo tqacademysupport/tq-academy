@@ -403,7 +403,7 @@ export default function SupportsPage() {
                     <button
                       type="button"
                       onClick={() => setShowReplyPreview((v) => !v)}
-                      className="text-xs font-semibold text-[#3385F0] lg:hidden"
+                      className="text-xs font-semibold text-primary lg:hidden"
                     >
                       {showReplyPreview ? 'Ẩn xem trước' : 'Xem trước Email'}
                     </button>
@@ -414,7 +414,7 @@ export default function SupportsPage() {
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Nhập hướng dẫn hoặc giải đáp chi tiết cho học viên..."
-                    className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
+                    className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-on-surface dark:text-white focus:border-primary focus:outline-none"
                   />
                   <div className="flex justify-end gap-2.5 pt-1">
                     <button
@@ -519,7 +519,7 @@ export default function SupportsPage() {
                   value={newEmailData.to}
                   onChange={(e) => setNewEmailData({ ...newEmailData, to: e.target.value })}
                   placeholder="Ví dụ: hocvien@gmail.com"
-                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -530,7 +530,7 @@ export default function SupportsPage() {
                 <select
                   value={selectedBadge}
                   onChange={(e) => setSelectedBadge(e.target.value)}
-                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-primary focus:outline-none"
                 >
                   <option value="THÔNG BÁO HỌC VỤ">THÔNG BÁO HỌC VỤ</option>
                   <option value="XÁC THỰC HỆ THỐNG">XÁC THỰC HỆ THỐNG</option>
@@ -550,7 +550,7 @@ export default function SupportsPage() {
                   value={newEmailData.subject}
                   onChange={(e) => setNewEmailData({ ...newEmailData, subject: e.target.value })}
                   placeholder="Nhập tiêu đề email..."
-                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 text-sm text-on-surface dark:text-white focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -564,7 +564,7 @@ export default function SupportsPage() {
                   value={newEmailData.message}
                   onChange={(e) => setNewEmailData({ ...newEmailData, message: e.target.value })}
                   placeholder="Nhập nội dung thư (xuống 2 dòng để tách đoạn rõ ràng)..."
-                  className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-on-surface dark:text-white focus:border-[#3385F0] focus:outline-none"
+                  className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] px-3.5 py-3 text-sm text-on-surface dark:text-white focus:border-primary focus:outline-none"
                 />
               </div>
 
