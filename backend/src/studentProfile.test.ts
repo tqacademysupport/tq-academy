@@ -35,7 +35,7 @@ try {
     await tx.enrollment.create({ data: { courseId: 'missing-course', userId: userIds[1], completedCurriculumIndexes: '[]' } });
   }));
   assert.equal(await db.studentProfile.count({ where: { userId: userIds[1] } }), 0);
-  assert.match(first.studentCode, /^HV-/);
+  assert.match(first.studentCode, /^\d{6}$/);
   assert.equal((await grant(userIds[0])).studentCode, first.studentCode);
   const concurrent = await Promise.all([grant(userIds[0]), grant(userIds[0])]);
   assert.ok(concurrent.every(p => p.studentCode === first.studentCode));

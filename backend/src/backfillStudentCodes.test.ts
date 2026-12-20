@@ -70,7 +70,7 @@ try {
     where: { userId: enrolledNoCode.id },
   });
   assert.ok(createdProfile);
-  assert.match(createdProfile.studentCode, /^HV-/);
+  assert.match(createdProfile.studentCode, /^\d{6}$/);
 
   const keptProfile = await db.studentProfile.findUnique({
     where: { userId: enrolledWithCode.id },

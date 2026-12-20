@@ -1,4 +1,4 @@
-import { ensureStudentProfile } from './studentProfile.js';
+import { ensureStudentProfile, generateUniqueSixDigitStudentCode, normalizeLegacyUuidStudentCode } from './studentProfile.js';
 import dotenv from 'dotenv'
 dotenv.config()
 
@@ -1349,8 +1349,14 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
     })
     if (!user) return res.status(404).json({ error: 'Không tìm thấy user' })
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
-    
-    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode: user.studentProfile?.studentCode ?? user.studentCode ?? null, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, ...lmsAccess })
+    const studentCode = await normalizeLegacyUuidStudentCode(
+      prisma,
+      user.id,
+      user.studentProfile?.studentCode,
+      user.studentCode
+    )
+
+    res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, ...lmsAccess })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
   }
@@ -1412,6 +1418,7 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
         { name: search },
         { email: search },
         { phone: search },
+        { studentCode: search },
         { studentProfile: { is: { studentCode: search } } },
       ];
     }
@@ -1422,7 +1429,23 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
 
     const findArgs: any = {
       where,
-      select: { id: true, name: true, email: true, phone: true, role: true, studentCode: true, createdAt: true, studentProfile: { select: { studentCode: true } } },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        studentCode: true,
+        createdAt: true,
+        studentProfile: { select: { studentCode: true } },
+        enrollments: {
+          select: {
+            courseId: true,
+            course: { select: { title: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
       orderBy: { [sort.field]: sort.direction },
       ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
     };
@@ -1430,14 +1453,28 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
     const [foundUsers, total] = pagination.enabled
       ? await Promise.all([prisma.user.findMany(findArgs), prisma.user.count({ where })])
       : [await prisma.user.findMany(findArgs), 0];
-    const users = foundUsers.map((u: any) => {
-      const { studentProfile, ...rest } = u;
-      return {
-        ...rest,
-        role: effectiveRole(u.role),
-        studentCode: studentProfile?.studentCode ?? u.studentCode ?? null,
-      };
-    });
+    const users = await Promise.all(
+      foundUsers.map(async (u: any) => {
+        const { studentProfile, enrollments, ...rest } = u;
+        const normalizedCode = await normalizeLegacyUuidStudentCode(
+          prisma,
+          u.id,
+          studentProfile?.studentCode,
+          u.studentCode
+        );
+        return {
+          ...rest,
+          role: effectiveRole(u.role),
+          studentCode: normalizedCode,
+          enrollments: Array.isArray(enrollments)
+            ? enrollments.map((e: any) => ({
+                courseId: e.courseId,
+                courseTitle: e.course?.title || 'Khóa học',
+              }))
+            : [],
+        };
+      })
+    );
     res.json(pagination.enabled ? pageResponse(users, pagination, total) : users);
   } catch (err) {
     res.status(500).json({ error: 'Database error' });
@@ -2258,9 +2295,8 @@ function nextAcademicNumber(codes: (string | null)[], prefix: string) {
 
 async function createUserWithStudentCode(data: Prisma.UserUncheckedCreateInput) {
   return scheduleTransaction(async (tx) => {
-    const users = await tx.user.findMany({ where: { studentCode: { not: null } }, select: { studentCode: true } });
-    const number = nextAcademicNumber(users.map((user) => user.studentCode), 'HV');
-    return tx.user.create({ data: { ...data, studentCode: 'HV-' + String(number).padStart(4, '0') } });
+    const studentCode = await generateUniqueSixDigitStudentCode(tx);
+    return tx.user.create({ data: { ...data, studentCode } });
   }, true);
 }
 
@@ -7873,6 +7909,36 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
     } catch (err) {
       console.error(err);
       res.status(500).json({ error: 'Lỗi server' });
+    }
+  });
+
+  app.delete('/api/admin/enrollments/all', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+    try {
+      if (req.body?.confirm !== 'CLEAR_ALL_ENROLLMENTS') {
+        return res.status(400).json({ error: 'Thiếu xác nhận xóa toàn bộ ghi danh.' });
+      }
+      const deleted = await (prisma as any).enrollment.deleteMany({});
+      invalidateAdminStatsCache();
+      academicStudentsCache.clear();
+      publicCoursesCache.clear();
+      res.json({ success: true, deletedCount: deleted?.count ?? 0 });
+    } catch (err) {
+      console.error('Clear all enrollments error:', err);
+      res.status(500).json({ error: 'Không thể gỡ toàn bộ ghi danh lúc này.' });
+    }
+  });
+
+  app.delete('/api/admin/enrollments/user/:userId', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const userId = String(req.params.userId);
+      const deleted = await (prisma as any).enrollment.deleteMany({ where: { userId } });
+      invalidateAdminStatsCache();
+      academicStudentsCache.clear();
+      publicCoursesCache.clear();
+      res.json({ success: true, deletedCount: deleted?.count ?? 0 });
+    } catch (err) {
+      console.error('Clear user enrollments error:', err);
+      res.status(500).json({ error: 'Không thể gỡ ghi danh của học viên này.' });
     }
   });
 

@@ -528,7 +528,7 @@ try {
     const { user } = await call('/api/admin/users', admin, {
       method: 'POST', body: { name, email: prefix + name + '@example.test', password: 'fixture-password', role: 'USER' },
     });
-    assert.match(user.studentCode, /^HV-\d{4,}$/);
+    assert.match(user.studentCode, /^\d{6}$/);
     assert.equal((await call('/api/auth/me', user)).studentCode, user.studentCode);
     return user;
   };
@@ -839,7 +839,7 @@ try {
     const response = await call('/api/auth/register', admin, { method: 'POST', body: registration });
     assert.equal(response.requireEmailVerification, true);
     const registered = await prisma.user.findUniqueOrThrow({ where: { email: registration.email } });
-    assert.match(registered.studentCode ?? '', /^HV-\d{4,}$/);
+    assert.match(registered.studentCode ?? '', /^\d{6}$/);
     console.log('PASS academic v2 registration issues a student code');
   }
 
