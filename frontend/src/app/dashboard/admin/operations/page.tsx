@@ -130,6 +130,8 @@ function AdminOperationsContent() {
   const [sepayFormOpen, setSepayFormOpen] = useState(false);
   const [sepaySaving, setSepaySaving] = useState(false);
   const [sepayCopied, setSepayCopied] = useState(false);
+  const [showWebhookKey, setShowWebhookKey] = useState(false);
+  const [webhookKeyCopied, setWebhookKeyCopied] = useState(false);
   const [sepayForm, setSepayForm] = useState({
     bankCode: 'MB',
     accountNumber: '',
@@ -256,6 +258,7 @@ function AdminOperationsContent() {
       } else {
         if (data?.status) setSepayStatus(data.status);
         setSepayForm((prev) => ({ ...prev, webhookApiKey: '', apiToken: '' }));
+        setShowWebhookKey(false);
         await Swal.fire({
           icon: 'success',
           title: data?.status?.enabled ? 'Đã bật kết nối SePay!' : 'Đã lưu thông tin SePay',
@@ -271,20 +274,70 @@ function AdminOperationsContent() {
     }
   };
 
-  const copyWebhookUrl = async () => {
-    const origin =
-      typeof window !== 'undefined' && window.location.hostname === 'localhost'
-        ? 'https://tq-academy-bhx2.vercel.app'
-        : typeof window !== 'undefined'
-          ? window.location.origin
-          : 'https://tq-academy-bhx2.vercel.app';
-    const fullUrl = `${origin}${sepayStatus?.webhookPath || '/api/webhooks/sepay'}`;
+  const sepayWebhookBase = (() => {
+    const raw = (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+    if (raw && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(raw)) return raw;
+    return 'https://tq-academy-bhx2.vercel.app';
+  })();
+  const sepayWebhookUrl = `${sepayWebhookBase}${sepayStatus?.webhookPath || '/api/webhooks/sepay'}`;
+
+  const copyTextSafe = async (text: string): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(fullUrl);
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const copyWebhookUrl = async () => {
+    if (await copyTextSafe(sepayWebhookUrl)) {
       setSepayCopied(true);
       setTimeout(() => setSepayCopied(false), 1800);
-    } catch {
-      // ignore
+    }
+  };
+
+  const generateWebhookKey = async () => {
+    const bytes = new Uint8Array(24);
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const generated = `tq_sepay_${hex}`;
+    setSepayForm((prev) => ({ ...prev, webhookApiKey: generated }));
+    setShowWebhookKey(true);
+    if (await copyTextSafe(generated)) {
+      setWebhookKeyCopied(true);
+      setTimeout(() => setWebhookKeyCopied(false), 2500);
+    }
+  };
+
+  const copyWebhookKey = async () => {
+    const key = sepayForm.webhookApiKey.trim();
+    if (!key) return;
+    if (await copyTextSafe(key)) {
+      setWebhookKeyCopied(true);
+      setTimeout(() => setWebhookKeyCopied(false), 2000);
     }
   };
 
@@ -607,28 +660,63 @@ function AdminOperationsContent() {
                       </label>
                     </div>
 
-                    <label className="block space-y-1 sm:col-span-2">
-                      <span className="font-bold text-on-surface-variant">
-                        Webhook API Key SePay *{' '}
-                        {sepayStatus.webhookKeyConfigured && (
-                          <span className="font-normal text-emerald-700 dark:text-emerald-300">
-                            (Đã lưu {sepayStatus.webhookKeyHint || '••••'} — để trống nếu giữ nguyên)
-                          </span>
-                        )}
-                      </span>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label htmlFor="sepay-webhook-key" className="font-bold text-on-surface-variant">
+                          Webhook API Key SePay *{' '}
+                          {sepayStatus.webhookKeyConfigured && (
+                            <span className="font-normal text-emerald-700 dark:text-emerald-300">
+                              (Đã lưu {sepayStatus.webhookKeyHint || '••••'} — để trống nếu giữ nguyên)
+                            </span>
+                          )}
+                        </label>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void generateWebhookKey()}
+                            className="rounded-lg bg-[#0A54C2]/10 hover:bg-[#0A54C2]/20 px-2.5 py-1 text-[11px] font-bold text-[#0A54C2] dark:text-blue-300"
+                          >
+                            Tạo khóa ngẫu nhiên
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!sepayForm.webhookApiKey.trim()}
+                            onClick={() => void copyWebhookKey()}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-40 ${
+                              webhookKeyCopied
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'border-outline-variant bg-surface hover:bg-surface-container text-on-surface'
+                            }`}
+                          >
+                            {webhookKeyCopied ? 'Đã sao chép khóa' : 'Sao chép khóa'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowWebhookKey((v) => !v)}
+                            className="rounded-lg border border-outline-variant bg-surface hover:bg-surface-container px-2.5 py-1 text-[11px] font-semibold text-on-surface-variant"
+                          >
+                            {showWebhookKey ? 'Ẩn' : 'Hiện'}
+                          </button>
+                        </div>
+                      </div>
                       <input
-                        type="password"
+                        id="sepay-webhook-key"
+                        type={showWebhookKey ? 'text' : 'password'}
                         autoComplete="new-password"
                         value={sepayForm.webhookApiKey}
                         onChange={(e) => setSepayForm((p) => ({ ...p, webhookApiKey: e.target.value }))}
                         placeholder={
                           sepayStatus.webhookKeyConfigured
-                            ? 'Nhập khóa mới nếu muốn thay đổi'
-                            : 'Nhập API Key trùng với cấu hình Webhook trên SePay'
+                            ? 'Nhập khóa mới hoặc bấm "Tạo khóa ngẫu nhiên" để thay đổi'
+                            : 'Bấm "Tạo khóa ngẫu nhiên" hoặc nhập chuỗi bí mật (8–256 ký tự)'
                         }
                         className="w-full rounded-xl border border-outline-variant bg-surface-container/40 px-3 py-2 text-sm font-mono text-on-surface"
                       />
-                    </label>
+                      <p className="text-[11px] text-on-surface-variant">
+                        Khóa này do bạn tự tạo: bấm <strong>Tạo khóa ngẫu nhiên</strong> (tự động sao chép) → dán vào ô{' '}
+                        <strong>API Key</strong> trên SePay → bấm <strong>Lưu cấu hình SePay</strong>.
+                      </p>
+                    </div>
 
                     <label className="block space-y-1 sm:col-span-2">
                       <span className="font-bold text-on-surface-variant">
@@ -652,7 +740,7 @@ function AdminOperationsContent() {
                     <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="text-[11px] text-on-surface-variant">
                         Trong SePay → Webhooks: chọn xác thực <strong>API Key</strong>, URL{' '}
-                        <code className="font-mono">https://tq-academy-bhx2.vercel.app/api/webhooks/sepay</code>.
+                        <code className="font-mono">{sepayWebhookUrl}</code>.
                       </p>
                       <button
                         type="submit"

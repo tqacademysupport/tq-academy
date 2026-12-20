@@ -446,6 +446,9 @@ app.use(helmet())
 
 // 2. Anti-Bot / Anti-Scraping (Simple User-Agent Check)
 app.use((req, res, next) => {
+  // Payment webhooks (SePay / payOS) originate from server-side HTTP clients (e.g. PHP cURL / Guzzle)
+  // and enforce their own cryptographic / API-key verification on the route handler.
+  if (req.path === '/api/webhooks/payos' || req.path === '/api/webhooks/sepay') return next()
   const ua = req.headers['user-agent'] || ''
   const blockedBots = ['curl', 'python-requests', 'wget', 'postman', 'insomnia', 'httpie', 'urllib']
   const isBot = blockedBots.some(bot => ua.toLowerCase().includes(bot))

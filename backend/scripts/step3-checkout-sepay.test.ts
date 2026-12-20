@@ -246,9 +246,12 @@ try {
   assert.equal(underRes.status, 'NEEDS_REVIEW');
   assert.equal(await db.enrollment.count({ where: { userId: underpayer.id } }), 0);
 
-  // 3 webhook SePay hợp lệ đến đồng thời → chỉ cấp quyền đúng 1 lần, không tự xếp lớp
+  // 3 webhook SePay hợp lệ đến đồng thời (kèm User-Agent PHP/Guzzle/curl như máy chủ SePay thật) → chỉ cấp quyền đúng 1 lần, không tự xếp lớp
   const concurrent = await Promise.all([1, 2, 3].map(() =>
-    call('POST', '/api/webhooks/sepay', null, validPayload, 200, { Authorization: `Apikey ${webhookApiKey}` })
+    call('POST', '/api/webhooks/sepay', null, validPayload, 200, {
+      Authorization: `Apikey ${webhookApiKey}`,
+      'User-Agent': 'GuzzleHttp/7 curl/7.81.0 PHP/8.2',
+    })
   ));
   assert.equal(concurrent.filter((r) => !r.duplicate).length, 1);
   assert.equal(concurrent.filter((r) => r.duplicate).length, 2);
