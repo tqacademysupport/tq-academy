@@ -154,67 +154,72 @@ export default function AdminVouchersPage() {
   const fmt = (n: number) => n.toLocaleString('vi-VN');
 
   return (
-    <div className="max-w-7xl w-full min-w-0 mx-auto space-y-6 p-4 md:p-6 lg:p-8 relative">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="w-full space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-on-surface">Mã Giảm Giá (Vouchers)</h1>
-          <p className="text-on-surface-variant text-base mt-1">Quản lý các chương trình khuyến mãi</p>
+          <h1 className="academy-page-title text-on-surface">Mã giảm giá (Vouchers)</h1>
+          <p className="text-[13px] text-on-surface-variant mt-1">Quản lý các chương trình ưu đãi học phí và mã khuyến mãi.</p>
         </div>
-        <button onClick={() => openModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">
-          <span className="material-symbols-outlined">add_box</span> Thêm Mã Mới
+        <button
+          type="button"
+          onClick={() => openModal()}
+          className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold whitespace-nowrap"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          Thêm mã mới
         </button>
       </div>
 
-      <div className="glass-panel overflow-hidden border border-outline-variant/30">
+      <div className="tq-card overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-on-surface-variant">Đang tải...</div>
+          <div className="p-12 text-center text-xs text-on-surface-variant">Đang tải mã giảm giá…</div>
         ) : (
-          <div className="overflow-x-auto w-full custom-scrollbar">
-            <table className="w-full text-left border-collapse min-w-[1000px]">
+          <div className="overflow-x-auto w-full">
+            <table className="w-full text-left border-collapse min-w-[860px]">
               <thead>
-                <tr className="bg-surface/80 border-b border-outline-variant/50 text-on-surface-variant uppercase text-xs tracking-wider">
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Mã Code</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Mức Giảm</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Lượt Dùng</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Phạm vi</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Thời Gian Hạn</th>
-                  <th className="px-6 py-4 font-semibold whitespace-nowrap">Trạng thái</th>
-                  <th className="px-6 py-4 font-semibold text-right whitespace-nowrap">Thao tác</th>
+                <tr className="bg-background/70 border-b border-outline-variant/80 text-on-surface-variant uppercase text-[11px] font-bold tracking-wider">
+                  <th className="px-5 py-3 whitespace-nowrap">Mã Code</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Mức giảm</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Lượt dùng</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Phạm vi</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Thời hạn</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Trạng thái</th>
+                  <th className="px-5 py-3 text-right whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant/30 text-sm md:text-base">
+              <tbody className="divide-y divide-outline-variant/65 text-xs sm:text-sm">
                 {vouchers.map((v) => (
-                  <tr key={v.id} className="hover:bg-surface-variant/30 transition-colors">
-                    <td className="px-6 py-4 font-bold text-primary whitespace-nowrap">{v.code}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                  <tr key={v.id} className="hover:bg-background/60 transition-colors">
+                    <td className="px-5 py-3.5 font-mono font-bold text-primary whitespace-nowrap">{v.code}</td>
+                    <td className="px-4 py-3.5 whitespace-nowrap font-semibold tabular-nums text-on-surface">
                       {v.discountType === 'PERCENT' ? `${v.discountValue}%` : `${fmt(v.discountValue)}đ`}
-                      {v.maxDiscount && <div className="text-xs text-on-surface-variant mt-1">Tối đa: {fmt(v.maxDiscount)}đ</div>}
+                      {v.maxDiscount && <div className="text-[11px] font-normal text-on-surface-variant mt-0.5">Tối đa: {fmt(v.maxDiscount)}đ</div>}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap tabular-nums text-on-surface">
                       {v.usedCount} / {v.usageLimit || '∞'}
                     </td>
-                    <td className="px-6 py-4 text-xs font-medium whitespace-nowrap">
-                      {v.applicableTo === 'ALL' && <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded">Tất cả</span>}
-                      {v.applicableTo === 'COURSES' && <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded">Khóa học</span>}
-                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded">Dịch vụ MXH (đã ngừng)</span>}
-                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-1 bg-orange-500/20 text-orange-400 rounded">Khóa học cụ thể</span>}
+                    <td className="px-4 py-3.5 text-xs font-semibold whitespace-nowrap">
+                      {v.applicableTo === 'ALL' && <span className="px-2 py-0.5 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 rounded-md">Tất cả</span>}
+                      {v.applicableTo === 'COURSES' && <span className="px-2 py-0.5 bg-primary-container text-on-primary-container rounded-md">Khóa học</span>}
+                      {v.applicableTo === 'SERVICES' && <span className="px-2 py-0.5 bg-surface-container text-on-surface-variant rounded-md">Dịch vụ cũ</span>}
+                      {v.applicableTo.startsWith('SPECIFIC:') && <span className="px-2 py-0.5 bg-[#fff0e7] dark:bg-[#f05a28]/15 text-[#c9471a] dark:text-[#ff9c78] rounded-md">Khóa học cụ thể</span>}
                     </td>
-                    <td className="px-6 py-4 text-xs text-on-surface-variant whitespace-nowrap">
-                      <div className="text-green-400">Từ: {fmtDate(v.validFrom)}</div>
-                      <div className="text-red-400 mt-1">Đến: {fmtDate(v.validTo)}</div>
+                    <td className="px-4 py-3.5 text-xs text-on-surface-variant whitespace-nowrap tabular-nums">
+                      <div>Từ: {fmtDate(v.validFrom)}</div>
+                      <div className="mt-0.5">Đến: {fmtDate(v.validTo)}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap text-xs font-semibold">
                       {!v.isActive ? (
-                        <span className="text-red-400 font-medium">Khóa</span>
+                        <span className="rounded-full bg-rose-500/12 px-2.5 py-0.5 text-rose-700 dark:text-rose-300">Khóa</span>
                       ) : new Date(v.validTo).getTime() < new Date().getTime() ? (
-                        <span className="text-orange-400 font-medium">Hết hạn</span>
+                        <span className="rounded-full bg-[#fff0e7] dark:bg-[#f05a28]/15 px-2.5 py-0.5 text-[#c9471a] dark:text-[#ff9c78]">Hết hạn</span>
                       ) : (
-                        <span className="text-green-400 font-medium">Hoạt động</span>
+                        <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-emerald-700 dark:text-emerald-300">Hoạt động</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
-                      <button onClick={() => openModal(v)} className="p-2 hover:bg-surface-variant/80 rounded-lg text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[18px]">edit</span></button>
-                      <button onClick={() => handleDelete(v.id)} className="p-2 hover:bg-red-500/20 rounded-lg text-on-surface-variant hover:text-red-400 transition-colors"><span className="material-symbols-outlined text-[18px]">delete</span></button>
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <button type="button" onClick={() => openModal(v)} className="p-2 hover:bg-primary-container rounded-lg text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[18px]">edit</span></button>
+                      <button type="button" onClick={() => handleDelete(v.id)} className="p-2 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg text-on-surface-variant hover:text-rose-600 transition-colors"><span className="material-symbols-outlined text-[18px]">delete</span></button>
                     </td>
                   </tr>
                 ))}
@@ -225,107 +230,103 @@ export default function AdminVouchersPage() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-background/90 backdrop-blur-sm" onClick={closeModal}></div>
-          <div className="glass-panel relative w-full max-w-2xl p-6 shadow-2xl border border-primary/20 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <h2 className="text-xl font-bold mb-6 text-on-surface">
-              {editingVoucher ? 'Chỉnh sửa Mã Giảm Giá' : 'Tạo Mã Giảm Giá Mới'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs">
+          <div className="absolute inset-0" onClick={closeModal} />
+          <div className="relative bg-surface rounded-2xl w-full max-w-2xl p-6 shadow-2xl border border-outline-variant max-h-[90vh] overflow-y-auto">
+            <h2 className="text-base font-bold mb-5 text-on-surface">
+              {editingVoucher ? 'Chỉnh sửa mã giảm giá' : 'Tạo mã giảm giá mới'}
             </h2>
             <form id="voucher-form" onSubmit={handleSave} className="space-y-4">
               <div>
-                <label className="block text-sm mb-1 text-on-surface-variant">Mã Code (Tự động in hoa)</label>
-                <input type="text" name="code" defaultValue={editingVoucher?.code} className="input-glass w-full uppercase font-bold text-primary" required />
+                <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Mã Code (Tự động in hoa)</label>
+                <input type="text" name="code" defaultValue={editingVoucher?.code} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm uppercase font-mono font-bold text-primary focus:outline-none focus:border-primary" required />
               </div>
-              
-              <div className="grid grid-cols-2 gap-4">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Loại giảm giá</label>
-                  <select name="discountType" defaultValue={editingVoucher?.discountType || 'FIXED'} className="input-glass w-full">
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Loại giảm giá</label>
+                  <select name="discountType" defaultValue={editingVoucher?.discountType || 'FIXED'} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary">
                     <option value="FIXED">Giảm số tiền cố định (đ)</option>
-                    <option value="PERCENT">Giảm theo Phần trăm (%)</option>
+                    <option value="PERCENT">Giảm theo phần trăm (%)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Mức giảm</label>
-                  <input type="number" name="discountValue" defaultValue={editingVoucher?.discountValue} className="input-glass w-full font-bold" required />
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Mức giảm</label>
+                  <input type="number" name="discountValue" defaultValue={editingVoucher?.discountValue} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm font-bold text-on-surface focus:outline-none focus:border-primary" required />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Đơn tối thiểu (đ)</label>
-                  <input type="number" name="minOrderValue" defaultValue={editingVoucher?.minOrderValue} className="input-glass w-full" />
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Đơn tối thiểu (đ)</label>
+                  <input type="number" name="minOrderValue" defaultValue={editingVoucher?.minOrderValue} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary" />
                 </div>
                 <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Giảm tối đa (đ) (Nếu dùng %)</label>
-                  <input type="number" name="maxDiscount" defaultValue={editingVoucher?.maxDiscount} className="input-glass w-full" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Từ ngày</label>
-                  <input type="datetime-local" name="validFrom" defaultValue={editingVoucher?.validFrom ? new Date(new Date(editingVoucher.validFrom).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''} className="input-glass w-full" required />
-                </div>
-                <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Đến ngày</label>
-                  <input type="datetime-local" name="validTo" defaultValue={editingVoucher?.validTo ? new Date(new Date(editingVoucher.validTo).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''} className="input-glass w-full" required />
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Giảm tối đa (đ) (Nếu dùng %)</label>
+                  <input type="number" name="maxDiscount" defaultValue={editingVoucher?.maxDiscount} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary" />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Giới hạn lượt dùng (Bỏ trống = Vô hạn)</label>
-                  <input type="number" name="usageLimit" defaultValue={editingVoucher?.usageLimit} className="input-glass w-full" />
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Từ ngày</label>
+                  <input type="datetime-local" name="validFrom" defaultValue={editingVoucher?.validFrom ? new Date(new Date(editingVoucher.validFrom).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary" required />
                 </div>
                 <div>
-                  <label className="block text-sm mb-1 text-on-surface-variant">Phạm vi áp dụng</label>
-                  <select 
-                    name="applicableTypeSelect" 
-                    value={applicableType} 
-                    onChange={(e) => setApplicableType(e.target.value)} 
-                    className="input-glass w-full"
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Đến ngày</label>
+                  <input type="datetime-local" name="validTo" defaultValue={editingVoucher?.validTo ? new Date(new Date(editingVoucher.validTo).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary" required />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Giới hạn lượt dùng (Trống = Vô hạn)</label>
+                  <input type="number" name="usageLimit" defaultValue={editingVoucher?.usageLimit} className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5 text-on-surface-variant">Phạm vi áp dụng</label>
+                  <select
+                    name="applicableTypeSelect"
+                    value={applicableType}
+                    onChange={(e) => setApplicableType(e.target.value)}
+                    className="w-full rounded-xl border border-outline-variant bg-background px-3.5 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
                   >
                     <option value="ALL">Toàn bộ</option>
-                    <option value="COURSES">Chỉ Khóa Học</option>
-                    {/* Chỉ hiện với mã cũ, để lưu lại không âm thầm mở rộng phạm vi */}
-                    {applicableType === 'SERVICES' && <option value="SERVICES">Dịch vụ MXH (đã ngừng)</option>}
+                    <option value="COURSES">Chỉ khóa học</option>
+                    {applicableType === 'SERVICES' && <option value="SERVICES">Dịch vụ cũ</option>}
                     <option value="SPECIFIC">Chỉ các khóa học được chọn</option>
                   </select>
                 </div>
               </div>
 
-              {/* Specific Items Selection */}
               {applicableType === 'SPECIFIC' && (
-                <div className="bg-surface-variant/30 p-4 rounded-xl border border-outline-variant/30 space-y-4 max-h-[300px] overflow-y-auto custom-scrollbar">
-                  <div>
-                    <h3 className="font-bold text-primary mb-2 sticky top-0 bg-surface/90 py-1 backdrop-blur z-10">Khóa Học</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {courses.map(c => (
-                        <label key={c.id} className="flex items-center gap-2 text-sm text-on-surface cursor-pointer p-2 hover:bg-white/5 rounded">
-                          <input 
-                            type="checkbox" 
-                            checked={selectedItems.has(c.id)} 
-                            onChange={() => handleToggleItem(c.id)} 
-                            className="w-4 h-4 rounded text-cyan-500" 
-                          />
-                          <span className="truncate">{c.title}</span>
-                        </label>
-                      ))}
-                    </div>
+                <div className="bg-background p-4 rounded-xl border border-outline-variant space-y-2 max-h-[260px] overflow-y-auto">
+                  <h3 className="text-xs font-bold text-primary">Chọn khóa học áp dụng</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {courses.map(c => (
+                      <label key={c.id} className="flex items-center gap-2 text-xs text-on-surface cursor-pointer p-2 hover:bg-surface-container rounded-lg">
+                        <input
+                          type="checkbox"
+                          checked={selectedItems.has(c.id)}
+                          onChange={() => handleToggleItem(c.id)}
+                          className="w-4 h-4 rounded accent-[#086fb5]"
+                        />
+                        <span className="truncate">{c.title}</span>
+                      </label>
+                    ))}
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center gap-2 pt-2">
-                <input type="checkbox" name="isActive" id="isActive" defaultChecked={editingVoucher ? editingVoucher.isActive : true} className="w-5 h-5 rounded" />
-                <label htmlFor="isActive" className="text-on-surface font-medium cursor-pointer">Kích hoạt mã này</label>
-              </div>
+              <label htmlFor="isActive" className="inline-flex items-center gap-2 pt-1 text-xs font-semibold text-on-surface cursor-pointer">
+                <input type="checkbox" name="isActive" id="isActive" defaultChecked={editingVoucher ? editingVoucher.isActive : true} className="w-4 h-4 rounded accent-[#086fb5]" />
+                Kích hoạt mã giảm giá này
+              </label>
             </form>
-            <div className="mt-8 flex justify-end gap-3 pt-4 border-t border-outline-variant/30">
-              <button onClick={closeModal} className="btn-social px-6">Hủy</button>
-              <button type="submit" form="voucher-form" disabled={isSubmitting} className="btn-primary px-6">
-                {isSubmitting ? 'Đang lưu...' : 'Lưu lại'}
+            <div className="mt-6 flex justify-end gap-2.5 pt-4 border-t border-outline-variant/75">
+              <button type="button" onClick={closeModal} className="rounded-xl border border-outline-variant px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container">Hủy</button>
+              <button type="submit" form="voucher-form" disabled={isSubmitting} className="btn-primary rounded-xl px-5 py-2 text-xs font-semibold disabled:opacity-50">
+                {isSubmitting ? 'Đang lưu…' : 'Lưu lại'}
               </button>
             </div>
           </div>

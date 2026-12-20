@@ -154,13 +154,11 @@ export default function InstructorGradingPage() {
   }
 
   return (
-    <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <h1 className="academy-page-title text-on-surface">
-            Chấm bài &amp; Sổ điểm lớp
-          </h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400">
+    <div className="space-y-5 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="academy-page-title text-on-surface">Chấm bài &amp; Sổ điểm lớp</h1>
+          <p className="text-[13px] text-on-surface-variant mt-1">
             Chọn lớp phụ trách để xem bài nộp của học viên, nhập điểm và gửi nhận xét trực tiếp.
           </p>
         </div>
@@ -171,7 +169,7 @@ export default function InstructorGradingPage() {
             onChange={(e) => setSelectedScheduleId(e.target.value)}
             disabled={loadingSchedules || schedules.length === 0}
             aria-label="Chọn lớp học phần"
-            className="w-full sm:w-72 max-w-full min-w-0 rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-on-surface dark:text-white"
+            className="w-full sm:w-72 max-w-full min-w-0 rounded-xl border border-outline-variant bg-surface px-3.5 py-2 text-xs sm:text-[13px] font-semibold text-on-surface focus:outline-none focus:border-primary"
           >
             {schedules.length === 0 ? (
               <option value="">Chưa có lớp học phần nào</option>
@@ -206,19 +204,19 @@ export default function InstructorGradingPage() {
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-outline-variant dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-on-surface dark:text-white">
+        <div className="tq-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-outline-variant/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-on-surface">
               {gradebook.schedule.code ? `${gradebook.schedule.code} · ` : ''}{gradebook.schedule.name} ({gradebook.schedule.courseTitle})
             </span>
-            <span className="text-on-surface-variant dark:text-slate-400">
+            <span className="text-on-surface-variant">
               {gradebook.students.length} học viên · {gradebook.assignments.length} bài tập
             </span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
-              <thead className="bg-surface-container-low dark:bg-white/[0.04] text-on-surface-variant dark:text-slate-300 border-b border-outline-variant dark:border-white/10">
+              <thead className="bg-background/70 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/80">
                 <tr>
                   <th className="px-4 py-3 font-bold">Học viên</th>
                   {gradebook.assignments.map((asg) => (
@@ -254,10 +252,10 @@ export default function InstructorGradingPage() {
                               <button
                                 type="button"
                                 onClick={() => openGrading(student, asgTitle, cell)}
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                                   isGraded
-                                    ? 'border-emerald-300 dark:border-emerald-700/50 bg-emerald-50 dark:bg-emerald-950/50 text-primary dark:text-primary hover:brightness-95'
-                                    : 'border-amber-300 dark:border-amber-600/40 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:brightness-95'
+                                    ? 'border-primary/25 bg-primary-container text-on-primary-container hover:brightness-95'
+                                    : 'border-[#f05a28]/30 bg-[#fff0e7] dark:bg-[#f05a28]/15 text-[#c9471a] dark:text-[#ff9c78] hover:brightness-95'
                                 }`}
                               >
                                 {isGraded ? (cell.grade || 'Đã chấm') : 'Chấm bài'}
@@ -326,7 +324,7 @@ export default function InstructorGradingPage() {
                   href={target.cell.submissionUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#3385F0] hover:underline break-all"
+                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline break-all"
                 >
                   <span className="material-symbols-outlined text-[14px]">open_in_new</span>
                   {target.cell.submissionUrl}
@@ -397,7 +395,7 @@ export default function InstructorGradingPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-primary hover:bg-primary/90 px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  className="btn-primary rounded-xl px-5 py-2 text-xs font-semibold disabled:opacity-50"
                 >
                   {saving ? 'Đang lưu...' : 'Lưu điểm & Gửi thông báo'}
                 </button>

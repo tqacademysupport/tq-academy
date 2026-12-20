@@ -1330,7 +1330,7 @@ function AdminSchedulesContent() {
 
       {/* TAB 1: LỚP HỌC PHẦN */}
       {activeTab === 'classes' && (
-        <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
+        <div className="tq-card overflow-hidden">
           {/* Single Clean Toolbar */}
           <div className="border-b border-outline-variant bg-surface px-4 py-3 flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[220px]">

@@ -245,8 +245,8 @@ function StudentAssignmentsContent() {
               onClick={() => setStatusFilter(pill.key)}
               className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 statusFilter === pill.key
-                  ? 'border-primary bg-primary-container text-primary dark:bg-emerald-950/50 dark:text-primary'
-                  : 'border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] text-on-surface-variant dark:text-slate-300 hover:text-on-surface'
+                  ? 'border-primary bg-primary-container text-on-primary-container'
+                  : 'border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <span>{pill.label}</span>
@@ -310,22 +310,22 @@ function StudentAssignmentsContent() {
                   return (
                     <div
                       key={asg.id}
-                      className={`rounded-xl border bg-white dark:bg-[#111822] p-4 flex flex-col justify-between gap-3 transition-all ${
+                      className={`tq-card p-4 flex flex-col justify-between gap-3 transition-all ${
                         isSelected
                           ? 'border-primary ring-1 ring-primary/30'
-                          : 'border-outline-variant dark:border-white/10 hover:border-primary/50'
+                          : 'hover:border-primary/45'
                       }`}
                     >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {asg.scheduleCode && (
-                              <span className="rounded border border-primary/25 dark:border-emerald-700/40 bg-primary-container dark:bg-primary/20 px-2 py-0.5 font-mono text-[11px] font-bold text-primary dark:text-primary">
+                              <span className="rounded-md bg-primary-container px-2 py-0.5 font-mono text-[11px] font-bold text-on-primary-container">
                                 {asg.scheduleCode}
                               </span>
                             )}
                             {asg.courseTitle && (
-                              <span className="text-xs font-medium text-on-surface-variant dark:text-slate-400 truncate max-w-[200px]">
+                              <span className="text-xs font-medium text-on-surface-variant truncate max-w-[200px]">
                                 {asg.courseTitle}
                               </span>
                             )}
@@ -337,24 +337,24 @@ function StudentAssignmentsContent() {
                           </span>
                         </div>
 
-                        <h3 className="text-sm sm:text-base font-bold text-on-surface dark:text-white leading-snug">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-on-surface leading-snug">
                           {asg.title}
                         </h3>
 
                         {asg.description && (
-                          <p className="text-xs text-on-surface-variant dark:text-slate-400 line-clamp-2">
+                          <p className="text-xs text-on-surface-variant line-clamp-2">
                             {asg.description}
                           </p>
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-outline-variant dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs text-on-surface-variant dark:text-slate-300 tabular-nums">
-                          <span className="font-semibold text-amber-700 dark:text-amber-300">
+                      <div className="pt-2.5 border-t border-outline-variant/75 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs text-on-surface-variant tabular-nums">
+                          <span className="font-semibold text-[#c9471a] dark:text-[#ff9c78]">
                             Hạn: {formatDateTimeVi(asg.dueAt)}
                           </span>
                           {sub?.submittedAt && (
-                            <div className="text-[11px] text-on-surface-variant dark:text-slate-400">
+                            <div className="text-[11px] text-on-surface-variant">
                               Đã nộp lúc {formatDateTimeVi(sub.submittedAt)}
                             </div>
                           )}
@@ -362,7 +362,7 @@ function StudentAssignmentsContent() {
                         <button
                           type="button"
                           onClick={() => openAssignment(asg.id)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-primary hover:bg-primary/90 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                          className="btn-primary inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
                         >
                           <span className="material-symbols-outlined text-[15px]">
                             {sub && (sub.status === 'GRADED' || Boolean(sub.grade?.trim()))

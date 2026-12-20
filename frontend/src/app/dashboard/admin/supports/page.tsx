@@ -244,17 +244,17 @@ export default function SupportsPage() {
       </div>
 
       {/* Tickets Table */}
-      <div className="rounded-2xl border border-outline-variant bg-surface overflow-hidden">
+      <div className="tq-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-background/80 text-on-surface-variant text-xs uppercase tracking-wider border-b border-outline-variant">
-                <th className="px-4 py-3.5 font-semibold">Người gửi</th>
-                <th className="px-4 py-3.5 font-semibold">Điện thoại</th>
-                <th className="px-4 py-3.5 font-semibold">Chủ đề</th>
-                <th className="px-4 py-3.5 font-semibold">Thời gian</th>
-                <th className="px-4 py-3.5 font-semibold">Trạng thái</th>
-                <th className="px-4 py-3.5 font-semibold text-right">Thao tác</th>
+              <tr className="bg-background/70 text-on-surface-variant text-[11px] font-bold uppercase tracking-wider border-b border-outline-variant/80">
+                <th className="px-5 py-3">Người gửi</th>
+                <th className="px-4 py-3">Điện thoại</th>
+                <th className="px-4 py-3">Chủ đề</th>
+                <th className="px-4 py-3">Thời gian</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-5 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/70 text-sm">
@@ -311,8 +311,9 @@ export default function SupportsPage() {
                     </td>
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <button
+                        type="button"
                         onClick={() => setSelectedTicket(ticket)}
-                        className="px-3 py-1.5 bg-[#EAF3FD] dark:bg-[#143560] text-[#3385F0] dark:text-[#7DB1F5] rounded-lg text-xs font-semibold hover:bg-[#3385F0] hover:text-white transition-colors mr-1.5"
+                        className="px-3 py-1.5 bg-primary-container text-on-primary-container rounded-lg text-xs font-semibold hover:bg-[#086fb5] hover:!text-white transition-colors mr-1.5"
                       >
                         {ticket.status === 'resolved' ? 'Xem chi tiết' : 'Đọc & Phản hồi'}
                       </button>
