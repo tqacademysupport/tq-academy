@@ -131,10 +131,10 @@ export default function InstructorExamsPage() {
   }
 
   return (
-    <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-outline-variant bg-surface p-5">
+    <div className="space-y-5 min-w-0">
+      <div className="tq-card p-5">
         <h1 className="academy-page-title text-on-surface">Quản lý Đề thi &amp; Câu hỏi trắc nghiệm</h1>
-        <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400 mt-1">
+        <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
           Tạo bài kiểm tra đếm giờ và ngân hàng câu hỏi chấm tự động cho các khóa học bạn phụ trách.
         </p>
       </div>
@@ -145,7 +145,7 @@ export default function InstructorExamsPage() {
         </div>
       )}
 
-      <form onSubmit={handleCreateExam} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
+      <form onSubmit={handleCreateExam} className="tq-card p-5 space-y-3">
         <h2 className="text-sm font-bold text-on-surface dark:text-white">Tạo đề thi mới</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select
@@ -197,7 +197,7 @@ export default function InstructorExamsPage() {
       ) : (
         <div className="space-y-3">
           {exams.map((exam) => (
-            <div key={exam.id} className="rounded-xl border border-outline-variant bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
+            <div key={exam.id} className="tq-card p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-primary">{exam.course?.title}</div>
                 <h3 className="text-sm sm:text-base font-bold text-on-surface dark:text-white">{exam.title}</h3>
@@ -208,7 +208,7 @@ export default function InstructorExamsPage() {
               <button
                 type="button"
                 onClick={() => setActiveExam(exam)}
-                className="rounded-xl bg-primary hover:bg-[#065d95] px-4 py-2 text-xs font-bold text-white"
+                className="btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
               >
                 + Thêm câu hỏi
               </button>

@@ -281,20 +281,20 @@
   .editorial-frame-marks::before {
     top: -1px;
     left: -1px;
-    border-top: 1.5px solid #1A8742;
-    border-left: 1.5px solid #1A8742;
+    border-top: 1.5px solid #086fb5;
+    border-left: 1.5px solid #086fb5;
   }
 
   .editorial-frame-marks::after {
     bottom: -1px;
     right: -1px;
-    border-bottom: 1.5px solid #0B213F;
-    border-right: 1.5px solid #0B213F;
+    border-bottom: 1.5px solid #f05a28;
+    border-right: 1.5px solid #f05a28;
   }
 
   .dark .editorial-frame-marks::after {
-    border-bottom-color: #A1D7B2;
-    border-right-color: #A1D7B2;
+    border-bottom-color: #ff9c78;
+    border-right-color: #ff9c78;
   }
 
   /* Architectural Inverted Curtain Wipe Row */
@@ -310,7 +310,7 @@
     top: 0;
     bottom: 0;
     width: 3px;
-    background-color: #1A8742;
+    background-color: #086fb5;
     transform: scaleY(0);
     transform-origin: center;
     transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -333,28 +333,28 @@
 
   .academy-dashboard-shell {
     font-family: 'Plus Jakarta Sans', var(--font-inter), system-ui, sans-serif;
-    --color-background: #F7FAFC;
-    --color-surface: #FFFFFF;
-    --color-outline-variant: #DBE6EB;
-    --color-surface-container: #EBF2F5;
-    --color-surface-variant: #EBF2F5;
-    --color-on-surface: #1B2124;
-    --color-on-surface-variant: #4D595E;
-    --color-primary: #3385F0;
-    --color-primary-container: #EAF3FD;
-    --color-on-primary-container: #2B71CC;
+    --color-background: #f7f9fc;
+    --color-surface: #ffffff;
+    --color-outline-variant: #e4eaf2;
+    --color-surface-container: #f0f4f9;
+    --color-surface-variant: #eef3f8;
+    --color-on-surface: #182033;
+    --color-on-surface-variant: #5f6b7e;
+    --color-primary: #086fb5;
+    --color-primary-container: #eaf2ff;
+    --color-on-primary-container: #065a94;
   }
 
   .dark .academy-dashboard-shell {
     font-family: 'Plus Jakarta Sans', var(--font-inter), system-ui, sans-serif;
-    --color-background: #0B1017;
+    --color-background: #0b1017;
     --color-surface: #111822;
-    --color-outline-variant: #1F2A38;
+    --color-outline-variant: #1f2a38;
     --color-surface-container: #172130;
-    --color-surface-variant: #1C2738;
-    --color-primary: #589BF3;
-    --color-primary-container: #143560;
-    --color-on-primary-container: #C6DDFB;
+    --color-surface-variant: #1c2738;
+    --color-primary: #58a6ff;
+    --color-primary-container: #112a46;
+    --color-on-primary-container: #cfe6ff;
   }
 
   /* =====================================================================
@@ -578,11 +578,11 @@
   }
 
   .furniro-dot[aria-current="true"] {
-    border-color: #B88E2F;
+    border-color: #086fb5;
   }
 
   .furniro-dot[aria-current="true"]::before {
-    background-color: #B88E2F;
+    background-color: #086fb5;
   }
 
   .public-academy {
@@ -591,19 +591,19 @@
   }
 
   html:not(.dark) .public-academy {
-    --color-background: #FAF9F6;
-    --color-surface: #FFFFFF;
-    --color-surface-container-low: #FAF9F6;
-    --color-surface-variant: #F1EFEA;
-    --color-surface-container: #F1EFEA;
-    --color-surface-container-high: #F1EFEA;
-    --color-outline-variant: #E5E4DE;
-    --color-on-surface: #0B213F;
-    --color-on-surface-variant: #505A66;
-    --color-primary: #146B34;
-    --color-primary-container: #E9F2E9;
-    --color-on-primary-container: #146B34;
-    --color-secondary: #146B34;
+    --color-background: #f7f9fc;
+    --color-surface: #ffffff;
+    --color-surface-container-low: #f7f9fc;
+    --color-surface-variant: #eef3f8;
+    --color-surface-container: #f0f4f9;
+    --color-surface-container-high: #e8eff7;
+    --color-outline-variant: #e4eaf2;
+    --color-on-surface: #182033;
+    --color-on-surface-variant: #5f6b7e;
+    --color-primary: #086fb5;
+    --color-primary-container: #eaf2ff;
+    --color-on-primary-container: #065a94;
+    --color-secondary: #f05a28;
   }
 
   .public-academy :is(h1, h2, h3, h4) {
@@ -670,7 +670,7 @@
   }
 
   .public-academy .public-eyebrow {
-    @apply flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] before:h-px before:w-6 before:bg-[#1A8742];
+    @apply flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] before:h-px before:w-6 before:bg-[#086fb5];
   }
 
   @media (prefers-reduced-motion: reduce) {

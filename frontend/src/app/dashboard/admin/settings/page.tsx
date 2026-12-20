@@ -437,7 +437,7 @@ export default function AdminSettingsPage() {
         <p className="text-on-surface-variant font-body-md text-sm md:text-base">Quản lý cấu hình, giao diện và thông tin liên hệ của Website</p>
       </div>
 
-      <div className="rounded-2xl border border-outline-variant bg-surface p-5 md:p-6 space-y-6">
+      <div className="tq-card p-5 md:p-6 space-y-6">
         {/* Tabs */}
         <div className="flex border-b border-outline-variant overflow-x-auto custom-scrollbar gap-1">
           {['home', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram'].map(tab => (
@@ -508,9 +508,9 @@ export default function AdminSettingsPage() {
         <div className="min-h-[300px]">
           {activeTab === 'home' && (
             <div className="space-y-4 max-w-2xl">
-              <div className="space-y-2 p-4 rounded-xl bg-orange-500/10 border border-orange-500/30 mb-6">
+              <div className="space-y-2 p-4 rounded-xl bg-[#fff0e7] dark:bg-[#f05a28]/15 border border-[#f05a28]/30 mb-6">
                 <div className="flex items-center justify-between">
-                  <label className="text-base font-bold text-orange-400 flex items-center gap-2">
+                  <label className="text-base font-bold text-[#c9471a] dark:text-[#ff9c78] flex items-center gap-2">
                     <span className="material-symbols-outlined">engineering</span>
                     Chế độ Bảo trì Web
                   </label>
@@ -521,10 +521,10 @@ export default function AdminSettingsPage() {
                       checked={homeSettings.maintenance_mode === 'true'}
                       onChange={(e) => setHomeSettings({...homeSettings, maintenance_mode: e.target.checked ? 'true' : 'false'})}
                     />
-                    <div className="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                    <div className="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f05a28]"></div>
                   </label>
                 </div>
-                <p className="text-sm text-orange-400/80 mt-2">Khi bật, tất cả người dùng (trừ Admin) sẽ bị chuyển hướng đến trang Bảo trì hệ thống.</p>
+                <p className="text-sm text-[#c9471a]/90 dark:text-[#ff9c78] mt-2">Khi bật, tất cả người dùng (trừ Admin) sẽ bị chuyển hướng đến trang Bảo trì hệ thống.</p>
               </div>
               <div className="space-y-2 p-4 rounded-xl bg-surface-variant/30 border border-outline-variant/30 mb-6">
                 <div className="flex items-center justify-between gap-4">
@@ -561,7 +561,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={homeSettings.videoLink}
                   onChange={(e) => setHomeSettings({...homeSettings, videoLink: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập link video banner..."
                 />
               </div>
@@ -571,7 +571,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={homeSettings.copyright}
                   onChange={(e) => setHomeSettings({...homeSettings, copyright: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="VD: © 2026 TQ Academy. Tất cả quyền được bảo lưu."
                 />
               </div>
@@ -586,7 +586,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={contactSettings.hotline}
                   onChange={(e) => setContactSettings({...contactSettings, hotline: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập hotline..."
                 />
               </div>
@@ -596,7 +596,7 @@ export default function AdminSettingsPage() {
                   type="email" 
                   value={contactSettings.email}
                   onChange={(e) => setContactSettings({...contactSettings, email: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập email..."
                 />
               </div>
@@ -606,7 +606,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={contactSettings.facebook}
                   onChange={(e) => setContactSettings({...contactSettings, facebook: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập link facebook..."
                 />
               </div>
@@ -616,7 +616,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={contactSettings.zalo}
                   onChange={(e) => setContactSettings({...contactSettings, zalo: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập link zalo..."
                 />
               </div>
@@ -626,7 +626,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={contactSettings.tiktok}
                   onChange={(e) => setContactSettings({...contactSettings, tiktok: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập link TikTok..."
                 />
               </div>
@@ -636,7 +636,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={contactSettings.address}
                   onChange={(e) => setContactSettings({...contactSettings, address: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập địa chỉ..."
                 />
               </div>
@@ -646,7 +646,7 @@ export default function AdminSettingsPage() {
                   rows={2}
                   value={contactSettings.working_hours}
                   onChange={(e) => setContactSettings({...contactSettings, working_hours: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập giờ làm việc..."
                 />
               </div>
@@ -656,7 +656,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={contactSettings.map_iframe}
                   onChange={(e) => setContactSettings({...contactSettings, map_iframe: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder='VD: <iframe src="https://www.google.com/maps/embed?..." ...></iframe>'
                 />
               </div>
@@ -671,7 +671,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={uiSettings.logo}
                   onChange={(e) => setUiSettings({...uiSettings, logo: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập đường dẫn logo (URL)..."
                 />
               </div>
@@ -681,7 +681,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={uiSettings.favicon}
                   onChange={(e) => setUiSettings({...uiSettings, favicon: e.target.value})}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Nhập đường dẫn favicon (URL)..."
                 />
               </div>
@@ -707,7 +707,7 @@ export default function AdminSettingsPage() {
                     type="text" 
                     value={pageTitle}
                     onChange={(e) => setPageTitle(e.target.value)}
-                    className="input-glass w-full text-on-surface placeholder-white/30"
+                    className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                     placeholder="VD: Điều khoản sử dụng..."
                   />
                 </div>
@@ -769,8 +769,8 @@ export default function AdminSettingsPage() {
 
           {activeTab === 'notifications' && (
             <div className="space-y-6 max-w-2xl">
-              <div className="p-4 rounded-xl bg-orange-500/10 border border-orange-500/30">
-                <p className="text-sm text-orange-400 font-medium">Thông báo sẽ được gửi và hiển thị ở mục Chuông Thông báo của tất cả người dùng trên hệ thống.</p>
+              <div className="p-4 rounded-xl bg-[#fff0e7] dark:bg-[#f05a28]/15 border border-[#f05a28]/30">
+                <p className="text-sm text-[#c9471a] dark:text-[#ff9c78] font-medium">Thông báo sẽ được gửi và hiển thị ở mục Chuông Thông báo của tất cả người dùng trên hệ thống.</p>
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-label-sm text-on-surface">Tiêu đề thông báo</label>
@@ -778,7 +778,7 @@ export default function AdminSettingsPage() {
                   type="text" 
                   value={notifTitle}
                   onChange={(e) => setNotifTitle(e.target.value)}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                   placeholder="Ví dụ: Lớp thực hành tuần này đổi sang 19:00!"
                 />
               </div>
@@ -788,7 +788,7 @@ export default function AdminSettingsPage() {
                 <select 
                   value={notifType}
                   onChange={(e) => setNotifType(e.target.value)}
-                  className="input-glass w-full text-on-surface placeholder-white/30"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60"
                 >
                   <option value="ADMIN_PROMO" className="bg-surface text-on-surface">🎉 Khuyến mãi / Sự kiện</option>
                   <option value="ADMIN_INFO" className="bg-surface text-on-surface">ℹ️ Thông tin chung</option>
@@ -803,14 +803,14 @@ export default function AdminSettingsPage() {
                   rows={4}
                   value={notifContent}
                   onChange={(e) => setNotifContent(e.target.value)}
-                  className="input-glass w-full text-on-surface placeholder-white/30 resize-none py-3"
+                  className="input-glass w-full text-on-surface placeholder:text-on-surface-variant/60 resize-none py-3"
                   placeholder="Nhập nội dung thông báo..."
                 />
               </div>
-              <div className="flex justify-end pt-4 border-b border-white/10 pb-6">
+              <div className="flex justify-end pt-4 border-b border-outline-variant pb-6">
                 <button 
                   onClick={handleSendNotification}
-                  className="bg-orange-500 hover:bg-orange-600 text-white px-6 py-2.5 rounded-xl font-medium transition-colors flex items-center gap-2 shadow-[0_0_15px_rgba(249,115,22,0.3)]"
+                  className="bg-[#f05a28] hover:bg-[#d94d1e] !text-white px-6 py-2.5 rounded-xl font-semibold transition-colors flex items-center gap-2"
                 >
                   <span className="material-symbols-outlined">campaign</span>
                   Phát sóng ngay
@@ -1323,10 +1323,10 @@ export default function AdminSettingsPage() {
         </div>
 
         {activeTab !== 'notifications' && (
-        <div className="flex justify-start pt-4 border-t border-white/10">
+        <div className="flex justify-start pt-4 border-t border-outline-variant">
           <button 
             onClick={handleSave}
-            className="btn-primary px-6 py-2.5 rounded-full font-body-md font-bold flex items-center gap-2"
+            className="btn-primary px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2"
           >
             <span className="material-symbols-outlined text-sm">save</span>
             Lưu thay đổi

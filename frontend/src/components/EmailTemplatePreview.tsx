@@ -65,18 +65,18 @@ export default function EmailTemplatePreview({
       </div>
 
       {/* 600px Editorial Email Card */}
-      <div className="mx-auto max-w-[600px] overflow-hidden rounded-xl border border-[#E6E1D6] bg-white text-[#1E293B] shadow-xs">
+      <div className="mx-auto max-w-[600px] overflow-hidden rounded-xl border border-[#e4eaf2] bg-white text-[#182033] shadow-xs">
         {/* Top Brand Accent Bar */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#086fb5] via-[#f05a28] to-[#B88E2F]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#086fb5] to-[#f05a28]" />
 
         {/* Light Brand Header (ensures #086fb5 & #f05a28 logo stays razor sharp) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE6] bg-white px-5 py-4 sm:px-7">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4eaf2] bg-white px-5 py-4 sm:px-7">
           <img
             src="/tq-academy-header.png"
             alt="TQ ACADEMY"
             className="h-7 sm:h-8 w-auto object-contain"
           />
-          <span className="inline-block rounded-full border border-[#E8D5B0] bg-[#FFF8EB] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A7320]">
+          <span className="inline-block rounded-full border border-[#086fb5]/25 bg-[#eaf2ff] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#086fb5]">
             {badge}
           </span>
         </div>
@@ -109,23 +109,23 @@ export default function EmailTemplatePreview({
           )}
 
           {otpCode && (
-            <div className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-5 py-4 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-1">
+            <div className="rounded-xl border border-[#e4eaf2] bg-[#f7f9fc] px-5 py-4 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5f6b7e] mb-1">
                 Mã xác thực bảo mật (6 chữ số)
               </div>
               <div className="font-mono text-2xl sm:text-3xl font-bold tracking-[0.35em] text-[#086fb5]">
                 {otpCode}
               </div>
-              <div className="mt-1.5 text-[11px] text-[#64748B]">
+              <div className="mt-1.5 text-[11px] text-[#5f6b7e]">
                 Mã có hiệu lực trong 15 phút. Tuyệt đối không chia sẻ mã này cho người khác.
               </div>
             </div>
           )}
 
           {(calloutTitle || calloutContent) && (
-            <div className="rounded-lg border border-[#EAE4D7] border-l-[3px] border-l-[#B88E2F] bg-[#FAF8F5] px-4 py-3.5 space-y-1">
+            <div className="rounded-lg border border-[#e4eaf2] border-l-[3px] border-l-[#f05a28] bg-[#fff0e7]/50 px-4 py-3.5 space-y-1">
               {calloutTitle && (
-                <div className="text-xs font-bold uppercase tracking-wider text-[#9A7320]">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#c9471a]">
                   {calloutTitle}
                 </div>
               )}

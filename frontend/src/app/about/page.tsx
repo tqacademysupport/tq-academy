@@ -12,12 +12,25 @@ import withReactContent from 'sweetalert2-react-content';
 const MySwal = withReactContent(Swal);
 
 const defaultData = {
-  hero: { title: 'Về TQ Academy', desc: 'Nội dung giới thiệu đang được cập nhật.' },
-  vision: { title: 'Tầm nhìn', desc: 'Đang cập nhật.' },
-  mission: { title: 'Sứ mệnh', desc: 'Đang cập nhật.' },
-  stats: [] as { value: string; label: string }[],
-  teamTitle: 'Đội ngũ của chúng tôi',
-  teamDesc: '',
+  hero: {
+    title: 'Về TQ Academy',
+    desc: 'Trung tâm đào tạo thực chiến về Facebook Ads, TikTok Ads và vận hành livestream — lộ trình rõ ràng, giảng viên kèm sát và ca học được trung tâm sắp xếp bài bản.',
+  },
+  vision: {
+    title: 'Tầm nhìn',
+    desc: 'Trở thành học viện đào tạo thương mại điện tử và quảng cáo thực chiến đáng tin cậy, giúp học viên ứng dụng trực tiếp vào hoạt động kinh doanh thực tế.',
+  },
+  mission: {
+    title: 'Sứ mệnh',
+    desc: 'Chuẩn hóa quy trình học đi đôi với hành: kèm sửa bài trực tiếp trên chiến dịch thật, lưu trữ video buổi học và tài liệu cập nhật liên tục.',
+  },
+  stats: [
+    { value: '100%', label: 'Thực hành trên chiến dịch thật' },
+    { value: '2 trong 1', label: 'Học trực tuyến & xem lại video' },
+    { value: '1 - 1', label: 'Hỗ trợ học vụ & xếp ca học' },
+  ] as { value: string; label: string }[],
+  teamTitle: 'Đội ngũ giảng viên & học vụ',
+  teamDesc: 'Đồng hành từ lúc xếp lớp, sửa bài thực tế đến khi học viên tự vận hành hiệu quả.',
   team: [] as { name: string; role: string; avatar: string }[]
 };
 
@@ -106,17 +119,17 @@ export default function AboutPage() {
         
         {/* Hero Section */}
         <section className="tqs-hero !block text-center">
-          
-          <div className="max-w-3xl mx-auto">
-            <h1 
-              className={editClass}
+          <div className="max-w-3xl mx-auto flex flex-col items-center">
+            <span className="tqs-eyebrow">TQ ACADEMY · ĐÀO TẠO THỰC CHIẾN</span>
+            <h1
+              className={`mx-auto text-center ${editClass}`}
               contentEditable={isEditing}
               suppressContentEditableWarning
               onBlur={e => setData({...data, hero: {...data.hero, title: e.currentTarget.textContent}})}
             >{data.hero.title}</h1>
-            
-            <p 
-              className={`mx-auto ${editClass}`}
+
+            <p
+              className={`mx-auto text-center ${editClass}`}
               contentEditable={isEditing}
               suppressContentEditableWarning
               onBlur={e => setData({...data, hero: {...data.hero, desc: e.currentTarget.textContent}})}
@@ -160,6 +173,7 @@ export default function AboutPage() {
         </section>
 
         {/* Stats Strip */}
+        {(isEditing || (Array.isArray(data.stats) && data.stats.length > 0)) && (
         <section className={`tqs-section tqs-buy ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
           <div className="flex flex-wrap justify-center gap-8">
             {data.stats.map((stat: any, index: number) => (
@@ -178,7 +192,7 @@ export default function AboutPage() {
                   </button>
                 )}
                 <div 
-                  className={`text-3xl font-bold mb-2 ${editClass}`}
+                  className={`text-3xl font-bold text-[#086fb5] mb-2 ${editClass}`}
                   contentEditable={isEditing}
                   suppressContentEditableWarning
                   onBlur={e => {
@@ -212,8 +226,10 @@ export default function AboutPage() {
             )}
           </div>
         </section>
+        )}
 
         {/* Team Section */}
+        {(isEditing || (Array.isArray(data.team) && data.team.length > 0)) && (
         <section className={`tqs-section ${isEditing ? 'ring-2 ring-primary/50' : ''}`}>
           <div className="max-w-5xl mx-auto">
             <div className="text-center mb-8">
@@ -308,6 +324,7 @@ export default function AboutPage() {
             </div>
           </div>
         </section>
+        )}
       </main>
 
       <Footer />

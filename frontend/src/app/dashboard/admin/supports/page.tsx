@@ -497,8 +497,8 @@ export default function SupportsPage() {
                 }}
                 className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                   newEmailData.subject === preset.subject
-                    ? 'border-[#B88E2F] bg-[#FFF8EB] text-[#9A7320]'
-                    : 'border-outline-variant dark:border-white/15 bg-[#F7FAFC] dark:bg-[#16202C] text-on-surface-variant dark:text-slate-300 hover:border-[#B88E2F]'
+                    ? 'border-[#086fb5] bg-[#eaf2ff] dark:bg-[#086fb5]/20 text-[#086fb5] dark:text-[#7dc1ff]'
+                    : 'border-outline-variant dark:border-white/15 bg-[#f7f9fc] dark:bg-[#16202C] text-on-surface-variant dark:text-slate-300 hover:border-[#086fb5]'
                 }`}
               >
                 {preset.label}

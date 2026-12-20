@@ -718,14 +718,14 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                       <td className="px-5 py-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           {doc.locked && user ? (
-                            <span className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-dashed border-[#D5CCBC] dark:border-white/15 text-[#6E6A63] dark:text-slate-400 text-xs font-semibold">
+                            <span className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-dashed border-outline-variant text-on-surface-variant text-xs font-semibold">
                               <span aria-hidden="true" className="material-symbols-outlined text-[14px]">lock</span>
                               Chỉ dành cho học viên đã ghi danh
                             </span>
                           ) : doc.locked ? (
                             <Link
                               href="/login?redirect=/documents"
-                              className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-[#D5CCBC] dark:border-white/15 bg-white dark:bg-transparent text-on-surface dark:text-slate-200 hover:border-[#B88E2F] hover:text-[#9A7320] text-xs font-semibold transition-colors no-underline"
+                              className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-outline-variant bg-surface text-on-surface hover:border-[#086fb5] hover:text-[#086fb5] text-xs font-semibold transition-colors no-underline"
                             >
                               <span className="material-symbols-outlined text-[14px]">lock_open</span>
                               Đăng nhập
@@ -735,7 +735,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                               type="button"
                               onClick={() => handleOpenDocument(doc)}
                               style={{ color: '#FFFFFF' }}
-                              className="inline-flex items-center gap-1 h-8 px-3.5 rounded-md bg-primary hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
+                              className="btn-primary inline-flex items-center gap-1 h-8 px-3.5 rounded-md text-xs font-semibold"
                             >
                               Mở tài liệu
                               <span aria-hidden="true" className="material-symbols-outlined text-[14px]">

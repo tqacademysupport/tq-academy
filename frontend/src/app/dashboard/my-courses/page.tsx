@@ -162,22 +162,22 @@ export default function MyCoursesPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="tq-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-on-surface dark:text-white">
+            <h1 className="academy-page-title text-on-surface">
               Lớp học của tôi
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 dark:border-emerald-700/40 bg-primary-container dark:bg-primary/20 px-3 py-0.5 font-mono text-xs font-bold text-primary dark:text-primary">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#086fb5]/25 bg-[#eaf2ff] dark:bg-[#086fb5]/20 px-3 py-0.5 font-mono text-xs font-bold text-[#086fb5] dark:text-[#7dc1ff]">
               Mã học viên: {effectiveStudentCode}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
             Thông tin mã lớp, ngày khai giảng, khung giờ học và lộ trình của các khóa bạn đang theo học.
           </p>
         </div>
-        <p className="text-xs text-on-surface-variant dark:text-slate-400 max-w-sm leading-relaxed sm:text-right">
+        <p className="text-xs text-on-surface-variant max-w-sm leading-relaxed sm:text-right">
           Giờ học chưa phù hợp? Vui lòng liên hệ <strong>giảng viên</strong> hoặc <strong>bộ phận học vụ</strong> để được hỗ trợ chuyển lớp.
         </p>
       </div>
@@ -185,7 +185,7 @@ export default function MyCoursesPage() {
       <MyCourseOrders />
 
       {myPurchasedCourses.length === 0 ? (
-        <div className="bg-surface p-12 rounded-xl border border-outline-variant/50 flex flex-col items-center justify-center text-center">
+        <div className="tq-card p-12 flex flex-col items-center justify-center text-center">
           <span className="material-symbols-outlined text-6xl text-outline mb-4">school</span>
           <h2 className="text-xl font-bold text-on-surface mb-2">Bạn chưa có khóa học nào</h2>
           <p className="text-on-surface-variant mb-6 text-sm">
@@ -245,7 +245,7 @@ export default function MyCoursesPage() {
               return (
                 <div
                   key={course.id}
-                  className="bg-surface p-4 sm:p-5 rounded-xl border border-outline-variant/60 flex flex-col gap-4 hover:border-primary/50 transition-colors"
+                  className="tq-card p-4 sm:p-5 flex flex-col gap-4 hover:border-[#086fb5]/50 transition-colors"
                 >
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5">
                     <div className="w-full sm:w-40 aspect-video rounded-xl overflow-hidden shrink-0">
@@ -253,7 +253,7 @@ export default function MyCoursesPage() {
                     </div>
                     <div className="flex-1 w-full min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-primary/25 dark:border-emerald-700/40 bg-primary-container dark:bg-primary/20 px-2 py-0.5 font-mono text-[11px] font-bold text-primary dark:text-primary">
+                        <span className="rounded-md border border-[#086fb5]/25 bg-[#eaf2ff] dark:bg-[#086fb5]/20 px-2 py-0.5 font-mono text-[11px] font-bold text-[#086fb5] dark:text-[#7dc1ff]">
                           {classCode ? `Mã lớp: ${classCode}` : 'Đang chờ xếp lớp'}
                         </span>
                         <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-surface-variant">
@@ -311,7 +311,7 @@ export default function MyCoursesPage() {
                           setReviewRating(5);
                           setReviewComment('');
                         }}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold hover:brightness-95 transition-colors text-center"
+                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-[#f05a28]/35 bg-[#fff0e7] dark:bg-[#f05a28]/15 text-[#c9471a] dark:text-[#ff9c78] text-xs font-bold hover:brightness-95 transition-colors text-center"
                       >
                         ★ Đánh giá
                       </button>
@@ -331,7 +331,7 @@ export default function MyCoursesPage() {
             }
 
             return (
-              <div key={course.id} className="bg-surface p-6 md:p-8 rounded-xl border border-outline-variant/60 flex flex-col xl:flex-row gap-8 relative">
+              <div key={course.id} className="tq-card p-6 md:p-7 flex flex-col xl:flex-row gap-7 relative">
                 <button
                   type="button"
                   onClick={() => setExpandedCourseId(null)}
@@ -430,7 +430,7 @@ export default function MyCoursesPage() {
                         MySwal.fire({ icon: 'info', title: 'Liên hệ học vụ', text: 'Vui lòng nhắn giảng viên hoặc bộ phận học vụ qua trang Liên hệ để được hỗ trợ.' });
                       }
                     }}
-                    className="w-full bg-[#0068FF] hover:bg-[#0068FF]/90 text-white py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
+                    className="btn-primary w-full py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
                   >
                     <span className="material-symbols-outlined text-[18px]">support_agent</span>
                     Liên hệ Zalo Giảng viên / Học vụ
