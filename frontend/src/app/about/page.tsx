@@ -82,21 +82,21 @@ export default function AboutPage() {
       <TopNavbar />
 
       {isAdmin && (
-        <div className="fixed bottom-6 right-6 z-50 flex gap-3">
+        <div className="fixed bottom-6 right-6 z-50 flex gap-2.5">
           {isEditing ? (
             <>
-              <button onClick={() => setIsEditing(false)} className="bg-surface-variant/80 text-on-surface hover:bg-surface-variant px-5 py-3 rounded-full font-bold shadow-lg flex items-center gap-2">
+              <button type="button" onClick={() => setIsEditing(false)} className="bg-surface border border-outline-variant text-on-surface hover:bg-surface-container px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-1.5">
                 Hủy
               </button>
-              <button onClick={handleSave} className="bg-green-500 hover:bg-green-600 text-white px-5 py-3 rounded-full font-bold shadow-lg flex items-center gap-2 transition-all">
-                <span className="material-symbols-outlined">save</span>
-                Lưu Thay Đổi
+              <button type="button" onClick={handleSave} className="bg-[#086fb5] hover:bg-[#065a94] !text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-1.5 transition-colors">
+                <span className="material-symbols-outlined text-[18px]">save</span>
+                Lưu thay đổi
               </button>
             </>
           ) : (
-            <button onClick={() => setIsEditing(true)} className="bg-primary hover:bg-primary/90 text-on-primary px-5 py-3 rounded-full font-bold shadow-lg flex items-center gap-2 transition-all animate-bounce hover:animate-none">
-              <span className="material-symbols-outlined">edit</span>
-              Bật Chế Độ Sửa
+            <button type="button" onClick={() => setIsEditing(true)} className="bg-[#086fb5] hover:bg-[#065a94] !text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-1.5 transition-colors">
+              <span className="material-symbols-outlined text-[18px]">edit</span>
+              Chỉnh sửa trang
             </button>
           )}
         </div>

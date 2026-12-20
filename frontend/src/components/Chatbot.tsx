@@ -309,7 +309,13 @@ export default function Chatbot() {
 
   if (
     pathname === '/' ||
-    pathname?.startsWith('/dashboard')
+    pathname?.startsWith('/dashboard') ||
+    pathname?.startsWith('/login') ||
+    pathname?.startsWith('/register') ||
+    pathname?.startsWith('/forgot-password') ||
+    pathname?.startsWith('/reset-password') ||
+    pathname?.startsWith('/checkout') ||
+    pathname?.startsWith('/maintenance')
   ) {
     return null;
   }

@@ -71,8 +71,8 @@ function getCategoryVisual(category: string, fileType: string): CategoryVisual {
   if (cat.includes('bài tập')) {
     return {
       icon: 'assignment_turned_in',
-      accentBar: 'bg-[#19864C]',
-      iconBox: 'bg-[#EFF8F3] text-[#166534] border-[#CBEAD7] dark:bg-[#13291E] dark:text-[#6EE7B7] dark:border-[#19864C]/30',
+      accentBar: 'bg-[#f05a28]',
+      iconBox: 'bg-[#fff0e7] text-[#c9471a] border-[#f05a28]/25 dark:bg-[#f05a28]/15 dark:text-[#ff9c78] dark:border-[#f05a28]/30',
       codeLabel: 'Bài tập thực hành',
     }
   }
@@ -583,7 +583,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
               key={i}
-              className="h-52 rounded-xl bg-white dark:bg-[#181614] border border-[#E6DFD3] dark:border-white/10 animate-pulse"
+              className="h-52 rounded-xl bg-surface border border-outline-variant animate-pulse"
             />
           ))}
         </div>
@@ -598,16 +598,16 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
           </button>
         </div>
       ) : docs.length === 0 ? (
-        <div className="rounded-xl bg-white dark:bg-[#181614] border border-[#E6DFD3] dark:border-white/10 p-12 text-center space-y-3">
-          <span className="inline-flex size-12 items-center justify-center rounded-full bg-[#FAF7F2] dark:bg-white/5 text-[#9A8F7E]">
+        <div className="rounded-xl bg-surface border border-outline-variant p-12 text-center space-y-3">
+          <span className="inline-flex size-12 items-center justify-center rounded-xl bg-primary-container text-primary">
             <span className="material-symbols-outlined text-2xl">folder_open</span>
           </span>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-on-surface dark:text-white">
+            <h3 className="text-sm font-bold text-on-surface">
               {hasFilters ? 'Không tìm thấy học liệu phù hợp' : 'Chưa có học liệu nào được đăng'}
             </h3>
             {hasFilters && (
-              <p className="text-xs text-[#6E6A63] dark:text-slate-400">
+              <p className="text-xs text-on-surface-variant">
                 Thử đổi bộ lọc học phần hoặc xóa từ khóa tìm kiếm để xem toàn bộ thư viện.
               </p>
             )}
@@ -621,7 +621,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 setSearchQuery('')
                 setPage(1)
               }}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-[#D6CEBF] text-xs font-semibold text-on-surface dark:text-white hover:border-[#B88E2F]"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:border-primary hover:text-primary"
             >
               Xóa bộ lọc
             </button>
@@ -631,7 +631,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
                 type="button"
                 onClick={openCreateModal}
                 style={{ color: '#FFFFFF' }}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary hover:bg-[#183B68] text-white text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#086fb5] hover:bg-[#065a94] !text-white text-xs font-semibold transition-colors"
               >
                 <span className="material-symbols-outlined text-[16px]">upload_file</span>
                 Đăng học liệu đầu tiên
