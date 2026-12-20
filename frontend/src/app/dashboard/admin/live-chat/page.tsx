@@ -235,67 +235,76 @@ export default function LiveChatAdmin() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-100px)] bg-surface rounded-xl shadow-sm border border-outline-variant/30 overflow-hidden relative">
+    <div className="tq-card flex h-[calc(100vh-116px)] overflow-hidden relative">
       {/* Sidebar */}
-      <div className={`${isSidebarOpen ? 'flex' : 'hidden'} md:flex w-full md:w-1/3 border-r border-outline-variant/30 flex-col bg-surface md:bg-surface-variant/30 absolute md:relative inset-0 z-20`}>
-        <div className="p-4 border-b border-outline-variant/30 bg-surface shrink-0">
-          <h2 className="font-bold text-on-surface">Live Chat & Hỗ trợ</h2>
-          <p className="text-xs text-on-surface-variant mt-1">Danh sách yêu cầu chat trực tiếp</p>
+      <div className={`${isSidebarOpen ? 'flex' : 'hidden'} md:flex w-full md:w-[320px] shrink-0 border-r border-outline-variant flex-col bg-surface absolute md:relative inset-0 z-20`}>
+        <div className="px-4 py-3.5 border-b border-outline-variant bg-surface shrink-0">
+          <h2 className="font-bold text-sm text-on-surface">Live Chat &amp; Hỗ trợ</h2>
+          <p className="text-xs text-on-surface-variant mt-0.5">Danh sách phiên trò chuyện học vụ</p>
         </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar">
+        <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-outline-variant/60">
           {sessions.map(s => (
             <div 
               key={s.id} 
               onClick={() => handleSelectSession(s)}
-              className={`p-4 border-b border-outline-variant/30 cursor-pointer hover:bg-primary/5 transition-colors ${activeSession?.id === s.id ? 'bg-primary/10 border-l-4 border-l-primary' : 'border-l-4 border-l-transparent'}`}
+              className={`px-4 py-3.5 cursor-pointer hover:bg-surface-container/50 transition-colors border-l-[3px] ${
+                activeSession?.id === s.id
+                  ? 'bg-[#eaf2ff]/70 dark:bg-[#086fb5]/15 border-l-[#086fb5]'
+                  : 'border-l-transparent'
+              }`}
             >
-              <div className="flex justify-between items-start mb-1">
-                <h3 className="font-bold text-sm text-on-surface truncate pr-2">{s.user?.name || 'Khách hàng'}</h3>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${s.status === 'LIVE_CHAT' ? 'bg-red-500/20 text-red-400' : 'bg-surface-variant text-on-surface-variant'}`}>
-                  {s.status === 'LIVE_CHAT' ? 'ĐANG CHAT' : 'AI MODE'}
+              <div className="flex justify-between items-start gap-2 mb-1">
+                <h3 className="font-semibold text-sm text-on-surface truncate">{s.user?.name || 'Khách hàng'}</h3>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+                  s.status === 'LIVE_CHAT'
+                    ? 'bg-[#fff0e7] dark:bg-[#f05a28]/20 text-[#c9471a] dark:text-[#ff9c78]'
+                    : 'bg-surface-container text-on-surface-variant'
+                }`}>
+                  {s.status === 'LIVE_CHAT' ? 'ĐANG CHAT' : 'TRỢ LÝ AI'}
                 </span>
               </div>
               <p className="text-xs text-on-surface-variant truncate">{s.user?.email}</p>
               {s.technician && (
-                <p className="text-[10px] text-primary mt-2 font-medium bg-primary/10 inline-block px-1.5 py-0.5 rounded">
-                  Hỗ trợ: {s.technician.name}
+                <p className="text-[11px] text-[#086fb5] dark:text-[#7dc1ff] mt-1.5 font-medium bg-[#eaf2ff] dark:bg-[#086fb5]/15 inline-block px-2 py-0.5 rounded-md">
+                  Phụ trách: {s.technician.name}
                 </p>
               )}
             </div>
           ))}
           {sessions.length === 0 && (
             <div className="p-8 text-center text-sm text-on-surface-variant">
-              Không có phiên chat nào
+              Chưa có phiên trò chuyện nào
             </div>
           )}
         </div>
       </div>
 
       {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col bg-background relative z-10 w-full">
+      <div className="flex-1 flex flex-col bg-surface-container/25 relative z-10 min-w-0">
         {activeSession ? (
           <>
             {/* Header */}
-            <div className="h-16 px-4 md:px-6 border-b border-outline-variant/30 flex items-center justify-between bg-surface shrink-0 shadow-sm z-10">
-              <div className="flex items-center gap-2">
+            <div className="h-16 px-4 md:px-5 border-b border-outline-variant flex items-center justify-between bg-surface shrink-0 z-10">
+              <div className="flex items-center gap-2 min-w-0">
                 <button 
+                  type="button"
                   onClick={() => setIsSidebarOpen(true)}
-                  className="md:hidden p-2 text-on-surface-variant hover:text-primary -ml-2"
+                  className="md:hidden p-1.5 rounded-lg text-on-surface-variant hover:text-[#086fb5] -ml-1"
                 >
                   <span className="material-symbols-outlined">arrow_back</span>
                 </button>
-                <div>
-                  <h2 className="font-bold text-on-surface">Chat với {activeSession.user?.name}</h2>
-                  <p className="text-xs text-on-surface-variant">{activeSession.user?.email}</p>
+                <div className="min-w-0">
+                  <h2 className="font-bold text-sm text-on-surface truncate">{activeSession.user?.name || 'Khách hàng'}</h2>
+                  <p className="text-xs text-on-surface-variant truncate">{activeSession.user?.email}</p>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 shrink-0">
                 {activeSession.status !== 'LIVE_CHAT' ? (
-                  <button onClick={() => joinSession(activeSession.id)} className="px-4 py-1.5 bg-primary text-on-primary text-sm font-bold rounded-lg hover:bg-primary/90 transition-colors shadow-sm">
+                  <button type="button" onClick={() => joinSession(activeSession.id)} className="btn-primary px-3.5 py-1.5 text-xs font-semibold rounded-lg">
                     Tham gia hỗ trợ
                   </button>
                 ) : (
-                  <button onClick={() => endSession(activeSession.id)} className="px-4 py-1.5 bg-red-500/20 text-red-400 text-sm font-bold rounded-lg hover:bg-red-500/30 transition-colors">
+                  <button type="button" onClick={() => endSession(activeSession.id)} className="px-3.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-xs font-semibold hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors">
                     Kết thúc Chat
                   </button>
                 )}
@@ -303,19 +312,19 @@ export default function LiveChatAdmin() {
             </div>
 
             {/* Messages */}
-            <div ref={messagesContainerRef} className="flex-1 p-6 overflow-y-auto custom-scrollbar bg-background/50">
-              <div className="space-y-4">
+            <div ref={messagesContainerRef} className="flex-1 p-5 overflow-y-auto custom-scrollbar">
+              <div className="space-y-3">
                 {messages.filter(m => !isLegacyPaymentMessage(m.content)).map((m, i) => (
                   <div key={i} className={`flex ${m.senderRole === 'USER' ? 'justify-start' : 'justify-end'}`}>
-                    <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm break-words [word-break:break-word] ${
+                    <div className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words [word-break:break-word] ${
                       m.senderRole === 'USER' 
-                        ? 'bg-surface border border-outline-variant/30 text-on-surface rounded-bl-sm' 
+                        ? 'bg-surface border border-outline-variant text-on-surface rounded-bl-sm' 
                         : m.senderRole === 'AI'
-                          ? 'bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-br-sm'
-                          : 'bg-primary/20 text-primary border border-primary/20 rounded-br-sm'
+                          ? 'bg-[#fff0e7] dark:bg-[#f05a28]/15 text-[#182033] dark:text-slate-100 border border-[#f05a28]/25 rounded-br-sm'
+                          : 'bg-[#eaf2ff] dark:bg-[#086fb5]/25 text-[#182033] dark:text-white border border-[#086fb5]/25 rounded-br-sm'
                     }`}>
-                      {m.senderRole === 'TECHNICIAN' && <div className="text-[10px] font-bold text-primary-100 mb-1">Tư vấn viên</div>}
-                      {m.senderRole === 'AI' && <div className="text-[10px] font-bold text-purple-400 mb-1">AI Trả lời</div>}
+                      {m.senderRole === 'TECHNICIAN' && <div className="text-[10px] font-bold text-[#086fb5] dark:text-[#7dc1ff] mb-1">Tư vấn viên</div>}
+                      {m.senderRole === 'AI' && <div className="text-[10px] font-bold text-[#c9471a] dark:text-[#ff9c78] mb-1">Trợ lý AI</div>}
                       <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
                     </div>
                   </div>
@@ -326,30 +335,30 @@ export default function LiveChatAdmin() {
 
             {/* Input */}
             {activeSession.status === 'LIVE_CHAT' ? (
-              <div className="p-4 bg-surface border-t border-outline-variant/30">
+              <div className="p-3.5 bg-surface border-t border-outline-variant">
                 <form onSubmit={sendMessage} className="flex gap-2 w-full">
                   <input
                     type="text"
                     value={input}
                     onChange={e => setInput(e.target.value)}
-                    placeholder="Nhập tin nhắn..."
-                    className="input-glass min-w-0 flex-1 bg-surface-variant/30 border-outline-variant/50 focus:bg-surface-variant/50"
+                    placeholder="Nhập tin nhắn hỗ trợ..."
+                    className="min-w-0 flex-1 rounded-xl border border-outline-variant bg-surface-container/40 px-3.5 py-2.5 text-sm text-on-surface focus:border-[#086fb5] focus:outline-none"
                   />
-                  <button type="submit" disabled={!input.trim()} className="btn-primary shrink-0 px-4 sm:px-6 py-2.5 rounded-xl disabled:opacity-50">
+                  <button type="submit" disabled={!input.trim()} className="btn-primary shrink-0 px-5 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50">
                     Gửi
                   </button>
                 </form>
               </div>
             ) : (
-              <div className="p-4 bg-surface-variant/30 border-t border-outline-variant/30 text-center text-sm text-on-surface-variant">
-                Bấm "Tham gia hỗ trợ" để bắt đầu chat trực tiếp với khách hàng.
+              <div className="p-3.5 bg-surface border-t border-outline-variant text-center text-xs text-on-surface-variant">
+                Bấm &ldquo;Tham gia hỗ trợ&rdquo; ở góc trên để trò chuyện trực tiếp với học viên.
               </div>
             )}
           </>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-on-surface-variant/50 flex-col">
-            <span className="material-symbols-outlined text-6xl mb-4 opacity-50">forum</span>
-            <p>Chọn một đoạn chat để xem</p>
+          <div className="flex-1 flex items-center justify-center text-on-surface-variant flex-col gap-2">
+            <span className="material-symbols-outlined text-5xl opacity-40">forum</span>
+            <p className="text-sm">Chọn một phiên trò chuyện để xem chi tiết</p>
           </div>
         )}
       </div>

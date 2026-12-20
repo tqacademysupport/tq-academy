@@ -972,7 +972,7 @@ function SessionDetailPanel({
                           type="button"
                           disabled={reviewingId === req.id}
                           onClick={() => handleReviewAbsence(req.id, 'APPROVED')}
-                          className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                          className="btn-primary rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50"
                         >
                           Duyệt
                         </button>

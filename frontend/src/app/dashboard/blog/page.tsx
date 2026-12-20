@@ -39,8 +39,8 @@ export default async function BlogPage() {
             key={chip.label}
             className={`rounded-full px-4 py-2 font-label-sm transition-colors ${
               chip.active
-                ? 'bg-primary-container text-on-primary-container'
-                : 'glass-card text-on-surface-variant hover:text-on-surface'
+                ? 'bg-primary-container text-on-primary-container font-semibold'
+                : 'border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface'
             }`}
           >
             {chip.label}
@@ -51,13 +51,13 @@ export default async function BlogPage() {
       {/* Article Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6">
         {articles.length === 0 ? (
-          <div className="col-span-1 md:col-span-3 py-12 text-center text-on-surface-variant glass-card rounded-2xl">
+          <div className="col-span-1 md:col-span-3 py-12 text-center text-on-surface-variant tq-card">
             Chưa có bài viết nào được công khai.
           </div>
         ) : articles.map((article) => (
           <Link href={`/dashboard/blog/${article.id}`} key={article.id}>
             <article
-              className="glass-card glow-hover rounded-2xl overflow-hidden flex flex-col h-full cursor-pointer hover:-translate-y-1 transition-transform duration-300"
+              className="tq-card overflow-hidden flex flex-col h-full cursor-pointer hover:border-primary/45 transition-all"
             >
               {/* Thumbnail */}
               <div className="relative aspect-video overflow-hidden">

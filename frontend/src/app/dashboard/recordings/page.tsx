@@ -249,7 +249,7 @@ export default function RecordingsPage() {
                   setActiveVideo(null)
                 }
               }}
-              className="w-full sm:w-auto max-w-full min-w-0 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
+              className="w-full sm:w-auto max-w-full min-w-0 px-3.5 py-2 rounded-xl bg-surface border border-outline-variant text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
             >
               <option value="ALL">Tất cả lớp học</option>
               {ownCourses.map((c) => (
@@ -262,8 +262,9 @@ export default function RecordingsPage() {
 
           {isStaff && (
             <button
+              type="button"
               onClick={openCreate}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold"
+              className="btn-primary w-full sm:w-auto inline-flex h-9 items-center justify-center gap-1.5 px-4 rounded-xl text-xs font-semibold"
             >
               <span className="material-symbols-outlined text-[18px]">video_call</span>
               Đăng buổi Recording
@@ -274,10 +275,10 @@ export default function RecordingsPage() {
 
       {feedback && (
         <div
-          className={`p-4 rounded-xl border text-sm font-medium ${
+          className={`p-3.5 rounded-xl border text-xs font-semibold ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-              : 'bg-red-50 dark:bg-red-500/15 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
           }`}
         >
           {feedback.text}
@@ -286,13 +287,13 @@ export default function RecordingsPage() {
 
       {/* Active Embedded Video Player */}
       {activeVideo && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="tq-card overflow-hidden">
+          <div className="p-4 border-b border-outline-variant/80 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              <div className="text-xs font-semibold text-primary">
                 {activeVideo.courseTitle} · Ngày {activeVideo.sessionDate}
               </div>
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+              <h2 className="text-base font-bold text-on-surface truncate">
                 {activeVideo.title}
               </h2>
             </div>
@@ -301,13 +302,14 @@ export default function RecordingsPage() {
                 href={activeVideo.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface text-xs font-semibold text-on-surface hover:border-primary hover:text-primary"
               >
                 Mở tab mới
               </a>
               <button
+                type="button"
                 onClick={() => setActiveVideo(null)}
-                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -331,7 +333,7 @@ export default function RecordingsPage() {
                   href={activeVideo.videoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-bold"
+                  className="btn-primary px-4 py-2 rounded-xl text-xs font-semibold !text-white"
                 >
                   Mở video buổi học
                 </a>
@@ -339,8 +341,8 @@ export default function RecordingsPage() {
             )}
           </div>
           {activeVideo.summary && (
-            <div className="p-4 text-sm text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/40">
-              <strong className="text-slate-900 dark:text-white">Tóm tắt buổi học: </strong>
+            <div className="p-4 text-xs sm:text-sm text-on-surface-variant bg-background/60">
+              <strong className="text-on-surface">Tóm tắt buổi học: </strong>
               {activeVideo.summary}
             </div>
           )}
@@ -359,61 +361,62 @@ export default function RecordingsPage() {
 
       {/* Recordings Grid */}
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-48 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" />
+            <div key={i} className="h-44 tq-card animate-pulse" />
           ))}
         </div>
       ) : filteredRecordings.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2">
-          <span className="material-symbols-outlined text-5xl text-slate-400">video_library</span>
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className="tq-card p-10 text-center space-y-2">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant">video_library</span>
+          <h3 className="text-sm font-bold text-on-surface">
             {sessionDateFilter ? 'Chưa có video cho buổi học này' : 'Chưa có video buổi học nào'}
           </h3>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs text-on-surface-variant">
             {isStaff
               ? 'Bấm "Đăng buổi Recording" để tải link buổi học cho học viên xem lại.'
               : 'Khi giảng viên đăng video ghi hình cho lớp bạn đang học, video sẽ xuất hiện ngay tại đây.'}
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredRecordings.map((rec) => (
             <div
               key={rec.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-emerald-700/40 transition-colors"
+              className="tq-card p-4 flex flex-col justify-between gap-4 hover:border-primary/45 transition-colors"
             >
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold truncate">
+                  <span className="px-2 py-0.5 rounded-md bg-primary-container text-on-primary-container font-semibold truncate">
                     {rec.courseTitle}
                   </span>
-                  <span className="text-slate-500 shrink-0">{rec.sessionDate}</span>
+                  <span className="text-on-surface-variant shrink-0 tabular-nums">{rec.sessionDate}</span>
                 </div>
 
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white line-clamp-2">
+                <h3 className="text-[15px] font-bold text-on-surface line-clamp-2 leading-snug">
                   {rec.title}
                 </h3>
 
-                <div className="flex items-center gap-3 text-xs text-slate-500">
+                <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                   <span>GV: {rec.instructorName}</span>
                   {rec.duration && <span>· {rec.duration}</span>}
                 </div>
 
                 {rec.summary && (
-                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
                     {rec.summary}
                   </p>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-outline-variant/75 flex items-center justify-between gap-2">
                 <button
+                  type="button"
                   onClick={() => {
                     setActiveVideo(rec)
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                   }}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold"
+                  className="btn-primary flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold"
                 >
                   <span className="material-symbols-outlined text-[16px]">play_circle</span>
                   Xem buổi học
@@ -422,15 +425,17 @@ export default function RecordingsPage() {
                 {canModify(rec) && (
                   <div className="flex items-center gap-1">
                     <button
+                      type="button"
                       onClick={() => openEdit(rec)}
-                      className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="w-8 h-8 rounded-lg border border-outline-variant bg-surface flex items-center justify-center text-on-surface-variant hover:border-primary hover:text-primary"
                       title="Sửa"
                     >
                       <span className="material-symbols-outlined text-[16px]">edit</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDelete(rec)}
-                      className="w-8 h-8 rounded-lg border border-red-200 dark:border-red-900/50 flex items-center justify-center text-red-600 hover:bg-red-50"
+                      className="w-8 h-8 rounded-lg border border-rose-200 dark:border-rose-900/50 flex items-center justify-center text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                       title="Xóa"
                     >
                       <span className="material-symbols-outlined text-[16px]">delete</span>
@@ -603,7 +608,7 @@ export default function RecordingsPage() {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-sm font-bold disabled:opacity-50"
                 >
                   {isSaving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Đăng buổi Recording'}
                 </button>

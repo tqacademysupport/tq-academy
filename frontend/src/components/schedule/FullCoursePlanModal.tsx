@@ -394,7 +394,7 @@ export default function FullCoursePlanModal({
         <div className="flex items-start justify-between gap-3 border-b border-outline-variant px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-[#146B34]/30 bg-[#E6F5F0] dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
+              <span className="rounded-md border border-primary/30 bg-primary-container dark:bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-primary dark:text-primary">
                 {schedule.code || 'LHP'}
               </span>
               <span className="text-xs font-semibold text-on-surface-variant truncate">
@@ -427,7 +427,7 @@ export default function FullCoursePlanModal({
           {/* Step 1: Configuration Card */}
           <div className="rounded-2xl border border-outline-variant bg-surface-container/30 p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-primary dark:text-primary">
                 1. Cấu hình khung lịch tự động
               </h3>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -437,7 +437,7 @@ export default function FullCoursePlanModal({
                     key={p.label}
                     type="button"
                     onClick={() => applyPresetToAllEnabled(p.start, p.end)}
-                    className="rounded-md border border-outline-variant bg-surface px-2 py-0.5 text-[11px] font-semibold text-on-surface hover:border-[#146B34] hover:text-[#146B34] transition-colors"
+                    className="rounded-md border border-outline-variant bg-surface px-2 py-0.5 text-[11px] font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors"
                   >
                     {p.label}
                   </button>
@@ -454,7 +454,7 @@ export default function FullCoursePlanModal({
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm tabular-nums text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </div>
 
@@ -470,7 +470,7 @@ export default function FullCoursePlanModal({
                   onChange={(e) =>
                     setTotalSessions(Math.max(1, Math.min(120, Number(e.target.value) || 1)))
                   }
-                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm font-bold tabular-nums text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm font-bold tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </div>
 
@@ -483,7 +483,7 @@ export default function FullCoursePlanModal({
                   value={meetLink}
                   onChange={(e) => setMeetLink(e.target.value)}
                   placeholder="https://meet.google.com/..."
-                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </div>
             </div>
@@ -505,7 +505,7 @@ export default function FullCoursePlanModal({
                       onClick={() => toggleDay(item.day)}
                       className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
                         active
-                          ? 'border-[#146B34] bg-[#146B34] text-white'
+                          ? 'border-primary bg-primary text-white'
                           : 'border-outline-variant bg-surface text-on-surface hover:bg-surface-container'
                       }`}
                     >
@@ -524,7 +524,7 @@ export default function FullCoursePlanModal({
                         key={item.day}
                         className="flex items-center justify-between gap-2 rounded-xl border border-outline-variant bg-surface px-3 py-2"
                       >
-                        <span className="text-xs font-bold text-[#146B34] dark:text-emerald-300 shrink-0 w-16">
+                        <span className="text-xs font-bold text-primary dark:text-primary shrink-0 w-16">
                           {item.label}
                         </span>
                         <div className="flex items-center gap-1.5">
@@ -610,7 +610,7 @@ export default function FullCoursePlanModal({
                 type="button"
                 disabled={previewLoading}
                 onClick={handleGeneratePreview}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#3385F0] hover:bg-[#2B71CC] px-4 py-2 text-xs font-bold text-white transition-colors disabled:opacity-50"
+                className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold !text-white transition-colors disabled:opacity-50"
               >
                 {previewLoading ? (
                   <span className="material-symbols-outlined text-[16px] animate-spin">
@@ -713,13 +713,13 @@ export default function FullCoursePlanModal({
                           key={sess.id || `session-${idx}`}
                           className={
                             sess.isCustomEdited
-                              ? 'bg-[#E6F5F0]/35 dark:bg-emerald-950/15'
+                              ? 'bg-primary-container/35 dark:bg-emerald-950/15'
                               : 'hover:bg-surface-container/30'
                           }
                         >
                           <td className="px-3 py-2 align-middle">
                             <div className="flex flex-col gap-0.5">
-                              <span className="font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">
+                              <span className="font-bold text-primary dark:text-primary tabular-nums">
                                 Buổi {sess.sessionNumber || idx + 1}
                               </span>
                               {sess.isCustomEdited && (
@@ -737,7 +737,7 @@ export default function FullCoursePlanModal({
                                 onChange={(e) =>
                                   updateSessionField(idx, 'sessionDate', e.target.value)
                                 }
-                                className="w-[132px] rounded-lg border border-outline-variant bg-surface px-2 py-1 text-xs tabular-nums text-on-surface focus:border-[#146B34]"
+                                className="w-[132px] rounded-lg border border-outline-variant bg-surface px-2 py-1 text-xs tabular-nums text-on-surface focus:border-primary"
                               />
                               <span className="text-[11px] font-medium text-on-surface-variant whitespace-nowrap">
                                 {weekday}
@@ -752,7 +752,7 @@ export default function FullCoursePlanModal({
                                 onChange={(e) =>
                                   updateSessionField(idx, 'startTime', e.target.value)
                                 }
-                                className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-xs tabular-nums text-on-surface focus:border-[#146B34]"
+                                className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-xs tabular-nums text-on-surface focus:border-primary"
                               />
                               <span className="text-on-surface-variant">–</span>
                               <input
@@ -761,7 +761,7 @@ export default function FullCoursePlanModal({
                                 onChange={(e) =>
                                   updateSessionField(idx, 'endTime', e.target.value)
                                 }
-                                className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-xs tabular-nums text-on-surface focus:border-[#146B34]"
+                                className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-xs tabular-nums text-on-surface focus:border-primary"
                               />
                             </div>
                           </td>
@@ -771,7 +771,7 @@ export default function FullCoursePlanModal({
                               value={sess.title}
                               onChange={(e) => updateSessionField(idx, 'title', e.target.value)}
                               placeholder={`Chủ đề buổi ${sess.sessionNumber || idx + 1}`}
-                              className="w-full min-w-[200px] rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs text-on-surface focus:border-[#146B34]"
+                              className="w-full min-w-[200px] rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs text-on-surface focus:border-primary"
                             />
                           </td>
                         </tr>
@@ -802,7 +802,7 @@ export default function FullCoursePlanModal({
               type="button"
               disabled={saving || sessions.length === 0}
               onClick={handleSaveSessions}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-5 py-2 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
               {saving ? (
                 <span className="material-symbols-outlined text-[16px] animate-spin">

@@ -163,10 +163,10 @@ export default function StudentExamsPage() {
     const isSubmitted = attempt.status === 'SUBMITTED'
     return (
       <div className="space-y-5 min-w-0">
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-xl border border-outline-variant bg-surface p-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#77878F]">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
-            <h1 className="text-lg sm:text-xl font-bold text-[#1B2124] dark:text-white">{attempt.exam.title}</h1>
+            <p className="text-xs font-semibold text-on-surface-variant">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
+            <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white">{attempt.exam.title}</h1>
           </div>
           {isSubmitted ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -176,23 +176,23 @@ export default function StudentExamsPage() {
               <button
                 type="button"
                 onClick={() => setAttempt(null)}
-                className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#1B2124] dark:text-white"
+                className="rounded-xl border border-outline-variant dark:border-white/15 px-3.5 py-1.5 text-xs font-semibold text-on-surface dark:text-white"
               >
                 ← Danh sách đề thi
               </button>
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <span className={`rounded-xl px-3.5 py-1.5 font-mono text-sm font-bold tabular-nums ${remainingMs <= 60_000 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-[#EAF3FD] text-[#0872b6] dark:bg-[#143560] dark:text-[#7DB1F5]'}`}>
+              <span className={`rounded-xl px-3.5 py-1.5 font-mono text-sm font-bold tabular-nums ${remainingMs <= 60_000 ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300' : 'bg-primary-container text-on-primary-container'}`}>
                 ⏱ {formatRemaining(remainingMs)}
               </span>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => void submitAttempt(attempt, answers)}
-                className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="btn-primary rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
               >
-                {submitting ? 'Đang chấm...' : 'Nộp bài'}
+                {submitting ? 'Đang chấm…' : 'Nộp bài'}
               </button>
             </div>
           )}
@@ -200,12 +200,12 @@ export default function StudentExamsPage() {
 
         <div className="space-y-4">
           {attempt.questions.map((q) => (
-            <div key={q.questionId} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 space-y-3">
+            <div key={q.questionId} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white">
+                <h2 className="text-sm sm:text-base font-bold text-on-surface dark:text-white">
                   Câu {q.orderNo}. {q.prompt}
                 </h2>
-                <span className="shrink-0 text-xs font-semibold text-[#77878F] tabular-nums">
+                <span className="shrink-0 text-xs font-semibold text-on-surface-variant tabular-nums">
                   {isSubmitted ? `${q.earnedScore ?? 0}/${q.points}` : `${q.points}đ`}
                 </span>
               </div>
@@ -215,13 +215,13 @@ export default function StudentExamsPage() {
                   const selected = (isSubmitted ? q.selectedOptionId : answers[q.questionId]) === opt.id
                   const tone = isSubmitted
                     ? opt.isCorrect
-                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-primary/15 text-emerald-900 dark:text-emerald-200'
                       : selected
                         ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
-                        : 'border-[#DBE6EB] dark:border-white/10'
+                        : 'border-outline-variant dark:border-white/10'
                     : selected
-                      ? 'border-[#146B34] bg-[#E6F5F0] dark:bg-emerald-950/40'
-                      : 'border-[#DBE6EB] dark:border-white/10 hover:bg-[#F4F8FB] dark:hover:bg-white/5'
+                      ? 'border-primary bg-primary-container dark:bg-primary/15'
+                      : 'border-outline-variant dark:border-white/10 hover:bg-surface-container-low dark:hover:bg-white/5'
                   return (
                     <button
                       key={opt.id}
@@ -233,7 +233,7 @@ export default function StudentExamsPage() {
                       <span className="font-mono font-bold text-xs opacity-70">{String.fromCharCode(64 + opt.orderNo)}.</span>
                       <span className="flex-1">{opt.content}</span>
                       {isSubmitted && opt.isCorrect && (
-                        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Đúng</span>
+                        <span className="text-xs font-bold text-emerald-700 dark:text-primary">Đúng</span>
                       )}
                     </button>
                   )
@@ -241,8 +241,8 @@ export default function StudentExamsPage() {
               </div>
 
               {isSubmitted && q.explanation && (
-                <div className="rounded-lg bg-[#F4F8FB] dark:bg-white/5 px-3.5 py-2 text-xs text-[#4D595E] dark:text-slate-300">
-                  <strong className="text-[#1B2124] dark:text-white">Giải thích: </strong>{q.explanation}
+                <div className="rounded-lg bg-surface-container-low dark:bg-white/5 px-3.5 py-2 text-xs text-on-surface-variant dark:text-slate-300">
+                  <strong className="text-on-surface dark:text-white">Giải thích: </strong>{q.explanation}
                 </div>
               )}
             </div>
@@ -253,44 +253,44 @@ export default function StudentExamsPage() {
   }
 
   return (
-    <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Thi thử &amp; Kiểm tra kiến thức</h1>
-        <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
-          Làm bài trắc nghiệm đếm giờ trực tiếp cho các khóa học bạn đã ghi danh và xem kết quả chấm tự động ngay lập tức.
+    <div className="space-y-5 min-w-0">
+      <div>
+        <h1 className="academy-page-title text-on-surface">Thi thử &amp; Kiểm tra kiến thức</h1>
+        <p className="text-[13px] text-on-surface-variant mt-1">
+          Làm bài trắc nghiệm đếm giờ trực tiếp cho các khóa học của bạn và xem kết quả ngay lập tức.
         </p>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-xs font-semibold text-rose-800 dark:text-rose-200">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="h-40 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-40 tq-card animate-pulse" />
       ) : exams.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-10 text-center space-y-2">
-          <span className="material-symbols-outlined text-4xl text-[#77878F]">quiz</span>
-          <p className="text-sm font-bold text-[#1B2124] dark:text-white">Chưa có đề thi thử nào được mở</p>
-          <p className="text-xs text-[#77878F]">Khi giảng viên phát hành đề kiểm tra cho khóa học của bạn, đề thi sẽ xuất hiện tại đây.</p>
+        <div className="tq-card p-10 text-center space-y-2">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant">quiz</span>
+          <p className="text-sm font-bold text-on-surface">Chưa có đề thi thử nào được mở</p>
+          <p className="text-xs text-on-surface-variant">Khi giảng viên phát hành đề kiểm tra cho khóa học của bạn, đề thi sẽ xuất hiện tại đây.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {exams.map((exam) => {
             const canStart = Boolean(exam.activeAttemptId) || exam.attemptsUsed < exam.maxAttempts
             return (
-              <div key={exam.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col justify-between gap-4">
+              <div key={exam.id} className="tq-card p-5 flex flex-col justify-between gap-4">
                 <div className="space-y-1.5">
-                  <span className="text-xs font-semibold text-[#3385F0]">{exam.courseTitle}</span>
-                  <h2 className="text-base font-bold text-[#1B2124] dark:text-white">{exam.title}</h2>
-                  {exam.description && <p className="text-xs text-[#4D595E] dark:text-slate-400">{exam.description}</p>}
-                  <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-semibold text-[#4D595E] dark:text-slate-300">
-                    <span className="rounded-md bg-[#F4F8FB] dark:bg-white/5 px-2 py-0.5">{exam.questionCount} câu</span>
-                    <span className="rounded-md bg-[#F4F8FB] dark:bg-white/5 px-2 py-0.5">{exam.durationMinutes} phút</span>
-                    <span className="rounded-md bg-[#F4F8FB] dark:bg-white/5 px-2 py-0.5">Lượt: {exam.attemptsUsed}/{exam.maxAttempts}</span>
+                  <span className="text-xs font-semibold text-primary">{exam.courseTitle}</span>
+                  <h2 className="text-[15px] font-bold text-on-surface">{exam.title}</h2>
+                  {exam.description && <p className="text-xs text-on-surface-variant">{exam.description}</p>}
+                  <div className="flex flex-wrap gap-1.5 pt-1 text-[11px] font-semibold text-on-surface-variant">
+                    <span className="rounded-md bg-surface-container px-2 py-0.5">{exam.questionCount} câu</span>
+                    <span className="rounded-md bg-surface-container px-2 py-0.5">{exam.durationMinutes} phút</span>
+                    <span className="rounded-md bg-surface-container px-2 py-0.5">Lượt: {exam.attemptsUsed}/{exam.maxAttempts}</span>
                     {exam.bestScore !== null && (
-                      <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-[#146B34] dark:text-emerald-300 px-2 py-0.5">
+                      <span className="rounded-md bg-primary-container text-on-primary-container px-2 py-0.5 tabular-nums">
                         Cao nhất: {exam.bestScore}/{exam.totalPoints}
                       </span>
                     )}
@@ -301,7 +301,7 @@ export default function StudentExamsPage() {
                     type="button"
                     disabled={!canStart || exam.questionCount === 0}
                     onClick={() => void startExam(exam.id)}
-                    className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+                    className="btn-primary rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-40"
                   >
                     {exam.activeAttemptId ? 'Tiếp tục làm bài' : canStart ? 'Bắt đầu làm bài' : 'Đã hết lượt thi'}
                   </button>

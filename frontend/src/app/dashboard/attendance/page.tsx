@@ -203,44 +203,44 @@ export default function AttendancePage() {
   const statusBadge = (status: AbsenceItem['status']) => {
     if (status === 'APPROVED') {
       return (
-        <span className="px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
+        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
           Đã xác nhận
         </span>
       )
     }
     if (status === 'REJECTED') {
       return (
-        <span className="px-2.5 py-1 rounded-md bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 text-xs font-bold">
+        <span className="px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
           Từ chối
         </span>
       )
     }
     return (
-      <span className="px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-bold">
+      <span className="px-2.5 py-0.5 rounded-full bg-[#fff0e7] dark:bg-[#f05a28]/15 text-[#c9471a] dark:text-[#ff9c78] text-[11px] font-bold">
         Chờ xác nhận
       </span>
     )
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <h1 className="academy-page-title text-on-surface">
           {isStaff ? 'Xác nhận đơn xin vắng mặt' : 'Xin vắng mặt buổi học'}
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        <p className="text-[13px] text-on-surface-variant mt-1">
           {isStaff
-            ? 'Xem danh sách học viên báo vắng từng buổi, bấm xác nhận kèm lời nhắn và tự động gửi Gmail phản hồi.'
-            : 'Báo trước cho giảng viên khi bạn bận không thể tham gia buổi học; kết quả xác nhận sẽ gửi về Gmail của bạn.'}
+            ? 'Xem danh sách học viên báo vắng từng buổi, xác nhận kèm lời nhắn và gửi phản hồi qua email.'
+            : 'Báo trước cho giảng viên khi bận không thể tham gia buổi học; kết quả xác nhận sẽ gửi qua email.'}
         </p>
       </div>
 
       {feedback && (
         <div
-          className={`p-4 rounded-xl border text-sm font-medium ${
+          className={`p-3.5 rounded-xl border text-xs font-semibold ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-              : 'bg-red-50 dark:bg-red-500/15 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
           }`}
         >
           {feedback.text}
@@ -249,18 +249,13 @@ export default function AttendancePage() {
 
       {/* Student Absence Form */}
       {!isStaff && (
-        <form
-          onSubmit={handleSubmitAbsence}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
-        >
-          <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-            Gửi đơn xin nghỉ buổi học
-          </h2>
+        <form onSubmit={handleSubmitAbsence} className="tq-card p-5 space-y-4">
+          <h2 className="text-[14.5px] font-bold text-on-surface">Gửi đơn xin nghỉ buổi học</h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Lớp học *
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
+                Khóa học *
               </label>
               <select
                 value={validCourseId}
@@ -268,10 +263,10 @@ export default function AttendancePage() {
                   setCourseId(e.target.value)
                   setScheduleId('')
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                 required
               >
-                <option value="">-- Chọn lớp --</option>
+                <option value="">-- Chọn khóa học --</option>
                 {studentCourses.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.title}
@@ -281,16 +276,16 @@ export default function AttendancePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Ca học (nếu có)
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
+                Lớp đã xếp (nếu có)
               </label>
               <select
                 value={validScheduleId}
                 onChange={(e) => setScheduleId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                 disabled={!selectedCourse || !selectedCourse.schedules?.length}
               >
-                <option value="">-- Chọn ca học --</option>
+                <option value="">-- Lớp học của bạn --</option>
                 {(selectedCourse?.schedules || []).map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.days} · {s.time})
@@ -300,21 +295,21 @@ export default function AttendancePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
                 Ngày xin vắng *
               </label>
               <input
                 type="date"
                 value={sessionDate}
                 onChange={(e) => setSessionDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
               Lý do xin vắng *
             </label>
             <textarea
@@ -322,7 +317,7 @@ export default function AttendancePage() {
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Ví dụ: Hôm nay em có lịch công tác đột xuất, xin phép nghỉ buổi tối nay và sẽ xem lại video Recording."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
               required
             />
           </div>
@@ -331,9 +326,9 @@ export default function AttendancePage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-sm font-bold disabled:opacity-50"
+              className="btn-primary h-9 px-5 rounded-xl text-xs font-semibold disabled:opacity-50"
             >
-              {isSubmitting ? 'Đang gửi...' : 'Gửi đơn xin vắng'}
+              {isSubmitting ? 'Đang gửi…' : 'Gửi đơn xin vắng'}
             </button>
           </div>
         </form>
@@ -366,10 +361,10 @@ export default function AttendancePage() {
           <button
             key={t.id}
             onClick={() => setStatusFilter(t.id)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
               statusFilter === t.id
-                ? 'bg-slate-900 dark:bg-emerald-700 text-white'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                ? 'bg-primary text-on-primary'
+                : 'bg-surface border border-outline-variant text-on-surface-variant hover:text-on-surface'
             }`}
           >
             {t.label}
@@ -379,71 +374,69 @@ export default function AttendancePage() {
 
       {/* Absence Requests List */}
       {isLoading ? (
-        <div className="p-10 text-center text-sm text-slate-500">Đang tải danh sách đơn...</div>
+        <div className="p-10 text-center text-xs text-on-surface-variant">Đang tải danh sách đơn…</div>
       ) : filteredRequests.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-sm text-slate-500">
+        <div className="tq-card p-10 text-center text-sm text-on-surface-variant">
           Chưa có đơn xin vắng mặt nào trong mục này.
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {filteredRequests.map((req) => (
-            <div
-              key={req.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
-            >
+            <div key={req.id} className="tq-card p-5 space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {statusBadge(req.status)}
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                      {req.courseTitle}
-                    </span>
-                    <span className="text-xs text-slate-500">· Ngày nghỉ: {req.sessionDate}</span>
+                    <span className="text-xs font-semibold text-primary">{req.courseTitle}</span>
+                    <span className="text-xs text-on-surface-variant">· Ngày nghỉ: {req.sessionDate}</span>
                   </div>
-                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  <div className="text-sm font-bold text-on-surface">
                     {req.studentName}{' '}
-                    <span className="font-normal text-xs text-slate-500">({req.studentEmail})</span>
+                    <span className="font-normal text-xs text-on-surface-variant">({req.studentEmail})</span>
                   </div>
                   {req.scheduleName && (
-                    <div className="text-xs text-slate-500">Ca học: {req.scheduleName}</div>
+                    <div className="text-xs text-on-surface-variant">Lớp học: {req.scheduleName}</div>
                   )}
                 </div>
-                <span className="text-[11px] text-slate-400 shrink-0">
+                <span className="text-[11px] text-on-surface-variant shrink-0 tabular-nums">
                   Gửi lúc {new Date(req.createdAt).toLocaleString('vi-VN')}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-700 dark:text-slate-200">
+              <div className="p-3.5 rounded-xl bg-background border border-outline-variant/75 text-xs sm:text-sm text-on-surface">
                 <strong>Lý do:</strong> {req.reason}
               </div>
 
               {req.instructorNote && (
-                <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/20 text-xs text-emerald-900 dark:text-emerald-200">
-                  <strong>Phản hồi của {req.reviewedByName || 'Giảng viên'}:</strong> {req.instructorNote}
+                <div className="p-3.5 rounded-xl bg-primary-container/45 border border-primary/20 text-xs text-on-surface">
+                  <strong className="text-primary">Phản hồi của {req.reviewedByName || 'Giảng viên'}:</strong>{' '}
+                  {req.instructorNote}
                 </div>
               )}
 
               {isStaff && req.status === 'PENDING' && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-2.5">
+                <div className="pt-3 border-t border-outline-variant/70 flex flex-col sm:flex-row gap-2.5">
                   <input
                     type="text"
                     value={noteMap[req.id] || ''}
                     onChange={(e) => setNoteMap((prev) => ({ ...prev, [req.id]: e.target.value }))}
-                    placeholder="Ghi chú gửi học viên (vd: Đã duyệt, em nhớ xem lại buổi Recording nhé)..."
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    placeholder="Ghi chú gửi học viên (vd: Đã duyệt, nhớ xem lại video buổi học nhé)..."
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-background border border-outline-variant text-xs text-on-surface focus:outline-none focus:border-primary"
                   />
                   <div className="flex gap-2 shrink-0">
                     <button
+                      type="button"
                       onClick={() => handleReview(req.id, 'APPROVED')}
                       disabled={reviewingId === req.id}
-                      className="px-4 py-2 rounded-xl bg-[#18392A] hover:bg-emerald-900 text-white text-xs font-bold disabled:opacity-50"
+                      className="btn-primary px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
                     >
-                      Xác nhận &amp; báo Gmail
+                      Xác nhận &amp; báo Email
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleReview(req.id, 'REJECTED')}
                       disabled={reviewingId === req.id}
-                      className="px-4 py-2 rounded-xl border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 text-xs font-bold disabled:opacity-50"
+                      className="px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold disabled:opacity-50"
                     >
                       Từ chối
                     </button>

@@ -131,10 +131,10 @@ export default function InstructorExamsPage() {
   }
 
   return (
-    <div className="space-y-6 min-w-0">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">Quản lý Đề thi &amp; Câu hỏi trắc nghiệm</h1>
-        <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
+    <div className="space-y-5 min-w-0">
+      <div className="tq-card p-5">
+        <h1 className="academy-page-title text-on-surface">Quản lý Đề thi &amp; Câu hỏi trắc nghiệm</h1>
+        <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
           Tạo bài kiểm tra đếm giờ và ngân hàng câu hỏi chấm tự động cho các khóa học bạn phụ trách.
         </p>
       </div>
@@ -145,14 +145,14 @@ export default function InstructorExamsPage() {
         </div>
       )}
 
-      <form onSubmit={handleCreateExam} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 space-y-3">
-        <h2 className="text-sm font-bold text-[#1B2124] dark:text-white">Tạo đề thi mới</h2>
+      <form onSubmit={handleCreateExam} className="tq-card p-5 space-y-3">
+        <h2 className="text-sm font-bold text-on-surface dark:text-white">Tạo đề thi mới</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
             required
-            className="rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+            className="rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
           >
             {myCourses.map((c) => (
               <option key={c.id} value={c.id}>{c.title}</option>
@@ -164,51 +164,51 @@ export default function InstructorExamsPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Tên đề thi (VD: Kiểm tra cuối chương 1) *"
-            className="rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+            className="rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
           />
         </div>
         <div className="grid grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-[#77878F] mb-1">Thời gian (phút)</label>
-            <input type="number" min="1" max="360" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white" />
+            <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">Thời gian (phút)</label>
+            <input type="number" min="1" max="360" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white" />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-[#77878F] mb-1">Số lượt tối đa</label>
-            <input type="number" min="1" max="20" value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value)} className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white" />
+            <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">Số lượt tối đa</label>
+            <input type="number" min="1" max="20" value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value)} className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white" />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-[#77878F] mb-1">Điểm đạt</label>
-            <input type="number" min="0" step="0.5" value={passingScore} onChange={(e) => setPassingScore(e.target.value)} className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white" />
+            <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">Điểm đạt</label>
+            <input type="number" min="0" step="0.5" value={passingScore} onChange={(e) => setPassingScore(e.target.value)} className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white" />
           </div>
         </div>
         <div className="flex justify-end">
-          <button type="submit" disabled={busy || !courseId || !title.trim()} className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+          <button type="submit" disabled={busy || !courseId || !title.trim()} className="rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
             + Tạo đề thi
           </button>
         </div>
       </form>
 
       {loading ? (
-        <div className="h-32 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse" />
+        <div className="h-32 rounded-xl border border-outline-variant bg-surface animate-pulse" />
       ) : exams.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center text-xs text-[#77878F]">
+        <div className="rounded-xl border border-dashed border-outline-variant bg-surface p-8 text-center text-xs text-on-surface-variant">
           Chưa có đề thi nào.
         </div>
       ) : (
         <div className="space-y-3">
           {exams.map((exam) => (
-            <div key={exam.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div key={exam.id} className="tq-card p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#3385F0]">{exam.course?.title}</div>
-                <h3 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white">{exam.title}</h3>
-                <p className="text-xs text-[#77878F]">
+                <div className="text-xs font-semibold text-primary">{exam.course?.title}</div>
+                <h3 className="text-sm sm:text-base font-bold text-on-surface dark:text-white">{exam.title}</h3>
+                <p className="text-xs text-on-surface-variant">
                   {exam._count?.questions ?? 0} câu hỏi · {exam.durationMinutes} phút · {exam._count?.attempts ?? 0} lượt làm
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveExam(exam)}
-                className="rounded-xl bg-[#0872b6] hover:bg-[#065d95] px-4 py-2 text-xs font-bold text-white"
+                className="btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
               >
                 + Thêm câu hỏi
               </button>
@@ -220,10 +220,10 @@ export default function InstructorExamsPage() {
       {activeExam && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60" role="dialog" aria-modal="true">
           <div className="fixed inset-0" onClick={() => setActiveExam(null)} aria-hidden="true" />
-          <form onSubmit={handleAddQuestion} className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#DBE6EB] dark:border-white/10 pb-3">
-              <h2 className="text-sm sm:text-base font-bold text-[#1B2124] dark:text-white">Thêm câu hỏi · {activeExam.title}</h2>
-              <button type="button" onClick={() => setActiveExam(null)} className="text-xs text-[#77878F]">Đóng</button>
+          <form onSubmit={handleAddQuestion} className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-outline-variant bg-surface p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-outline-variant dark:border-white/10 pb-3">
+              <h2 className="text-sm sm:text-base font-bold text-on-surface dark:text-white">Thêm câu hỏi · {activeExam.title}</h2>
+              <button type="button" onClick={() => setActiveExam(null)} className="text-xs text-on-surface-variant">Đóng</button>
             </div>
             <textarea
               rows={2}
@@ -231,10 +231,10 @@ export default function InstructorExamsPage() {
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="Nội dung câu hỏi *"
-              className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white"
+              className="w-full rounded-xl border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-on-surface dark:text-white"
             />
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#4D595E] dark:text-slate-300">Các lựa chọn (chọn 1 đáp án đúng):</div>
+              <div className="text-xs font-semibold text-on-surface-variant dark:text-slate-300">Các lựa chọn (chọn 1 đáp án đúng):</div>
               {optTexts.map((txt, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <input type="radio" name="correctOpt" checked={correctIdx === idx} onChange={() => setCorrectIdx(idx)} />
@@ -243,18 +243,18 @@ export default function InstructorExamsPage() {
                     value={txt}
                     onChange={(e) => setOptTexts((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
                     placeholder={`Đáp án ${String.fromCharCode(65 + idx)}`}
-                    className="flex-1 rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white"
+                    className="flex-1 rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white"
                   />
                 </div>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input type="number" min="0.5" step="0.5" value={points} onChange={(e) => setPoints(e.target.value)} placeholder="Điểm" className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white" />
-              <input type="text" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Giải thích sau khi nộp (tùy chọn)" className="rounded-lg border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-[#1B2124] dark:text-white" />
+              <input type="number" min="0.5" step="0.5" value={points} onChange={(e) => setPoints(e.target.value)} placeholder="Điểm" className="rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white" />
+              <input type="text" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Giải thích sau khi nộp (tùy chọn)" className="rounded-lg border border-outline-variant dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-1.5 text-xs text-on-surface dark:text-white" />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setActiveExam(null)} className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2 text-xs font-semibold">Xong</button>
-              <button type="submit" disabled={busy} className="rounded-xl bg-[#146B34] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Lưu câu hỏi</button>
+              <button type="button" onClick={() => setActiveExam(null)} className="rounded-xl border border-outline-variant dark:border-white/15 px-4 py-2 text-xs font-semibold">Xong</button>
+              <button type="submit" disabled={busy} className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Lưu câu hỏi</button>
             </div>
           </form>
         </div>

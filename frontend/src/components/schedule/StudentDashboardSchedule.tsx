@@ -27,10 +27,10 @@ import {
 
 const timeZone = 'Asia/Ho_Chi_Minh'
 const weekdayHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
-const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus-visible:outline-emerald-300'
-const accent = 'text-[#146B34] dark:text-emerald-300'
-const action = 'inline-flex min-h-10 items-center rounded-md px-3 text-[13px] font-semibold hover:bg-surface-container'
-const panel = 'min-w-0 rounded-xl border border-outline-variant bg-surface'
+const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086fb5] dark:focus-visible:outline-[#7dc1ff]'
+const accent = 'text-primary'
+const action = 'inline-flex min-h-10 items-center rounded-lg px-3 text-[13px] font-semibold hover:bg-surface-container'
+const panel = 'tq-card min-w-0'
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
 const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' })
 
@@ -145,7 +145,7 @@ function Icon({ children }: { children: string }) {
 function MeetLink({ href }: { href: string }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      className={`${focus} inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-[#146B34] px-4 text-sm font-semibold !text-white hover:bg-[#10562A] dark:bg-[#176C39]`}>
+      className={`${focus} btn-primary inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-4 text-xs sm:text-sm font-semibold !text-white`}>
       <Icon>videocam</Icon> Vào Meet
     </a>
   )
@@ -299,18 +299,18 @@ function MonthCalendar({
           const isSelected = selected === date
           const isToday = today === date
           let stateClass = 'bg-surface hover:bg-surface-container'
-          if (isSelected) stateClass = 'bg-[#146B34] font-bold !text-white'
-          else if (hasSession) stateClass = 'bg-[#EDF7EF] font-semibold text-[#146B34] hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900'
-          else if (hasDeadline) stateClass = 'bg-amber-50 font-semibold text-amber-900 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900'
+          if (isSelected) stateClass = 'bg-[#086fb5] font-bold !text-white'
+          else if (hasSession) stateClass = 'bg-primary-container font-semibold text-on-primary-container hover:brightness-95'
+          else if (hasDeadline) stateClass = 'bg-[#fff0e7] font-semibold text-[#c9471a] hover:brightness-95 dark:bg-[#f05a28]/15 dark:text-[#ff9c78]'
           return (
             <button key={date} type="button" onClick={() => select(date)}
               aria-current={isToday ? 'date' : undefined} aria-pressed={isSelected}
               aria-label={`${readableDate(date)}${hasSession ? ', có buổi học' : ''}${hasDeadline ? ', có hạn nộp' : ''}`}
-              className={`${stateClass} relative flex h-10 w-full min-w-0 cursor-pointer items-center justify-center pb-1 text-sm tabular-nums focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${isSelected ? 'focus-visible:outline-white' : 'focus-visible:outline-emerald-700 dark:focus-visible:outline-emerald-300'} min-[380px]:h-[42px]`}>
-              <span className={`grid size-6 max-w-full place-items-center rounded-full ${isToday ? `font-bold ring-1 ring-inset ${isSelected ? 'ring-white' : `${accent} ring-[#146B34] dark:ring-emerald-300`}` : ''}`}>{i + 1}</span>
+              className={`${stateClass} relative flex h-10 w-full min-w-0 cursor-pointer items-center justify-center pb-1 text-sm tabular-nums focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${isSelected ? 'focus-visible:outline-white' : 'focus-visible:outline-[#086fb5] dark:focus-visible:outline-[#7dc1ff]'} min-[380px]:h-[42px]`}>
+              <span className={`grid size-6 max-w-full place-items-center rounded-full ${isToday ? `font-bold ring-1 ring-inset ${isSelected ? 'ring-white' : `${accent} ring-primary`}` : ''}`}>{i + 1}</span>
               <span className="absolute bottom-0.5 flex gap-1" aria-hidden="true">
-                {hasSession && <span className={`size-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-[#178044] dark:bg-emerald-300'}`} />}
-                {hasDeadline && <span className={`size-1.5 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-600 dark:bg-amber-300'}`} />}
+                {hasSession && <span className={`size-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-[#086fb5] dark:bg-[#7dc1ff]'}`} />}
+                {hasDeadline && <span className={`size-1.5 rounded-full ${isSelected ? 'bg-[#ffdcc6]' : 'bg-[#f05a28]'}`} />}
               </span>
             </button>
           )
@@ -318,8 +318,8 @@ function MonthCalendar({
         {Array.from({ length: trailing }, (_, i) => <span key={`trailing-${i}`} aria-hidden="true" className={emptyCell} />)}
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-0.5 text-[13px] text-on-surface-variant">
-        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-[#178044] dark:bg-emerald-300" /> Buổi học</span>
-        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-300" /> Hạn nộp</span>
+        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-[#086fb5] dark:bg-[#7dc1ff]" /> Buổi học</span>
+        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-[#f05a28]" /> Hạn nộp</span>
       </div>
       {pending && <p className="mt-2 text-[13px] text-on-surface-variant" role="status">Đang tải lịch tháng…</p>}
       {failed && <p className="mt-2 text-[13px] text-on-surface-variant">Chưa tải được dấu lịch tháng.</p>}

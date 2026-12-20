@@ -274,7 +274,7 @@ export default function BatchCreateClassesModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-outline-variant px-5 py-4">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F5F0] dark:bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-container dark:bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-bold text-primary dark:text-primary">
               <span className="material-symbols-outlined text-[14px]">layers</span>
               Tạo nhiều lớp nối tiếp
             </div>
@@ -319,7 +319,7 @@ export default function BatchCreateClassesModal({
                 onChange={(e) => handleCourseChange(e.target.value)}
                 required
                 disabled={coursesLoading}
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs sm:text-sm font-medium text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs sm:text-sm font-medium text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               >
                 <option value="">
                   {coursesLoading ? 'Đang tải danh sách khóa học...' : '-- Chọn khóa học --'}
@@ -343,20 +343,20 @@ export default function BatchCreateClassesModal({
                 value={count}
                 onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
                 required
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs sm:text-sm font-bold tabular-nums text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-xs sm:text-sm font-bold tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
           </div>
 
           {/* Live Code Preview Box */}
-          <div className="rounded-xl border border-[#BBE4D5] dark:border-emerald-800/40 bg-[#E6F5F0]/55 dark:bg-emerald-950/25 p-3.5 space-y-2">
+          <div className="rounded-xl border border-primary/25 dark:border-emerald-800/40 bg-primary-container/55 dark:bg-emerald-950/25 p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#146B34] dark:text-emerald-300">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-primary dark:text-primary">
                 <span className="material-symbols-outlined text-[16px]">tag</span>
                 <span>Mã lớp dự kiến ({preview?.nextCodes?.length || count} lớp)</span>
               </div>
               {preview?.coursePrefix && (
-                <span className="rounded-md border border-[#146B34]/25 bg-white/80 dark:bg-emerald-950/60 px-2 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+                <span className="rounded-md border border-primary/25 bg-white/80 dark:bg-primary/20 px-2 py-0.5 font-mono text-[11px] font-bold text-primary dark:text-primary">
                   Tiền tố: {preview.coursePrefix}
                 </span>
               )}
@@ -367,7 +367,7 @@ export default function BatchCreateClassesModal({
                 {Array.from({ length: Math.min(count, 6) }).map((_, i) => (
                   <div
                     key={i}
-                    className="h-7 w-24 rounded-lg bg-[#146B34]/15 dark:bg-emerald-500/20 animate-pulse"
+                    className="h-7 w-24 rounded-lg bg-primary/15 dark:bg-emerald-500/20 animate-pulse"
                   />
                 ))}
               </div>
@@ -387,7 +387,7 @@ export default function BatchCreateClassesModal({
                 {preview.nextCodes.map((code) => (
                   <span
                     key={code}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#146B34]/30 dark:border-emerald-500/40 bg-white dark:bg-[#111822] px-2.5 py-1 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300 shadow-xs"
+                    className="inline-flex items-center gap-1 rounded-lg border border-primary/30 dark:border-emerald-500/40 bg-white dark:bg-[#111822] px-2.5 py-1 font-mono text-xs font-bold text-primary dark:text-primary shadow-xs"
                   >
                     <span className="size-1.5 rounded-full bg-[#099F69]" />
                     {code}
@@ -415,7 +415,7 @@ export default function BatchCreateClassesModal({
                     if (id) setInstructorName('')
                   }}
                   courseInstructor={selectedCourse?.instructor}
-                  className="mb-2 w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                  className="mb-2 w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               )}
               {!(isAdmin && teacherId) && (
@@ -424,7 +424,7 @@ export default function BatchCreateClassesModal({
                   value={instructorName}
                   onChange={(e) => setInstructorName(e.target.value)}
                   placeholder={selectedCourse?.instructor || 'Nhập tên giảng viên...'}
-                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                  className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               )}
             </div>
@@ -440,7 +440,7 @@ export default function BatchCreateClassesModal({
                 value={maxStudents}
                 onChange={(e) => setMaxStudents(Number(e.target.value) || 30)}
                 required
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm tabular-nums text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
 
@@ -452,7 +452,7 @@ export default function BatchCreateClassesModal({
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm tabular-nums text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm tabular-nums text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
 
@@ -466,7 +466,7 @@ export default function BatchCreateClassesModal({
                 value={semester}
                 onChange={(e) => setSemester(e.target.value)}
                 placeholder="VD: HK1-2026"
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
               <datalist id="batch-semester-suggestions">
                 {SEMESTER_SUGGESTIONS.map((s) => (
@@ -492,7 +492,7 @@ export default function BatchCreateClassesModal({
                     onClick={() => setShiftType(key)}
                     className={`rounded-xl border px-3 py-2 text-left transition-colors ${
                       active
-                        ? 'border-[#146B34] bg-[#E6F5F0] dark:bg-emerald-950/50 text-[#146B34] dark:text-emerald-300'
+                        ? 'border-primary bg-primary-container dark:bg-emerald-950/50 text-primary dark:text-primary'
                         : 'border-outline-variant bg-surface text-on-surface hover:bg-surface-container'
                     }`}
                   >
@@ -515,7 +515,7 @@ export default function BatchCreateClassesModal({
                 value={room}
                 onChange={(e) => setRoom(e.target.value)}
                 placeholder="Online · Google Meet"
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
 
@@ -528,7 +528,7 @@ export default function BatchCreateClassesModal({
                 value={meetLink}
                 onChange={(e) => setMeetLink(e.target.value)}
                 placeholder="https://meet.google.com/..."
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
           </div>
@@ -542,7 +542,7 @@ export default function BatchCreateClassesModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ghi chú về lớp học phần, đối tượng học viên..."
-              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-[#146B34] focus:ring-1 focus:ring-[#146B34]"
+              className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs sm:text-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
             />
           </div>
         </div>
@@ -564,7 +564,7 @@ export default function BatchCreateClassesModal({
             <button
               type="submit"
               disabled={submitting || !courseId}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
               {submitting ? (
                 <span className="material-symbols-outlined text-[16px] animate-spin">

@@ -40,50 +40,50 @@ export default function EmailTemplatePreview({
     .filter(Boolean)
 
   return (
-    <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-[#F4F1EA] dark:bg-[#0D131A] p-3 sm:p-5 overflow-hidden">
+    <div className="rounded-xl border border-outline-variant dark:border-white/10 bg-surface-container-low dark:bg-[#0D131A] p-3 sm:p-5 overflow-hidden">
       {/* Simulated Gmail Envelope Header */}
       <div className="mb-3 rounded-lg bg-white/90 dark:bg-[#141C26] border border-[#E6E1D6] dark:border-white/10 px-3.5 py-2.5 text-xs space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-bold text-[#102A4C] dark:text-white truncate">
+          <span className="font-bold text-[#086fb5] dark:text-white truncate">
             {subject || '[TQ ACADEMY] Tiêu đề thư học vụ'}
           </span>
-          <span className="inline-flex items-center gap-1 rounded bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 text-[10px] font-semibold text-[#3385F0] dark:text-[#7DB1F5]">
+          <span className="inline-flex items-center gap-1 rounded bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-on-primary-container">
             Xem trước hộp thư đến
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#4D595E] dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-on-surface-variant dark:text-slate-400">
           <span>
-            Từ: <strong className="text-[#1B2124] dark:text-slate-200">TQ ACADEMY</strong>{' '}
+            Từ: <strong className="text-on-surface dark:text-slate-200">TQ ACADEMY</strong>{' '}
             &lt;no-reply@tqacademy.click&gt;
           </span>
           {recipientEmail && (
             <span>
-              Đến: <span className="text-[#1B2124] dark:text-slate-200">{recipientEmail}</span>
+              Đến: <span className="text-on-surface dark:text-slate-200">{recipientEmail}</span>
             </span>
           )}
         </div>
       </div>
 
       {/* 600px Editorial Email Card */}
-      <div className="mx-auto max-w-[600px] overflow-hidden rounded-xl border border-[#E6E1D6] bg-white text-[#1E293B] shadow-xs">
+      <div className="mx-auto max-w-[600px] overflow-hidden rounded-xl border border-[#e4eaf2] bg-white text-[#182033] shadow-xs">
         {/* Top Brand Accent Bar */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#102A4C] via-[#19864C] to-[#B88E2F]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#086fb5] to-[#f05a28]" />
 
-        {/* Light Brand Header (ensures #102A4C & #19864C logo stays razor sharp) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE6] bg-white px-5 py-4 sm:px-7">
+        {/* Light Brand Header (ensures #086fb5 & #f05a28 logo stays razor sharp) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4eaf2] bg-white px-5 py-4 sm:px-7">
           <img
             src="/tq-academy-header.png"
             alt="TQ ACADEMY"
             className="h-7 sm:h-8 w-auto object-contain"
           />
-          <span className="inline-block rounded-full border border-[#E8D5B0] bg-[#FFF8EB] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A7320]">
+          <span className="inline-block rounded-full border border-[#086fb5]/25 bg-[#eaf2ff] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#086fb5]">
             {badge}
           </span>
         </div>
 
         {/* Body */}
         <div className={`${compact ? 'px-5 py-5' : 'px-5 py-6 sm:px-7 sm:py-7'} bg-white space-y-4`}>
-          <h3 className="text-lg sm:text-[20px] font-bold leading-snug text-[#102A4C]">
+          <h3 className="text-lg sm:text-[20px] font-bold leading-snug text-[#086fb5]">
             {subject || 'Thông báo từ Ban Đào tạo TQ Academy'}
           </h3>
 
@@ -109,23 +109,23 @@ export default function EmailTemplatePreview({
           )}
 
           {otpCode && (
-            <div className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-5 py-4 text-center">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-1">
+            <div className="rounded-xl border border-[#e4eaf2] bg-[#f7f9fc] px-5 py-4 text-center">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5f6b7e] mb-1">
                 Mã xác thực bảo mật (6 chữ số)
               </div>
-              <div className="font-mono text-2xl sm:text-3xl font-bold tracking-[0.35em] text-[#102A4C]">
+              <div className="font-mono text-2xl sm:text-3xl font-bold tracking-[0.35em] text-[#086fb5]">
                 {otpCode}
               </div>
-              <div className="mt-1.5 text-[11px] text-[#64748B]">
+              <div className="mt-1.5 text-[11px] text-[#5f6b7e]">
                 Mã có hiệu lực trong 15 phút. Tuyệt đối không chia sẻ mã này cho người khác.
               </div>
             </div>
           )}
 
           {(calloutTitle || calloutContent) && (
-            <div className="rounded-lg border border-[#EAE4D7] border-l-[3px] border-l-[#B88E2F] bg-[#FAF8F5] px-4 py-3.5 space-y-1">
+            <div className="rounded-lg border border-[#e4eaf2] border-l-[3px] border-l-[#f05a28] bg-[#fff0e7]/50 px-4 py-3.5 space-y-1">
               {calloutTitle && (
-                <div className="text-xs font-bold uppercase tracking-wider text-[#9A7320]">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#c9471a]">
                   {calloutTitle}
                 </div>
               )}
@@ -141,14 +141,14 @@ export default function EmailTemplatePreview({
             <div className="pt-2">
               <span
                 style={{ color: '#FFFFFF' }}
-                className="inline-block rounded-lg bg-[#102A4C] px-5 py-2.5 text-[13px] font-semibold text-white"
+                className="inline-block rounded-lg bg-[#086fb5] px-5 py-2.5 text-[13px] font-semibold text-white"
               >
                 {ctaLabel} →
               </span>
               {ctaHref && (
                 <p className="mt-2 text-[11px] text-[#64748B]">
                   Hoặc mở trực tiếp liên kết:{' '}
-                  <span className="text-[#102A4C] underline">{ctaHref}</span>
+                  <span className="text-[#086fb5] underline">{ctaHref}</span>
                 </p>
               )}
             </div>
@@ -157,7 +157,7 @@ export default function EmailTemplatePreview({
 
         {/* Institutional Footer */}
         <div className="border-t border-[#EFECE6] bg-[#FAF8F5] px-5 py-4 sm:px-7 text-[11px] leading-relaxed text-[#64748B] space-y-1.5">
-          <div className="font-bold text-[#102A4C]">
+          <div className="font-bold text-[#086fb5]">
             Trung tâm Đào tạo Thực chiến TQ ACADEMY
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[#475569]">

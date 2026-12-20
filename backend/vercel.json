@@ -1,6 +1,20 @@
 {
   "version": 2,
   "regions": ["icn1"],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "feat/*": false,
+      "fe/*": false,
+      "fix/*": false,
+      "preview/*": false,
+      "chore/*": false,
+      "docs/*": false,
+      "refactor/*": false,
+      "dev": false,
+      "staging": false
+    }
+  },
   "buildCommand": "npx prisma generate --schema=prisma/schema.postgresql.prisma",
   "functions": {
     "api/index.ts": {

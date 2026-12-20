@@ -365,28 +365,6 @@ export function useCourses(query: CourseQuery = {}) {
     }
   };
 
-  const registerSchedule = async (courseId: string, scheduleIds: string[]) => {
-    const token = localStorage.getItem('tq_token');
-    if (!token) return;
-    try {
-      const res = await fetch('/api/enrollments/schedule', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ courseId, scheduleIds })
-      });
-      if (res.ok) {
-        invalidateClientCache('/api/academic/students');
-        invalidateClientCache('/api/academic/my-schedule');
-        await fetchEnrollments();
-        window.dispatchEvent(new Event('tq_local_sync'));
-        return true;
-      }
-    } catch (err) {
-      console.error(err);
-    }
-    return false;
-  };
-
   const getEnrollment = (courseId: string, userId: string) => {
     return enrollments.find(e => e.courseId === courseId && e.userId === userId);
   };
@@ -404,7 +382,6 @@ export function useCourses(query: CourseQuery = {}) {
     updateCourse,
     deleteCourse,
     updateEnrollmentProgress,
-    registerSchedule,
     getEnrollment
   };
 }

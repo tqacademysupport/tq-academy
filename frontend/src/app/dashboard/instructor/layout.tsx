@@ -22,7 +22,7 @@ export default function InstructorLayout({ children }: { children: React.ReactNo
   if (isLoading || !authorized) {
     return (
       <div className="flex justify-center items-center h-[60vh]">
-        <span className="material-symbols-outlined animate-spin text-4xl text-cyan-400">progress_activity</span>
+        <span className="material-symbols-outlined animate-spin text-4xl text-primary">progress_activity</span>
       </div>
     )
   }

@@ -954,7 +954,7 @@ export const ATTENDANCE_STATUS_OPTIONS: {
     label: 'Có phép',
     shortLabel: 'Có phép',
     activeClass:
-      'bg-[#3385F0] text-white border-[#3385F0] dark:bg-[#589BF3] dark:border-[#589BF3]',
+      'bg-[#086fb5] text-white border-[#086fb5] dark:bg-[#58a6ff] dark:border-[#58a6ff]',
   },
   {
     value: 'ABSENT',
@@ -1296,7 +1296,7 @@ export function getSessionBadgeInfo(session: TimetableSession): {
     label: '',
     badgeClass: '',
     cardAccentClass:
-      'border-l-4 border-l-[#3385F0] border-outline-variant bg-surface',
+      'border-l-4 border-l-[#086fb5] border-outline-variant bg-surface',
   }
 }
 

@@ -26,7 +26,6 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
-  // Staff announcement + Gmail state
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
   const [targetCourseId, setTargetCourseId] = useState('ALL')
@@ -40,34 +39,34 @@ export default function NotificationsPage() {
 
   const isInstructor = role === 'INSTRUCTOR'
   const targetCourses = teachableCourses(courses, role, user?.id)
-  // Giảng viên không được gửi toàn trung tâm: mặc định là khóa đầu tiên mình phụ trách.
   const effectiveTarget = !isInstructor
     ? targetCourseId
     : targetCourses.some((c) => c.id === targetCourseId)
-      ? targetCourseId
-      : targetCourses[0]?.id ?? ''
+    ? targetCourseId
+    : targetCourses[0]?.id ?? ''
 
-  const loadAll = useCallback(async (force = false) => {
-    try {
-      const token = localStorage.getItem('tq_token')
-      if (!token) return
-      const headers = { Authorization: `Bearer ${token}` }
+  const loadAll = useCallback(
+    async (force = false) => {
+      try {
+        const token = localStorage.getItem('tq_token')
+        if (!token) return
+        const headers = { Authorization: `Bearer ${token}` }
 
-      const [myNotifsRes, logsRes] = await Promise.all([
-        fetch('/api/my/notifications?limit=50', { headers, cache: 'no-store' }),
-        isStaff ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' }) : Promise.resolve(null),
-      ])
+        const [myNotifsRes, logsRes] = await Promise.all([
+          fetch('/api/my/notifications?limit=50', { headers, cache: 'no-store' }),
+          isStaff
+            ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' })
+            : Promise.resolve(null),
+        ])
 
-      const adminData = myNotifsRes.ok
-        ? (await myNotifsRes.json().catch(() => ({})))?.items
-        : await fetchNotifications({ token, force })
+        const adminData = myNotifsRes.ok
+          ? (await myNotifsRes.json().catch(() => ({})))?.items
+          : await fetchNotifications({ token, force })
 
-      let allNotifs: any[] = []
+        let allNotifs: any[] = []
 
-      if (Array.isArray(adminData)) {
-        allNotifs = [
-          ...allNotifs,
-          ...adminData.filter(isLearningNotice).map((a: any) => ({
+        if (Array.isArray(adminData)) {
+          allNotifs = adminData.filter(isLearningNotice).map((a: any) => ({
             ...a,
             desc: a.title,
             type: a.type || 'ADMIN_INFO',
@@ -80,28 +79,29 @@ export default function NotificationsPage() {
               hour: '2-digit',
               minute: '2-digit',
             }).format(new Date(a.createdAt)),
-          })),
-        ]
-      }
+          }))
+        }
 
-      if (logsRes && logsRes.ok) {
-        const logData = await logsRes.json()
-        setSmtpConfigured(Boolean(logData.smtpConfigured))
-        setSmtpEmailMasked(logData.smtpEmailMasked || '')
-        setEmailLogs(Array.isArray(logData.logs) ? logData.logs : [])
-      }
+        if (logsRes && logsRes.ok) {
+          const logData = await logsRes.json()
+          setSmtpConfigured(Boolean(logData.smtpConfigured))
+          setSmtpEmailMasked(logData.smtpEmailMasked || '')
+          setEmailLogs(Array.isArray(logData.logs) ? logData.logs : [])
+        }
 
-      allNotifs.sort((a, b) => b.dateObj.getTime() - a.dateObj.getTime())
-      setNotifications(allNotifs)
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }, [isStaff])
+        allNotifs.sort((a, b) => b.dateObj.getTime() - a.dateObj.getTime())
+        setNotifications(allNotifs)
+      } catch (err) {
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [isStaff]
+  )
 
   useEffect(() => {
-    loadAll()
+    void loadAll()
   }, [loadAll])
 
   const handleSendAnnouncement = async (e: React.FormEvent) => {
@@ -132,13 +132,9 @@ export default function NotificationsPage() {
       const sum = data.emailSummary
       let mailText = ''
       if (sendEmail && sum) {
-        if (sum.sent > 0) {
-          mailText = ` Đã gửi Gmail tới ${sum.sent}/${sum.total} học viên.`
-        } else if (sum.total === 0) {
-          mailText = ' Không có học viên nào trong nhóm nhận email.'
-        } else if (sum.reason) {
-          mailText = ` ${sum.reason}`
-        }
+        if (sum.sent > 0) mailText = ` Đã gửi Email tới ${sum.sent}/${sum.total} học viên.`
+        else if (sum.total === 0) mailText = ' Không có học viên nào trong nhóm nhận email.'
+        else if (sum.reason) mailText = ` ${sum.reason}`
       }
       setFeedback({ type: 'success', text: `Đã đăng thông báo học vụ.${mailText}` })
       invalidateClientCache('/api/notifications')
@@ -150,56 +146,54 @@ export default function NotificationsPage() {
     }
   }
 
+  const unreadCount = notifications.filter((n) => !n.isRead).length
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-          Thông báo học vụ &amp; Báo Gmail
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        <h1 className="academy-page-title text-on-surface">Thông báo học vụ &amp; Email</h1>
+        <p className="text-[13px] text-on-surface-variant mt-1">
           {isStaff
-            ? 'Gửi thông báo tới học viên trên hệ thống đồng thời báo trực tiếp qua Gmail và theo dõi lịch sử gửi.'
-            : 'Theo dõi thông báo mới từ trung tâm, giảng viên và lịch sử giao dịch học phí.'}
+            ? 'Gửi thông báo tới học viên trên hệ thống đồng thời báo trực tiếp qua email.'
+            : 'Theo dõi thông báo lịch học, bài tập và cập nhật mới từ trung tâm.'}
         </p>
       </div>
 
-      {/* Staff Send Announcement + Gmail Status */}
       {isStaff && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <form
-            onSubmit={handleSendAnnouncement}
-            className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <form onSubmit={handleSendAnnouncement} className="lg:col-span-8 tq-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[14.5px] font-bold text-on-surface">
                 Soạn thông báo gửi học viên
               </h2>
               <span
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
                   smtpConfigured
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'bg-[#fff0e7] text-[#c9471a] dark:bg-[#f05a28]/15 dark:text-[#ff9c78]'
                 }`}
               >
-                {smtpConfigured ? `Email học vụ sẵn sàng (${smtpEmailMasked || 'no-reply@tqacademy.click'})` : 'Chưa kết nối dịch vụ gửi Email'}
+                {smtpConfigured
+                  ? `Email sẵn sàng (${smtpEmailMasked || 'no-reply@tqacademy.click'})`
+                  : 'Chưa cấu hình dịch vụ Email'}
               </span>
             </div>
 
             {feedback && (
               <div
-                className={`p-3.5 rounded-xl border text-xs font-semibold ${
+                className={`p-3 rounded-xl border text-xs font-semibold ${
                   feedback.type === 'success'
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 text-emerald-800 dark:text-emerald-200'
-                    : 'bg-red-50 dark:bg-red-500/15 border-red-200 text-red-700 dark:text-red-300'
+                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
                 }`}
               >
                 {feedback.text}
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
                   Tiêu đề thông báo *
                 </label>
                 <input
@@ -207,18 +201,18 @@ export default function NotificationsPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ví dụ: Lịch khai giảng tuần mới & lưu ý chuẩn bị bài"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
                   Phạm vi gửi
                 </label>
                 <select
                   value={effectiveTarget}
                   onChange={(e) => setTargetCourseId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                 >
                   {!isInstructor && <option value="ALL">Toàn bộ học viên trung tâm</option>}
                   {isInstructor && targetCourses.length === 0 && (
@@ -226,7 +220,7 @@ export default function NotificationsPage() {
                   )}
                   {targetCourses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      Chỉ học viên lớp: {c.title}
+                      Chỉ học viên khóa: {c.title}
                     </option>
                   ))}
                 </select>
@@ -234,7 +228,7 @@ export default function NotificationsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1.5">
                 Nội dung thông báo *
               </label>
               <textarea
@@ -242,40 +236,39 @@ export default function NotificationsPage() {
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="Nhập nội dung chi tiết thông báo lịch học, tài liệu hoặc thay đổi giờ học..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
                 required
               />
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
               <div className="flex flex-wrap items-center gap-4">
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-on-surface cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sendEmail}
                     onChange={(e) => setSendEmail(e.target.checked)}
-                    className="rounded text-[#102A4C]"
+                    className="rounded accent-[#086fb5]"
                   />
-                  Đồng thời gửi Email tới hộp thư học viên
+                  Đồng thời gửi Email tới học viên
                 </label>
                 <button
                   type="button"
                   onClick={() => setShowEmailPreview((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#3385F0] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                 >
                   <span className="material-symbols-outlined text-[16px]">
                     {showEmailPreview ? 'visibility_off' : 'visibility'}
                   </span>
-                  {showEmailPreview ? 'Ẩn xem trước Email' : 'Xem trước giao diện Email'}
+                  {showEmailPreview ? 'Ẩn xem trước Email' : 'Xem trước Email'}
                 </button>
               </div>
               <button
                 type="submit"
                 disabled={isSending || !effectiveTarget}
-                style={{ color: '#FFFFFF' }}
-                className="px-5 py-2.5 rounded-xl bg-[#102A4C] hover:bg-[#183B68] text-white text-sm font-bold disabled:opacity-50"
+                className="btn-primary h-9 px-4 rounded-xl text-xs font-semibold disabled:opacity-50"
               >
-                {isSending ? 'Đang gửi...' : 'Đăng & gửi thông báo'}
+                {isSending ? 'Đang gửi…' : 'Đăng & gửi thông báo'}
               </button>
             </div>
 
@@ -292,13 +285,13 @@ export default function NotificationsPage() {
                   greeting="Chào học viên TQ Academy,"
                   message={
                     content.trim() ||
-                    'Ban Đào tạo gửi tới bạn thông báo học vụ mới. Vui lòng đăng nhập Cổng học viên để xem chi tiết lịch học trực tuyến, học liệu đính kèm và chuẩn bị bài trước giờ lên lớp.'
+                    'Ban Đào tạo gửi tới bạn thông báo học vụ mới. Vui lòng đăng nhập Cổng học viên để xem chi tiết lịch học trực tuyến và học liệu đính kèm.'
                   }
                   calloutTitle="Phạm vi áp dụng"
                   calloutContent={
                     effectiveTarget === 'ALL'
                       ? 'Toàn bộ học viên đang theo học tại TQ Academy'
-                      : `Học viên lớp: ${targetCourses.find((c) => c.id === effectiveTarget)?.title || 'chưa chọn'}`
+                      : `Học viên khóa: ${targetCourses.find((c) => c.id === effectiveTarget)?.title || 'chưa chọn'}`
                   }
                   ctaLabel="Mở Cổng Học viên TQ Academy"
                   ctaHref="https://tqacademy.click/dashboard"
@@ -308,62 +301,62 @@ export default function NotificationsPage() {
           </form>
 
           {/* Recent Email Logs */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-emerald-700 dark:text-emerald-400">mail</span>
-              Lịch sử gửi Gmail gần đây
+          <aside className="lg:col-span-4 tq-card p-5 space-y-3">
+            <h2 className="text-sm font-bold text-on-surface flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-primary">mail</span>
+              Lịch sử gửi Email
             </h2>
             {!smtpConfigured && (
-              <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
-                Hệ thống gửi Email tự động kích hoạt khi máy chủ cấu hình khóa <code>RESEND_API_KEY</code> (<code>no-reply@tqacademy.click</code>) hoặc tài khoản SMTP.
+              <p className="text-[11.5px] text-[#c9471a] dark:text-[#ff9c78] bg-[#fff0e7] dark:bg-[#f05a28]/15 border border-[#f05a28]/25 rounded-xl p-3 leading-relaxed">
+                Hệ thống gửi Email kích hoạt khi cấu hình <code>RESEND_API_KEY</code> hoặc SMTP máy chủ.
               </p>
             )}
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+            <div className="space-y-2 max-h-72 overflow-y-auto">
               {emailLogs.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">Chưa có lượt gửi email nào.</p>
+                <p className="text-xs text-on-surface-variant py-6 text-center">
+                  Chưa có lượt gửi email nào.
+                </p>
               ) : (
                 emailLogs.slice(0, 12).map((log) => (
                   <div
                     key={log.id}
-                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-xs space-y-1"
+                    className="p-3 rounded-xl bg-background border border-outline-variant/75 text-xs space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{log.toEmail}</span>
+                      <span className="font-semibold text-on-surface truncate">{log.toEmail}</span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                           log.status === 'SENT'
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                             : log.status === 'FAILED'
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                            : 'bg-[#fff0e7] text-[#c9471a]'
                         }`}
                       >
-                        {log.status === 'SENT' ? 'Đã gửi' : log.status === 'FAILED' ? 'Lỗi' : 'Chưa SMTP'}
+                        {log.status === 'SENT' ? 'Đã gửi' : log.status === 'FAILED' ? 'Lỗi' : 'Bỏ qua'}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{log.subject}</div>
+                    <div className="text-[11px] text-on-surface-variant truncate">{log.subject}</div>
                   </div>
                 ))
               )}
             </div>
-          </div>
+          </aside>
         </div>
       )}
 
       {/* Notifications Feed */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <section className="tq-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/80 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Bảng tin thông báo
-            </h2>
-            {notifications.some((n) => !n.isRead) && (
-              <span className="rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300 tabular-nums">
-                {notifications.filter((n) => !n.isRead).length} chưa đọc
+            <h2 className="text-[14.5px] font-bold text-on-surface">Bảng tin thông báo</h2>
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-[#fff0e7] dark:bg-[#f05a28]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#c9471a] dark:text-[#ff9c78] tabular-nums">
+                {unreadCount} chưa đọc
               </span>
             )}
           </div>
-          {notifications.some((n) => !n.isRead) && (
+          {unreadCount > 0 && (
             <button
               type="button"
               onClick={async () => {
@@ -378,49 +371,69 @@ export default function NotificationsPage() {
                   invalidateClientCache('/api/notifications')
                 }
               }}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-[#3385F0] hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="rounded-lg border border-outline-variant bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:border-primary transition-colors"
             >
-              Đánh dấu tất cả đã đọc
+              Đọc tất cả
             </button>
           )}
         </div>
+
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-500">Đang tải thông báo...</div>
+          <div className="py-12 text-center text-xs text-on-surface-variant">Đang tải thông báo…</div>
         ) : notifications.length === 0 ? (
-          <div className="py-12 text-center text-sm text-slate-500">Chưa có thông báo nào.</div>
+          <div className="py-12 text-center text-xs text-on-surface-variant">
+            Chưa có thông báo nào.
+          </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-outline-variant/65">
             {notifications.map((n, i) => (
-              <div key={n.id || i} className={`py-4 flex items-start gap-4 ${!n.isRead ? 'bg-emerald-50/40 dark:bg-emerald-950/15 -mx-3 px-3 rounded-xl' : ''}`}>
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px]">
-                    campaign
-                  </span>
+              <div
+                key={n.id || i}
+                className={`px-5 py-4 flex items-start gap-3.5 transition-colors ${
+                  !n.isRead ? 'bg-primary-container/25' : ''
+                }`}
+              >
+                <div className="w-9 h-9 rounded-xl bg-primary-container text-primary flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[18px]">campaign</span>
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      {!n.isRead && <span className="inline-block size-2 rounded-full bg-rose-500 shrink-0" aria-label="Chưa đọc" />}
+                    <h3 className="text-[13.5px] font-semibold text-on-surface flex items-center gap-2">
+                      {!n.isRead && (
+                        <span
+                          className="inline-block h-2 w-2 rounded-full bg-[#f05a28] shrink-0"
+                          aria-label="Chưa đọc"
+                        />
+                      )}
                       <span>{n.desc || n.title}</span>
                     </h3>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-slate-400">{n.time}</span>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-[11px] text-on-surface-variant tabular-nums">
+                        {n.time}
+                      </span>
                       {!n.isRead && n.id && (
                         <button
                           type="button"
                           onClick={async () => {
                             const token = localStorage.getItem('tq_token')
                             if (!token) return
-                            const res = await fetch(`/api/my/notifications/${encodeURIComponent(n.id)}/read`, {
-                              method: 'POST',
-                              headers: { Authorization: `Bearer ${token}` },
-                            })
+                            const res = await fetch(
+                              `/api/my/notifications/${encodeURIComponent(n.id)}/read`,
+                              {
+                                method: 'POST',
+                                headers: { Authorization: `Bearer ${token}` },
+                              }
+                            )
                             if (res.ok) {
-                              setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)))
+                              setNotifications((prev) =>
+                                prev.map((item) =>
+                                  item.id === n.id ? { ...item, isRead: true } : item
+                                )
+                              )
                               invalidateClientCache('/api/notifications')
                             }
                           }}
-                          className="text-[11px] font-semibold text-[#146B34] dark:text-emerald-300 hover:underline"
+                          className="text-[11px] font-semibold text-primary hover:underline"
                         >
                           Đã đọc
                         </button>
@@ -428,7 +441,7 @@ export default function NotificationsPage() {
                     </div>
                   </div>
                   {n.content && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 whitespace-pre-line leading-relaxed">
+                    <p className="text-xs text-on-surface-variant mt-1 whitespace-pre-line leading-relaxed">
                       {n.content}
                     </p>
                   )}
@@ -437,7 +450,7 @@ export default function NotificationsPage() {
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   )
 }

@@ -9,6 +9,7 @@ import { useRole, UserRole } from '@/context/RoleContext'
 import AuthTurnstile, { authTurnstileError, useAuthTurnstile } from '@/components/AuthTurnstile'
 import SurfaceLink from '@/components/SurfaceLink'
 import TqBrandLogo from '@/components/layout/TqBrandLogo'
+import GoogleSignInButton, { googleSignInEnabled } from '@/components/GoogleSignInButton'
 import { getClientSiteSurface, isLmsPath, startSurfaceHandoff } from '@/lib/siteSurface'
 
 
@@ -21,7 +22,7 @@ const DICT = {
     feat1_title: 'Lớp học & giáo trình rõ ràng',
     feat1_desc: 'Xem trước nội dung từng buổi, đăng ký lớp và đánh dấu bài đã hoàn thành.',
     feat2_title: 'Lịch học Live trực tiếp',
-    feat2_desc: 'Chọn khung giờ phù hợp và mở phòng Google Meet ngay trên hệ thống.',
+    feat2_desc: 'Xem lịch học do trung tâm sắp xếp và mở phòng Google Meet ngay trên hệ thống.',
     feat3_title: 'Góc làm việc riêng từng vai trò',
     feat3_desc: 'Học viên, Giảng viên và Ban Đào tạo đều có màn hình gọn gàng, dễ thao tác.',
     login: 'Đăng nhập',
@@ -44,6 +45,7 @@ const DICT = {
     err_invalid: 'Thông tin đăng nhập không hợp lệ.',
     err_exists: 'Email này đã tồn tại trong hệ thống.',
     err_incomplete: 'Vui lòng hoàn tất thông tin.',
+    err_google: 'Đăng nhập bằng Google không thành công.',
   },
   en: {
     title1: 'Learn by doing',
@@ -75,6 +77,7 @@ const DICT = {
     err_invalid: 'Invalid login credentials.',
     err_exists: 'This email already exists in the system.',
     err_incomplete: 'Please complete all fields.',
+    err_google: 'Google sign-in failed.',
   }
 }
 
@@ -158,6 +161,51 @@ export default function LoginPage() {
 
 
 
+  // Dùng chung cho đăng nhập/đăng ký bằng mật khẩu và Google
+  const handleAuthResponse = async (data: any, allow2FA: boolean, fallbackError: string) => {
+    if (data.requireEmailVerification) {
+      setIsEmailVerification(true)
+      setTempToken(data.tempToken)
+      return
+    }
+
+    if (allow2FA && data.require2FA) {
+      setIs2FA(true)
+      setTempToken(data.tempToken)
+      return
+    }
+
+    if (data.success) {
+      localStorage.setItem('tq_token', data.token)
+      invalidateClientCache()
+      localStorage.removeItem('pending_invite_code')
+      setRole(data.user.role as UserRole)
+      await refreshUser()
+      navigateAfterLogin(data.user)
+    } else {
+      setErrorMsg(fallbackError)
+    }
+  }
+
+  const handleGoogleCredential = async (credential: string) => {
+    if (submittingCredentials) return
+    setErrorMsg('')
+    setSubmittingCredentials(true)
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential, inviteCode: inviteCode || undefined, ref: refCode || undefined })
+      })
+      const data = await res.json()
+      await handleAuthResponse(data, true, data.error || t.err_google)
+    } catch {
+      setErrorMsg('Lỗi kết nối máy chủ')
+    } finally {
+      setSubmittingCredentials(false)
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg('')
@@ -236,28 +284,7 @@ export default function LoginPage() {
       })
       const data = await res.json()
 
-      if (data.requireEmailVerification) {
-        setIsEmailVerification(true)
-        setTempToken(data.tempToken)
-        return
-      }
-
-      if (isLogin && data.require2FA) {
-        setIs2FA(true)
-        setTempToken(data.tempToken)
-        return
-      }
-
-        if (data.success) {
-          localStorage.setItem('tq_token', data.token)
-          invalidateClientCache()
-          localStorage.removeItem('pending_invite_code')
-          setRole(data.user.role as UserRole)
-          await refreshUser()
-          navigateAfterLogin(data.user)
-        } else {
-          setErrorMsg(authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
-        }
+      await handleAuthResponse(data, isLogin, authTurnstileError(data.error, lang) || (isLogin ? t.err_invalid : t.err_exists))
     } catch {
       setErrorMsg('Lỗi kết nối máy chủ')
     } finally {
@@ -322,7 +349,7 @@ export default function LoginPage() {
               onClick={() => setLang('vi')}
               style={lang === 'vi' ? { color: '#FFFFFF' } : undefined}
               className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                lang === 'vi' ? 'bg-[#0872b6] text-white' : 'text-[#5f6b7e] dark:text-slate-300'
+                lang === 'vi' ? 'bg-[#086fb5] !text-white' : 'text-[#5f6b7e] dark:text-slate-300'
               }`}
             >
               VI
@@ -333,7 +360,7 @@ export default function LoginPage() {
               onClick={() => setLang('en')}
               style={lang === 'en' ? { color: '#FFFFFF' } : undefined}
               className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                lang === 'en' ? 'bg-[#0872b6] text-white' : 'text-[#5f6b7e] dark:text-slate-300'
+                lang === 'en' ? 'bg-[#086fb5] !text-white' : 'text-[#5f6b7e] dark:text-slate-300'
               }`}
             >
               EN
@@ -355,7 +382,7 @@ export default function LoginPage() {
                     setIsLogin(!isLogin)
                     setErrorMsg('')
                   }}
-                  className="text-[#0872b6] dark:text-[#6db8ee] font-semibold hover:underline ml-1"
+                  className="text-[#086fb5] dark:text-[#7dc1ff] font-semibold hover:underline ml-1"
                 >
                   {isLogin ? t.register_now : t.login_now}
                 </button>
@@ -390,7 +417,7 @@ export default function LoginPage() {
                 </label>
                 <input
                   autoFocus
-                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
+                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
                   id="emailcode"
                   placeholder="000000"
                   type="text"
@@ -406,7 +433,7 @@ export default function LoginPage() {
                 </label>
                 <input
                   autoFocus
-                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
+                  className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl py-3.5 px-4 text-[#182033] dark:text-white focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none tracking-[0.5em] text-center font-mono text-xl"
                   id="code"
                   placeholder="000000"
                   type="text"
@@ -423,7 +450,7 @@ export default function LoginPage() {
                       {t.name}
                     </label>
                     <input
-                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                       id="name"
                       placeholder={t.name_ph}
                       type="text"
@@ -438,7 +465,7 @@ export default function LoginPage() {
                     {t.email}
                   </label>
                   <input
-                    className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                    className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 px-4 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                     id="email"
                     placeholder={t.email_ph}
                     type="email"
@@ -453,14 +480,14 @@ export default function LoginPage() {
                       {t.password}
                     </label>
                     {isLogin && (
-                      <Link className="text-xs font-semibold text-[#0872b6] dark:text-[#6db8ee] hover:underline" href="/forgot-password">
+                      <Link className="text-xs font-semibold text-[#086fb5] dark:text-[#7dc1ff] hover:underline" href="/forgot-password">
                         {t.forgot_pw}
                       </Link>
                     )}
                   </div>
                   <div className="relative">
                     <input
-                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 pl-4 pr-11 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#0872b6] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
+                      className="w-full bg-[#f7f9fc] dark:bg-[#111822] border border-[#d5dce6] dark:border-white/15 rounded-xl h-12 pl-4 pr-11 text-sm text-[#182033] dark:text-white placeholder:text-[#9CAEB8] focus:border-[#086fb5] focus:bg-white dark:focus:bg-[#172130] focus:outline-none transition-colors"
                       id="password"
                       placeholder="••••••••"
                       type={showPassword ? 'text' : 'password'}
@@ -503,7 +530,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submittingCredentials || (!(isEmailVerification || is2FA) && !challenge.ready)}
-              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d9480f] hover:bg-[#b93c0b] px-4 text-sm font-bold text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#f05a28] hover:bg-[#d94d1e] px-4 text-sm font-bold !text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ color: '#FFFFFF' }}
             >
               {isEmailVerification || is2FA ? 'Xác thực' : isLogin ? t.continue : t.create}
@@ -525,10 +552,21 @@ export default function LoginPage() {
               </button>
             )}
           </form>
+
+          {googleSignInEnabled && !(isEmailVerification || is2FA) && (
+            <div className="mt-5 space-y-4">
+              <div className="flex items-center gap-3 text-xs text-[#5f6b7e] dark:text-slate-400">
+                <span className="h-px flex-1 bg-[#e5e8ee] dark:bg-white/10" />
+                {t.or}
+                <span className="h-px flex-1 bg-[#e5e8ee] dark:bg-white/10" />
+              </div>
+              <GoogleSignInButton onCredential={handleGoogleCredential} locale={lang} />
+            </div>
+          )}
         </div>
 
         <div className="text-center text-xs text-[#5f6b7e]">
-          <Link href="/contact" className="hover:text-[#0872b6] no-underline">
+          <Link href="/contact" className="hover:text-[#086fb5] no-underline">
             Gặp khó khăn khi đăng nhập? Liên hệ Văn phòng Học vụ
           </Link>
         </div>
