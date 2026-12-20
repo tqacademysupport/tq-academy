@@ -130,24 +130,51 @@ export default function UsersManagementPage() {
     }
   }
 
-  const handleRoleChange = async (userId: string, newRole: string) => {
+  const handleRoleChange = async (member: any, newRole: string) => {
+    const ownedCount = Array.isArray(member.enrollments) ? member.enrollments.length : 0
+    if (newRole === 'GUEST' && (member.role === 'HOC_VIEN' || ownedCount > 0)) {
+      const confirm = await MySwal.fire({
+        icon: 'warning',
+        title: `Chuyển "${member.name || member.email}" về Khách?`,
+        text:
+          ownedCount > 0
+            ? `Tài khoản này sẽ bị thu hồi toàn bộ ${ownedCount} khóa học đang ghi danh, gỡ khỏi lớp học phần và mất quyền vào LMS.`
+            : 'Tài khoản này sẽ mất quyền vào Cổng Học viên (LMS) và xóa mã học viên.',
+        showCancelButton: true,
+        confirmButtonText: 'Chuyển về Khách & Thu hồi',
+        cancelButtonText: 'Hủy',
+        confirmButtonColor: '#dc2626',
+      })
+      if (!confirm.isConfirmed) return
+    }
+
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/users/${userId}/role`, {
+      const res = await fetch(`/api/admin/users/${member.id}/role`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ role: newRole }),
       })
+      const data = await res.json().catch(() => ({}))
       if (res.ok) {
         invalidateClientCache('/api/admin/users')
         invalidateClientCache('/api/admin/stats')
         invalidateClientCache('/api/academic/students')
         fetchUsers()
+        if (newRole === 'GUEST' && (data.revokedEnrollments ?? 0) > 0) {
+          await MySwal.fire({
+            icon: 'success',
+            title: 'Đã chuyển về Khách',
+            text: `Đã thu hồi ${data.revokedEnrollments} khóa học và tắt quyền vào LMS.`,
+            timer: 2000,
+            showConfirmButton: false,
+          })
+        }
       } else {
         MySwal.fire({
           icon: 'info',
           title: 'Thông báo',
-          text: 'Có lỗi xảy ra khi cập nhật cấp bậc!',
+          text: data.error || 'Có lỗi xảy ra khi cập nhật vai trò!',
         })
       }
     } catch (err) {
@@ -260,6 +287,7 @@ export default function UsersManagementPage() {
             ? {
                 ...prev,
                 role: prev.role === 'GUEST' ? 'HOC_VIEN' : prev.role,
+                studentCode: data.studentCode || prev.studentCode,
                 enrollments: [
                   { courseId: grantCourseId, courseTitle: addedCourse?.title || data.courseTitle || 'Khóa học' },
                   ...(Array.isArray(prev.enrollments) ? prev.enrollments : []),
@@ -313,6 +341,7 @@ export default function UsersManagementPage() {
         { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
       )
       if (res.ok) {
+        const data = await res.json().catch(() => ({}))
         invalidateClientCache('/api/admin/users')
         invalidateClientCache('/api/academic/students')
         invalidateClientCache('/api/admin/stats')
@@ -320,6 +349,8 @@ export default function UsersManagementPage() {
           prev
             ? {
                 ...prev,
+                role: data.demotedToGuest ? 'GUEST' : prev.role,
+                studentCode: data.demotedToGuest ? null : prev.studentCode,
                 enrollments: (prev.enrollments || []).filter((e: any) => e.courseId !== courseId),
               }
             : null
@@ -353,10 +384,20 @@ export default function UsersManagementPage() {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.ok) {
+        const data = await res.json().catch(() => ({}))
         invalidateClientCache('/api/admin/users')
         invalidateClientCache('/api/academic/students')
         invalidateClientCache('/api/admin/stats')
-        setGrantTarget((prev: any) => (prev ? { ...prev, enrollments: [] } : null))
+        setGrantTarget((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                role: data.demotedToGuest ? 'GUEST' : prev.role,
+                studentCode: data.demotedToGuest ? null : prev.studentCode,
+                enrollments: [],
+              }
+            : null
+        )
         fetchUsers()
       }
     } finally {
@@ -367,10 +408,10 @@ export default function UsersManagementPage() {
   const handleClearAllEnrollments = async () => {
     const ok = await MySwal.fire({
       icon: 'warning',
-      title: 'Bỏ toàn bộ ghi danh của tất cả học viên?',
-      text: 'Thao tác này sẽ gỡ toàn bộ khóa học đã ghi danh của mọi học viên trên hệ thống (không xóa tài khoản và khóa học).',
+      title: 'Thu hồi toàn bộ học viên & ghi danh?',
+      text: 'Thao tác này sẽ gỡ toàn bộ khóa học đã ghi danh, xóa xếp lớp và chuyển tất cả Học viên về vai trò Khách (giữ nguyên Quản trị và Giảng viên) để bạn tự cấp lại từ đầu.',
       showCancelButton: true,
-      confirmButtonText: 'Xác nhận bỏ tất cả',
+      confirmButtonText: 'Xác nhận thu hồi tất cả',
       cancelButtonText: 'Hủy',
       confirmButtonColor: '#dc2626',
     })
@@ -391,9 +432,9 @@ export default function UsersManagementPage() {
         fetchUsers()
         await MySwal.fire({
           icon: 'success',
-          title: 'Đã gỡ toàn bộ ghi danh',
-          text: `Đã xóa ${data.deletedCount ?? 0} lượt ghi danh học viên.`,
-          timer: 2000,
+          title: 'Đã thu hồi toàn bộ học viên',
+          text: `Đã gỡ ${data.deletedCount ?? 0} lượt ghi danh và chuyển ${data.demotedStudentsCount ?? 0} tài khoản về Khách. Bạn có thể tự cấp khóa lại ngay.`,
+          timer: 2600,
           showConfirmButton: false,
         })
       } else {
@@ -404,9 +445,11 @@ export default function UsersManagementPage() {
     }
   }
 
-  const totalEnrolledOnPage = users.reduce(
-    (sum: number, u: any) => sum + (Array.isArray(u.enrollments) ? u.enrollments.length : 0),
-    0
+  const hasStudentsOrEnrollments = users.some(
+    (u: any) =>
+      (Array.isArray(u.enrollments) && u.enrollments.length > 0) ||
+      u.role === 'HOC_VIEN' ||
+      u.role === 'USER'
   )
 
   return (
@@ -419,7 +462,7 @@ export default function UsersManagementPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          {role === 'ADMIN' && totalEnrolledOnPage > 0 && (
+          {role === 'ADMIN' && hasStudentsOrEnrollments && (
             <button
               type="button"
               disabled={clearingAllEnrollments}
@@ -427,7 +470,7 @@ export default function UsersManagementPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors whitespace-nowrap disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[16px]">person_remove</span>
-              {clearingAllEnrollments ? 'Đang gỡ…' : 'Gỡ toàn bộ ghi danh'}
+              {clearingAllEnrollments ? 'Đang thu hồi…' : 'Thu hồi toàn bộ học viên'}
             </button>
           )}
           <button
@@ -565,7 +608,7 @@ export default function UsersManagementPage() {
                     <td className="py-3.5 px-4">
                       <select
                         value={member.role}
-                        onChange={(e) => handleRoleChange(member.id, e.target.value)}
+                        onChange={(e) => void handleRoleChange(member, e.target.value)}
                         aria-label={`Vai trò của ${member.name}`}
                         className={`min-w-[132px] h-8 border text-xs font-semibold rounded-lg pl-2.5 pr-8 focus:outline-none focus:border-primary cursor-pointer transition-colors ${getRoleSelectTone(member.role)}`}
                       >
@@ -725,6 +768,11 @@ export default function UsersManagementPage() {
                     </option>
                   ))}
                 </select>
+                {isEditing && formData.role === 'GUEST' && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400 leading-relaxed">
+                    Lưu về <strong>Khách</strong> sẽ tự động thu hồi toàn bộ khóa học đang ghi danh và quyền vào LMS của tài khoản này.
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-outline-variant/70">

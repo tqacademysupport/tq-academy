@@ -248,29 +248,29 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* AURORA ROLE HEADER — Calibrated Dense Scale */}
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="min-w-0 space-y-1">
+      {/* Clean Unified Role Header */}
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+        <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F5F0] dark:bg-emerald-950/60 px-2.5 py-0.5 text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
-              <span className="size-1.5 rounded-full bg-[#099F69]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EAF3FD] dark:bg-[#143560] px-2.5 py-0.5 text-[11px] font-semibold text-[#0A54C2] dark:text-[#8EC5FF]">
+              <span className="size-1.5 rounded-full bg-[#0A54C2] dark:bg-[#7DC1FF]" aria-hidden="true" />
               {roleMeta.label} · TQ Academy
             </span>
             {roleMeta.key === 'STUDENT' && user?.studentCode && (
-              <span className="inline-flex items-center rounded-full border border-[#BBE4D5] dark:border-emerald-800/40 bg-white dark:bg-[#172130] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+              <span className="inline-flex items-center rounded-md border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#0F2350] dark:text-slate-200 tabular-nums">
                 Mã HV: {user.studentCode}
               </span>
             )}
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+          <h1 className="academy-page-title text-on-surface">
             {roleMeta.key === 'ADMIN' ? 'Tổng quan học vụ & đào tạo' : roleMeta.key === 'INSTRUCTOR' ? 'Bàn làm việc giảng viên' : 'Không gian học tập của bạn'}
           </h1>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-[13px] text-on-surface-variant max-w-2xl leading-relaxed">
             {roleMeta.key === 'ADMIN'
               ? 'Theo dõi lớp học, giảng viên, học viên và các công việc đào tạo trong ngày.'
               : roleMeta.key === 'INSTRUCTOR'
               ? 'Xem lịch dạy hôm nay, danh sách học viên và nội dung các lớp bạn phụ trách.'
-              : 'Theo dõi buổi học sắp tới, hạn nộp bài tập và lịch học theo tháng tại một nơi duy nhất.'}
+              : 'Theo dõi buổi học sắp tới, hạn nộp bài tập và tiến độ các khóa học tại một nơi duy nhất.'}
           </p>
         </div>
 
@@ -279,16 +279,16 @@ export default function DashboardPage() {
             <>
               <Link
                 href={ROUTES.admin_schedules}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-sm font-semibold transition-colors"
+                className="inline-flex h-9 items-center gap-1.5 px-4 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-[13px] font-semibold transition-colors no-underline"
               >
-                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>calendar_month</span>
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>calendar_month</span>
                 Lịch &amp; Lớp học
               </Link>
               <Link
                 href={ROUTES.admin_operations}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface border border-outline-variant text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-container transition-colors"
+                className="inline-flex h-9 items-center gap-1.5 px-3.5 rounded-xl bg-white dark:bg-[#172130] border border-[#DCE6F2] dark:border-white/10 text-[#0F2350] dark:text-slate-200 text-xs sm:text-[13px] font-semibold hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
               >
-                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>monitoring</span>
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>monitoring</span>
                 Doanh thu &amp; Đơn hàng
               </Link>
             </>
@@ -296,16 +296,16 @@ export default function DashboardPage() {
             <>
               <Link
                 href={ROUTES.instructor_schedule}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-sm font-semibold transition-colors"
+                className="inline-flex h-9 items-center gap-1.5 px-4 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-[13px] font-semibold transition-colors no-underline"
               >
-                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>event_note</span>
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>event_note</span>
                 Lịch dạy hôm nay
               </Link>
               <Link
                 href={ROUTES.instructor_grading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface border border-outline-variant text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-container transition-colors"
+                className="inline-flex h-9 items-center gap-1.5 px-3.5 rounded-xl bg-white dark:bg-[#172130] border border-[#DCE6F2] dark:border-white/10 text-[#0F2350] dark:text-slate-200 text-xs sm:text-[13px] font-semibold hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
               >
-                <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>grading</span>
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>grading</span>
                 Chấm bài
               </Link>
             </>
@@ -313,14 +313,14 @@ export default function DashboardPage() {
             <>
               <Link
                 href={ROUTES.my_courses}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-sm font-semibold transition-colors"
+                className="inline-flex h-9 items-center gap-1.5 px-4 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-[13px] font-semibold transition-colors no-underline"
               >
                 <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>local_library</span>
                 Vào lớp học
               </Link>
               <Link
                 href={ROUTES.grades}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface border border-outline-variant text-on-surface text-xs sm:text-sm font-semibold hover:bg-surface-container transition-colors"
+                className="inline-flex h-9 items-center gap-1.5 px-3.5 rounded-xl bg-white dark:bg-[#172130] border border-[#DCE6F2] dark:border-white/10 text-[#0F2350] dark:text-slate-200 text-xs sm:text-[13px] font-semibold hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
               >
                 <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>grading</span>
                 Bảng điểm
@@ -395,27 +395,27 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* AURORA 4-COLUMN BORDERED KPI GRID — Calibrated Dense Metrics */}
-      <dl className={`grid grid-cols-1 overflow-hidden rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] divide-y sm:divide-y-0 sm:divide-x divide-[#DBE6EB] dark:divide-white/10 ${statCards.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4'}`}>
-        {statCards.map((card, idx) => (
+      {/* Clean 4-Column KPI Grid */}
+      <dl className={`grid grid-cols-1 gap-3.5 ${statCards.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4'}`}>
+        {statCards.map((card) => (
           <div
             key={card.label}
-            className={`min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 ${
-              idx >= 2 ? 'sm:border-t xl:border-t-0 border-[#DBE6EB] dark:border-white/10' : ''
-            }`}
+            className="tq-kpi min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3"
           >
-            <div>
-              <dt className="text-xs sm:text-[13px] font-bold text-[#4D595E] dark:text-slate-300">{card.label}</dt>
-              <div className={`mt-3 mb-2 inline-flex size-10 items-center justify-center rounded-lg ${card.toneBg} ${card.toneText}`}>
-                <span className="material-symbols-outlined text-[22px]">{card.icon}</span>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <dt className="text-xs font-semibold text-on-surface-variant">{card.label}</dt>
+                <dd className="mt-2 break-words text-2xl font-bold tabular-nums text-on-surface">
+                  {card.value}
+                </dd>
               </div>
-              <dd className="break-words text-2xl font-bold tabular-nums text-[#1B2124] dark:text-white">
-                {card.value}
-              </dd>
+              <div className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${card.toneBg} ${card.toneText}`}>
+                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 350" }}>{card.icon}</span>
+              </div>
             </div>
-            <p className="mb-0 text-xs font-medium text-[#77878F]">
+            <p className="mb-0 text-xs text-on-surface-variant">
               {card.hintPrefix}
-              <Link href={card.hintHref} className="text-[#3385F0] font-semibold hover:underline">
+              <Link href={card.hintHref} className="text-[#0A54C2] dark:text-[#7DC1FF] font-semibold hover:underline">
                 {card.hintLabel}
               </Link>
             </p>
@@ -466,56 +466,56 @@ export default function DashboardPage() {
               )}
             </div>
           ) : roleMeta.key === 'ADMIN' ? (
-            <div className="space-y-4 rounded-lg border border-outline-variant bg-surface p-4 sm:p-6">
-              <h2 className="text-lg font-semibold text-on-surface">
+            <div className="tq-card space-y-3 p-5 sm:p-6">
+              <h2 className="text-base font-bold text-on-surface">
                 Công việc đào tạo
               </h2>
-              <div className="divide-y divide-outline-variant border-y border-outline-variant">
+              <div className="divide-y divide-outline-variant/70 border-t border-outline-variant/70">
                 {[
-                  { title: 'Đơn hàng, Doanh thu & Vận hành', desc: 'Đối soát đơn payOS, danh mục khóa học, kiểm duyệt đánh giá và nhật ký.', href: ROUTES.admin_operations, icon: 'monitoring' },
-                  { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp chương/bài học và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'play_lesson' },
-                  { title: 'Ghi danh và tiến độ', desc: 'Xem danh sách học viên và tiến độ của từng lớp.', href: ROUTES.admin_enrollments, icon: 'assignment_ind' },
-                  { title: 'Học viên và giảng viên', desc: 'Quản lý tài khoản và vai trò của từng thành viên.', href: ROUTES.users, icon: 'groups' },
-                  { title: 'Lịch dạy trong ngày', desc: 'Theo dõi các ca học trực tuyến đã được sắp xếp.', href: ROUTES.instructor_schedule, icon: 'event_available' },
+                  { title: 'Đơn hàng, Doanh thu & Vận hành', desc: 'Đối soát đơn SePay / chuyển khoản, danh mục khóa học, đánh giá và nhật ký.', href: ROUTES.admin_operations, icon: 'monitoring' },
+                  { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp chương/bài học và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'menu_book' },
+                  { title: 'Lịch học & Xếp lớp', desc: 'Quản lý ca học, xếp lớp cho học viên chờ và xử lý phản hồi lịch.', href: ROUTES.admin_schedules, icon: 'calendar_month' },
+                  { title: 'Thành viên & Phân quyền', desc: 'Quản lý tài khoản, mã học viên 6 số, vai trò và cấp/thu hồi khóa học.', href: ROUTES.users, icon: 'groups' },
+                  { title: 'Lịch dạy toàn trường', desc: 'Theo dõi các ca học trực tuyến và link phòng học trong ngày.', href: ROUTES.instructor_schedule, icon: 'event_note' },
                 ].map((item) => (
                   <Link
                     key={item.title}
                     href={item.href}
-                    className="group grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 py-4 transition-colors hover:bg-surface-container/50"
+                    className="group grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 py-3.5 transition-colors hover:bg-[#F7FAFE] dark:hover:bg-white/[0.03] -mx-2 px-2 rounded-lg no-underline"
                   >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-on-surface-variant">{item.icon}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[19px] text-[#64748B] group-hover:text-[#0A54C2] transition-colors" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>{item.icon}</span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-on-surface">{item.title}</span>
-                      <span className="mt-1 block text-sm leading-5 text-on-surface-variant">{item.desc}</span>
+                      <span className="block text-[13.5px] font-semibold text-on-surface">{item.title}</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-on-surface-variant">{item.desc}</span>
                     </span>
-                    <span aria-hidden="true" className="px-1 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5">→</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#94A3B8] motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5">chevron_right</span>
                   </Link>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="space-y-4 rounded-lg border border-outline-variant bg-surface p-4 sm:p-6">
+            <div className="tq-card space-y-4 p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold text-on-surface">
+                <h2 className="text-base font-bold text-on-surface">
                   Lớp học của tôi
                 </h2>
-                <Link href={ROUTES.my_courses} className="text-sm font-medium text-primary hover:underline">
-                  Mở trang lớp học
+                <Link href={ROUTES.my_courses} className="text-xs font-semibold text-[#0A54C2] dark:text-[#7DC1FF] hover:underline">
+                  Xem tất cả →
                 </Link>
               </div>
 
               {!isLoaded ? (
                 <p role="status" className="text-sm text-on-surface-variant">Đang tải lớp học…</p>
               ) : myEnrolledCourses.length === 0 ? (
-                <div className="space-y-3 rounded-md border border-outline-variant bg-background p-4 sm:p-6">
-                  <h3 className="text-base font-bold text-on-surface">Bạn chưa ghi danh lớp học nào</h3>
+                <div className="space-y-3 rounded-xl border border-dashed border-outline-variant bg-surface-container-low p-6 text-center">
+                  <h3 className="text-sm font-bold text-on-surface">Bạn chưa ghi danh lớp học nào</h3>
                   <p className="text-xs text-on-surface-variant">
                     Xem chương trình đào tạo và chọn khóa học phù hợp với mục tiêu của bạn.
                   </p>
                   <SurfaceLink
                     surface="storefront"
                     href="/academy"
-                    className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-semibold text-white no-underline"
                   >
                     Khám phá khóa học trên TQ Academy ↗
                   </SurfaceLink>
@@ -525,33 +525,41 @@ export default function DashboardPage() {
                   {myEnrolledCourses.map((course) => {
                     const enr = enrollments.find((e) => e.courseId === course.id)
                     const pct = enr?.progressPercent ?? 0
+                    const cleanTitle = course.title.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim()
                     return (
                       <div
                         key={course.id}
-                        className="p-4 rounded-2xl bg-background/60 border border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className="p-3.5 sm:p-4 rounded-xl bg-[#F8FAFC] dark:bg-white/[0.03] border border-[#E4EAF2] dark:border-white/10 hover:border-[#BFD7F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
-                        <div className="space-y-1.5 flex-1 min-w-0">
-                          <h3 className="text-base font-bold text-on-surface truncate">{course.title}</h3>
-                          <p className="text-xs text-on-surface-variant">Giảng viên: {course.instructor}</p>
-                          <div className="flex items-center gap-3 pt-1">
-                            <div className="flex-1 h-2 rounded-full bg-surface-variant overflow-hidden">
-                              <div className="h-full bg-blue-600 rounded-full" style={{ width: `${pct}%` }} />
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="hidden sm:block w-24 aspect-[16/10] rounded-lg overflow-hidden shrink-0 bg-[#EEF3F9] dark:bg-white/[0.06] border border-[#E4EAF2] dark:border-white/10">
+                            {course.thumbnail && (
+                              <img src={course.thumbnail} alt={cleanTitle} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                          <div className="space-y-1.5 flex-1 min-w-0">
+                            <h3 className="text-sm font-bold text-on-surface truncate">{cleanTitle}</h3>
+                            <p className="text-xs text-on-surface-variant truncate">Giảng viên: {course.instructor}</p>
+                            <div className="flex items-center gap-2.5 pt-0.5">
+                              <div className="flex-1 h-1.5 rounded-full bg-[#E8EFF7] dark:bg-white/10 overflow-hidden">
+                                <div className="h-full bg-[#0A54C2] rounded-full" style={{ width: `${pct}%` }} />
+                              </div>
+                              <span className="text-xs font-bold text-[#0A54C2] dark:text-[#7DC1FF] shrink-0 tabular-nums">{pct}%</span>
                             </div>
-                            <span className="text-xs font-bold text-blue-400 shrink-0">{pct}%</span>
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0">
                           <Link
                             href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
-                            className="btn-primary rounded-md px-4 py-2 text-center text-xs sm:text-sm font-semibold"
+                            className="inline-flex h-9 items-center justify-center rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-3.5 text-xs font-semibold text-white transition-colors no-underline"
                           >
-                            Học tiếp bài giảng
+                            Học tiếp
                           </Link>
                           <Link
                             href={ROUTES.my_courses}
-                            className="btn-social rounded-md px-3 py-2 text-center text-xs sm:text-sm font-semibold"
+                            className="inline-flex h-9 items-center justify-center rounded-xl border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-3 text-xs font-semibold text-[#475569] dark:text-slate-200 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
                           >
-                            Chi tiết lớp
+                            Chi tiết
                           </Link>
                         </div>
                       </div>
@@ -564,12 +572,12 @@ export default function DashboardPage() {
         </div>
 
         {/* Right col: Academic Notices */}
-        <div className="space-y-4 rounded-lg border border-outline-variant bg-surface p-4 sm:p-6">
+        <div className="tq-card space-y-3 p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-on-surface">
+            <h2 className="text-base font-bold text-on-surface">
               Bảng tin học vụ
             </h2>
-            <Link href={ROUTES.notifications} className="text-sm font-medium text-primary hover:underline">
+            <Link href={ROUTES.notifications} className="text-xs font-semibold text-[#0A54C2] dark:text-[#7DC1FF] hover:underline">
               Tất cả
             </Link>
           </div>

@@ -14,31 +14,82 @@ import {
   formatDateVi,
 } from '@/components/schedule/types';
 import SurfaceLink from '@/components/SurfaceLink';
+import { ROUTES } from '@/lib/constants';
 import MyCourseOrders from './MyCourseOrders';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
+
 const MySwal = withReactContent(Swal);
+
+function normalizeTitle(raw?: string | null): string {
+  if (!raw) return 'Khóa học';
+  return raw
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .trim();
+}
+
+function normalizeTeacherName(raw?: string | null): string {
+  const cleaned = (raw || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 'Giảng viên TQ Academy';
+  const lettersOnly = cleaned.replace(/[^A-Za-zÀ-ỹ]/g, '');
+  if (lettersOnly.length >= 4 && cleaned === cleaned.toLocaleUpperCase('vi')) {
+    return cleaned
+      .toLocaleLowerCase('vi')
+      .split(' ')
+      .map((w) => (w ? w[0].toLocaleUpperCase('vi') + w.slice(1) : ''))
+      .join(' ');
+  }
+  return cleaned;
+}
 
 function CourseProgress({ progress }: { progress?: VerifiedProgress }) {
   const { verifiedSessionsCount, totalProgressSessions, progressPercent } = progress ?? {};
-  const hasProgress = verifiedSessionsCount != null && totalProgressSessions != null && progressPercent != null;
-  const label = hasProgress
-    ? `${verifiedSessionsCount}/${totalProgressSessions} buổi đã hoàn thành · ${progressPercent}%`
+  const hasProgress =
+    verifiedSessionsCount != null &&
+    totalProgressSessions != null &&
+    progressPercent != null;
+  const pct = hasProgress ? Math.max(0, Math.min(100, progressPercent)) : 0;
+  const sessionsLabel = hasProgress
+    ? `${verifiedSessionsCount}/${totalProgressSessions} buổi đã hoàn thành`
     : 'Đang cập nhật tiến độ';
 
   return (
-    <div className="space-y-1.5">
-      <p className="text-xs font-bold text-[#146B34] dark:text-emerald-300 tabular-nums">{label}</p>
+    <div className="space-y-1.5 pt-1">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-[#475569] dark:text-slate-300 tabular-nums">
+          {sessionsLabel}
+        </span>
+        {hasProgress && (
+          <span
+            className={`font-bold tabular-nums ${
+              pct >= 100
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-[#0A54C2] dark:text-[#7DC1FF]'
+            }`}
+          >
+            {pct}%
+          </span>
+        )}
+      </div>
       <div
         role="progressbar"
         aria-label="Tiến độ học tập"
-        aria-valuenow={hasProgress ? progressPercent : undefined}
-        aria-valuetext={label}
-        className="h-1.5 overflow-hidden rounded-full bg-surface-variant/50"
+        aria-valuenow={hasProgress ? pct : undefined}
+        aria-valuetext={hasProgress ? `${sessionsLabel} (${pct}%)` : sessionsLabel}
+        className="h-2 w-full overflow-hidden rounded-full bg-[#E8EFF7] dark:bg-white/10"
       >
-        <div className="h-full rounded-full bg-[#146B34]" style={{ width: `${progressPercent ?? 0}%` }} />
+        <div
+          className={`h-full rounded-full transition-[width] duration-300 ${
+            pct >= 100 ? 'bg-[#146B34]' : 'bg-[#0A54C2]'
+          }`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
-      <p className="text-xs text-on-surface-variant">Tiến độ do giảng viên cập nhật</p>
+      <p className="text-[11px] text-[#78889A] dark:text-slate-400">
+        Tiến độ do giảng viên xác nhận sau mỗi buổi học
+      </p>
     </div>
   );
 }
@@ -49,11 +100,13 @@ export default function MyCoursesPage() {
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
   const [demoState, setDemoState] = useState<'idle' | 'playing' | 'finished'>('idle');
   const [studentCode, setStudentCode] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [myClasses, setMyClasses] = useState<StudentMyClassItem[]>([]);
   const [reviewTarget, setReviewTarget] = useState<{ id: string; title: string } | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewComment, setReviewComment] = useState<string>('');
   const [reviewSaving, setReviewSaving] = useState<boolean>(false);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   const submitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,15 +124,28 @@ export default function MyCoursesPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        await MySwal.fire({ icon: 'error', title: 'Chưa gửi được đánh giá', text: data.error || 'Vui lòng thử lại.' });
+        await MySwal.fire({
+          icon: 'error',
+          title: 'Chưa gửi được đánh giá',
+          text: data.error || 'Vui lòng thử lại.',
+        });
       } else {
         setReviewTarget(null);
         setReviewComment('');
         setReviewRating(5);
-        await MySwal.fire({ icon: 'success', title: 'Cảm ơn bạn đã đánh giá khóa học!', timer: 1800, showConfirmButton: false });
+        await MySwal.fire({
+          icon: 'success',
+          title: 'Cảm ơn bạn đã đánh giá khóa học!',
+          timer: 1800,
+          showConfirmButton: false,
+        });
       }
     } catch {
-      await MySwal.fire({ icon: 'error', title: 'Lỗi kết nối', text: 'Không thể gửi đánh giá lúc này.' });
+      await MySwal.fire({
+        icon: 'error',
+        title: 'Lỗi kết nối',
+        text: 'Không thể gửi đánh giá lúc này.',
+      });
     } finally {
       setReviewSaving(false);
     }
@@ -112,7 +178,18 @@ export default function MyCoursesPage() {
     return map;
   }, [myClasses]);
 
-  const effectiveStudentCode = studentCode || user?.studentCode || 'Đang cấp mã';
+  const effectiveStudentCode = studentCode || user?.studentCode || null;
+
+  const copyStudentCode = async () => {
+    if (!effectiveStudentCode) return;
+    try {
+      await navigator.clipboard.writeText(effectiveStudentCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1500);
+    } catch {
+      // ignore
+    }
+  };
 
   const getYoutubeEmbedUrl = (url: string) => {
     if (!url) return null;
@@ -149,82 +226,128 @@ export default function MyCoursesPage() {
   if (!isLoaded) {
     return (
       <div className="space-y-4">
-        <div className="h-20 rounded-xl bg-surface-container/60 animate-pulse" />
-        <div className="h-36 rounded-xl bg-surface-container/50 animate-pulse" />
-        <div className="h-36 rounded-xl bg-surface-container/50 animate-pulse" />
+        <div className="h-14 w-72 rounded-xl bg-surface-container/70 animate-pulse" />
+        <div className="h-44 rounded-2xl bg-surface border border-outline-variant/60 animate-pulse" />
+        <div className="h-44 rounded-2xl bg-surface border border-outline-variant/60 animate-pulse" />
       </div>
     );
   }
 
-  const myPurchasedCourses = courses.filter(course => purchasedCourseIds.has(course.id));
+  const myPurchasedCourses = courses.filter((course) => purchasedCourseIds.has(course.id));
 
   const handleOpenMeet = (link: string) => {
     window.open(link, '_blank', 'noopener,noreferrer');
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
-              Lớp học của tôi
-            </h1>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/60 px-3 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
-              Mã học viên: {effectiveStudentCode}
-            </span>
+    <div className="space-y-5">
+      {/* Clean Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="academy-page-title text-on-surface">Lớp học của tôi</h1>
+            {effectiveStudentCode && (
+              <button
+                type="button"
+                onClick={() => void copyStudentCode()}
+                title="Bấm để sao chép mã học viên"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] px-2.5 py-1 font-mono text-xs font-bold text-[#0F2350] dark:text-slate-100 hover:border-[#0A54C2]/40 transition-colors tabular-nums"
+              >
+                <span className="font-sans text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                  Mã HV
+                </span>
+                <span>{effectiveStudentCode}</span>
+                {copiedCode && (
+                  <span className="font-sans text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    ✓
+                  </span>
+                )}
+              </button>
+            )}
           </div>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
-            Thông tin mã lớp, ngày khai giảng, khung giờ học và lộ trình của các khóa bạn đang theo học.
+          <p className="text-xs sm:text-[13px] text-on-surface-variant">
+            Theo dõi lớp học phần, khung giờ học trực tuyến và tiến độ hoàn thành khóa học của bạn.
           </p>
         </div>
-        <p className="text-xs text-[#4D595E] dark:text-slate-400 max-w-sm leading-relaxed sm:text-right">
-          Giờ học chưa phù hợp? Vui lòng liên hệ <strong>giảng viên</strong> hoặc <strong>bộ phận học vụ</strong> để được hỗ trợ chuyển lớp.
-        </p>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href={ROUTES.schedule}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#0F2350] dark:text-slate-200 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
+          >
+            <span
+              className="material-symbols-outlined text-[16px]"
+              style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+            >
+              calendar_month
+            </span>
+            Xem lịch học &amp; báo vướng lịch
+          </Link>
+        </div>
       </div>
 
       <MyCourseOrders />
 
       {myPurchasedCourses.length === 0 ? (
-        <div className="bg-surface p-12 rounded-xl border border-outline-variant/50 flex flex-col items-center justify-center text-center">
-          <span className="material-symbols-outlined text-6xl text-outline mb-4">school</span>
-          <h2 className="text-xl font-bold text-on-surface mb-2">Bạn chưa ghi danh lớp học nào</h2>
-          <p className="text-on-surface-variant mb-6 text-sm">
-            Khám phá chương trình đào tạo và đặt mua khóa học phù hợp. Khóa học hiện ở đây sau khi được duyệt.
+        <div className="tq-card p-12 flex flex-col items-center justify-center text-center">
+          <div className="size-14 rounded-2xl bg-[#EAF3FD] dark:bg-[#143560] text-[#0A54C2] dark:text-[#7DC1FF] flex items-center justify-center mb-4">
+            <span
+              className="material-symbols-outlined text-[28px]"
+              style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+            >
+              school
+            </span>
+          </div>
+          <h2 className="text-lg font-bold text-on-surface mb-1.5">
+            Bạn chưa ghi danh lớp học nào
+          </h2>
+          <p className="text-on-surface-variant mb-6 text-sm max-w-md">
+            Khám phá chương trình đào tạo và đăng ký khóa học phù hợp. Khóa học sẽ tự động hiển thị tại đây ngay khi kích hoạt.
           </p>
           <SurfaceLink
             surface="storefront"
             href="/academy"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-6 py-2.5 text-sm font-bold text-white no-underline"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-5 py-2.5 text-sm font-semibold text-white no-underline transition-colors"
           >
-            Khám phá Khóa học
+            Khám phá khóa học
           </SurfaceLink>
         </div>
       ) : (
-        <div className="space-y-5">
-          {myPurchasedCourses.map(course => {
+        <div className="space-y-4">
+          {myPurchasedCourses.map((course, courseIndex) => {
             const isExpanded = expandedCourseId === course.id;
-            const enrollment = enrollments.find(e => e.courseId === course.id);
+            const enrollment = enrollments.find((e) => e.courseId === course.id);
             const assignedIds = new Set<string>([
-              ...(enrollment?.registeredSchedules || []).map((s: any) => (typeof s === 'string' ? s : s?.id)).filter(Boolean),
+              ...(enrollment?.registeredSchedules || [])
+                .map((s: any) => (typeof s === 'string' ? s : s?.id))
+                .filter(Boolean),
               ...(enrollment?.registeredScheduleId ? [enrollment.registeredScheduleId] : []),
             ]);
-            const assignedSchedules = (course.schedules || []).filter((s) => assignedIds.has(s.id));
-            const primarySchedule = assignedSchedules.find((item) => item.id === enrollment?.registeredScheduleId)
-              ?? assignedSchedules[0];
+            const assignedSchedules = (course.schedules || []).filter((s) =>
+              assignedIds.has(s.id)
+            );
+            const primarySchedule =
+              assignedSchedules.find((item) => item.id === enrollment?.registeredScheduleId) ??
+              assignedSchedules[0];
             const classes = myClassByCourseId.get(course.id) ?? [];
-            const classInfo = classes.find((item) => item.scheduleId && item.scheduleId === enrollment?.registeredScheduleId)
-              ?? classes.find((item) => item.scheduleId && assignedIds.has(item.scheduleId))
-              ?? (assignedIds.size === 0 ? classes[0] : undefined);
+            const classInfo =
+              classes.find(
+                (item) => item.scheduleId && item.scheduleId === enrollment?.registeredScheduleId
+              ) ??
+              classes.find((item) => item.scheduleId && assignedIds.has(item.scheduleId)) ??
+              (assignedIds.size === 0 ? classes[0] : undefined);
             const progress = classInfo?.progressPercent != null ? classInfo : enrollment;
             const curriculum: unknown[] = Array.isArray(course.curriculum) ? course.curriculum : [];
             const roadmap = Array.from(
               { length: progress?.totalProgressSessions || curriculum.length },
               (_, index) => {
                 const lesson = curriculum[index];
-                const title = typeof lesson === 'object' && lesson !== null && 'title' in lesson ? lesson.title : lesson;
+                const title =
+                  typeof lesson === 'object' && lesson !== null && 'title' in lesson
+                    ? lesson.title
+                    : lesson;
                 return (typeof title === 'string' && title.trim()) || `Buổi ${index + 1}`;
-              },
+              }
             );
             const verifiedIndexes = new Set(progress?.verifiedCurriculumIndexes);
             for (const completion of progress?.verifiedCompletions ?? []) {
@@ -239,182 +362,326 @@ export default function MyCoursesPage() {
             const classStartDate = classInfo?.startDate || (primarySchedule as any)?.startDate || null;
             const classDays = classInfo?.days || primarySchedule?.days || '';
             const classTime = classInfo?.time || primarySchedule?.time || '';
-            const classTimeDisplay = [classDays, classTime].filter(Boolean).join(' · ') || 'Đang cập nhật lịch';
+            const classTimeDisplay = [classDays, classTime].filter(Boolean).join(' · ');
             const classMeetLink = classInfo?.meetLink || primarySchedule?.meetLink || '';
-            const classTeacher = classInfo?.instructor || classTeacherName(primarySchedule, course.instructor);
+            const classTeacher = normalizeTeacherName(
+              classInfo?.instructor || classTeacherName(primarySchedule, course.instructor)
+            );
+            const displayTitle = normalizeTitle(course.title);
+            const isSelfPaced = course.deliveryMode === 'SELF_PACED';
+            const thumbOk = Boolean(course.thumbnail) && !failedThumbIds[course.id];
 
             if (!isExpanded) {
               return (
-                <div
+                <article
                   key={course.id}
-                  className="bg-surface p-4 sm:p-5 rounded-xl border border-outline-variant/60 flex flex-col gap-4 hover:border-[#146B34]/50 transition-colors"
+                  className="tq-card p-4 sm:p-5 hover:border-[#BFD7F5] dark:hover:border-sky-500/35 transition-colors"
                 >
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5">
-                    <div className="w-full sm:w-40 aspect-video rounded-xl overflow-hidden shrink-0">
-                      <img src={course.thumbnail} alt={course.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                    </div>
-                    <div className="flex-1 w-full min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/60 px-2 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
-                          {classCode ? `Mã lớp: ${classCode}` : 'Đang chờ xếp lớp'}
-                        </span>
-                        <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-surface-variant">
-                          Mã HV: {effectiveStudentCode}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base sm:text-lg font-bold text-on-surface line-clamp-2">{course.title}</h3>
-                      <p className="text-xs text-on-surface-variant">Giảng viên: {classTeacher} · {deliveryModeLabel(course.deliveryMode)}</p>
-
-                      {/* Key Class Details Strip */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
-                        <div className="rounded-lg border border-outline-variant/60 bg-surface-container/35 px-3 py-1.5 flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[15px] text-[#146B34] dark:text-emerald-300">
-                            event
+                  <div className="flex flex-col lg:flex-row gap-4 sm:gap-5 items-stretch">
+                    {/* Left: Fixed-Aspect Thumbnail Container (never collapses while image loads) */}
+                    <Link
+                      href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
+                      className="relative block w-full sm:w-60 lg:w-64 aspect-[16/10] shrink-0 rounded-xl overflow-hidden bg-[#EEF3F9] dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 group self-start"
+                    >
+                      {thumbOk ? (
+                        <img
+                          src={course.thumbnail}
+                          alt={displayTitle}
+                          loading={courseIndex < 3 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          onError={() =>
+                            setFailedThumbIds((prev) => ({ ...prev, [course.id]: true }))
+                          }
+                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[#78889A]">
+                          <span
+                            className="material-symbols-outlined text-[32px]"
+                            style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+                          >
+                            menu_book
                           </span>
-                          <span>
-                            Khai giảng:{' '}
-                            <strong className="text-on-surface tabular-nums">
-                              {classStartDate ? formatDateVi(classStartDate) : 'Chưa cập nhật'}
-                            </strong>
+                          <span className="text-[11px] font-medium">TQ Academy</span>
+                        </div>
+                      )}
+                    </Link>
+
+                    {/* Center: Clean Course Info, Metadata & Progress */}
+                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+                      <div className="space-y-2">
+                        {/* Kicker pills */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {classCode ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0A54C2] dark:text-[#8EC5FF]">
+                              {classCode}
+                            </span>
+                          ) : !isSelfPaced ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-700/40 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                              Chờ xếp lớp
+                            </span>
+                          ) : null}
+                          <span className="inline-flex items-center rounded-md bg-[#F1F5F9] dark:bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-[#475569] dark:text-slate-300">
+                            {deliveryModeLabel(course.deliveryMode)}
                           </span>
                         </div>
-                        <div className="rounded-lg border border-outline-variant/60 bg-surface-container/35 px-3 py-1.5 flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[15px] text-[#146B34] dark:text-emerald-300">
-                            schedule
+
+                        {/* Title */}
+                        <Link
+                          href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
+                          className="block text-base sm:text-[17px] font-bold text-[#0F2350] dark:text-white hover:text-[#0A54C2] dark:hover:text-[#7DC1FF] transition-colors leading-snug line-clamp-2 no-underline"
+                        >
+                          {displayTitle}
+                        </Link>
+
+                        {/* Clean inline metadata strip */}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569] dark:text-slate-300 pt-0.5">
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="material-symbols-outlined text-[15px] text-[#78889A] shrink-0"
+                              style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+                            >
+                              person
+                            </span>
+                            <span className="truncate">
+                              GV: <strong className="font-semibold text-[#0F2350] dark:text-slate-100">{classTeacher}</strong>
+                            </span>
                           </span>
-                          <span className="truncate">
-                            Khung giờ: <strong className="text-on-surface">{classTimeDisplay}</strong>
-                          </span>
+
+                          {classTimeDisplay && (
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="material-symbols-outlined text-[15px] text-[#78889A] shrink-0"
+                                style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+                              >
+                                schedule
+                              </span>
+                              <span className="truncate font-medium text-[#0F2350] dark:text-slate-100">
+                                {classTimeDisplay}
+                              </span>
+                            </span>
+                          )}
+
+                          {classStartDate && (
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="material-symbols-outlined text-[15px] text-[#78889A] shrink-0"
+                                style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+                              >
+                                event
+                              </span>
+                              <span className="tabular-nums">
+                                Khai giảng: <strong className="font-semibold text-[#0F2350] dark:text-slate-100">{formatDateVi(classStartDate)}</strong>
+                              </span>
+                            </span>
+                          )}
                         </div>
                       </div>
 
                       <CourseProgress progress={progress} />
                     </div>
 
-                    <div className="flex sm:flex-col gap-2 w-full sm:w-auto shrink-0">
+                    {/* Right: Calm, Disciplined Action Column */}
+                    <div className="flex flex-col justify-center gap-2 lg:w-44 shrink-0 lg:border-l lg:border-[#EDF2F7] dark:lg:border-white/10 lg:pl-5 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#EDF2F7] dark:border-white/10">
                       <Link
                         href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-[#0872b6] hover:bg-[#065d95] text-white text-xs sm:text-sm font-bold transition-colors text-center no-underline"
+                        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 text-xs sm:text-[13px] font-semibold text-white transition-colors no-underline shadow-xs"
                       >
+                        <span
+                          className="material-symbols-outlined text-[17px]"
+                          style={{ fontVariationSettings: "'FILL' 1, 'wght' 400" }}
+                        >
+                          play_arrow
+                        </span>
                         Vào học bài
                       </Link>
-                      <button
-                        type="button"
-                        onClick={() => toggleExpand(course.id)}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl bg-[#146B34] hover:bg-[#0F5428] text-white text-xs sm:text-sm font-bold transition-colors text-center"
-                      >
-                        Chi tiết lớp
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReviewTarget({ id: course.id, title: course.title });
-                          setReviewRating(5);
-                          setReviewComment('');
-                        }}
-                        className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold hover:brightness-95 transition-colors text-center"
-                      >
-                        ★ Đánh giá
-                      </button>
+
                       {classMeetLink && (
                         <button
                           type="button"
                           onClick={() => handleOpenMeet(classMeetLink)}
-                          className="flex-1 sm:w-32 px-4 py-2 rounded-xl border border-[#146B34]/35 bg-[#E6F5F0] dark:bg-emerald-950/40 text-[#146B34] dark:text-emerald-300 text-xs font-bold hover:brightness-95 transition-colors text-center"
+                          className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[#C5DFF8] dark:border-[#244975] bg-[#F3F8FF] dark:bg-[#132A47]/60 px-3.5 text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF] hover:bg-[#EAF3FD] dark:hover:bg-[#19355B] transition-colors"
                         >
-                          Vào Meet
+                          <span
+                            className="material-symbols-outlined text-[16px]"
+                            style={{ fontVariationSettings: "'FILL' 0, 'wght' 350" }}
+                          >
+                            videocam
+                          </span>
+                          Vào phòng Meet
                         </button>
                       )}
+
+                      <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(course.id)}
+                          className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-white/[0.03] px-2 text-[11.5px] font-medium text-[#475569] dark:text-slate-300 hover:border-[#BFD7F5] hover:text-[#0A54C2] hover:bg-[#F7FAFE] dark:hover:bg-white/[0.06] transition-colors"
+                        >
+                          <span
+                            className="material-symbols-outlined text-[15px]"
+                            style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+                          >
+                            info
+                          </span>
+                          Chi tiết
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewTarget({ id: course.id, title: displayTitle });
+                            setReviewRating(5);
+                            setReviewComment('');
+                          }}
+                          className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-white/[0.03] px-2 text-[11.5px] font-medium text-[#475569] dark:text-slate-300 hover:border-amber-300 hover:text-amber-700 hover:bg-amber-50/60 dark:hover:bg-amber-950/30 dark:hover:text-amber-300 transition-colors"
+                        >
+                          <span
+                            className="material-symbols-outlined text-[15px] text-amber-500"
+                            style={{ fontVariationSettings: "'FILL' 1, 'wght' 400" }}
+                          >
+                            star
+                          </span>
+                          Đánh giá
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
+                </article>
               );
             }
 
             return (
-              <div key={course.id} className="bg-surface p-6 md:p-8 rounded-xl border border-outline-variant/60 flex flex-col xl:flex-row gap-8 relative">
+              <div
+                key={course.id}
+                className="tq-card p-5 sm:p-6 flex flex-col xl:flex-row gap-6 relative"
+              >
                 <button
                   type="button"
                   onClick={() => setExpandedCourseId(null)}
-                  aria-label="Thu gọn"
-                  className="absolute top-4 right-4 w-8 h-8 rounded-full bg-surface-variant/50 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors z-50"
+                  aria-label="Thu gọn chi tiết lớp"
+                  className="absolute top-4 right-4 size-8 rounded-lg border border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-white/[0.05] flex items-center justify-center text-[#64748B] hover:text-[#0F2350] dark:hover:text-white transition-colors z-30"
                 >
-                  <span className="material-symbols-outlined text-[20px]">close</span>
+                  <span className="material-symbols-outlined text-[18px]">close</span>
                 </button>
 
-                {/* Left: Course Info */}
-                <div className="w-full xl:w-1/3 flex flex-col gap-4 pt-4">
-                  <div className="relative aspect-video rounded-2xl overflow-hidden border border-outline-variant/20 shadow-md bg-black group">
+                {/* Left: Course Info & Roadmap */}
+                <div className="w-full xl:w-5/12 flex flex-col gap-4">
+                  <div className="relative aspect-[16/10] rounded-xl overflow-hidden border border-[#E4EAF2] dark:border-white/10 bg-[#0F172A]">
                     {course.videoDemo ? (
                       <>
                         {demoState === 'idle' && (
-                          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center cursor-pointer bg-black/40 hover:bg-black/20 transition-colors" onClick={handlePlayDemo}>
-                            <img src={course.thumbnail} alt="Thumbnail" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover opacity-50" />
-                            <div className="w-16 h-16 rounded-full bg-[#146B34] flex items-center justify-center text-white z-10">
-                              <span className="material-symbols-outlined text-4xl">play_arrow</span>
+                          <div
+                            className="absolute inset-0 z-20 flex flex-col items-center justify-center cursor-pointer bg-slate-950/45 hover:bg-slate-950/30 transition-colors"
+                            onClick={handlePlayDemo}
+                          >
+                            {thumbOk && (
+                              <img
+                                src={course.thumbnail}
+                                alt={displayTitle}
+                                className="absolute inset-0 w-full h-full object-cover opacity-55"
+                              />
+                            )}
+                            <div className="size-14 rounded-full bg-[#0A54C2] flex items-center justify-center text-white z-10 shadow-lg">
+                              <span className="material-symbols-outlined text-3xl">play_arrow</span>
                             </div>
-                            <span className="z-10 mt-3 font-bold text-white tracking-wider text-xs">XEM DEMO (15 GIÂY)</span>
+                            <span className="z-10 mt-2.5 font-semibold text-white tracking-wide text-xs">
+                              Xem giới thiệu (15 giây)
+                            </span>
                           </div>
                         )}
 
-                        {demoState === 'playing' && (() => {
-                          const ytUrl = getYoutubeEmbedUrl(course.videoDemo);
-                          if (ytUrl) {
+                        {demoState === 'playing' &&
+                          (() => {
+                            const ytUrl = getYoutubeEmbedUrl(course.videoDemo);
+                            if (ytUrl) {
+                              return (
+                                <iframe
+                                  src={`${ytUrl}&autoplay=1`}
+                                  className="w-full h-full border-0 relative z-10"
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                  allowFullScreen
+                                />
+                              );
+                            }
                             return (
-                              <iframe
-                                src={`${ytUrl}&autoplay=1`}
-                                className="w-full h-full border-0 relative z-10"
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                allowFullScreen
-                              />
+                              <video
+                                autoPlay
+                                controls={false}
+                                className="w-full h-full object-cover relative z-10 pointer-events-none"
+                              >
+                                <source src={course.videoDemo} type="video/mp4" />
+                              </video>
                             );
-                          }
-                          return (
-                            <video autoPlay controls={false} className="w-full h-full object-cover relative z-10 pointer-events-none">
-                              <source src={course.videoDemo} type="video/mp4" />
-                            </video>
-                          );
-                        })()}
+                          })()}
 
                         {demoState === 'finished' && (
-                          <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-6 text-center z-30">
-                            <h3 className="text-base font-bold text-white mb-2">Đã hết thời gian Demo</h3>
-                            <p className="text-slate-300 text-xs max-w-sm">
-                              Khóa học này được tổ chức trực tiếp qua Google Meet và lưu trữ video sau mỗi buổi học.
+                          <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center z-30">
+                            <h3 className="text-sm font-bold text-white mb-1.5">
+                              Đã hết đoạn xem thử
+                            </h3>
+                            <p className="text-slate-300 text-xs max-w-xs leading-relaxed">
+                              Bạn có thể vào học bài hoặc xem lại video ghi hình các buổi học trong lớp.
                             </p>
                           </div>
                         )}
                       </>
+                    ) : thumbOk ? (
+                      <img
+                        src={course.thumbnail}
+                        alt={displayTitle}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
-                      <img src={course.thumbnail} alt={course.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                      <div className="w-full h-full flex items-center justify-center text-slate-400">
+                        <span className="material-symbols-outlined text-4xl">menu_book</span>
+                      </div>
                     )}
                   </div>
 
                   <div className="space-y-3">
-                    <h2 className="text-xl font-bold text-on-surface">{course.title}</h2>
-                    <p className="text-sm text-on-surface-variant">
-                      Giảng viên: <span className="font-semibold text-[#146B34] dark:text-emerald-300">{classTeacher}</span> · {deliveryModeLabel(course.deliveryMode)}
-                    </p>
+                    <div>
+                      <h2 className="text-lg font-bold text-on-surface leading-snug">
+                        {displayTitle}
+                      </h2>
+                      <p className="text-xs text-on-surface-variant mt-1">
+                        Giảng viên:{' '}
+                        <span className="font-semibold text-on-surface">{classTeacher}</span> ·{' '}
+                        {deliveryModeLabel(course.deliveryMode)}
+                      </p>
+                    </div>
 
                     <CourseProgress progress={progress} />
 
                     {roadmap.length > 0 && (
-                      <div className="bg-surface-variant/20 rounded-xl p-3 border border-outline-variant/30 space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
-                        <h4 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">Lộ trình của bạn</h4>
+                      <div className="rounded-xl p-3.5 bg-[#F8FAFC] dark:bg-white/[0.03] border border-[#E4EAF2] dark:border-white/10 space-y-1 max-h-52 overflow-y-auto">
+                        <h4 className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 uppercase tracking-wider mb-2">
+                          Lộ trình buổi học ({roadmap.length})
+                        </h4>
                         {roadmap.map((lesson, idx) => {
                           const isVerified = verifiedIndexes.has(idx);
                           return (
                             <div
                               key={idx}
-                              className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-outline-variant/30 p-1.5 last:border-b-0"
+                              className="flex items-center justify-between gap-2.5 border-b border-[#EBF0F6] dark:border-white/5 py-1.5 last:border-b-0"
                             >
-                              <span className="text-xs font-medium text-on-surface sm:text-sm">{lesson}</span>
-                              <span className={`inline-flex items-center gap-1 text-xs ${isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-on-surface-variant'}`}>
-                                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                                  {isVerified ? 'check_circle' : 'pending'}
+                              <span className="text-xs font-medium text-on-surface truncate">
+                                {lesson}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-medium shrink-0 ${
+                                  isVerified
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-[#8392A5] dark:text-slate-500'
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="material-symbols-outlined text-[15px]"
+                                  style={{ fontVariationSettings: isVerified ? "'FILL' 1" : "'FILL' 0, 'wght' 300" }}
+                                >
+                                  {isVerified ? 'check_circle' : 'radio_button_unchecked'}
                                 </span>
-                                {isVerified ? 'Đã xác nhận' : 'Chưa xác nhận'}
+                                {isVerified ? 'Hoàn thành' : 'Chưa học'}
                               </span>
                             </div>
                           );
@@ -422,85 +689,116 @@ export default function MyCoursesPage() {
                       </div>
                     )}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (settings?.contact_zalo) {
-                        window.open(settings.contact_zalo, '_blank');
-                      } else {
-                        MySwal.fire({ icon: 'info', title: 'Liên hệ học vụ', text: 'Vui lòng nhắn giảng viên hoặc bộ phận học vụ qua trang Liên hệ để được hỗ trợ.' });
-                      }
-                    }}
-                    className="w-full bg-[#0068FF] hover:bg-[#0068FF]/90 text-white py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">support_agent</span>
-                    Liên hệ Zalo Giảng viên / Học vụ
-                  </button>
                 </div>
 
                 {/* Right: Class Identity & Schedule Info */}
-                <div className="flex-1 flex flex-col bg-surface-container-lowest p-5 sm:p-6 rounded-2xl border border-outline-variant/40 space-y-5">
-                  <div>
-                    <h3 className="text-lg font-bold text-on-surface">Thông tin lớp học phần của bạn</h3>
-                    <p className="text-xs text-on-surface-variant mt-0.5">
-                      Lịch học do trung tâm sắp xếp cố định theo lớp.
-                    </p>
-                  </div>
-
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
-                    <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-                      <dt className="text-[11px] font-semibold text-on-surface-variant">Mã học viên</dt>
-                      <dd className="mt-1 font-mono text-sm font-bold text-[#146B34] dark:text-emerald-300">
-                        {effectiveStudentCode}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-                      <dt className="text-[11px] font-semibold text-on-surface-variant">Mã lớp</dt>
-                      <dd className="mt-1 font-mono text-sm font-bold text-on-surface">
-                        {classCode || 'Đang chờ xếp lớp'}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-                      <dt className="text-[11px] font-semibold text-on-surface-variant">Ngày khai giảng</dt>
-                      <dd className="mt-1 font-bold tabular-nums text-on-surface">
-                        {classStartDate ? formatDateVi(classStartDate) : 'Chưa cập nhật'}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl border border-outline-variant bg-surface p-3.5">
-                      <dt className="text-[11px] font-semibold text-on-surface-variant">Khung giờ học</dt>
-                      <dd className="mt-1 font-bold text-on-surface">
-                        {classTimeDisplay}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {classMeetLink && (
+                <div className="flex-1 flex flex-col justify-between gap-5 xl:pr-6">
+                  <div className="space-y-4">
                     <div>
+                      <h3 className="text-base font-bold text-on-surface">
+                        Thông tin lớp học phần
+                      </h3>
+                      <p className="text-xs text-on-surface-variant mt-0.5">
+                        Lịch học do trung tâm sắp xếp cố định theo lớp.
+                      </p>
+                    </div>
+
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                      {effectiveStudentCode && (
+                        <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.03] p-3.5">
+                          <dt className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                            Mã học viên
+                          </dt>
+                          <dd className="mt-1 font-mono text-sm font-bold text-[#0A54C2] dark:text-[#8EC5FF] tabular-nums">
+                            {effectiveStudentCode}
+                          </dd>
+                        </div>
+                      )}
+                      <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.03] p-3.5">
+                        <dt className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                          Mã lớp
+                        </dt>
+                        <dd className="mt-1 font-mono text-sm font-bold text-on-surface">
+                          {classCode || (isSelfPaced ? 'Tự học theo lộ trình' : 'Đang chờ xếp lớp')}
+                        </dd>
+                      </div>
+                      {classStartDate && (
+                        <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.03] p-3.5">
+                          <dt className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                            Ngày khai giảng
+                          </dt>
+                          <dd className="mt-1 font-semibold tabular-nums text-on-surface">
+                            {formatDateVi(classStartDate)}
+                          </dd>
+                        </div>
+                      )}
+                      <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.03] p-3.5">
+                        <dt className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                          Khung giờ học
+                        </dt>
+                        <dd className="mt-1 font-semibold text-on-surface">
+                          {classTimeDisplay || (isSelfPaced ? 'Chủ động 24/7' : 'Trung tâm đang sắp xếp')}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <Link
+                        href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-5 text-xs sm:text-sm font-semibold text-white transition-colors no-underline"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">play_arrow</span>
+                        Vào học bài
+                      </Link>
+                      {classMeetLink && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenMeet(classMeetLink)}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#C5DFF8] dark:border-[#244975] bg-[#F3F8FF] dark:bg-[#132A47]/60 px-4 text-xs sm:text-sm font-semibold text-[#0A54C2] dark:text-[#8EC5FF] hover:bg-[#EAF3FD] transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">videocam</span>
+                          Tham gia Google Meet
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleOpenMeet(classMeetLink)}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-5 py-2.5 text-sm font-bold text-white transition-colors"
+                        onClick={() => {
+                          if (settings?.contact_zalo) {
+                            window.open(settings.contact_zalo, '_blank');
+                          } else {
+                            MySwal.fire({
+                              icon: 'info',
+                              title: 'Liên hệ học vụ',
+                              text: 'Vui lòng gửi phản hồi lịch học hoặc nhắn bộ phận học vụ qua trang Hỗ trợ.',
+                            });
+                          }
+                        }}
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-4 text-xs font-semibold text-[#475569] dark:text-slate-200 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors"
                       >
-                        <span className="material-symbols-outlined text-[18px]">videocam</span>
-                        Tham gia phòng học Google Meet
+                        <span className="material-symbols-outlined text-[17px]">support_agent</span>
+                        Nhắn Zalo học vụ
                       </button>
                     </div>
-                  )}
+                  </div>
 
-                  {/* Concise guidance for unsuitable schedule */}
-                  <div className="mt-auto pt-4 border-t border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {/* Schedule conflict guidance (TQ Academy 2.0) */}
+                  <div className="pt-4 border-t border-[#EBF0F6] dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-2 text-xs text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#146B34] dark:text-emerald-300 text-[18px] mt-0.5 shrink-0">info</span>
+                      <span
+                        className="material-symbols-outlined text-[#0A54C2] dark:text-[#7DC1FF] text-[17px] mt-0.5 shrink-0"
+                        style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
+                      >
+                        info
+                      </span>
                       <p className="leading-relaxed">
-                        Nếu khung giờ học hiện tại chưa phù hợp, vui lòng liên hệ <strong>giảng viên</strong> hoặc <strong>bộ phận học vụ</strong> kèm mã học viên <strong>{effectiveStudentCode}</strong> để được hỗ trợ chuyển lớp.
+                        Khung giờ chưa phù hợp? Gửi yêu cầu <strong>Báo lịch không phù hợp</strong> trong trang Lịch học để học vụ hỗ trợ chuyển lớp.
                       </p>
                     </div>
                     <Link
-                      href="/contact"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3.5 py-2 text-xs font-semibold text-on-surface hover:border-[#146B34] hover:text-[#146B34] transition-colors whitespace-nowrap shrink-0"
+                      href={ROUTES.schedule}
+                      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-3 text-xs font-semibold text-[#0F2350] dark:text-slate-200 hover:border-[#0A54C2] hover:text-[#0A54C2] transition-colors whitespace-nowrap shrink-0 no-underline"
                     >
-                      Liên hệ học vụ
+                      Báo lịch không phù hợp
                     </Link>
                   </div>
                 </div>
@@ -515,62 +813,87 @@ export default function MyCoursesPage() {
           role="dialog"
           aria-modal="true"
           aria-label={`Đánh giá khóa học ${reviewTarget.title}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4"
           onClick={() => !reviewSaving && setReviewTarget(null)}
         >
           <form
             onSubmit={submitReview}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-outline-variant bg-surface p-5 space-y-4"
+            className="w-full max-w-md rounded-2xl border border-outline-variant bg-surface p-6 shadow-2xl space-y-4"
           >
-            <div>
-              <h2 className="text-lg font-bold text-on-surface">Đánh giá khóa học</h2>
-              <p className="text-xs text-on-surface-variant mt-0.5 line-clamp-2">{reviewTarget.title}</p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-on-surface">Đánh giá khóa học</h2>
+                <p className="text-xs text-on-surface-variant mt-0.5 line-clamp-2">
+                  {reviewTarget.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={reviewSaving}
+                onClick={() => setReviewTarget(null)}
+                className="text-on-surface-variant hover:text-on-surface"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
             </div>
+
             <div>
-              <span className="block text-xs font-bold text-on-surface-variant mb-1.5">Mức độ hài lòng</span>
-              <div className="flex gap-2">
+              <span className="block text-xs font-semibold text-on-surface-variant mb-2">
+                Mức độ hài lòng
+              </span>
+              <div className="grid grid-cols-5 gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <button
                     key={star}
                     type="button"
                     onClick={() => setReviewRating(star)}
                     aria-label={`${star} sao`}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-bold transition-colors ${
+                    className={`h-10 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
                       star <= reviewRating
-                        ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                        : 'border-outline-variant text-on-surface-variant'
+                        ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-300'
+                        : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-amber-300'
                     }`}
                   >
-                    ★ {star}
+                    <span
+                      className="material-symbols-outlined text-[15px]"
+                      style={{ fontVariationSettings: star <= reviewRating ? "'FILL' 1" : "'FILL' 0" }}
+                    >
+                      star
+                    </span>
+                    {star}
                   </button>
                 ))}
               </div>
             </div>
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-on-surface-variant">Nhận xét (không bắt buộc)</span>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-on-surface-variant">
+                Nhận xét (không bắt buộc)
+              </span>
               <textarea
                 rows={4}
                 maxLength={1000}
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 placeholder="Chia sẻ trải nghiệm học tập, giảng viên và tài liệu..."
-                className="w-full rounded-xl border border-outline-variant bg-surface-container/40 p-3 text-sm text-on-surface focus:outline-none focus:border-[#146B34]"
+                className="w-full rounded-xl border border-outline-variant bg-background p-3 text-sm text-on-surface focus:outline-none focus:border-primary"
               />
             </label>
-            <div className="flex justify-end gap-2">
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-outline-variant/70">
               <button
                 type="button"
                 disabled={reviewSaving}
                 onClick={() => setReviewTarget(null)}
-                className="rounded-xl border border-outline-variant px-4 py-2 text-xs font-bold text-on-surface"
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container"
               >
                 Đóng
               </button>
               <button
                 type="submit"
                 disabled={reviewSaving}
-                className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 transition-colors"
               >
                 {reviewSaving ? 'Đang gửi…' : 'Gửi đánh giá'}
               </button>

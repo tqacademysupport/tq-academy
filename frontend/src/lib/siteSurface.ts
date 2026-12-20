@@ -54,6 +54,10 @@ export function getLmsHosts(): string[] {
   return parseHostList(process.env.NEXT_PUBLIC_LMS_HOSTS, DEFAULT_LMS_HOSTS, getLmsOrigin())
 }
 
+export function isDualSurfaceEnabled(): boolean {
+  return (process.env.NEXT_PUBLIC_DUAL_SURFACE || '').trim().toLowerCase() !== 'false'
+}
+
 export function resolveSiteSurface(host?: string | null): SiteSurface {
   const explicit = (process.env.NEXT_PUBLIC_SITE_MODE || '').trim().toLowerCase()
   if (explicit === 'storefront' || explicit === 'lms' || explicit === 'all') {
@@ -63,9 +67,7 @@ export function resolveSiteSurface(host?: string | null): SiteSurface {
   const normalized = normalizeHostname(host)
   if (!normalized) return 'all'
   if (getLmsHosts().includes(normalized)) return 'lms'
-  // Chỉ tự tách Storefront -> lms.tqacademy.click khi bật NEXT_PUBLIC_DUAL_SURFACE=true
-  // (tránh chuyển hướng sang lms.tqacademy.click khi bản ghi DNS phụ chưa kích hoạt).
-  if (process.env.NEXT_PUBLIC_DUAL_SURFACE === 'true' && getStorefrontHosts().includes(normalized)) {
+  if (isDualSurfaceEnabled() && getStorefrontHosts().includes(normalized)) {
     return 'storefront'
   }
   return 'all'

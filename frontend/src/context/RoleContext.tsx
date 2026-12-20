@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { fetchPublicSettings, invalidateClientCache } from '@/lib/clientCache'
-import { getClientSiteSurface, getLmsOrigin, getStorefrontOrigin } from '@/lib/siteSurface'
+import { getClientSiteSurface, getLmsOrigin, getStorefrontOrigin, isDualSurfaceEnabled } from '@/lib/siteSurface'
 
 export type UserRole = 'GUEST' | 'HOC_VIEN' | 'INSTRUCTOR' | 'ADMIN' | 'TECHNICIAN'
 
@@ -48,7 +48,7 @@ export const RoleProvider = ({ children }: { children: React.ReactNode }) => {
     setUser(null)
     setRole('GUEST')
     const currentSurface = getClientSiteSurface()
-    const dualSurface = process.env.NEXT_PUBLIC_DUAL_SURFACE === 'true'
+    const dualSurface = isDualSurfaceEnabled()
     if (currentSurface === 'lms') {
       if (dualSurface) {
         window.location.href = `${getStorefrontOrigin()}/sso?logout=1&from=lms`

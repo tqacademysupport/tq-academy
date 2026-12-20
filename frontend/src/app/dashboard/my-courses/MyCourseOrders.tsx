@@ -39,8 +39,8 @@ export default function MyCourseOrders() {
   if (!hasOrders && !error) return null
 
   return (
-    <section id="don-dat-mua" className="scroll-mt-28 rounded-xl border border-outline-variant/60 bg-surface p-4 sm:p-5 space-y-3">
-      <h2 className="text-lg font-bold text-on-surface">Đơn đặt mua của tôi</h2>
+    <section id="don-dat-mua" className="scroll-mt-28 tq-card p-4 sm:p-5 space-y-3">
+      <h2 className="text-base font-bold text-on-surface">Đơn đặt mua của tôi</h2>
       {error && (
         <p role="alert" className="text-sm text-on-surface-variant">
           Không tải được đơn đặt mua. <button type="button" onClick={() => void reload()} className="underline">Thử lại</button>

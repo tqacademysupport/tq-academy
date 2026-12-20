@@ -141,27 +141,27 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               <span className="material-symbols-outlined">menu</span>
             </button>
 
-            {/* Aurora Pill Search Bar */}
+            {/* Refined Search Bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault()
                 const trimmed = searchQuery.trim()
                 router.push(trimmed ? `/dashboard/courses?q=${encodeURIComponent(trimmed)}` : '/dashboard/courses')
               }}
-              className="hidden sm:flex items-center gap-2.5 w-full max-w-[380px] h-10 rounded-full bg-[#EBF2F5] dark:bg-[#172130] px-4 text-sm text-[#4D595E] dark:text-slate-300"
+              className="hidden sm:flex items-center gap-2.5 w-full max-w-[360px] h-9 rounded-xl bg-[#F4F7FB] dark:bg-[#172130] border border-[#E6EEF5] dark:border-white/10 focus-within:border-[#0A54C2]/45 focus-within:bg-white dark:focus-within:bg-[#1A2638] px-3.5 text-sm text-[#475569] dark:text-slate-300 transition-colors"
             >
-              <span className="material-symbols-outlined text-[18px] text-[#77878F]">search</span>
+              <span className="material-symbols-outlined text-[17px] text-[#8392A5]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>search</span>
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Tìm khóa học"
                 placeholder="Tìm khóa học, giảng viên..."
-                className="w-full bg-transparent border-0 p-0 text-sm text-[#1B2124] dark:text-white placeholder:text-[#77878F] focus:ring-0 focus:outline-none"
+                className="w-full bg-transparent border-0 p-0 text-[13px] text-[#0F2350] dark:text-white placeholder:text-[#8392A5] focus:ring-0 focus:outline-none"
               />
             </form>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
         <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-full border border-[#E6EEF5] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] active:scale-95 transition-[background-color,transform] duration-150" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
           <span className="material-symbols-outlined text-[19px] text-on-surface-variant hover:text-on-surface transition-colors" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
@@ -301,9 +301,16 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                     {user.email}
                   </p>
                 )}
-                <span className="mt-2 inline-flex items-center rounded-md bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container">
-                  {roleMeta.label}
-                </span>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center rounded-md bg-primary-container px-2 py-0.5 text-[11px] font-semibold text-on-primary-container">
+                    {roleMeta.label}
+                  </span>
+                  {user?.studentCode && (
+                    <span className="inline-flex items-center rounded-md border border-[#DCE6F2] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F2350] dark:text-slate-200 tabular-nums">
+                      Mã HV: {user.studentCode}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="py-1.5">
                 <Link href={ROUTES.profile} onClick={() => setShowProfileMenu(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors">

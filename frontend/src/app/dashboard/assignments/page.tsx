@@ -210,21 +210,21 @@ function StudentAssignmentsContent() {
   const displayStudentCode = data?.studentCode || user?.studentCode
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1B2124] dark:text-white">
+            <h1 className="academy-page-title text-on-surface">
               Bài tập của tôi
             </h1>
             {displayStudentCode && (
-              <span className="rounded-full border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/60 px-2.5 py-0.5 font-mono text-xs font-bold text-[#146B34] dark:text-emerald-300">
+              <span className="rounded-lg border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] px-2.5 py-0.5 font-mono text-xs font-bold text-[#0F2350] dark:text-slate-200 tabular-nums">
                 Mã HV: {displayStudentCode}
               </span>
             )}
           </div>
-          <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400">
+          <p className="text-xs sm:text-[13px] text-on-surface-variant">
             Xem đề bài, theo dõi hạn nộp và gửi bài làm cho các lớp bạn đang theo học.
           </p>
         </div>
@@ -243,10 +243,10 @@ function StudentAssignmentsContent() {
               key={pill.key}
               type="button"
               onClick={() => setStatusFilter(pill.key)}
-              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold transition-colors ${
                 statusFilter === pill.key
-                  ? 'border-[#146B34] bg-[#E6F5F0] text-[#146B34] dark:bg-emerald-950/50 dark:text-emerald-300'
-                  : 'border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] text-[#4D595E] dark:text-slate-300 hover:text-[#1B2124]'
+                  ? 'bg-[#0F2350] text-white dark:bg-[#3B9EFF] dark:text-[#0B1120]'
+                  : 'border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-300 hover:text-[#0F2350]'
               }`}
             >
               <span>{pill.label}</span>
@@ -310,17 +310,17 @@ function StudentAssignmentsContent() {
                   return (
                     <div
                       key={asg.id}
-                      className={`rounded-xl border bg-white dark:bg-[#111822] p-4 flex flex-col justify-between gap-3 transition-all ${
+                      className={`tq-card p-4 flex flex-col justify-between gap-3 transition-all ${
                         isSelected
-                          ? 'border-[#146B34] ring-1 ring-[#146B34]/30'
-                          : 'border-[#DBE6EB] dark:border-white/10 hover:border-[#146B34]/50'
+                          ? 'border-[#0A54C2] ring-1 ring-[#0A54C2]/25'
+                          : 'hover:border-[#BFD7F5]'
                       }`}
                     >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {asg.scheduleCode && (
-                              <span className="rounded border border-[#BBE4D5] dark:border-emerald-700/40 bg-[#E6F5F0] dark:bg-emerald-950/60 px-2 py-0.5 font-mono text-[11px] font-bold text-[#146B34] dark:text-emerald-300">
+                              <span className="rounded-md bg-[#EAF3FD] dark:bg-[#143560] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0A54C2] dark:text-[#8EC5FF]">
                                 {asg.scheduleCode}
                               </span>
                             )}

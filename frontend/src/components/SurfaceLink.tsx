@@ -1,9 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react'
+import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import {
+  buildSurfaceUrl,
   getClientSiteSurface,
+  isDualSurfaceEnabled,
   sanitizeRelativePath,
   startSurfaceHandoff,
   type TargetSurface,
@@ -23,6 +25,16 @@ export default function SurfaceLink({
   ...rest
 }: SurfaceLinkProps) {
   const safeHref = sanitizeRelativePath(href, surface === 'lms' ? '/dashboard' : '/')
+  const fullTargetUrl = buildSurfaceUrl(surface, safeHref)
+  // On Storefront SSR (www.tqacademy.click), LMS links already emit https://lms.tqacademy.click/... in HTML
+  // so hovering, inspecting, or opening in a new tab always points to the LMS domain.
+  const initialCrossSurface = surface === 'lms' && isDualSurfaceEnabled()
+  const [isCrossSurface, setIsCrossSurface] = useState<boolean>(initialCrossSurface)
+
+  useEffect(() => {
+    const currentSurface = getClientSiteSurface()
+    setIsCrossSurface(currentSurface !== 'all' && currentSurface !== surface)
+  }, [surface])
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event)
@@ -36,8 +48,16 @@ export default function SurfaceLink({
     }
   }
 
+  if (isCrossSurface) {
+    return (
+      <a href={fullTargetUrl} onClick={handleClick} {...rest}>
+        {children}
+      </a>
+    )
+  }
+
   return (
-    <Link href={safeHref} onClick={handleClick} {...rest}>
+    <Link href={safeHref} prefetch={false} onClick={handleClick} {...rest}>
       {children}
     </Link>
   )
