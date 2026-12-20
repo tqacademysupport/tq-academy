@@ -312,6 +312,13 @@ export default function ProfilePage() {
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-x-6 gap-y-4">
                   {/* Họ tên */}
+                  {user?.studentCode && (
+                    <div>
+                      <label className="block text-sm font-medium text-on-surface/90 mb-1">Mã số học viên</label>
+                      <input type="text" value={user.studentCode} readOnly className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm font-mono font-semibold text-primary focus:outline-none" />
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-sm font-medium text-on-surface/90 mb-1">Họ tên</label>
                     <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full input-glass border border-outline-variant/50 rounded px-3 py-2.5 text-sm text-on-surface-variant focus:outline-none focus:border-primary" />
