@@ -225,7 +225,9 @@ try {
     event_banner_cta_href: 'javascript:alert(1)',
     event_primary_color: '#C81E1E',
     event_secondary_color: '#D97706',
+    event_button_color: '#B91C1C',
     event_particle_color: 'not-a-color',
+    event_apply_global_colors: 'true',
     telegram_bot_token: 'secret-token-should-not-leak',
   });
   assert.equal(saveEvent.status, 200);
@@ -240,8 +242,21 @@ try {
   assert.equal(pubSettings.json.event_banner_cta_href, '/academy');
   assert.equal(pubSettings.json.event_primary_color, '#c81e1e');
   assert.equal(pubSettings.json.event_secondary_color, '#d97706');
+  assert.equal(pubSettings.json.event_button_color, '#b91c1c');
   assert.equal(pubSettings.json.event_particle_color, '');
+  assert.equal(pubSettings.json.event_apply_global_colors, 'true');
   assert.equal('telegram_bot_token' in pubSettings.json, false);
+
+  // Verify Noel 2 (christmas_frost) is accepted and stored cleanly
+  const saveNoel2 = await call('/api/admin/settings', 'PUT', token(admin), {
+    event_concept: 'christmas_frost',
+    event_effects_intensity: 'festive',
+  });
+  assert.equal(saveNoel2.status, 200);
+  const pubNoel2 = await call('/api/settings', 'GET');
+  assert.equal(pubNoel2.status, 200);
+  assert.equal(pubNoel2.json.event_concept, 'christmas_frost');
+  assert.equal(pubNoel2.json.event_effects_intensity, 'festive');
 
   console.log('PASS: step6-storefront-admin-ops (categories, slug, revenue analytics, review moderation, activity logs, event concepts)');
 } finally {

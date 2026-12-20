@@ -6388,7 +6388,9 @@ const PUBLIC_SETTING_KEYS = new Set([
   'event_banner_cta_href',
   'event_primary_color',
   'event_secondary_color',
+  'event_button_color',
   'event_particle_color',
+  'event_apply_global_colors',
 ]);
 
 const SENSITIVE_KEY_PATTERN = /(key|secret|token|pass|password|chat_id|api_url|webhook|private|smtp)/i;
@@ -6435,6 +6437,7 @@ app.put('/api/admin/settings', authenticateToken, requireAdmin, async (req, res)
       'default',
       'auto',
       'christmas',
+      'christmas_frost',
       'tet',
       'new_year',
       'reunification',
@@ -6462,10 +6465,13 @@ app.put('/api/admin/settings', authenticateToken, requireAdmin, async (req, res)
       } else if (
         key === 'event_primary_color' ||
         key === 'event_secondary_color' ||
+        key === 'event_button_color' ||
         key === 'event_particle_color'
       ) {
         const trimmed = value.trim();
         value = /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : '';
+      } else if (key === 'event_apply_global_colors') {
+        value = value === 'false' ? 'false' : 'true';
       }
       await (prisma as any).setting.upsert({
         where: { key },
