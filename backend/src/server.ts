@@ -2047,6 +2047,18 @@ async function createUserWithStudentCode(data: Prisma.UserUncheckedCreateInput) 
   }, true);
 }
 
+// Đảm bảo học viên có mã số (HV-xxxx) trong giao dịch cấp quyền khóa học; giữ nguyên mã cũ nếu đã có.
+async function ensureStudentCodeInTx(tx: Prisma.TransactionClient, userId: string): Promise<string | null> {
+  const current = await tx.user.findUnique({ where: { id: userId }, select: { studentCode: true } });
+  if (!current) return null;
+  if (current.studentCode && current.studentCode.trim()) return current.studentCode;
+  const users = await tx.user.findMany({ where: { studentCode: { not: null } }, select: { studentCode: true } });
+  const number = nextAcademicNumber(users.map((u) => u.studentCode), 'HV');
+  const nextCode = 'HV-' + String(number).padStart(4, '0');
+  await tx.user.update({ where: { id: userId }, data: { studentCode: nextCode } });
+  return nextCode;
+}
+
 async function getNextClassCodes(client: Prisma.TransactionClient, prefix: string, count: number) {
   const rows = await client.schedule.findMany({ select: { code: true } });
   const first = nextAcademicNumber(rows.map((row) => row.code), prefix);
@@ -7296,6 +7308,7 @@ async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: str
   }
 
   const approvedAt = new Date();
+  await ensureStudentCodeInTx(tx, order.userId);
   const enrollment = await tx.enrollment.create({
     data: {
       courseId: course.id,
@@ -8922,6 +8935,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             },
           });
 
+      await ensureStudentCodeInTx(tx, student.id);
       return { enrollment };
     }, true);
     if (!('enrollment' in result)) return res.status(result.status).json(result.body);
