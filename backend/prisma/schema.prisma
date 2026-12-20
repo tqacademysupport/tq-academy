@@ -69,6 +69,7 @@ model User {
   courseReviews           CourseReview[]
   discussions             Discussion[]
   discussionPosts         DiscussionPost[]
+  scheduleConflicts       ScheduleConflictRequest[]   @relation("ScheduleConflictUser")
 
   @@index([role])
   @@index([createdAt])
@@ -204,6 +205,7 @@ model Course {
   announcements  Announcement[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+  scheduleConflicts ScheduleConflictRequest[]
 
   @@index([status, createdAt])
   @@index([instructorId, status])
@@ -245,6 +247,8 @@ model Schedule {
   cartItems      CartItem[]
   orderItems     CourseOrderItem[]
   discussions    Discussion[]
+  conflictsAsCurrent ScheduleConflictRequest[] @relation("ScheduleConflictCurrent")
+  conflictsAsTarget  ScheduleConflictRequest[] @relation("ScheduleConflictTarget")
 
   @@index([courseId])
   @@index([courseId, status])
@@ -286,10 +290,40 @@ model ClassTransferLog {
   toScheduleId   String
   reason         String   @default("")
   transferredBy  String?
+  effectiveDate  String? // ngày hiệu lực YYYY-MM-DD (UTC+7), null cho bản ghi cũ
   createdAt      DateTime @default(now())
 
   @@index([userId, createdAt])
   @@index([enrollmentId, createdAt])
+}
+
+model ScheduleConflictRequest {
+  id                String     @id @default(uuid())
+  enrollmentId      String
+  userId            String
+  courseId          String
+  currentScheduleId String?
+  reason            String
+  followUpNote      String     @default("")
+  status            String     @default("OPEN") // OPEN | RESOLVED_KEEP | RESOLVED_TRANSFERRED
+  staffNote         String     @default("")
+  targetScheduleId  String?
+  effectiveDate     String? // YYYY-MM-DD (UTC+7)
+  resolvedById      String?
+  resolvedAt        DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  enrollment        Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  user              User       @relation("ScheduleConflictUser", fields: [userId], references: [id], onDelete: Cascade)
+  course            Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  currentSchedule   Schedule?  @relation("ScheduleConflictCurrent", fields: [currentScheduleId], references: [id], onDelete: SetNull)
+  targetSchedule    Schedule?  @relation("ScheduleConflictTarget", fields: [targetScheduleId], references: [id], onDelete: SetNull)
+
+  // Tối đa 1 yêu cầu OPEN mỗi lượt học: partial unique index nằm trong migration SQL (Prisma không khai báo được).
+  @@index([enrollmentId, status])
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@index([courseId, status])
 }
 
 model ClassAssignment {
@@ -419,6 +453,7 @@ model Enrollment {
   lessonProgress             LessonProgress[]
   sessionCompletions         SessionCompletion[]
   courseOrderItem            CourseOrderItem?
+  scheduleConflicts          ScheduleConflictRequest[]
 
   @@unique([courseId, userId])
   @@index([userId, createdAt])
