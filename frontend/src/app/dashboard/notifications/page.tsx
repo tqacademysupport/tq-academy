@@ -49,13 +49,12 @@ export default function NotificationsPage() {
     async (force = false) => {
       try {
         const token = localStorage.getItem('tq_token')
-        if (!token) return
-        const headers = { Authorization: `Bearer ${token}` }
+        const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
 
         const [myNotifsRes, logsRes] = await Promise.all([
-          fetch('/api/my/notifications?limit=50', { headers, cache: 'no-store' }),
+          fetch('/api/my/notifications?limit=50', { credentials: 'include', headers, cache: 'no-store' }),
           isStaff
-            ? fetch('/api/academic/email-logs', { headers, cache: 'no-store' })
+            ? fetch('/api/academic/email-logs', { credentials: 'include', headers, cache: 'no-store' })
             : Promise.resolve(null),
         ])
 
@@ -108,13 +107,12 @@ export default function NotificationsPage() {
     e.preventDefault()
     if (!title.trim() || !content.trim() || !effectiveTarget) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsSending(true)
     setFeedback(null)
     try {
-      const res = await fetch('/api/academic/send-announcement', {
+      const res = await fetch('/api/academic/send-announcement', { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           title: title.trim(),
           content: content.trim(),
@@ -361,10 +359,9 @@ export default function NotificationsPage() {
               type="button"
               onClick={async () => {
                 const token = localStorage.getItem('tq_token')
-                if (!token) return
-                const res = await fetch('/api/my/notifications/read-all', {
+                const res = await fetch('/api/my/notifications/read-all', { credentials: 'include',
                   method: 'POST',
-                  headers: { Authorization: `Bearer ${token}` },
+                  headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 })
                 if (res.ok) {
                   setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })))
@@ -416,12 +413,11 @@ export default function NotificationsPage() {
                           type="button"
                           onClick={async () => {
                             const token = localStorage.getItem('tq_token')
-                            if (!token) return
                             const res = await fetch(
                               `/api/my/notifications/${encodeURIComponent(n.id)}/read`,
-                              {
+                              { credentials: 'include',
                                 method: 'POST',
-                                headers: { Authorization: `Bearer ${token}` },
+                                headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                               }
                             )
                             if (res.ok) {

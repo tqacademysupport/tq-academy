@@ -6,7 +6,7 @@ export function SkeletonBlock({ rows = 3, className = 'h-20' }: { rows?: number;
   return (
     <div className="space-y-3" aria-busy="true" aria-label="Đang tải dữ liệu">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className={`${className} rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse`} />
+        <div key={i} className={`${className} rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse`} />
       ))}
     </div>
   )
@@ -16,7 +16,7 @@ export function EmptyBlock({
   icon = 'inbox', title, hint, action,
 }: { icon?: string; title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center space-y-2">
+    <div className="rounded-xl border border-dashed border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center space-y-2">
       <span className="material-symbols-outlined text-4xl text-[#77878F]" aria-hidden="true">{icon}</span>
       <p className="text-sm font-bold text-[#1B2124] dark:text-white">{title}</p>
       {hint && <p className="text-xs text-[#5f6b7e] dark:text-slate-400">{hint}</p>}
@@ -30,7 +30,7 @@ export function ErrorBlock({ message, onRetry }: { message: string; onRetry?: ()
     <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 p-5 text-center space-y-2">
       <p className="text-sm font-bold text-rose-800 dark:text-rose-200">{message}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white">
+        <button type="button" onClick={onRetry} className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111822]">
           Thử lại
         </button>
       )}
@@ -55,8 +55,8 @@ export function ApiErrorBlock({ error, onRetry }: { error: { status?: number; me
 }
 
 export const inputCls =
-  'w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:outline-none focus:border-[#0A54C2]'
+  'w-full rounded-xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white transition-colors duration-150 focus:outline-none focus:border-[#0A54C2] focus-visible:ring-2 focus-visible:ring-[#0A54C2]/30 placeholder:text-[#5f6b7e]'
 export const btnPrimary =
-  'rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50'
+  'rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111822]'
 export const btnGhost =
-  'rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2 text-xs font-semibold text-[#4D595E] dark:text-slate-300 disabled:opacity-50'
+  'rounded-xl border border-[#E4EAF2] dark:border-white/15 px-4 py-2 text-xs font-semibold text-[#4D595E] dark:text-slate-300 transition-colors duration-150 hover:bg-[#F1F5FA] dark:hover:bg-white/[0.06] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111822]'

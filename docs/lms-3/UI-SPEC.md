@@ -26,4 +26,10 @@
 ## 4. Quy tắc trạng thái & Responsive
 - Mọi màn hình dữ liệu bắt buộc đủ 5 trạng thái: **Đang tải (Skeleton)**, **Rỗng (EmptyState có hành động rõ)**, **Lỗi + Thử lại**, **Không đủ quyền (403)**, **Dữ liệu thật (giá trị 0 hiển thị rõ `0`, không ẩn hoặc thay số giả)**.
 - Kiểm tra không vỡ layout / không cuộn ngang toàn trang ở 7 mốc: `390px`, `768px`, `1024px`, `1280px`, `1366px`, `1440px`, `1920px`.
-- Không dùng ảnh người hay ảnh stock trang trí trên giao diện nền; không dùng emoji làm icon điều hướng (dùng `Material Symbols Rounded` thống nhất).
+- Không dùng ảnh người hay ảnh stock trang trí trên giao diện nền; không dùng emoji làm icon điều hướng.
+
+## 5. Chuẩn hóa LMS 3.1 (Design System, Duotone SVG & Trực quan hóa)
+- **Token thống nhất (`globals.css`):** Khai báo biến `--lms-bg`, `--lms-surface`, `--lms-border`, `--lms-accent`, `--ease-out` cùng lớp tái sử dụng `.tq-card`, `.tq-kpi`, `.tq-badge`, `.tq-section-title` đồng nhất cả Light & Dark Mode.
+- **Icon Duotone & Hình minh họa KPI (`DuotoneIcon.tsx`):** Chuẩn hóa bộ 36+ icon SVG Duotone 2 lớp (`fill` mờ 16% + `stroke` 1.75px sắc nét) dùng đồng bộ cho Sidebar 3 Portal, Topbar, Quick Actions và KPI Learning Analytics; cùng 8 hình minh họa vector `<KpiIllustration />` cho KPI Admin Command Center & Teacher Workspace.
+- **Sidebar 3 Portal:** Thanh nhấn trái `border-l` khi mục đang mở, nhóm điều hướng gọn, tooltip khi thu gọn (`72px`), drawer mobile hỗ trợ `Escape` và `aria-expanded`.
+- **Biểu đồ & Chấm điểm:** Learning Analytics dùng biểu đồ xu hướng SVG (`TrendChart`, trục tung số nguyên sạch không lặp mốc) + biểu đồ so sánh theo khóa học (`CourseGroupChart`) kèm drill-down và bảng số liệu truy cập được; Grading Workspace hỗ trợ chip chọn nhanh mức Rubric & phím tắt `Escape`; Phòng học bài giảng tự làm sạch thẻ HTML thừa, chuẩn hóa tiêu đề `Chương/Bài` và breadcrumb `Phòng học bài giảng`.

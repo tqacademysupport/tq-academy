@@ -123,11 +123,11 @@ export default function SupportsPage() {
 
     setIsReplying(true)
     try {
-      const res = await fetch(`/api/admin/support-tickets/${selectedTicket.id}/reply`, {
+      const res = await fetch(`/api/admin/support-tickets/${selectedTicket.id}/reply`, { credentials: 'include',
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
+          ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}),
         },
         body: JSON.stringify({ replyMessage: replyText }),
       })
@@ -157,11 +157,11 @@ export default function SupportsPage() {
     e.preventDefault()
     setIsSendingEmail(true)
     try {
-      const res = await fetch('/api/admin/send-email', {
+      const res = await fetch('/api/admin/send-email', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
+          ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}),
         },
         body: JSON.stringify({
           email: newEmailData.to.trim(),
@@ -203,9 +203,9 @@ export default function SupportsPage() {
 
     if (result.isConfirmed) {
       try {
-        const res = await fetch(`/api/admin/support-tickets/${id}`, {
+        const res = await fetch(`/api/admin/support-tickets/${id}`, { credentials: 'include',
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${localStorage.getItem('tq_token')}` },
+          headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) },
         })
         if (res.ok) {
           fetchTickets()

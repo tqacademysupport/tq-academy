@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import Spinner from '@/components/ui/Spinner';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
 import { useCourses, type Course } from '@/hooks/useCourses';
@@ -999,9 +1000,11 @@ export default function CoursesStorePage() {
                 disabled={isSubmitting}
                 className="flex-1 py-3 rounded-xl btn-primary font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-[18px]">
-                  {isSubmitting ? 'progress_activity' : 'check_circle'}
-                </span>
+                {isSubmitting ? (
+                  <Spinner size={18} />
+                ) : (
+                  <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                )}
                 {isSubmitting ? 'Đang gửi đơn...' : 'Gửi đơn đặt mua'}
               </button>
             </div>

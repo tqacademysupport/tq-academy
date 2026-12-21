@@ -74,19 +74,15 @@ export async function uploadAdminMediaSlot(
   label = 'Hình ảnh Trang chủ TQ Academy'
 ): Promise<string> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
-  if (!token) {
-    throw new Error('Vui lòng đăng nhập tài khoản Quản trị để tải ảnh lên.')
-  }
-
   const safeSlot = slotKey.replace(/[^a-zA-Z0-9_-]/g, '-')
   const mediaSlug = `media-slot-${safeSlot}`
   const dataUrl = await compressImageFileToDataUrl(file)
 
-  const res = await fetch(`/api/admin/pages/${encodeURIComponent(mediaSlug)}`, {
+  const res = await fetch(`/api/admin/pages/${encodeURIComponent(mediaSlug)}`, { credentials: 'include',
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
       title: label,

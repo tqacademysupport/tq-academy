@@ -437,7 +437,7 @@ export const registerLms3RubricRoutes: Lms3Register = (app, getDeps) => {
         },
       }),
       prisma.enrollment.findMany({
-        where: { courseId: schedule.courseId },
+        where: { courseId: schedule.courseId, accessStatus: 'ACTIVE' },
         include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
         orderBy: { user: { name: 'asc' } },
       }),
@@ -518,8 +518,9 @@ export const registerLms3RubricRoutes: Lms3Register = (app, getDeps) => {
     try {
       const { prisma, isGradedSubmission } = d();
       const userId = res.locals.userId as string;
+      const activeCourses = await prisma.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' }, select: { courseId: true } });
       const submissions = await prisma.assignmentSubmission.findMany({
-        where: { userId },
+        where: { userId, assignment: { courseId: { in: activeCourses.map((row) => row.courseId) } } },
         include: {
           assignment: { include: { ...assignmentInclude, rubric: { select: { id: true, title: true } } } },
           gradedBy: { select: { id: true, name: true } },

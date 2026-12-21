@@ -14,9 +14,20 @@ import {
   type TimetableSession,
 } from './types'
 
-const button = 'inline-flex min-h-11 items-center justify-center rounded-md px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700'
+const button = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs sm:text-[13px] font-semibold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A54C2] no-underline'
+const primaryLive = `${button} bg-[#0A54C2] !text-white hover:bg-[#0844A0] disabled:opacity-50`
 const primary = `${button} bg-[#146B34] !text-white hover:bg-[#10562A] disabled:opacity-50`
-const secondary = `${button} border border-outline-variant text-on-surface hover:bg-surface-container`
+const secondary = `${button} border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-white/[0.04] text-on-surface hover:bg-surface-container`
+
+function isValidMeetUrl(url?: string | null): url is string {
+  return typeof url === 'string' && /^https?:\/\//i.test(url.trim())
+}
+
+export interface CourseProgressHint {
+  percent: number
+  completed?: number
+  total?: number
+}
 
 const STATE_LABEL: Record<StudentPlacement['placementState'], string> = {
   WAITING_CLASS: 'Chờ xếp lớp',
@@ -102,10 +113,14 @@ export default function PlacementCards({
   placements,
   sessions,
   onReported,
+  progressByCourse,
+  onOpenSession,
 }: {
   placements: StudentPlacement[]
   sessions: TimetableSession[]
   onReported: () => void
+  progressByCourse?: Record<string, CourseProgressHint>
+  onOpenSession?: (session: TimetableSession) => void
 }) {
   const [reporting, setReporting] = useState<StudentPlacement | null>(null)
   const [success, setSuccess] = useState('')
@@ -123,11 +138,45 @@ export default function PlacementCards({
         const next = schedule ? sessions.find((session) => session.scheduleId === schedule.id) : undefined
         const learnHref = `/dashboard/learn/${encodeURIComponent(item.courseId)}`
         const nextDate = next ? getSessionDateIso(next) : ''
+        const nextSessionTitle = next?.sessionTitle?.trim() || next?.title?.trim() || ''
+        const schedMeet = (schedule as { meetLink?: string | null } | null | undefined)?.meetLink
+        const liveMeetUrl = isValidMeetUrl(next?.meetLink) ? next.meetLink.trim() : isValidMeetUrl(schedMeet) ? schedMeet.trim() : ''
+        const prog = progressByCourse?.[item.courseId]
         return (
-          <article key={item.enrollmentId} className="min-w-0 space-y-3 rounded-xl border border-outline-variant bg-surface p-4 sm:p-5">
+          <article key={item.enrollmentId} className="tq-card min-w-0 space-y-3.5 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="min-w-0 break-words text-base font-bold">{item.courseTitle}</h3>
-              <span className="rounded-full border border-outline-variant bg-surface-container-low px-2.5 py-0.5 text-xs font-bold">{STATE_LABEL[item.placementState]}</span>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-[#DCE6F2] dark:border-white/15 bg-[#F4F8FD] dark:bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-bold text-[#0A54C2] dark:text-[#8EC5FF]">
+                    {STATE_LABEL[item.placementState]}
+                  </span>
+                  {schedule?.code && (
+                    <span className="rounded-md bg-surface-container px-2 py-0.5 font-mono text-[11px] font-semibold text-on-surface-variant">
+                      {schedule.code}
+                    </span>
+                  )}
+                </div>
+                <h3 className="min-w-0 break-words text-base font-bold text-on-surface">{item.courseTitle}</h3>
+              </div>
+              {prog && (
+                <div className="w-full sm:w-44 shrink-0 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-on-surface-variant">
+                    <span>Tiến độ khóa học</span>
+                    <span className="tabular-nums font-bold text-[#0A54C2] dark:text-[#8EC5FF]">{prog.percent}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E8EFF7] dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-[#0A54C2] dark:bg-[#7DC1FF] transition-[width] duration-500"
+                      role="progressbar"
+                      aria-label={`Tiến độ ${item.courseTitle}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={prog.percent}
+                      style={{ width: `${prog.percent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {item.placementState === 'WAITING_CLASS' && (
@@ -137,27 +186,45 @@ export default function PlacementCards({
               <p className="text-sm text-on-surface-variant">Trung tâm đã xếp lớp cho bạn. Lịch chính thức sẽ được gửi sau.</p>
             )}
             {item.placementState === 'SELF_PACED' && (
-              <p className="text-sm text-on-surface-variant">Khóa tự học, bạn học theo thời gian của mình.</p>
+              <p className="text-sm text-on-surface-variant">Khóa tự học, bạn có thể vào phòng học bài giảng bất cứ lúc nào.</p>
             )}
             {item.placementState === 'PUBLISHED' && (
-              <dl className="grid gap-2 text-sm sm:grid-cols-3">
-                <div>
-                  <dt className="text-on-surface-variant">{next ? 'Buổi tiếp theo' : 'Lịch lớp'}</dt>
-                  <dd className="break-words font-semibold">
-                    {next
-                      ? `${getWeekdayViFromIso(nextDate)}, ${formatDateVi(nextDate)} · ${next.time}`
-                      : [schedule?.days, schedule?.time].filter(Boolean).join(' · ') || 'Đang cập nhật'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-on-surface-variant">Giảng viên</dt>
-                  <dd className="break-words font-semibold">{(next ? getSessionInstructor(next) : schedule?.instructorName) || 'Đang cập nhật'}</dd>
-                </div>
-                <div>
-                  <dt className="text-on-surface-variant">Phòng học</dt>
-                  <dd className="break-words font-semibold">{next?.room || schedule?.room || 'Đang cập nhật'}</dd>
-                </div>
-              </dl>
+              <div className="space-y-2.5 rounded-xl border border-[#E8EEF5] dark:border-white/10 bg-[#F8FAFD] dark:bg-white/[0.03] p-3.5">
+                {next && nextSessionTitle && nextSessionTitle !== item.courseTitle && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#0A54C2] dark:text-[#8EC5FF]">
+                      Buổi học tiếp theo: <span className="text-on-surface">{nextSessionTitle}</span>
+                    </p>
+                    {onOpenSession && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSession(next)}
+                        className="text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF] hover:underline"
+                      >
+                        Chi tiết buổi học
+                      </button>
+                    )}
+                  </div>
+                )}
+                <dl className="grid gap-2.5 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-on-surface-variant">{next ? 'Thời gian buổi tới' : 'Lịch lớp'}</dt>
+                    <dd className="break-words font-semibold tabular-nums">
+                      {next
+                        ? `${getWeekdayViFromIso(nextDate)}, ${formatDateVi(nextDate)} · ${next.time}`
+                        : [schedule?.days, schedule?.time].filter(Boolean).join(' · ') || 'Đang cập nhật'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-on-surface-variant">Giảng viên</dt>
+                    <dd className="break-words font-semibold">{(next ? getSessionInstructor(next) : schedule?.instructorName) || 'Đang cập nhật'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-on-surface-variant">Phòng học</dt>
+                    <dd className="break-words font-semibold">{next?.room || schedule?.room || 'Đang cập nhật'}</dd>
+                  </div>
+                </dl>
+              </div>
             )}
 
             {open && (
@@ -178,19 +245,33 @@ export default function PlacementCards({
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {item.placementState === 'WAITING_CLASS' && (
                 <>
-                  <SurfaceLink surface="lms" href={ROUTES.orders} className={primary}>Xem đơn hàng</SurfaceLink>
+                  <SurfaceLink surface="lms" href={ROUTES.orders} className={primaryLive}>Xem đơn hàng</SurfaceLink>
                   <ContactLink />
                 </>
               )}
               {item.placementState === 'WAITING_PUBLISH' && <ContactLink />}
-              {item.placementState === 'SELF_PACED' && <Link href={learnHref} className={primary}>Vào học</Link>}
+              {item.placementState === 'SELF_PACED' && (
+                <Link href={learnHref} className={primary}>
+                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">play_circle</span>
+                  Tiếp tục bài học
+                </Link>
+              )}
               {item.placementState === 'PUBLISHED' && (
-                next?.meetLink
-                  ? <a href={next.meetLink} target="_blank" rel="noopener noreferrer" className={primary}>Vào học</a>
-                  : <Link href={learnHref} className={primary}>Vào học</Link>
+                <>
+                  {liveMeetUrl && (
+                    <a href={liveMeetUrl} target="_blank" rel="noopener noreferrer" className={primaryLive}>
+                      <span className="material-symbols-outlined text-[17px]" aria-hidden="true">videocam</span>
+                      Vào lớp trực tuyến
+                    </a>
+                  )}
+                  <Link href={learnHref} className={primary}>
+                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">play_circle</span>
+                    Tiếp tục bài học
+                  </Link>
+                </>
               )}
               {open ? (
                 <button type="button" className={secondary} onClick={() => { setSuccess(''); setReporting(item) }}>Xem / Bổ sung yêu cầu</button>

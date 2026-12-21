@@ -35,3 +35,19 @@
 ### G10 — AI Copilot Audit & Quota
 - **Bảng mới `AiUsageLog`**: `id`, `actorId` (FK `User`, `Cascade`), `role`, `feature` (`STUDENT_TUTOR | TEACHER_QUESTIONS | TEACHER_RUBRIC | TEACHER_LESSON`), `courseId?`, `model`, `tokensIn Int @default(0)`, `tokensOut Int @default(0)`, `status` (`SUCCESS | BLOCKED | QUOTA_EXCEEDED | ERROR`), `errorCode String @default("")`, `createdAt`.
 - Khóa cấu hình trong `Setting` (chỉ Admin đọc/sửa, không lộ qua `/api/settings`): `ai_enabled`, `ai_student_tutor_enabled`, `ai_teacher_assistant_enabled`, `ai_daily_limit_student`, `ai_daily_limit_teacher`.
+
+## 3. LMS 3.1 — Soft Revocation (`20261221153000_lms31_enrollment_soft_revoke`)
+
+**Vấn đề:** `revokeUserCourseAccess` (Học viên → Khách) đang `deleteMany` trên `Enrollment`/`ClassEnrollment`. `LessonProgress`, `SessionCompletion`, `ScheduleConflictRequest` đều `onDelete: Cascade` về `Enrollment` nên xóa cứng làm mất lịch sử tiến độ/phản hồi lịch, và `CourseOrderItem.enrollmentId` bị `SetNull`.
+
+**Thay đổi (chỉ cộng dồn, 0 DROP, không đổi cột/quan hệ cũ)** — trên `Enrollment`, cả `schema.prisma` và `schema.postgresql.prisma` (khớp 100%):
+- `accessStatus String @default("ACTIVE")` — `ACTIVE | REVOKED`.
+- `revokedAt DateTime?`.
+- `revokedReason String @default("")`.
+- Index: `@@index([userId, accessStatus])`, `@@index([courseId, accessStatus])`.
+
+**Tác động dữ liệu hiện có:** mọi `Enrollment` cũ tự có `accessStatus = 'ACTIVE'`, `revokedAt = NULL`, `revokedReason = ''`. Không xóa/đổi bản ghi nào. SQLite: 3 `ALTER TABLE ADD COLUMN` + 2 `CREATE INDEX IF NOT EXISTS` (ALTER chỉ chạy một lần). PostgreSQL: `ADD COLUMN IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS` (chạy lại được) tại `prisma/postgresql/20261221153000_lms31_enrollment_soft_revoke.sql`; chưa chạy trên Supabase.
+
+**Hợp đồng cho Backend (Wave 2):** thu hồi = cập nhật `Enrollment.accessStatus='REVOKED'` (+ `revokedAt`, `revokedReason`) và `ClassEnrollment.status='REVOKED'`, không `deleteMany`. Mọi truy vấn quyền học/danh sách "đang học" phải lọc `accessStatus = 'ACTIVE'`. Cấp lại quyền: đặt về `ACTIVE`, xóa `revokedAt`/`revokedReason` (giữ nguyên tiến độ cũ). Ràng buộc `@@unique([courseId, userId])` giữ nguyên nên mua/cấp lại khóa đã thu hồi phải tái kích hoạt bản ghi cũ, không tạo mới.
+
+**Kiểm thử:** `npx tsx scripts/lms31-soft-revoke-migration.test.ts` (trên bản sao dev.db trong `os.tmpdir()`).

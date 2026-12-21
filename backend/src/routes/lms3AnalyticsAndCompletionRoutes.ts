@@ -92,9 +92,11 @@ export async function evaluateCourseCompletion(
   if (!course) return null;
   const rule = parseCompletionRule(course.completionRule);
   const configured = isRuleConfigured(rule);
-  const enrollment = await prisma.enrollment.findUnique({
+  const rawEnrollment = await prisma.enrollment.findUnique({
     where: { courseId_userId: { courseId: course.id, userId: input.userId } },
   });
+  // Quyền học đã bị thu hồi (về Khách) không được tính hoàn thành/cấp chứng chỉ.
+  const enrollment = rawEnrollment && rawEnrollment.accessStatus === 'ACTIVE' ? rawEnrollment : null;
 
   const lessons = await prisma.lesson.findMany({ where: { courseId: course.id, status: 'PUBLISHED' }, select: { id: true } });
   const completedLessons = enrollment && lessons.length
@@ -262,10 +264,10 @@ export const registerLms3AnalyticsAndCompletionRoutes: Lms3Register = (app, getD
       const userId = String(res.locals.userId);
       const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true, instructorId: true } });
       if (!course) throw bad(404, 'Không tìm thấy khóa học.');
-      const enrollment = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } }, select: { id: true } });
+      const enrollment = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } }, select: { id: true, accessStatus: true } });
       const role = res.locals.userRole;
       const canPreview = role === 'ADMIN' || (role === 'INSTRUCTOR' && course.instructorId === userId);
-      if (!enrollment && !canPreview) throw bad(403, 'Bạn chưa ghi danh khóa học này.');
+      if ((!enrollment || enrollment.accessStatus !== 'ACTIVE') && !canPreview) throw bad(403, 'Bạn chưa ghi danh khóa học này.');
       const ev = (await evaluateCourseCompletion(prisma, { courseId, userId, legacy: legacyCompletion }))!;
       const certificate = await prisma.courseCertificate.findUnique({ where: { courseId_userId: { courseId, userId } } });
       const { legacy: _legacy, ...rest } = ev;
@@ -308,7 +310,7 @@ export const registerLms3AnalyticsAndCompletionRoutes: Lms3Register = (app, getD
 
     if (role === 'ADMIN') {
       scopedSchedules = await prisma.schedule.findMany({ select: selectSch, orderBy: { code: 'asc' } });
-      scopedEnrollments = await prisma.enrollment.findMany({});
+      scopedEnrollments = await prisma.enrollment.findMany({ where: { accessStatus: 'ACTIVE' } });
       availableCourseIds = new Set((await prisma.course.findMany({ select: { id: true } })).map((c) => c.id));
     } else if (role === 'INSTRUCTOR') {
       const scope = (await instructorScope(userId)) as any;
@@ -317,10 +319,10 @@ export const registerLms3AnalyticsAndCompletionRoutes: Lms3Register = (app, getD
       });
       scopedSchedules = all.filter((s: Sch) => scope.taught.has(s.id) || (scope.owned.has(s.courseId) && !scope.foreign.has(s.id)));
       availableCourseIds = new Set<string>(scope.courseIds);
-      const enrollments = await prisma.enrollment.findMany({ where: { courseId: { in: [...scope.courseIds] } } });
+      const enrollments = await prisma.enrollment.findMany({ where: { courseId: { in: [...scope.courseIds] }, accessStatus: 'ACTIVE' } });
       scopedEnrollments = enrollments.filter((e: any) => scope.sees(e));
     } else {
-      scopedEnrollments = await prisma.enrollment.findMany({ where: { userId } });
+      scopedEnrollments = await prisma.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' } });
       const ids = new Set(scopedEnrollments.flatMap((e) => parseScheduleIds(e)));
       scopedSchedules = ids.size
         ? await prisma.schedule.findMany({ where: { id: { in: [...ids] } }, select: selectSch, orderBy: { code: 'asc' } })
@@ -364,7 +366,7 @@ export const registerLms3AnalyticsAndCompletionRoutes: Lms3Register = (app, getD
     const attendanceRows = scheduleList.length && learnerList.length
       ? await prisma.sessionAttendance.findMany({
         where: { scheduleId: { in: scheduleList }, userId: { in: learnerList }, sessionDate: { gte: cutoffDate }, status: { in: [...COUNTED_ATT] } },
-        select: { scheduleId: true, userId: true, status: true },
+        select: { scheduleId: true, userId: true, status: true, sessionDate: true },
       })
       : [];
 
@@ -396,7 +398,7 @@ export const registerLms3AnalyticsAndCompletionRoutes: Lms3Register = (app, getD
     const progressRows = enrollments.length
       ? await prisma.lessonProgress.findMany({
         where: { enrollmentId: { in: enrollments.map((e) => e.id) }, status: { not: 'NOT_STARTED' } },
-        select: { enrollmentId: true, lessonId: true, status: true, updatedAt: true },
+        select: { enrollmentId: true, lessonId: true, status: true, updatedAt: true, completedAt: true },
       })
       : [];
     const enrollmentById = new Map(enrollments.map((e) => [e.id, e]));
@@ -543,10 +545,51 @@ export const registerLms3AnalyticsAndCompletionRoutes: Lms3Register = (app, getD
       atRiskLearners = atRiskLearners.slice(0, 100);
     }
 
+    // ---- xu hướng theo thời gian (giờ UTC+7): theo ngày khi days <= 14, gom 7–10 mốc đều khi days > 14
+    const dayMs = 86400_000;
+    const todayVn = vnDate(now);
+    const dayNumber = (iso: string) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / dayMs);
+    const isoOfDay = (n: number) => new Date(n * dayMs).toISOString().slice(0, 10);
+    const labelOf = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+    const lastDay = dayNumber(todayVn);
+    const firstDay = lastDay - filters.days + 1;
+    const bucketCount = filters.days <= 14 ? filters.days : Math.min(10, Math.max(7, Math.round(filters.days / 7)));
+    const bucketOfDay = (n: number) => {
+      if (n < firstDay || n > lastDay) return -1;
+      return filters.days <= 14 ? n - firstDay : Math.min(bucketCount - 1, Math.floor(((n - firstDay) * bucketCount) / filters.days));
+    };
+    const trendBuckets = Array.from({ length: bucketCount }, () => ({ attended: 0, counted: 0, submissionsCount: 0, completedLessons: 0, startDay: Infinity }));
+    for (let n = firstDay; n <= lastDay; n += 1) {
+      const idx = bucketOfDay(n);
+      if (idx >= 0 && n < trendBuckets[idx].startDay) trendBuckets[idx].startDay = n;
+    }
+    for (const r of attendanceRows) {
+      const idx = bucketOfDay(dayNumber(r.sessionDate));
+      if (idx < 0) continue;
+      trendBuckets[idx].counted += 1;
+      if (ATTENDED.has(r.status)) trendBuckets[idx].attended += 1;
+    }
+    for (const sub of submissionRows) {
+      const idx = bucketOfDay(dayNumber(vnDate(sub.submittedAt)));
+      if (idx >= 0) trendBuckets[idx].submissionsCount += 1;
+    }
+    for (const p of progressRows) {
+      if (p.status !== 'COMPLETED') continue;
+      const idx = bucketOfDay(dayNumber(vnDate(p.completedAt ?? p.updatedAt)));
+      if (idx >= 0) trendBuckets[idx].completedLessons += 1;
+    }
+    const trends = trendBuckets.map((b) => {
+      const date = isoOfDay(b.startDay);
+      return {
+        date, label: labelOf(date), attendanceRate: ratio(b.attended, b.counted),
+        submissionsCount: b.submissionsCount, completedLessons: b.completedLessons,
+      };
+    });
+
     return {
       role, computedAt: now.toISOString(),
       filters: { days: filters.days, courseId: filters.courseId || null, scheduleId: filters.scheduleId || null },
-      kpis, courses, hardestQuestions, atRiskLearners, availableCourses, availableSchedules,
+      kpis, courses, hardestQuestions, atRiskLearners, availableCourses, availableSchedules, trends,
     };
   }
 

@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import type { AdminScheduleItem, PublishScheduleResult } from './types'
 import { formatDateTimeVi } from './types'
 
@@ -71,7 +72,6 @@ export default function PublishScheduleModal({
   const handlePublish = async () => {
     if (targets.length === 0) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setIsPublishing(true)
     setError(null)
@@ -91,11 +91,11 @@ export default function PublishScheduleModal({
         if (courseFilter !== 'ALL') body.courseId = courseFilter
       }
 
-      const res = await fetch('/api/admin/schedules/publish', {
+      const res = await fetch('/api/admin/schedules/publish', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(body),
       })
@@ -378,9 +378,7 @@ export default function PublishScheduleModal({
                 className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-50"
               >
                 {isPublishing ? (
-                  <span className="material-symbols-outlined animate-spin text-[17px]">
-                    progress_activity
-                  </span>
+                  <Spinner size={17} />
                 ) : (
                   <span className="material-symbols-outlined text-[17px]">campaign</span>
                 )}

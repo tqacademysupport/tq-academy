@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { useRole } from '@/context/RoleContext'
+import Spinner from '@/components/ui/Spinner'
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { role, isLoading } = useRole()
@@ -50,7 +51,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (isLoading || !authorized) {
     return (
       <div className="flex justify-center items-center h-[60vh]">
-        <span className="material-symbols-outlined animate-spin text-4xl text-primary">progress_activity</span>
+        <Spinner size={36} className="text-[#0A54C2] dark:text-[#8EC5FF]" label="Đang xác thực quyền quản trị" />
       </div>
     )
   }

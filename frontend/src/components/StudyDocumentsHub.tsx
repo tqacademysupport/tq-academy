@@ -211,20 +211,15 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
     }
 
     const token = localStorage.getItem('tq_token')
-    if (!token) {
-      setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
-      return
-    }
-
     setIsSaving(true)
     try {
       const url = editingDoc ? `/api/documents/${editingDoc.id}` : '/api/documents'
       const method = editingDoc ? 'PUT' : 'POST'
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           title: formTitle.trim(),
@@ -254,11 +249,10 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
   const handleDelete = async (doc: StudyDocumentItem) => {
     if (!confirm(`Xóa tài liệu "${doc.title}"?`)) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     try {
-      const res = await fetch(`/api/documents/${doc.id}`, {
+      const res = await fetch(`/api/documents/${doc.id}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) {
         refresh()
@@ -275,7 +269,7 @@ export default function StudyDocumentsHub({ mode = 'public' }: { mode?: 'public'
     if (token) headers.Authorization = `Bearer ${token}`
 
     try {
-      const res = await fetch(`/api/documents/${doc.id}/download`, {
+      const res = await fetch(`/api/documents/${doc.id}/download`, { credentials: 'include',
         method: 'POST',
         headers,
       })

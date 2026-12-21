@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
 import { useRole } from '@/context/RoleContext'
@@ -137,9 +138,7 @@ export default function UsersManagementPage() {
         icon: 'warning',
         title: `Chuyển "${member.name || member.email}" về Khách?`,
         text:
-          ownedCount > 0
-            ? `Tài khoản này sẽ bị thu hồi toàn bộ ${ownedCount} khóa học đang ghi danh, gỡ khỏi lớp học phần và mất quyền vào LMS.`
-            : 'Tài khoản này sẽ mất quyền vào Cổng Học viên (LMS) và xóa mã học viên.',
+          'Thu hồi ngay quyền truy cập khóa học và giải phóng chỗ lớp; toàn bộ lịch sử thanh toán, điểm số, bài nộp và tiến độ học tập vẫn được bảo toàn an toàn.',
         showCancelButton: true,
         confirmButtonText: 'Chuyển về Khách & Thu hồi',
         cancelButtonText: 'Hủy',
@@ -150,9 +149,9 @@ export default function UsersManagementPage() {
 
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/users/${member.id}/role`, {
+      const res = await fetch(`/api/admin/users/${member.id}/role`, { credentials: 'include',
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ role: newRole }),
       })
       const data = await res.json().catch(() => ({}))
@@ -194,9 +193,9 @@ export default function UsersManagementPage() {
     if (!confirmResult.isConfirmed) return
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/users/${userId}`, {
+      const res = await fetch(`/api/admin/users/${userId}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) {
         invalidateClientCache('/api/admin/users')
@@ -204,7 +203,8 @@ export default function UsersManagementPage() {
         invalidateClientCache('/api/academic/students')
         fetchUsers()
       } else {
-        MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Lỗi khi xóa thành viên.' })
+        const data = await res.json().catch(() => ({}))
+        MySwal.fire({ icon: 'warning', title: 'Không thể xóa thành viên', text: data.error || 'Lỗi khi xóa thành viên.' })
       }
     } catch (err) {
       console.error(err)
@@ -244,9 +244,9 @@ export default function UsersManagementPage() {
       const payload = { ...formData }
       if (isEditing && !payload.password) delete (payload as any).password
 
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(payload),
       })
 
@@ -271,9 +271,9 @@ export default function UsersManagementPage() {
     setGrantSaving(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/admin/enrollments', {
+      const res = await fetch('/api/admin/enrollments', { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ email: grantTarget.email, courseId: grantCourseId }),
       })
       const data = await res.json().catch(() => ({}))
@@ -325,10 +325,10 @@ export default function UsersManagementPage() {
   const handleRevokeCourse = async (userId: string, courseId: string, courseTitle: string) => {
     const ok = await MySwal.fire({
       icon: 'warning',
-      title: 'Gỡ khóa học khỏi học viên?',
-      text: `Gỡ quyền học khóa "${courseTitle}" khỏi tài khoản này?`,
+      title: 'Thu hồi quyền học khóa này?',
+      text: `Thu hồi quyền học khóa "${courseTitle}" và trả chỗ lớp hiện tại? Toàn bộ lịch sử thanh toán, điểm số, bài nộp, lượt thi và tiến độ vẫn được bảo toàn.`,
       showCancelButton: true,
-      confirmButtonText: 'Gỡ khóa',
+      confirmButtonText: 'Thu hồi quyền học',
       cancelButtonText: 'Hủy',
       confirmButtonColor: '#dc2626',
     })
@@ -338,7 +338,7 @@ export default function UsersManagementPage() {
       const token = localStorage.getItem('tq_token')
       const res = await fetch(
         `/api/admin/enrollments/${encodeURIComponent(courseId)}/${encodeURIComponent(userId)}`,
-        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+        { credentials: 'include', method: 'DELETE', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } }
       )
       if (res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -368,10 +368,10 @@ export default function UsersManagementPage() {
   const handleRevokeAllUserCourses = async (member: any) => {
     const ok = await MySwal.fire({
       icon: 'warning',
-      title: 'Gỡ tất cả khóa của học viên này?',
-      text: `Xóa toàn bộ ghi danh khóa học của ${member.name || member.email}. Tài khoản vẫn được giữ nguyên.`,
+      title: 'Thu hồi toàn bộ khóa của học viên này?',
+      text: `Thu hồi mềm quyền học tất cả khóa của ${member.name || member.email} và chuyển sang Khách. Toàn bộ lịch sử thanh toán, bài nộp, điểm, lượt thi và tiến độ được bảo toàn để khôi phục khi cấp lại.`,
       showCancelButton: true,
-      confirmButtonText: 'Gỡ tất cả',
+      confirmButtonText: 'Thu hồi tất cả',
       cancelButtonText: 'Hủy',
       confirmButtonColor: '#dc2626',
     })
@@ -379,9 +379,9 @@ export default function UsersManagementPage() {
     setRevokingKey('__all__')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/enrollments/user/${encodeURIComponent(member.id)}`, {
+      const res = await fetch(`/api/admin/enrollments/user/${encodeURIComponent(member.id)}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -419,9 +419,9 @@ export default function UsersManagementPage() {
     setClearingAllEnrollments(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/admin/enrollments/all', {
+      const res = await fetch('/api/admin/enrollments/all', { credentials: 'include',
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ confirm: 'CLEAR_ALL_ENROLLMENTS' }),
       })
       const data = await res.json().catch(() => ({}))
@@ -530,9 +530,7 @@ export default function UsersManagementPage() {
 
         {loading ? (
           <div className="text-center py-16 text-on-surface-variant flex flex-col items-center gap-3">
-            <span className="material-symbols-outlined text-3xl animate-spin text-primary">
-              progress_activity
-            </span>
+            <Spinner size={30} className="text-primary" />
             <span className="text-xs">Đang tải danh sách thành viên…</span>
           </div>
         ) : error ? (
@@ -578,6 +576,11 @@ export default function UsersManagementPage() {
                           <p className="text-on-surface-variant text-xs mt-0.5 truncate">
                             {member.email}
                           </p>
+                          {Number(member.revokedEnrollmentsCount) > 0 && (
+                            <span className="mt-1 inline-flex items-center rounded-md border border-[#E4EAF2] dark:border-white/10 bg-[#F4F8FB] dark:bg-white/[0.05] px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-[#475569] dark:text-slate-300">
+                              Đã lưu lịch sử ({member.revokedEnrollmentsCount} khóa)
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -587,7 +590,7 @@ export default function UsersManagementPage() {
                           type="button"
                           onClick={() => void copyStudentCode(String(member.studentCode))}
                           title="Bấm để sao chép mã học viên"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F2] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-[#0F2350] dark:text-slate-100 hover:border-[#0A54C2]/40 transition-colors tabular-nums"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4EAF2] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-[#0F2350] dark:text-slate-100 hover:border-[#0A54C2]/40 transition-colors tabular-nums"
                         >
                           <span>{member.studentCode}</span>
                           {copiedCode === String(member.studentCode) && (

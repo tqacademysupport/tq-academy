@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
 import { useDebouncedSearch } from '@/hooks/usePaginatedList'
@@ -60,7 +61,6 @@ export default function UnassignedStudentsTab({
 
   const loadUnassigned = useCallback(async () => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setLoading(true)
     setError(null)
     try {
@@ -68,8 +68,8 @@ export default function UnassignedStudentsTab({
       if (courseFilter && courseFilter !== 'ALL') params.set('courseId', courseFilter)
       if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
 
-      const res = await fetch(`/api/admin/schedules/unassigned-students?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/admin/schedules/unassigned-students?${params.toString()}`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = (await res.json().catch(() => null)) as UnassignedStudentsResponse | null
@@ -205,16 +205,15 @@ export default function UnassignedStudentsTab({
     }
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setAssigningCourseId(courseId)
     setBanner(null)
     try {
-      const res = await fetch(`/api/admin/schedules/${targetScheduleId}/assign-students`, {
+      const res = await fetch(`/api/admin/schedules/${targetScheduleId}/assign-students`, { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           userIds: selectedUserIds,
@@ -366,9 +365,7 @@ export default function UnassignedStudentsTab({
         </div>
       ) : loading ? (
         <div className="rounded-2xl border border-outline-variant bg-surface py-16 text-center space-y-2 text-on-surface-variant">
-          <span className="material-symbols-outlined animate-spin text-3xl text-primary">
-            progress_activity
-          </span>
+          <Spinner size={30} className="text-primary" />
           <p className="text-sm">Đang tải danh sách học viên chưa xếp lớp…</p>
         </div>
       ) : groupedByCourse.length === 0 ? (
@@ -488,9 +485,7 @@ export default function UnassignedStudentsTab({
                         className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold whitespace-nowrap disabled:opacity-50"
                       >
                         {isBusy ? (
-                          <span className="material-symbols-outlined animate-spin text-[15px]">
-                            progress_activity
-                          </span>
+                          <Spinner size={15} />
                         ) : (
                           <span className="material-symbols-outlined text-[16px]">group_add</span>
                         )}

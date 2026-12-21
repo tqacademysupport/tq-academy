@@ -24,8 +24,8 @@ export default function AdminVouchersPage() {
       const token = localStorage.getItem('tq_token');
       
       const [resV, resC] = await Promise.all([
-        fetch('/api/admin/vouchers', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/courses', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
+        fetch('/api/admin/vouchers', { credentials: 'include', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } }),
+        fetch('/api/courses', { credentials: 'include', headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) } })
       ]);
       
       const dataV = await resV.json();
@@ -103,11 +103,11 @@ export default function AdminVouchersPage() {
         ? `/api/admin/vouchers/${editingVoucher.id}` 
         : '/api/admin/vouchers';
       
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method: editingVoucher ? 'PUT' : 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('tq_token')}`
+          ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {})
         },
         body: JSON.stringify(payload)
       });
@@ -137,9 +137,9 @@ export default function AdminVouchersPage() {
 
     if (result.isConfirmed) {
       try {
-        const res = await fetch(`/api/admin/vouchers/${id}`, {
+        const res = await fetch(`/api/admin/vouchers/${id}`, { credentials: 'include',
           method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` }
+          headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) }
         });
         if (!res.ok) throw new Error('Failed');
         fetchInitialData();

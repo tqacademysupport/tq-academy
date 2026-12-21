@@ -5,15 +5,15 @@
   "git": {
     "deploymentEnabled": {
       "main": true,
-      "feat/*": false,
+      "feat/*": true,
       "fe/*": false,
       "fix/*": false,
-      "preview/*": false,
+      "preview/*": true,
       "chore/*": false,
       "docs/*": false,
       "refactor/*": false,
       "dev": false,
-      "staging": false
+      "staging": true
     }
   },
   "headers": [

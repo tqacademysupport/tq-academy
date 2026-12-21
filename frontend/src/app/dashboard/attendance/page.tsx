@@ -73,11 +73,10 @@ export default function AttendancePage() {
 
   const fetchRequests = useCallback(async () => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsLoading(true)
     try {
-      const res = await fetch('/api/absence-requests', {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch('/api/absence-requests', { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       if (res.ok) {
@@ -132,12 +131,11 @@ export default function AttendancePage() {
       return
     }
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsSubmitting(true)
     try {
-      const res = await fetch('/api/absence-requests', {
+      const res = await fetch('/api/absence-requests', { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           courseId: validCourseId,
           scheduleId: validScheduleId || null,
@@ -165,13 +163,12 @@ export default function AttendancePage() {
 
   const handleReview = async (id: string, status: 'APPROVED' | 'REJECTED') => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setReviewingId(id)
     setFeedback(null)
     try {
-      const res = await fetch(`/api/absence-requests/${id}/review`, {
+      const res = await fetch(`/api/absence-requests/${id}/review`, { credentials: 'include',
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           status,
           instructorNote: noteMap[id] || '',

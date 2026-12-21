@@ -49,9 +49,9 @@ export function openSchedules<T extends { status?: string; availableSlots?: numb
 
 async function orderRequest(url: string, body?: unknown) {
   const token = localStorage.getItem('tq_token')
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
   const data = await res.json().catch(() => ({}))
@@ -110,8 +110,8 @@ export function useMyCourseOrders(user?: { id: string; role?: string | null } | 
   const reload = useCallback(async () => {
     if (!userId) return
     try {
-      const res = await fetch('/api/course-orders/mine', {
-        headers: { Authorization: `Bearer ${localStorage.getItem('tq_token')}` },
+      const res = await fetch('/api/course-orders/mine', { credentials: 'include',
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) },
         cache: 'no-store',
       })
       if (!res.ok) throw new Error(`GET /api/course-orders/mine ${res.status}`)
