@@ -1,0 +1,17 @@
+# TQ Academy LMS 3.3 — Ma trận Kiểm thử (Test Matrix)
+
+## Gate W1 — Advanced Question Bank
+
+| Mã | Tiêu chí kiểm thử | Phạm vi kiểm tra | Trạng thái | Bằng chứng thực tế |
+|---|---|---|---|---|
+| `W1-DATA-01` | Đồng bộ `schema.prisma` ↔ `schema.postgresql.prisma`, migration additive-only (0 `DROP`) | SQLite + PostgreSQL | **PASS** | `prisma validate` 2/2 đạt, `20261221210000_lms33_wave1_advanced_question_bank` |
+| `W1-DATA-02` | Migration PostgreSQL idempotent (chạy 2 lần) + bật RLS + `REVOKE ALL` `anon`/`authenticated` | PGlite PostgreSQL | **PASS** | `rowsecurity = true` cho `QuestionVersion` & `QuestionAuditLog`, `anon`/`authenticated` bị `permission denied` |
+| `W1-API-01` | Tạo 6 dạng câu hỏi + chapter/topic/LO/Bloom/tags, ghi `QuestionVersion` v1 & `QuestionAuditLog` | Backend integration | **PASS** | `npm run test:lms33:w1` (`exit 0`) |
+| `W1-API-02` | Quy trình `DRAFT → IN_REVIEW → REJECT → IN_REVIEW → APPROVE → PUBLISH → ARCHIVE → RESTORE` + chặn chuyển sai `400/403` | Backend integration | **PASS** | `npm run test:lms33:w1` (`exit 0`) |
+| `W1-API-03` | Quản lý phiên bản: sửa v2 → khôi phục v1 → tạo v3, bảo toàn snapshot đề đã công bố | Backend integration | **PASS** | `npm run test:lms33:w1` (`exit 0`) |
+| `W1-API-04` | Lọc/tìm kiếm nâng cao + thống kê `usageCount`, `attemptCount`, `correctRate`, `optionDistribution` thật (`null` khi 0 lượt) | Backend integration | **PASS** | `npm run test:lms33:w1` (`exit 0`) |
+| `W1-API-05` | Phát hiện câu trùng (nháp + quét ngân hàng) không tự xóa; nhập hàng loạt `.csv` & `.xlsx` (template, preview, commit) | Backend integration | **PASS** | `npm run test:lms33:w1` (`exit 0`) |
+| `W1-API-06` | Phân quyền RBAC: học viên `403`, giảng viên khóa khác `403`, chưa đăng nhập `401` | Backend integration + Browser | **PASS** | `npm run test:lms33:w1` + kiểm tra trực tiếp HTTP |
+| `W1-REG-01` | Hồi quy toàn bộ bộ test LMS 3.0–3.2 (`g5`, `g6g7`, `g8g9`, `g10`, `g11`, `lms31:guest`, `lms31:e2e`, `lms32:w1/w2/w3`) | 10 bộ hồi quy Backend | **PASS** | 11/11 bộ test Backend thoát `exit 0` |
+| `W1-UI-01` | Giữ nguyên 100% 4 màn hình `e3fb217`, 0 chữ `progress_activity`, build Frontend 51/51 trang | Frontend `tsc` + `next build` | **PASS** | `E3FB217_4_SCREENS_UNTOUCHED=OK`, `next build` `exit 0` |
+| `W1-UI-02` | E2E trình duyệt thật: Explorer + Phân tích câu hỏi SVG + Tạo/Duyệt/Công bố/Phiên bản/Khôi phục + Nhập CSV + Trùng lặp + Light/Dark + Desktop/Tablet/Mobile 0 tràn ngang | Chrome CDP thật | **PASS** | `LMS33_GATE_W1_BROWSER_PASS` (0 pageErrors, 0 failedApis, 0 overflow, 6 ảnh kiểm tra thị giác đạt) |

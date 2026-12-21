@@ -156,7 +156,6 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     if (!scope.courseIds.has(courseId)) throw bad(403, 'Bạn chỉ quản lý được câu hỏi của khóa học mình phụ trách.');
   }
 
-  const questionView = <T extends { type: string }>(q: T) => ({ ...q, questionType: q.type });
   const questionInclude = { options: { orderBy: { orderNo: 'asc' as const } }, category: { select: { id: true, name: true } } };
 
   async function createQuestion(tx: Prisma.TransactionClient, input: QuestionInput, userId: string, source = 'MANUAL') {
@@ -182,129 +181,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     }
   });
 
-  app.post('/api/admin/question-categories', auth, staff, async (req, res) => {
-    try {
-      const name = text(req.body?.name);
-      if (!name || name.length > 120) return res.status(400).json({ error: 'Vui lòng nhập tên chủ đề (tối đa 120 ký tự).' });
-      const existing = await d().prisma.questionCategory.findUnique({ where: { name } });
-      if (existing) return res.status(409).json({ error: 'Chủ đề đã tồn tại.', code: 'CATEGORY_EXISTS', category: existing });
-      const category = await d().prisma.questionCategory.create({ data: { name, description: text(req.body?.description) || null } });
-      res.status(201).json({ success: true, category });
-    } catch (error) {
-      fail(res, error);
-    }
-  });
-
-  app.get('/api/admin/question-bank', auth, staff, async (req, res) => {
-    try {
-      const { prisma, instructorScope, query } = d();
-      const and: Prisma.QuestionWhereInput[] = [];
-      const courseId = query(req.query.courseId);
-      const categoryId = query(req.query.categoryId);
-      const difficulty = query(req.query.difficulty);
-      const questionType = query(req.query.questionType) || query(req.query.type);
-      const q = query(req.query.q);
-      const status = query(req.query.status);
-      if (courseId && courseId !== 'ALL') and.push({ courseId });
-      if (categoryId) and.push({ categoryId });
-      if (difficulty) and.push({ difficulty });
-      if (questionType) and.push({ type: questionType });
-      if (q) and.push({ OR: [{ prompt: { contains: q } }, { tags: { contains: q } }] });
-      if (status && status !== 'ALL') and.push({ status });
-      else if (!status) and.push({ status: { not: 'ARCHIVED' } });
-      if (res.locals.userRole === 'INSTRUCTOR') {
-        const scope = await instructorScope(res.locals.userId);
-        and.push({ OR: [{ courseId: { in: [...scope.courseIds] } }, { courseId: null, createdById: res.locals.userId }] });
-      }
-      const take = Math.min(Math.max(Number.parseInt(query(req.query.limit) || '100', 10) || 100, 1), 200);
-      const page = Math.max(Number.parseInt(query(req.query.page) || '1', 10) || 1, 1);
-      const where = { AND: and };
-      const [total, rows] = await Promise.all([
-        prisma.question.count({ where }),
-        prisma.question.findMany({ where, include: questionInclude, orderBy: { createdAt: 'desc' }, take, skip: (page - 1) * take }),
-      ]);
-      const questions = rows.map(questionView);
-      res.json({ questions, items: questions, total, page, limit: take });
-    } catch (error) {
-      fail(res, error);
-    }
-  });
-
-  app.post('/api/admin/question-bank', auth, staff, async (req, res) => {
-    try {
-      const input = parseQuestion(req.body);
-      await assertQuestionScope(input.courseId, res.locals.userId, res.locals);
-      if (input.courseId && !(await d().prisma.course.findUnique({ where: { id: input.courseId }, select: { id: true } }))) {
-        return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
-      }
-      const question = await d().scheduleTransaction((tx) => createQuestion(tx, input, res.locals.userId));
-      res.status(201).json({ success: true, question: questionView(question) });
-    } catch (error) {
-      fail(res, error);
-    }
-  });
-
-  app.put('/api/admin/question-bank/:id', auth, staff, async (req, res) => {
-    try {
-      
-      const id = String(req.params.id);
-      const updated = await scheduleTransaction(async (tx) => {
-        const current = await tx.question.findUnique({ where: { id }, include: { options: true } });
-        if (!current) throw bad(404, 'Không tìm thấy câu hỏi.');
-        await assertQuestionScope(current.courseId, current.createdById, res.locals);
-        const merged = { ...current, ...req.body, type: req.body?.type ?? req.body?.questionType ?? current.type,
-          options: req.body?.options ?? current.options, tags: req.body?.tags ?? parseJson<string[]>(current.tags, []),
-          prompt: req.body?.prompt ?? current.prompt, answerKey: req.body?.answerKey ?? current.answerKey,
-          explanation: req.body?.explanation ?? current.explanation ?? '', status: req.body?.status ?? (current.status === 'ARCHIVED' ? 'PUBLISHED' : current.status),
-          courseId: req.body?.courseId === undefined ? current.courseId : req.body.courseId,
-          categoryId: req.body?.categoryId === undefined ? current.categoryId : req.body.categoryId };
-        const input = parseQuestion(merged);
-        if (input.courseId !== current.courseId) await assertQuestionScope(input.courseId, current.createdById, res.locals);
-        await tx.question.update({
-          where: { id },
-          data: {
-            type: input.type, prompt: input.prompt, explanation: input.explanation, difficulty: input.difficulty,
-            status: current.status === 'ARCHIVED' ? 'ARCHIVED' : input.status, categoryId: input.categoryId, courseId: input.courseId,
-            tags: JSON.stringify(input.tags), answerKey: input.answerKey, rubricGuide: input.rubricGuide, version: { increment: 1 },
-          },
-        });
-        // Lượt thi dùng snapshot nên đổi lựa chọn trong ngân hàng không làm lệch đề đã công bố.
-        const keepIds = new Set(input.options.filter((o) => o.id && current.options.some((c) => c.id === o.id)).map((o) => o.id as string));
-        const removed = current.options.filter((o) => !keepIds.has(o.id));
-        if (removed.length) await tx.questionOption.deleteMany({ where: { id: { in: removed.map((o) => o.id) } } });
-        const kept = input.options.filter((o) => o.id && keepIds.has(o.id));
-        for (const [i, o] of kept.entries()) await tx.questionOption.update({ where: { id: o.id as string }, data: { orderNo: -(i + 1) } });
-        for (const o of input.options) {
-          const { id: optionId, ...fields } = o;
-          if (optionId && keepIds.has(optionId)) await tx.questionOption.update({ where: { id: optionId }, data: fields });
-          else await tx.questionOption.create({ data: { ...fields, questionId: id } });
-        }
-        return tx.question.findUniqueOrThrow({ where: { id }, include: questionInclude });
-      });
-      res.json({ success: true, question: questionView(updated) });
-    } catch (error) {
-      fail(res, error);
-    }
-  });
-
-  app.patch('/api/admin/question-bank/:id/archive', auth, staff, async (req, res) => {
-    try {
-      const { prisma } = d();
-      const id = String(req.params.id);
-      const current = await prisma.question.findUnique({ where: { id } });
-      if (!current) return res.status(404).json({ error: 'Không tìm thấy câu hỏi.' });
-      await assertQuestionScope(current.courseId, current.createdById, res.locals);
-      const restore = req.body?.restore === true;
-      const question = await prisma.question.update({
-        where: { id },
-        data: restore ? { status: 'PUBLISHED', archivedAt: null } : { status: 'ARCHIVED', archivedAt: new Date() },
-        include: questionInclude,
-      });
-      res.json({ success: true, question: questionView(question) });
-    } catch (error) {
-      fail(res, error);
-    }
-  });
+  // LMS 3.3 W1: POST/DELETE chủ đề và GET/POST/PUT/PATCH ngân hàng câu hỏi nằm trong lms33QuestionBankRoutes.ts.
 
   app.post('/api/admin/question-bank/import', auth, staff, async (req, res) => {
     try {

@@ -210,6 +210,7 @@ model Course {
   classes        AcademicClass[]
   subjects       CourseSubject[]
   chapters       Chapter[]
+  questionCategories QuestionCategory[]
   lessonItems    Lesson[]
   lessonNotes    LessonNote[]
   lessonTemplates LessonTemplate[]
@@ -985,6 +986,7 @@ model Chapter {
   updatedAt   DateTime @updatedAt
   course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lessons     Lesson[]
+  questions   Question[]
 
   @@unique([courseId, orderNo])
   @@index([courseId, isPublished, orderNo])
@@ -1102,8 +1104,15 @@ model QuestionCategory {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   questions   Question[]
+  courseId    String?
+  course      Course?            @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  parentId    String?
+  parent      QuestionCategory?  @relation("QuestionCategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children    QuestionCategory[] @relation("QuestionCategoryHierarchy")
 
   @@unique([name])
+  @@index([courseId])
+  @@index([parentId])
 }
 
 model Question {
@@ -1135,6 +1144,67 @@ model Question {
   createdById  String?
   source       String  @default("MANUAL") // MANUAL | AI_DRAFT
   @@index([courseId, status])
+
+  // LMS 3.3 Wave 1: Advanced Question Bank
+  chapterId            String?
+  chapter              Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  topic                String   @default("")
+  learningObjective    String   @default("")
+  bloomLevel           String   @default("UNDERSTAND") // REMEMBER | UNDERSTAND | APPLY | ANALYZE | EVALUATE | CREATE
+  defaultPoints        Float    @default(1)
+  normalizedPromptHash String   @default("")
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewNote           String   @default("")
+  versions             QuestionVersion[]
+  auditLogs            QuestionAuditLog[]
+
+  @@index([chapterId, status])
+  @@index([bloomLevel, difficulty])
+  @@index([normalizedPromptHash])
+  @@index([createdById, status])
+}
+
+model QuestionVersion {
+  id                String   @id @default(uuid())
+  questionId        String
+  question          Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  version           Int
+  prompt            String
+  type              String
+  difficulty        String
+  bloomLevel        String   @default("UNDERSTAND")
+  topic             String   @default("")
+  learningObjective String   @default("")
+  defaultPoints     Float    @default(1)
+  explanation       String?
+  answerKey         String   @default("")
+  rubricGuide       String   @default("")
+  optionsJson       String   @default("[]")
+  tagsJson          String   @default("[]")
+  status            String
+  changeSummary     String   @default("")
+  changedById       String?
+  createdAt         DateTime @default(now())
+
+  @@unique([questionId, version])
+  @@index([questionId, createdAt])
+}
+
+model QuestionAuditLog {
+  id         String   @id @default(uuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  actorId    String?
+  actorName  String   @default("")
+  action     String // CREATE | UPDATE | SUBMIT_REVIEW | APPROVE | REJECT | PUBLISH | ARCHIVE | RESTORE | RESTORE_VERSION | IMPORT
+  fromStatus String?
+  toStatus   String?
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([questionId, createdAt])
+  @@index([action, createdAt])
 }
 
 model QuestionOption {

@@ -39,6 +39,7 @@ import { registerLms3AiRoutes } from './routes/lms3AiRoutes.js';
 import type { Lms3Deps } from './routes/lms3Deps.js';
 import { buildLearnerBlocksView, omitBuilderColumns, registerLms32LessonBuilderRoutes } from './routes/lms32LessonBuilderRoutes.js';
 import { registerLms32TeachingCockpitRoutes } from './routes/lms32TeachingCockpitRoutes.js';
+import { registerLms33QuestionBankRoutes } from './routes/lms33QuestionBankRoutes.js';
 import { mergeWatchedRanges, parseChapters, parseSubtitles, registerLms32LearningRoomRoutes, shapeProgress, COMPLETION_WATCH_RATIO, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE } from './routes/lms32LearningRoomRoutes.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
@@ -446,7 +447,10 @@ app.get('/api/health', cors(corsOptions), (_req, res) => {
 
 // Middleware
 app.use(cors(corsOptions))
-app.use(express.json())
+// LMS 3.3 W1: nhập câu hỏi bằng tệp .xlsx/.csv (base64) cần giới hạn body lớn hơn mặc định 100KB — chỉ áp cho 2 đường dẫn này.
+const questionImportJson = express.json({ limit: '12mb' })
+const defaultJson = express.json()
+app.use((req, res, next) => (/^\/api\/admin\/question-bank\/import\/(preview|commit)$/.test(req.path) ? questionImportJson : defaultJson)(req, res, next))
 
 // --- SECURITY MIDDLEWARES ---
 
@@ -10466,6 +10470,7 @@ registerLms3AiRoutes(app, lms3Deps);
 registerLms32LearningRoomRoutes(app, lms3Deps);
 registerLms32LessonBuilderRoutes(app, lms3Deps);
 registerLms32TeachingCockpitRoutes(app, lms3Deps);
+registerLms33QuestionBankRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {

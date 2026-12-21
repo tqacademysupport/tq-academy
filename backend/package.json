@@ -45,6 +45,7 @@
     "test:lms32:w1": "tsx scripts/lms32-wave1-learning-room.test.ts",
     "test:lms32:w2": "tsx scripts/lms32-wave2-lesson-builder.test.ts",
     "test:lms32:w3": "tsx scripts/lms32-wave3-teaching-cockpit.test.ts",
+    "test:lms33:w1": "tsx scripts/lms33-wave1-question-bank.test.ts",
     "test:lms31:pg-rls": "tsx scripts/lms31-pg-rls-verify.ts",
     "seed:staging": "tsx scripts/seed-staging-qa.ts"
   },

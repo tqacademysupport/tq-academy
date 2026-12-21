@@ -19,6 +19,7 @@ export async function bootLms3(name: string) {
   const w1Migration = join(backend, 'prisma', 'migrations', '20261221183000_lms32_wave1_smart_learning_room', 'migration.sql');
   const w2Migration = join(backend, 'prisma', 'migrations', '20261221190000_lms32_wave2_lesson_builder', 'migration.sql');
   const w3Migration = join(backend, 'prisma', 'migrations', '20261221200000_lms32_wave3_teaching_cockpit', 'migration.sql');
+  const w33Migration = join(backend, 'prisma', 'migrations', '20261221210000_lms33_wave1_advanced_question_bank', 'migration.sql');
   execFileSync(process.env.TQ_SCHEDULE_TEST_PYTHON || 'python', ['-I', '-c', [
     'import pathlib, sqlite3, sys',
     'source = sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)',
@@ -28,8 +29,9 @@ export async function bootLms3(name: string) {
     'if not any(c[1] == "chaptersJson" for c in target.execute("PRAGMA table_info(Lesson)")): target.executescript(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8-sig"))',
     'if not any(c[1] == "draftBlocksJson" for c in target.execute("PRAGMA table_info(Lesson)")): target.executescript(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8-sig"))',
     'if not any(True for _ in target.execute("SELECT name FROM sqlite_master WHERE type=\'table\' AND name=\'LiveSessionNote\'")): target.executescript(pathlib.Path(sys.argv[5]).read_text(encoding="utf-8-sig"))',
+    'if not any(c[1] == "bloomLevel" for c in target.execute("PRAGMA table_info(Question)")): target.executescript(pathlib.Path(sys.argv[6]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
-  ].join('\n'), resolve(source), database, resolve(w1Migration), resolve(w2Migration), resolve(w3Migration)], { stdio: 'inherit' });
+  ].join('\n'), resolve(source), database, resolve(w1Migration), resolve(w2Migration), resolve(w3Migration), resolve(w33Migration)], { stdio: 'inherit' });
 
   Object.assign(process.env, {
     VERCEL: '1', NODE_ENV: 'test', JWT_SECRET: jwtSecret, TURNSTILE_SECRET_KEY: '',
