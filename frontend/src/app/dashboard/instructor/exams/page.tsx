@@ -7,6 +7,7 @@ import { asList, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import QuestionBankTab from '@/components/assessment/QuestionBankTab'
 import ExamGradingTab from '@/components/assessment/ExamGradingTab'
 import QuestionBankPickerModal from '@/components/assessment/QuestionBankPickerModal'
+import ExamDesignStudioModal from '@/components/assessment/ExamDesignStudioModal'
 import {
   ApiErrorBlock, EmptyBlock, SkeletonBlock, btnGhost, btnPrimary, inputCls,
 } from '@/components/ui/StateBlocks'
@@ -27,6 +28,11 @@ interface ManagedExam {
   shuffleOptions?: boolean
   showExplanation?: string | boolean
   releasePolicy?: string | null
+  weight?: number
+  availableFrom?: string | null
+  availableUntil?: string | null
+  variantCount?: number
+  publishedVersion?: number
   drawRule?: string | { count?: number; difficulty?: string; categoryId?: string }[] | { count?: number; difficulty?: string; categoryId?: string } | null
   course?: { id: string; title: string }
   _count?: { questions: number; attempts: number }
@@ -55,6 +61,19 @@ const NEXT_STATUS: Record<string, { to: ExamStatus; label: string } | undefined>
 const PURPOSE_LABEL: Record<string, string> = { PRACTICE: 'Luyện tập', PLACEMENT: 'Xếp trình độ', MIDTERM: 'Giữa kỳ', FINAL: 'Cuối kỳ' }
 const RELEASE_LABEL: Record<string, string> = { IMMEDIATE: 'Công bố ngay khi chấm xong', MANUAL: 'Giảng viên công bố thủ công' }
 const EXPLANATION_LABEL: Record<string, string> = { AFTER_RELEASE: 'Sau khi công bố điểm', AFTER_SUBMIT: 'Sau khi nộp bài', NEVER: 'Không hiển thị' }
+
+function formatSchedule(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function toLocalInput(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 function parseFirstDrawRule(raw: ManagedExam['drawRule']): { count?: number; difficulty?: string } {
   if (!raw) return {}
@@ -85,6 +104,7 @@ export default function InstructorExamsPage() {
   const [previewExam, setPreviewExam] = useState<ManagedExam | null>(null)
   const [activeExam, setActiveExam] = useState<ManagedExam | null>(null)
   const [pickerExam, setPickerExam] = useState<ManagedExam | null>(null)
+  const [studioExam, setStudioExam] = useState<ManagedExam | null>(null)
 
   const loadExams = useCallback(async () => {
     setLoading(true)
@@ -205,11 +225,19 @@ export default function InstructorExamsPage() {
                           {RELEASE_LABEL[exam.releasePolicy || 'MANUAL'] || exam.releasePolicy}
                           {exam.shuffleQuestions ? ' · Xáo câu' : ''}{exam.shuffleOptions ? ' · Xáo đáp án' : ''}{exam.showExplanation && exam.showExplanation !== 'NEVER' ? ' · Hiện giải thích' : ''}
                         </p>
+                        <p className="text-[11px] font-semibold text-[#17325C] dark:text-[#8EC5FF] tabular-nums break-words">
+                          Trọng số ×{exam.weight ?? 1}
+                          {(exam.variantCount ?? 1) > 1 ? ` · ${exam.variantCount} mã đề` : ''}
+                          {(exam.publishedVersion ?? 0) > 0 ? ` · Phiên bản v${exam.publishedVersion} · Đã đóng băng` : ''}
+                          {exam.availableFrom ? ` · Mở ${formatSchedule(exam.availableFrom)}` : ''}
+                          {exam.availableUntil ? ` · Đóng ${formatSchedule(exam.availableUntil)}` : ''}
+                        </p>
                       </div>
                       <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${st.cls}`}>{st.label}</span>
                     </div>
                     <div className="flex flex-wrap gap-2 pt-1 border-t border-outline-variant">
                       <button type="button" className={btnGhost} onClick={() => setPreviewExam(exam)}>Xem trước như học viên</button>
+                      <button type="button" className={btnGhost} onClick={() => setStudioExam(exam)}>Thiết kế đề (Studio)</button>
                       {exam.status === 'DRAFT' && (
                         <>
                           <button type="button" className={btnGhost} onClick={() => setFormExam(exam)}>Cấu hình</button>
@@ -241,6 +269,13 @@ export default function InstructorExamsPage() {
           onSaved={async () => { setFormExam(null); setNotice('Đã lưu cấu hình đề thi.'); await loadExams() }}
         />
       )}
+      {studioExam && (
+        <ExamDesignStudioModal
+          exam={studioExam}
+          onClose={() => setStudioExam(null)}
+          onChanged={loadExams}
+        />
+      )}
       {previewExam && <PreviewModal exam={previewExam} onClose={() => setPreviewExam(null)} />}
       {pickerExam && (
         <QuestionBankPickerModal
@@ -270,6 +305,9 @@ function ExamFormModal({
   const [durationMinutes, setDurationMinutes] = useState(String(exam?.durationMinutes ?? 20))
   const [maxAttempts, setMaxAttempts] = useState(String(exam?.maxAttempts ?? 1))
   const [passingScore, setPassingScore] = useState(String(exam?.passingScore ?? 5))
+  const [weight, setWeight] = useState(String(exam?.weight ?? 1))
+  const [availableFrom, setAvailableFrom] = useState(toLocalInput(exam?.availableFrom))
+  const [availableUntil, setAvailableUntil] = useState(toLocalInput(exam?.availableUntil))
   const firstRule = parseFirstDrawRule(exam?.drawRule)
   const [shuffleQuestions, setShuffleQuestions] = useState(exam?.shuffleQuestions ?? false)
   const [shuffleOptions, setShuffleOptions] = useState(exam?.shuffleOptions ?? false)
@@ -292,6 +330,8 @@ function ExamFormModal({
     e.preventDefault()
     if (saving) return
     if (!courseId || !title.trim()) return setError('Hãy chọn khóa học và nhập tên đề.')
+    if (availableFrom && availableUntil && new Date(availableUntil) <= new Date(availableFrom)) return setError('Thời gian đóng đề phải sau thời gian mở đề.')
+    if (Number(weight) < 0 || Number.isNaN(Number(weight))) return setError('Trọng số không hợp lệ.')
     setSaving(true)
     setError('')
     try {
@@ -303,6 +343,9 @@ function ExamFormModal({
         durationMinutes: Number(durationMinutes) || 20,
         maxAttempts: Number(maxAttempts) || 1,
         passingScore: Number(passingScore) || 0,
+        weight: weight === '' ? 1 : Number(weight),
+        availableFrom: availableFrom ? new Date(availableFrom).toISOString() : null,
+        availableUntil: availableUntil ? new Date(availableUntil).toISOString() : null,
         shuffleQuestions,
         shuffleOptions,
         showExplanation,
@@ -348,7 +391,7 @@ function ExamFormModal({
             </select>
           </label>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className={lbl}>Thời gian (phút)
             <input type="number" min="1" max="360" className={`${inputCls} mt-1 tabular-nums`} value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} />
           </label>
@@ -357,6 +400,17 @@ function ExamFormModal({
           </label>
           <label className={lbl}>Điểm đạt
             <input type="number" min="0" step="0.5" className={`${inputCls} mt-1 tabular-nums`} value={passingScore} onChange={(e) => setPassingScore(e.target.value)} />
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className={lbl}>Trọng số
+            <input type="number" min="0" step="0.1" className={`${inputCls} mt-1 tabular-nums`} value={weight} onChange={(e) => setWeight(e.target.value)} />
+          </label>
+          <label className={lbl}>Thời gian mở đề
+            <input type="datetime-local" className={`${inputCls} mt-1`} value={availableFrom} onChange={(e) => setAvailableFrom(e.target.value)} />
+          </label>
+          <label className={lbl}>Thời gian đóng đề
+            <input type="datetime-local" className={`${inputCls} mt-1`} value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
           </label>
         </div>
         <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-2">

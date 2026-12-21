@@ -15,3 +15,15 @@
 | `W1-REG-01` | Hồi quy toàn bộ bộ test LMS 3.0–3.2 (`g5`, `g6g7`, `g8g9`, `g10`, `g11`, `lms31:guest`, `lms31:e2e`, `lms32:w1/w2/w3`) | 10 bộ hồi quy Backend | **PASS** | 11/11 bộ test Backend thoát `exit 0` |
 | `W1-UI-01` | Giữ nguyên 100% 4 màn hình `e3fb217`, 0 chữ `progress_activity`, build Frontend 51/51 trang | Frontend `tsc` + `next build` | **PASS** | `E3FB217_4_SCREENS_UNTOUCHED=OK`, `next build` `exit 0` |
 | `W1-UI-02` | E2E trình duyệt thật: Explorer + Phân tích câu hỏi SVG + Tạo/Duyệt/Công bố/Phiên bản/Khôi phục + Nhập CSV + Trùng lặp + Light/Dark + Desktop/Tablet/Mobile 0 tràn ngang | Chrome CDP thật | **PASS** | `LMS33_GATE_W1_BROWSER_PASS` (0 pageErrors, 0 failedApis, 0 overflow, 6 ảnh kiểm tra thị giác đạt) |
+
+## Gate W2 — Exam Design Studio
+
+| Mã | Tiêu chí kiểm thử | Phạm vi kiểm tra | Trạng thái | Bằng chứng thực tế |
+|---|---|---|---|---|
+| `W2-DATA-01` | Đồng bộ `schema.prisma` ↔ `schema.postgresql.prisma`, migration additive-only (`20261221213000`, 0 `DROP`), PGlite idempotent 2 lần + RLS chặn `anon`/`authenticated` cho 3 bảng mới | SQLite + PGlite PostgreSQL | **PASS** | `migrate diff` 0 sai lệch, `rowsecurity = true` 3/3 bảng, `permission denied` `anon`/`authenticated` |
+| `W2-API-01` | Validate ma trận & sinh 3 mã đề rời nhau (`allowOverlap=false`, ghép luồng Kuhn): đủ số câu, đúng tổng điểm, 0 trùng câu trong mỗi mã & giữa 3 mã đề, đúng phân bổ độ khó/Bloom/chủ đề/LO | Backend integration | **PASS** | `npm run test:lms33:w2` (13/13 PASS, `exit 0`) |
+| `W2-API-02` | Chế độ cho phép trùng giữa các mã + xáo trộn câu hỏi & đáp án; xem trước `?variantId=...` không lộ `isCorrect`/`answerKey`/`explanation`/`rubricGuide` | Backend integration | **PASS** | `npm run test:lms33:w2` (`exit 0`) |
+| `W2-API-03` | Đóng băng đề (`publishedVersion+1`, `frozenAt`, `ExamVersion` bất biến), chặn sửa/sinh lại `409 EXAM_FROZEN`; trọng số `weight`, lịch mở/đóng `availableFrom`/`availableUntil` | Backend integration | **PASS** | `npm run test:lms33:w2` (`exit 0`) |
+| `W2-API-04` | `ExamAccommodation` (+20 phút, +1 lượt) áp thực tế vào `expiresAt`, lượt tối đa, cấp mã đề xoay vòng, chấm điểm từ snapshot mã đề; RBAC học viên/GV khóa khác `403` | Backend integration | **PASS** | `npm run test:lms33:w2` (`exit 0`) |
+| `W2-REG-01` | Hồi quy toàn bộ 11 bộ test LMS 3.0–3.2 & Wave 1 (`w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) + giữ nguyên 4 màn `e3fb217` & `QuestionBankTab` | 12 bộ Backend + FE build | **PASS** | 12/12 bộ test `exit 0`, `PROTECTED_SCREENS_UNTOUCHED=OK`, `next build` 51/51 |
+| `W2-UI-01` | E2E Chrome thật: mở Studio → Validate ma trận → Sinh 3 mã đề → Xem trước không lộ đáp án → Bổ sung +15p/+1 lượt → Đóng băng v1 → Light/Dark & Tablet/Mobile 0 tràn ngang | Chrome CDP thật | **PASS** | `LMS33_GATE_W2_BROWSER_PASS` (0 pageErrors, 0 failedApis, 0 overflow, 6 ảnh kiểm tra thị giác đạt) |

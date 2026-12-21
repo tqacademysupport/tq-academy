@@ -53,9 +53,14 @@ export const isAttemptReleased = (
 ) => attempt.status === 'SUBMITTED' && (attempt.gradingStatus === 'RELEASED'
   || (attempt.gradingStatus === 'AUTO_GRADED' && exam.releasePolicy === 'IMMEDIATE'));
 
-export function attemptDeadline(attempt: { startedAt: Date }, exam: { durationMinutes: number; availableUntil: Date | null }) {
-  const end = attempt.startedAt.getTime() + exam.durationMinutes * 60_000;
-  return new Date(exam.availableUntil ? Math.min(end, exam.availableUntil.getTime()) : end);
+/** Hạn chót làm bài. Thời gian bổ sung (ExamAccommodation) kéo dài cả thời lượng lẫn giờ đóng đề của riêng học viên đó. */
+export function attemptDeadline(
+  attempt: { startedAt: Date; extraMinutesApplied?: number | null },
+  exam: { durationMinutes: number; availableUntil: Date | null },
+) {
+  const extra = Math.max(0, Number(attempt.extraMinutesApplied) || 0) * 60_000;
+  const end = attempt.startedAt.getTime() + exam.durationMinutes * 60_000 + extra;
+  return new Date(exam.availableUntil ? Math.min(end, exam.availableUntil.getTime() + extra) : end);
 }
 
 export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
@@ -281,6 +286,10 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       if (!Number.isFinite(parsed.getTime())) throw bad(400, `${label} không hợp lệ.`);
       return parsed;
     };
+    const weight = body.weight === undefined ? existing?.weight ?? 1 : Number(body.weight);
+    if (typeof body.weight === 'boolean' || body.weight === null || body.weight === '' || !Number.isFinite(weight) || weight <= 0 || weight > 10) {
+      throw bad(400, 'Trọng số đề thi phải lớn hơn 0 và không quá 10.', { code: 'INVALID_WEIGHT' });
+    }
     const availableFrom = date(body.availableFrom, existing?.availableFrom ?? null, 'Thời điểm mở đề');
     const availableUntil = date(body.availableUntil, existing?.availableUntil ?? null, 'Thời điểm đóng đề');
     if (availableFrom && availableUntil && availableFrom >= availableUntil) throw bad(400, 'Thời điểm đóng đề phải sau thời điểm mở đề.');
@@ -293,7 +302,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     }
     const drawRule = body.drawRule === undefined ? existing?.drawRule ?? '' : JSON.stringify(parseDrawRule(body.drawRule));
     return {
-      title, durationMinutes, maxAttempts, passingScore, availableFrom, availableUntil, scheduleId,
+      title, durationMinutes, maxAttempts, passingScore, weight, availableFrom, availableUntil, scheduleId,
       description: body.description === undefined ? existing?.description ?? null : text(body.description) || null,
       purpose: pick(body.purpose, PURPOSES, existing?.purpose ?? 'PRACTICE', 'Mục đích đề thi'),
       showExplanation: pick(body.showExplanation, EXPLANATION_MODES, existing?.showExplanation ?? 'AFTER_SUBMIT', 'Chế độ hiện lời giải'),
@@ -322,6 +331,23 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
   }
 
   const examView = (exam: any) => exam;
+
+  /** Đề (có đáp án) của một lượt thi: ưu tiên mã đề đã gán cho lượt đó, nếu không thì đề chung. */
+  async function paperForAttempt(
+    tx: Prisma.TransactionClient | Lms3Deps['prisma'],
+    attempt: { variantId?: string | null; exam: { id: string; snapshotJson: string } },
+  ): Promise<PaperQuestion[]> {
+    if (attempt.variantId) {
+      const variant = await tx.examVariant.findUnique({ where: { id: attempt.variantId }, select: { snapshotJson: true } });
+      const snap = parseJson<{ questions?: PaperQuestion[] } | null>(variant?.snapshotJson, null);
+      if (snap && Array.isArray(snap.questions)) return snap.questions;
+    }
+    return loadPaper(tx, attempt.exam);
+  }
+
+  /** Đề đã đóng băng: không được sửa câu hỏi / sinh lại mã đề. */
+  const isExamFrozen = (exam: { status: string; snapshotJson: string }) => exam.status === 'PUBLISHED' || Boolean(exam.snapshotJson);
+  const frozenResponse = (res: Response, message: string) => res.status(409).json({ error: message, code: 'EXAM_FROZEN' });
 
   app.post('/api/admin/exams', auth, staff, async (req, res) => {
     try {
@@ -358,7 +384,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       await prisma.exam.update({ where: { id }, data });
       let current = await prisma.exam.findUniqueOrThrow({ where: { id } });
       if (wantsStatus !== undefined && wantsStatus !== exam.status) {
-        current = await scheduleTransaction((tx) => transitionExam(tx, id, wantsStatus));
+        current = await scheduleTransaction((tx) => transitionExam(tx, id, wantsStatus, { userId: res.locals.userId, changeSummary: text(req.body?.changeSummary) }));
       }
       res.json({ success: true, exam: examView(current) });
     } catch (error) {
@@ -374,7 +400,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       const exam = await prisma.exam.findUnique({ where: { id } });
       if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
       await assertExamStaffAccess(exam, res.locals);
-      if (exam.snapshotJson) return res.status(409).json({ error: 'Đề đã đóng băng, hãy gỡ công bố khi chưa có lượt thi để sửa.', code: 'EXAM_FROZEN' });
+      if (isExamFrozen(exam)) return frozenResponse(res, 'Đề đã đóng băng, hãy gỡ công bố khi chưa có lượt thi để sửa.');
       const list = Array.isArray(req.body?.questions) ? req.body.questions : [];
       const picked = list.map((item: any) => ({ questionId: text(item?.questionId), points: Number(item?.points ?? 1) }));
       if (new Set(picked.map((p: any) => p.questionId)).size !== picked.length || picked.some((p: any) => !p.questionId || !Number.isFinite(p.points) || p.points <= 0 || p.points > 100)) {
@@ -385,6 +411,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         return res.status(400).json({ error: 'Có câu hỏi không tồn tại, đã lưu trữ hoặc thuộc khóa học khác.' });
       }
       await scheduleTransaction(async (tx) => {
+        await discardUnusedVariants(tx, id); // đề ghép tay thay thế các mã đề đã sinh
         await tx.examQuestion.deleteMany({ where: { examId: id } });
         await tx.examQuestion.createMany({ data: picked.map((p: any, index: number) => ({ examId: id, questionId: p.questionId, orderNo: index + 1, points: p.points })) });
       });
@@ -393,6 +420,14 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       fail(res, error);
     }
   });
+
+  /** Xóa các mã đề chưa có lượt thi (đề nháp); mã đề đã có lượt thi chỉ bị vô hiệu hóa. */
+  async function discardUnusedVariants(tx: Prisma.TransactionClient, examId: string) {
+    const used = await tx.examAttempt.findMany({ where: { examId, variantId: { not: null } }, select: { variantId: true }, distinct: ['variantId'] });
+    const usedIds = used.map((u) => u.variantId as string);
+    await tx.examVariant.deleteMany({ where: { examId, id: { notIn: usedIds } } });
+    await tx.examVariant.updateMany({ where: { examId, id: { in: usedIds } }, data: { isActive: false } });
+  }
 
   async function drawQuestions(tx: Prisma.TransactionClient, exam: ExamRow, rules: DrawRule[]) {
     if (rules.length === 0) throw bad(400, 'Chưa có quy tắc rút câu (drawRule).', { code: 'NO_DRAW_RULE' });
@@ -428,10 +463,11 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       const exam = await prisma.exam.findUnique({ where: { id } });
       if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
       await assertExamStaffAccess(exam, res.locals);
-      if (exam.snapshotJson) return res.status(409).json({ error: 'Đề đã đóng băng, không thể rút lại câu hỏi.', code: 'EXAM_FROZEN' });
+      if (isExamFrozen(exam)) return frozenResponse(res, 'Đề đã đóng băng, không thể rút lại câu hỏi.');
       const rules = req.body?.rules !== undefined || req.body?.drawRule !== undefined
         ? parseDrawRule(req.body.rules ?? req.body.drawRule) : parseDrawRule(exam.drawRule);
       const chosen = await scheduleTransaction(async (tx) => {
+        await discardUnusedVariants(tx, id);
         const picked = await drawQuestions(tx, exam, rules);
         if (req.body?.rules !== undefined || req.body?.drawRule !== undefined) {
           await tx.exam.update({ where: { id }, data: { drawRule: JSON.stringify(rules) } });
@@ -456,11 +492,23 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
 
   app.get('/api/admin/exams/:id/preview', auth, staff, async (req, res) => {
     try {
-      const { prisma } = d();
+      const { prisma, query } = d();
       const exam = await prisma.exam.findUnique({ where: { id: String(req.params.id) }, include: { course: { select: { id: true, title: true } } } });
       if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
       await assertExamStaffAccess(exam, res.locals);
-      const paper = await loadPaper(prisma, exam);
+      const variantId = query(req.query.variantId);
+      let variant: { id: string; code: string; label: string; version: number; matrixSummary: unknown } | null = null;
+      let paper: PaperQuestion[];
+      if (variantId) {
+        const row = await prisma.examVariant.findFirst({ where: { id: variantId, examId: exam.id } });
+        if (!row) return res.status(404).json({ error: 'Không tìm thấy mã đề của đề thi này.' });
+        const snap = parseJson<{ questions?: PaperQuestion[] } | null>(row.snapshotJson, null);
+        paper = snap && Array.isArray(snap.questions) ? snap.questions : [];
+        variant = { id: row.id, code: row.code, label: row.label, version: row.version, matrixSummary: parseJson(row.matrixSummaryJson, {}) };
+      } else {
+        paper = await loadPaper(prisma, exam);
+      }
+      const totalPoints = round2(paper.reduce((s, q) => s + q.points, 0));
       res.json({
         preview: true,
         exam: {
@@ -468,9 +516,15 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
           durationMinutes: exam.durationMinutes, maxAttempts: exam.maxAttempts, passingScore: exam.passingScore, purpose: exam.purpose,
           status: exam.status, scheduleId: exam.scheduleId, availableFrom: exam.availableFrom, availableUntil: exam.availableUntil,
           shuffleQuestions: exam.shuffleQuestions, shuffleOptions: exam.shuffleOptions, releasePolicy: exam.releasePolicy,
-          showExplanation: exam.showExplanation, frozen: Boolean(exam.snapshotJson),
+          showExplanation: exam.showExplanation, frozen: Boolean(exam.snapshotJson), weight: exam.weight, publishedVersion: exam.publishedVersion,
         },
-        totalPoints: round2(paper.reduce((s, q) => s + q.points, 0)),
+        variant,
+        questionCount: paper.length,
+        totalPoints,
+        passingScore: exam.passingScore,
+        weight: exam.weight,
+        publishedVersion: exam.publishedVersion,
+        frozen: Boolean(exam.snapshotJson),
         questions: paper.map((q, i) => studentSafeQuestion(q, i + 1)),
       });
     } catch (error) {
@@ -496,7 +550,34 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     return JSON.stringify({ version: 1, frozenAt: new Date().toISOString(), questions: paper });
   }
 
-  async function transitionExam(tx: Prisma.TransactionClient, id: string, target: string) {
+  type TransitionContext = { userId?: string; changeSummary?: string };
+
+  /** Bản ghi bất biến ExamVersion được tạo khi công bố; chứa cả đề chung lẫn các mã đề đang dùng. */
+  async function recordExamVersion(
+    tx: Prisma.TransactionClient, exam: ExamRow, version: number, snapshotJson: string, ctx: TransitionContext,
+  ) {
+    const paper = parseJson<{ questions?: PaperQuestion[] }>(snapshotJson, {}).questions ?? [];
+    const variants = await tx.examVariant.findMany({ where: { examId: exam.id, isActive: true }, orderBy: { code: 'asc' } });
+    const history = JSON.stringify({
+      ...parseJson<Record<string, unknown>>(snapshotJson, {}),
+      publishedVersion: version,
+      variants: variants.map((v) => ({
+        id: v.id, code: v.code, label: v.label, questionCount: v.questionCount, totalPoints: v.totalPoints,
+        matrixSummary: parseJson(v.matrixSummaryJson, {}), questions: parseJson<{ questions?: unknown[] }>(v.snapshotJson, {}).questions ?? [],
+      })),
+    });
+    await tx.examVersion.create({
+      data: {
+        examId: exam.id, version, title: exam.title, durationMinutes: exam.durationMinutes, passingScore: exam.passingScore,
+        maxAttempts: exam.maxAttempts, weight: exam.weight, shuffleQuestions: exam.shuffleQuestions, shuffleOptions: exam.shuffleOptions,
+        availableFrom: exam.availableFrom, availableUntil: exam.availableUntil, matrixConfigJson: exam.matrixConfigJson,
+        snapshotJson: history, variantCount: variants.length, totalPoints: round2(paper.reduce((s, q) => s + q.points, 0)),
+        questionCount: paper.length, changeSummary: (ctx.changeSummary ?? '').slice(0, 1000), publishedById: ctx.userId ?? null,
+      },
+    });
+  }
+
+  async function transitionExam(tx: Prisma.TransactionClient, id: string, target: string, ctx: TransitionContext = {}) {
     const exam = await tx.exam.findUnique({ where: { id } });
     if (!exam) throw bad(404, 'Không tìm thấy đề thi.');
     if (exam.status === target) return exam;
@@ -507,10 +588,29 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     const data: Prisma.ExamUncheckedUpdateInput = { status: target };
     if (target === 'PUBLISHED') {
       if (!exam.snapshotJson || attempts === 0) data.snapshotJson = await freezeExam(tx, exam);
+      if (!exam.snapshotJson) {
+        // Đóng băng lần đầu của phiên bản này: tăng phiên bản, ghi lịch sử bất biến, gắn phiên bản cho mã đề đang dùng.
+        const nextVersion = exam.publishedVersion + 1;
+        const variants = await tx.examVariant.findMany({ where: { examId: id, isActive: true } });
+        for (const variant of variants) {
+          const paper = parseJson<{ questions?: PaperQuestion[] }>(variant.snapshotJson, {}).questions ?? [];
+          if (paper.length === 0 || paper.some((q) => (CHOICE_TYPES.has(q.type) && q.options.filter((o) => o.isCorrect).length < 1)
+            || (q.type === 'SHORT_ANSWER' && !q.answerKey))) {
+            throw bad(400, `Mã đề ${variant.code} thiếu câu hoặc đáp án nên chưa thể công bố đề.`, { code: 'MISSING_ANSWER' });
+          }
+        }
+        await tx.examVariant.updateMany({ where: { examId: id, isActive: true }, data: { version: nextVersion } });
+        data.publishedVersion = nextVersion;
+        data.frozenAt = new Date();
+        await recordExamVersion(tx, exam, nextVersion, data.snapshotJson as string, ctx);
+      }
     } else if (target === 'DRAFT') {
       const active = await tx.examAttempt.count({ where: { examId: id, status: 'IN_PROGRESS' } });
       if (active > 0) throw bad(409, 'Đang có học viên làm bài nên không thể gỡ công bố.', { code: 'HAS_ACTIVE_ATTEMPTS', active });
-      if (attempts === 0) data.snapshotJson = '';
+      if (attempts === 0) {
+        data.snapshotJson = '';
+        data.frozenAt = null;
+      }
     }
     return tx.exam.update({ where: { id }, data });
   }
@@ -524,7 +624,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       const exam = await prisma.exam.findUnique({ where: { id } });
       if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
       await assertExamStaffAccess(exam, res.locals);
-      const updated = await scheduleTransaction((tx) => transitionExam(tx, id, target));
+      const updated = await scheduleTransaction((tx) => transitionExam(tx, id, target, { userId: res.locals.userId, changeSummary: text(req.body?.changeSummary) }));
       res.json({ success: true, exam: examView(updated), frozen: Boolean(updated.snapshotJson) });
     } catch (error) {
       fail(res, error);
@@ -539,7 +639,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     const attempt = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: { exam: true, answers: true } });
     if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
     if (attempt.status !== 'IN_PROGRESS') return { attempt, duplicate: true };
-    const paper = await loadPaper(tx, attempt.exam);
+    const paper = await paperForAttempt(tx, attempt);
     const byQuestion = new Map(attempt.answers.map((a) => [a.questionId, a]));
     let total = 0;
     let hasManual = false;
@@ -584,7 +684,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     const attempt = await prisma.examAttempt.findUniqueOrThrow({
       where: { id: attemptId }, include: { exam: { include: { course: { select: { id: true, title: true } } } }, answers: true },
     });
-    const paper = await loadPaper(prisma, attempt.exam);
+    const paper = await paperForAttempt(prisma, attempt);
     const released = isAttemptReleased(attempt, attempt.exam);
     const submitted = attempt.status === 'SUBMITTED';
     const orderIds = parseJson<string[]>(attempt.questionOrder, []);
@@ -598,7 +698,8 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     const showExplanation = released && attempt.exam.showExplanation !== 'NEVER';
     return {
       id: attempt.id, examId: attempt.examId, attemptNo: attempt.attemptNo, status: attempt.status, gradingStatus: attempt.gradingStatus,
-      released, startedAt: attempt.startedAt, expiresAt, submittedAt: attempt.submittedAt, serverNow: new Date(),
+      released, variantCode: attempt.variantCode, extraMinutesApplied: attempt.extraMinutesApplied, examVersion: attempt.examVersion,
+      startedAt: attempt.startedAt, expiresAt, submittedAt: attempt.submittedAt, serverNow: new Date(),
       revision: attempt.revision, flaggedQuestionIds: parseJson<string[]>(attempt.flaggedQuestionIds, []),
       score: released ? attempt.score : null, totalPoints, passingScore: attempt.exam.passingScore, passed: released ? attempt.passed : null,
       exam: {
@@ -653,7 +754,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     }
   }
 
-  app.post('/api/exams/:id/attempts', auth, lms, async (req, res) => {
+  app.post(['/api/exams/:id/attempts', '/api/exams/:id/start'], auth, lms, async (req, res) => {
     try {
       const { parseScheduleIds } = d();
       const examId = String(req.params.id);
@@ -675,8 +776,17 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         }
         if (exam.availableFrom && now < exam.availableFrom) throw bad(403, 'Đề thi chưa mở.', { code: 'EXAM_NOT_OPEN', availableFrom: exam.availableFrom });
         if (exam.availableUntil && now > exam.availableUntil) throw bad(403, 'Đề thi đã đóng.', { code: 'EXAM_CLOSED' });
-        if (existing.length >= exam.maxAttempts) throw bad(409, 'Bạn đã dùng hết số lượt làm bài cho đề thi này.', { code: 'MAX_ATTEMPTS_REACHED' });
-        const paper = await loadPaper(tx, exam);
+        const accommodation = await tx.examAccommodation.findUnique({ where: { examId_userId: { examId, userId } } });
+        if (existing.length >= exam.maxAttempts + (accommodation?.extraAttempts ?? 0)) {
+          throw bad(409, 'Bạn đã dùng hết số lượt làm bài cho đề thi này.', { code: 'MAX_ATTEMPTS_REACHED' });
+        }
+        // Mã đề: xoay vòng theo tổng số lượt thi của đề (ổn định, cân bằng, không để học viên tự chọn).
+        const variants = await tx.examVariant.findMany({ where: { examId, isActive: true }, orderBy: { code: 'asc' } });
+        let variant: (typeof variants)[number] | null = null;
+        if (variants.length > 0) variant = variants[(await tx.examAttempt.count({ where: { examId } })) % variants.length];
+        const paper = variant
+          ? await paperForAttempt(tx, { variantId: variant.id, exam })
+          : await loadPaper(tx, exam);
         if (paper.length === 0) throw bad(400, 'Đề thi chưa có câu hỏi.');
         const ids = paper.map((q) => q.questionId);
         const questionOrder = exam.shuffleQuestions ? shuffled(ids) : ids;
@@ -689,6 +799,8 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
           data: {
             examId, userId, attemptNo: (existing[0]?.attemptNo ?? 0) + 1, status: 'IN_PROGRESS',
             questionOrder: JSON.stringify(questionOrder), optionOrders: JSON.stringify(optionOrders),
+            variantId: variant?.id ?? null, variantCode: variant?.code ?? '', examVersion: exam.publishedVersion,
+            extraMinutesApplied: accommodation?.extraMinutes ?? 0,
           },
         });
         return { attemptId: row.id, created: true };
@@ -741,7 +853,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         if (clientRevision !== null && clientRevision < attempt.revision) {
           return { conflict: true as const, currentRevision: attempt.revision };
         }
-        const paper = await loadPaper(tx, attempt.exam);
+        const paper = await paperForAttempt(tx, attempt);
         await applyAnswers(tx, attempt as AttemptWithExam, paper, rawAnswers, true);
         const validIds = new Set(paper.map((q) => q.questionId));
         const data: Prisma.ExamAttemptUpdateInput = { revision: { increment: 1 } };
@@ -786,7 +898,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const deadline = attemptDeadline(attempt, attempt.exam).getTime() + (legacy ? LEGACY_GRACE_MS : 0);
         // Quá hạn: chỉ chấm các đáp án đã lưu trước đó, bỏ qua đáp án gửi kèm.
         if (Date.now() <= deadline && rawAnswers.length > 0) {
-          const paper = await loadPaper(tx, attempt.exam);
+          const paper = await paperForAttempt(tx, attempt);
           await applyAnswers(tx, attempt as AttemptWithExam, paper, rawAnswers, false);
         }
         const result = await finalizeAttempt(tx, attemptId);
@@ -838,7 +950,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       });
       if (!attempt) return res.status(404).json({ error: 'Không tìm thấy lượt thi.' });
       await assertExamStaffAccess(attempt.exam, res.locals);
-      const paper = await loadPaper(prisma, attempt.exam);
+      const paper = await paperForAttempt(prisma, attempt);
       const answers = new Map(attempt.answers.map((a) => [a.questionId, a]));
       const totalPoints = round2(paper.reduce((s, q) => s + q.points, 0));
       res.json({
@@ -867,7 +979,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
         await assertExamStaffAccess(attempt.exam, res.locals);
         if (attempt.status !== 'SUBMITTED') throw bad(409, 'Lượt thi chưa nộp nên chưa thể chấm.', { code: 'ATTEMPT_NOT_SUBMITTED' });
-        const paper = await loadPaper(tx, attempt.exam);
+        const paper = await paperForAttempt(tx, attempt);
         const byId = new Map(paper.map((q) => [q.questionId, q]));
         const wasReleased = isAttemptReleased(attempt, attempt.exam);
         for (const g of grades) {

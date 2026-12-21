@@ -26,3 +26,18 @@
 ### Tệp migration
 - SQLite: `backend/prisma/migrations/20261221210000_lms33_wave1_advanced_question_bank/migration.sql`
 - PostgreSQL (idempotent): `backend/prisma/postgresql/20261221210000_lms33_wave1_advanced_question_bank.sql`
+
+## Wave 2 — Exam Design Studio (`20261221213000_lms33_wave2_exam_design_studio`)
+
+### Cột bổ sung trên bảng hiện có
+1. **`Exam`:** `weight` (`DOUBLE PRECISION DEFAULT 1`), `publishedVersion` (`INTEGER DEFAULT 0`), `variantCount` (`INTEGER DEFAULT 1`), `matrixConfigJson` (`TEXT DEFAULT ''`), `frozenAt` (`TIMESTAMP(3)`).
+2. **`ExamAttempt`:** `variantId` (`TEXT`, FK → `ExamVariant.id`, `ON DELETE SET NULL`), `variantCode` (`TEXT DEFAULT ''`), `extraMinutesApplied` (`INTEGER DEFAULT 0`), `examVersion` (`INTEGER DEFAULT 0`).
+
+### Bảng mới (có RLS + REVOKE ALL `anon`/`authenticated`)
+1. **`ExamVariant`** (`@@unique([examId, version, code])`): lưu bản chụp đóng băng nhiều mã đề (`snapshotJson`), thống kê phân bổ ma trận (`matrixSummaryJson`), `questionCount`, `totalPoints`, `isActive`.
+2. **`ExamVersion`** (`@@unique([examId, version])`): lịch sử phiên bản đề thi bất biến khi công bố/đóng băng (`snapshotJson`, `matrixConfigJson`, `variantCount`, `totalPoints`, `changeSummary`, `publishedById`).
+3. **`ExamAccommodation`** (`@@unique([examId, userId])`): cấu hình `extraMinutes` (0–240), `extraAttempts` (0–10), `reason` riêng theo từng học viên & đề thi.
+
+### Tệp migration
+- SQLite: `backend/prisma/migrations/20261221213000_lms33_wave2_exam_design_studio/migration.sql`
+- PostgreSQL (idempotent): `backend/prisma/postgresql/20261221213000_lms33_wave2_exam_design_studio.sql`

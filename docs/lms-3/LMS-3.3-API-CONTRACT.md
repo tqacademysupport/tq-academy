@@ -19,3 +19,15 @@ Tất cả endpoint đều dùng cookie SSO `tq_session` (kèm hỗ trợ Bearer
 | `GET` | `/api/admin/question-bank/import/template?format=csv\|xlsx` | `ADMIN`, `INSTRUCTOR` | Tải tệp mẫu `.csv` (UTF-8 BOM) hoặc `.xlsx` (OOXML ZIP) gồm đủ 6 dạng câu hỏi. |
 | `POST` | `/api/admin/question-bank/import/preview` | `ADMIN`, `INSTRUCTOR` (theo phạm vi) | Kiểm tra từng dòng từ `.csv`/`.xlsx`/`json` (lỗi định dạng, thiếu đáp án, trùng với DB/nội bộ tệp) mà **không ghi DB**. |
 | `POST` | `/api/admin/question-bank/import/commit` | `ADMIN`, `INSTRUCTOR` (theo phạm vi) | Nhập các dòng hợp lệ với tùy chọn `skipDuplicates` & `initialStatus`, ghi `QuestionVersion` v1 & `QuestionAuditLog` (`IMPORT`). |
+
+## Wave 2 — Exam Design Studio
+
+| Method | Path | Quyền | Mô tả & Hợp đồng chính |
+|---|---|---|---|
+| `GET` | `/api/admin/exams/:id/studio` | `ADMIN`, `INSTRUCTOR` (đúng phạm vi) | Trả `{ exam, matrixConfig, variants, versions, accommodations, enrolledStudents }` (không lộ đáp án trong summary). |
+| `POST` | `/api/admin/exams/:id/matrix/validate` | `ADMIN`, `INSTRUCTOR` | Kiểm tra khả thi ma trận bằng ghép luồng (Kuhn) không ghi DB; trả `{ feasible, totalQuestions, totalPoints, variantCount, ruleReports }`. |
+| `POST` | `/api/admin/exams/:id/variants/generate` | `ADMIN`, `INSTRUCTOR` | Sinh nhiều mã đề (`MA-01`, `MA-02`...) đúng ma trận, đúng tổng điểm, 0 trùng câu trong mỗi mã (và 0 trùng giữa các mã khi `allowOverlapBetweenVariants=false`), xáo câu & đáp án theo cấu hình; chặn `409 EXAM_FROZEN` nếu đã đóng băng. |
+| `GET` | `/api/admin/exams/:id/preview?variantId=...` | `ADMIN`, `INSTRUCTOR` | Xem trước đề gốc hoặc mã đề cụ thể dạng an toàn cho học viên (**không chứa `isCorrect`, `answerKey`, `explanation`, `rubricGuide`**). |
+| `PATCH` | `/api/admin/exams/:id/status` | `ADMIN`, `INSTRUCTOR` | Khi chuyển `PUBLISHED`: tăng `publishedVersion`, đặt `frozenAt`, đóng băng `ExamVersion` bất biến & mã đề đang bật. |
+| `GET` | `/api/admin/exams/:id/versions` | `ADMIN`, `INSTRUCTOR` | Lịch sử các phiên bản đề đã đóng băng. |
+| `GET/PUT/DELETE` | `/api/admin/exams/:id/accommodations[/:userId]` | `ADMIN`, `INSTRUCTOR` | Quản lý thời gian bổ sung (`0..240` phút) & lượt bổ sung (`0..10` lượt) theo học viên; tự động áp dụng khi học viên bắt đầu thi (`POST /api/exams/:id/attempts` / `/start`). |
