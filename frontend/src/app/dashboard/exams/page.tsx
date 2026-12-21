@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ROUTES } from '@/lib/constants'
 import { lmsFetch, LmsApiError, formatDateTimeVi } from '@/lib/lmsFetch'
 import { ApiErrorBlock, EmptyBlock, SkeletonBlock } from '@/components/ui/StateBlocks'
 import Spinner from '@/components/ui/Spinner'
@@ -517,7 +519,16 @@ export default function StudentExamsPage() {
     <div className="space-y-5 min-w-0">
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <div className="min-w-0">
-          <h1 className="academy-page-title text-on-surface">Phòng thi trực tuyến</h1>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <h1 className="academy-page-title text-on-surface">Phòng thi trực tuyến</h1>
+            <Link
+              href={ROUTES.practice}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] px-3.5 text-xs font-bold text-[#0A54C2] transition-colors hover:bg-[#DCEBFE] dark:border-[#8EC5FF]/35 dark:bg-[#132A47] dark:text-[#8EC5FF] dark:hover:bg-[#1A385C]"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">school</span>
+              Trung tâm luyện tập
+            </Link>
+          </div>
           <p className="text-[13px] text-on-surface-variant mt-1">
             Làm bài đếm giờ theo máy chủ, tự động lưu đáp án và xem kết quả khi giảng viên công bố.
           </p>

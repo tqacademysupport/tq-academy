@@ -43,3 +43,15 @@ Tất cả endpoint đều dùng cookie SSO `tq_session` (kèm hỗ trợ Bearer
 | `POST` | `/api/exam-attempts/:id/events` | Chủ lượt thi (ACTIVE) | Ghi sự kiện kỹ thuật khách quan (`OFFLINE_DETECTED`, `RECONNECTED`, `VISIBILITY_HIDDEN`, `VISIBILITY_VISIBLE`), giới hạn tối đa 300 sự kiện/lượt. |
 | `POST` | `/api/exam-attempts/:id/submit` | Chủ lượt thi (ACTIVE) | Chống nộp trùng tuyệt đối bằng `submissionKey` trong giao dịch nối tiếp (`duplicate: true`), lưu `submitReason` (`MANUAL`/`AUTO_EXPIRED`), không lộ đáp án trước khi công bố. |
 | `GET` | `/api/admin/exam-attempts/:id/events` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Trả thông tin phiên (`variantCode`, `extraMinutesApplied`, `submitReason`, `sessionClaimCount`), chuỗi sự kiện khách quan & `note` minh bạch (không webcam, không thu âm, không tự kết luận gian lận). |
+
+## Wave 4 — Personalized Practice Center
+
+| Method | Path | Quyền | Mô tả & Hợp đồng chính |
+|---|---|---|---|
+| `GET` | `/api/practice/overview?courseId=...` | Học viên (`ACTIVE`) / Staff | Tổng quan khóa học, `summary` (tách biệt điểm chính thức, `null` khi chưa có dữ liệu), `taxonomy`, `topicMastery` thật, `recommendations`, `wrongQuestionsCount`, `recentSessions`, `reminders`. |
+| `GET` | `/api/practice/wrong-questions?courseId=...&limit=30` | Học viên (`ACTIVE`) / Staff | Danh sách câu đang sai (từ `PracticeAnswer` và `ExamAttempt` đã `released`), ẩn đáp án đúng & giải thích. |
+| `POST` | `/api/practice/sessions` | Học viên (`ACTIVE`) / Staff | Tạo phiên `TOPIC_DRILL` / `WRONG_REVIEW` / `MOCK_EXAM` với bản chụp bất biến; `MOCK_EXAM` ẩn toàn bộ đáp án đến khi nộp. |
+| `GET` | `/api/practice/sessions/:id` | Chủ phiên (`ACTIVE`) | Đọc phiên luyện tập với quy tắc ẩn/hiện đáp án theo chế độ & trạng thái. |
+| `PUT` | `/api/practice/sessions/:id/answers` | Chủ phiên (`ACTIVE`) | Lưu & tự chấm câu trắc nghiệm/đúng-sai/điền ngắn (`ESSAY`/`PRACTICAL` để `isCorrect: null`); `MOCK_EXAM` trả `feedback: null`. |
+| `POST` | `/api/practice/sessions/:id/complete` | Chủ phiên (`ACTIVE`) | Chốt phiên idempotent (`duplicate: true` khi nộp lặp), trả `topicBreakdown` và đáp án đầy đủ; 0 ghi vào bảng điểm thi chính thức. |
+| `GET/POST/PATCH/DELETE` | `/api/practice/reminders[/:id]` | Chủ sở hữu (`ACTIVE`) | CRUD lịch nhắc ôn tập cá nhân (`ONCE`/`DAILY`/`WEEKLY`, `ACTIVE`/`DONE`/`DISMISSED`). |

@@ -40,3 +40,16 @@
 | `W3-API-05` | Ghi sự kiện kỹ thuật khách quan (`OFFLINE`/`RECONNECTED`/`VISIBILITY`) + từ chối loại sai; Giảng viên/Admin đọc `/events` kèm `note` không cáo buộc gian lận; Học viên/GV khóa khác `403` | Backend integration | **PASS** | `npm run test:lms33:w3` (`exit 0`) |
 | `W3-REG-01` | Hồi quy toàn bộ 12 bộ test LMS 3.0–3.2 & Wave 1–2 (`w2`, `w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) | 13 bộ Backend | **PASS** | 13/13 bộ test `exit 0` |
 | `W3-UI-01` | Giữ nguyên 100% bố cục `ExamRoomView.tsx` (`e3fb217`), 0 `progress_activity`, 0 chạm các màn hình bảo vệ, `tsc --noEmit` & `next build` 51/51 trang | Frontend `tsc` + `next build` | **PASS** | `tsc` 0 lỗi, `next build` 51/51 `exit 0` |
+
+## Gate W4 — Personalized Practice Center
+
+| Mã | Tiêu chí kiểm thử | Phạm vi kiểm tra | Trạng thái | Bằng chứng thực tế |
+|---|---|---|---|---|
+| `W4-DATA-01` | Đồng bộ `schema.prisma` ↔ `schema.postgresql.prisma`, migration additive-only (`20261221223000`, 0 `DROP`), SQLite & PGlite idempotent 2 lần + RLS chặn `anon`/`authenticated` 6/6 trên 3 bảng mới | SQLite + PGlite PostgreSQL | **PASS** | `prisma validate` 2/2 đạt, `rowsecurity = true` 3/3 bảng, 0 chạm bảng điểm thi |
+| `W4-API-01` | Trạng thái rỗng (`overallAccuracyPercent: null`, `NOT_STARTED`, 0 dữ liệu giả), `TOPIC_DRILL` chấm ngay + cập nhật `topicMastery`, `recommendations`, `wrongQuestions` | Backend integration | **PASS** | `npm run test:lms33:w4` (`exit 0`) |
+| `W4-API-02` | `WRONG_REVIEW` rút đúng câu sai (từ cả luyện tập & đề thi đã `released`); trả lời đúng tự động rời khỏi nhóm câu sai & tăng mastery | Backend integration | **PASS** | `npm run test:lms33:w4` (`exit 0`) |
+| `W4-API-03` | `MOCK_EXAM` tuyệt đối ẩn đáp án/giải thích & `correctCount`/`accuracyPercent: null` khi đang làm; nộp lặp idempotent (`duplicate: true`) | Backend integration | **PASS** | `npm run test:lms33:w4` (`exit 0`) |
+| `W4-API-04` | Tách biệt 100% điểm thi chính thức (`ExamAttempt`, `AttemptAnswer`, `AssignmentSubmission`, `GradeHistory`, gradebook không đổi) | Backend integration | **PASS** | `npm run test:lms33:w4` (`exit 0`) |
+| `W4-API-05` | Nhắc lịch CRUD + RBAC chặn người khác (`403`) + Soft-Revocation/GUEST chặn toàn bộ `/api/practice/*` (`403`) nhưng bảo toàn dữ liệu khi cấp lại | Backend integration | **PASS** | `npm run test:lms33:w4` (`exit 0`) |
+| `W4-REG-01` | Hồi quy toàn bộ 13 bộ test LMS 3.0–3.2 & Wave 1–3 (`w3`, `w2`, `w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) | 14 bộ Backend | **PASS** | 14/14 bộ test `exit 0` |
+| `W4-UI-01` | Trang `/dashboard/practice` + điều hướng mới, giữ nguyên 100% 4 màn `e3fb217` & Wave 1–3, 0 `progress_activity`, `tsc` & `next build` 52/52 trang | Frontend `tsc` + `next build` | **PASS** | `tsc` 0 lỗi, `next build` 52/52 `exit 0` (`/dashboard/practice` 22.3 kB) |

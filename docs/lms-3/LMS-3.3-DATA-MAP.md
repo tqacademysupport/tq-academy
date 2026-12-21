@@ -57,3 +57,14 @@
 ### Tệp migration
 - SQLite: `backend/prisma/migrations/20261221220000_lms33_wave3_exam_room_resilience/migration.sql`
 - PostgreSQL (idempotent): `backend/prisma/postgresql/20261221220000_lms33_wave3_exam_room_resilience.sql`
+
+## Wave 4 — Personalized Practice Center (`20261221223000_lms33_wave4_personalized_practice`)
+
+### Bảng mới (100% tách biệt khỏi điểm thi chính thức, có RLS + REVOKE ALL `anon`/`authenticated`)
+1. **`PracticeSession`:** phiên luyện tập cá nhân (`TOPIC_DRILL | WRONG_REVIEW | MOCK_EXAM`), lưu `configJson`, `snapshotJson`, `status` (`IN_PROGRESS | COMPLETED | ABANDONED`), `totalQuestions`, `answeredCount`, `correctCount`, `accuracyPercent` (`NULL` khi 0 câu tự chấm), `durationMinutes`.
+2. **`PracticeAnswer`** (`@@unique([sessionId, questionId])`): câu trả lời từng câu trong phiên luyện tập (`selectedOptionIdsJson`, `textAnswer`, `isCorrect` với `NULL` cho tự luận/thực hành, `topic`, `chapterId`).
+3. **`PracticeReminder`:** lịch nhắc ôn tập cá nhân (`topic`, `title`, `scheduledAt`, `frequency` `ONCE|DAILY|WEEKLY`, `targetQuestions`, `status` `ACTIVE|DONE|DISMISSED`, `note`, `completedAt`).
+
+### Tệp migration
+- SQLite: `backend/prisma/migrations/20261221223000_lms33_wave4_personalized_practice/migration.sql`
+- PostgreSQL (idempotent): `backend/prisma/postgresql/20261221223000_lms33_wave4_personalized_practice.sql`

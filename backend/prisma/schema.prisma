@@ -8,6 +8,9 @@ datasource db {
 }
 
 model User {
+  practiceSessions PracticeSession[]
+  practiceAnswers PracticeAnswer[]
+  practiceReminders PracticeReminder[]
   id                        String                      @id @default(uuid())
   name                      String
   email                     String                      @unique
@@ -181,6 +184,9 @@ model CourseCategory {
 }
 
 model Course {
+  practiceSessions PracticeSession[]
+  practiceAnswers PracticeAnswer[]
+  practiceReminders PracticeReminder[]
   id                 String                    @id @default(uuid())
   title              String
   slug               String?                   @unique
@@ -1115,6 +1121,7 @@ model QuestionCategory {
 }
 
 model Question {
+  practiceAnswers PracticeAnswer[]
   id          String            @id @default(uuid())
   categoryId  String?
   bankKey     String
@@ -2057,4 +2064,73 @@ model ExamAccommodation {
 
   @@unique([examId, userId])
   @@index([userId])
+}
+
+model PracticeSession {
+  id String @id @default(uuid())
+  userId String
+  courseId String
+  mode String @default("TOPIC_DRILL") // TOPIC_DRILL | WRONG_REVIEW | MOCK_EXAM
+  title String @default("")
+  configJson String @default("{}")
+  snapshotJson String @default("[]")
+  status String @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED | ABANDONED
+  totalQuestions Int @default(0)
+  answeredCount Int @default(0)
+  correctCount Int @default(0)
+  accuracyPercent Float?
+  durationMinutes Int?
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  answers PracticeAnswer[]
+  @@index([userId, courseId, startedAt])
+  @@index([userId, status, startedAt])
+  @@index([courseId, mode])
+}
+
+model PracticeAnswer {
+  id String @id @default(uuid())
+  sessionId String
+  userId String
+  courseId String
+  questionId String
+  orderNo Int @default(0)
+  topic String @default("")
+  chapterId String?
+  selectedOptionIdsJson String @default("[]")
+  textAnswer String @default("")
+  isCorrect Boolean?
+  answeredAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  session PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, questionId])
+  @@index([userId, courseId, isCorrect])
+  @@index([userId, questionId, answeredAt])
+  @@index([sessionId, orderNo])
+}
+
+model PracticeReminder {
+  id String @id @default(uuid())
+  userId String
+  courseId String
+  topic String @default("")
+  title String
+  scheduledAt DateTime
+  frequency String @default("ONCE") // ONCE | DAILY | WEEKLY
+  targetQuestions Int @default(10)
+  status String @default("ACTIVE") // ACTIVE | DONE | DISMISSED
+  note String @default("")
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@index([userId, status, scheduledAt])
+  @@index([userId, courseId])
 }

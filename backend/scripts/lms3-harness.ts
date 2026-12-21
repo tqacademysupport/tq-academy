@@ -22,6 +22,7 @@ export async function bootLms3(name: string) {
   const w33Migration = join(backend, 'prisma', 'migrations', '20261221210000_lms33_wave1_advanced_question_bank', 'migration.sql');
   const w33w2Migration = join(backend, 'prisma', 'migrations', '20261221213000_lms33_wave2_exam_design_studio', 'migration.sql');
   const w33w3Migration = join(backend, 'prisma', 'migrations', '20261221220000_lms33_wave3_exam_room_resilience', 'migration.sql');
+  const w33w4Migration = join(backend, 'prisma', 'migrations', '20261221223000_lms33_wave4_personalized_practice', 'migration.sql');
   execFileSync(process.env.TQ_SCHEDULE_TEST_PYTHON || 'python', ['-I', '-c', [
     'import pathlib, sqlite3, sys',
     'source = sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)',
@@ -34,8 +35,9 @@ export async function bootLms3(name: string) {
     'if not any(c[1] == "bloomLevel" for c in target.execute("PRAGMA table_info(Question)")): target.executescript(pathlib.Path(sys.argv[6]).read_text(encoding="utf-8-sig"))',
     'if not any(c[1] == "publishedVersion" for c in target.execute("PRAGMA table_info(Exam)")): target.executescript(pathlib.Path(sys.argv[7]).read_text(encoding="utf-8-sig"))',
     'if not any(c[1] == "activeSessionId" for c in target.execute("PRAGMA table_info(ExamAttempt)")): target.executescript(pathlib.Path(sys.argv[8]).read_text(encoding="utf-8-sig"))',
+    'if not any(True for _ in target.execute("SELECT name FROM sqlite_master WHERE type=\'table\' AND name=\'PracticeSession\'")): target.executescript(pathlib.Path(sys.argv[9]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
-  ].join('\n'), resolve(source), database, resolve(w1Migration), resolve(w2Migration), resolve(w3Migration), resolve(w33Migration), resolve(w33w2Migration), resolve(w33w3Migration)], { stdio: 'inherit' });
+  ].join('\n'), resolve(source), database, resolve(w1Migration), resolve(w2Migration), resolve(w3Migration), resolve(w33Migration), resolve(w33w2Migration), resolve(w33w3Migration), resolve(w33w4Migration)], { stdio: 'inherit' });
 
   Object.assign(process.env, {
     VERCEL: '1', NODE_ENV: 'test', JWT_SECRET: jwtSecret, TURNSTILE_SECRET_KEY: '',

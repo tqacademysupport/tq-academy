@@ -41,6 +41,7 @@ import { buildLearnerBlocksView, omitBuilderColumns, registerLms32LessonBuilderR
 import { registerLms32TeachingCockpitRoutes } from './routes/lms32TeachingCockpitRoutes.js';
 import { registerLms33QuestionBankRoutes } from './routes/lms33QuestionBankRoutes.js';
 import { registerLms33ExamStudioRoutes } from './routes/lms33ExamStudioRoutes.js';
+import { registerLms33PracticeRoutes } from './routes/lms33PracticeRoutes.js';
 import { registerLms33ExamRoomRoutes } from './routes/lms33ExamRoomRoutes.js';
 import { mergeWatchedRanges, parseChapters, parseSubtitles, registerLms32LearningRoomRoutes, shapeProgress, COMPLETION_WATCH_RATIO, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE } from './routes/lms32LearningRoomRoutes.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
@@ -789,7 +790,12 @@ const requireLmsAccess = async (_req: Request, res: Response, next: NextFunction
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (!user) return res.status(401).json({ error: 'Phiên đăng nhập không còn hợp lệ.' });
     const access = await getUserLmsAccess(userId, user.role);
-    if (!access.hasLmsAccess) {
+    // Practice onboarding may show an empty overview only to a learner never enrolled.
+    // Revoked learners and guests remain forbidden, including this endpoint.
+    const emptyPracticeOverview = _req.method === 'GET' && _req.path === '/api/practice/overview'
+      && !_req.query.courseId && effectiveRole(user.role) === 'HOC_VIEN'
+      && await prisma.enrollment.count({ where: { userId } }) === 0;
+    if (!access.hasLmsAccess && !emptyPracticeOverview) {
       return res.status(403).json(LMS_ACCESS_REQUIRED);
     }
     res.locals.userRole = effectiveRole(user.role);
@@ -10475,6 +10481,7 @@ registerLms32TeachingCockpitRoutes(app, lms3Deps);
 registerLms33QuestionBankRoutes(app, lms3Deps);
 registerLms33ExamStudioRoutes(app, lms3Deps);
 registerLms33ExamRoomRoutes(app, lms3Deps);
+registerLms33PracticeRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
