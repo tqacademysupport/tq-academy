@@ -2044,7 +2044,8 @@ async function formatCourses(courses: ListedCourse[], viewer: CourseViewer) {
 
 app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
   try {
-    const isPublicRequest = !req.headers.authorization;
+    const isPublicRequest = !res.locals.userId && !req.headers.authorization;
+    res.vary('Authorization, Cookie');
     const pagination = parsePagination(req.query);
     const q = getQueryString(req.query.q);
     const status = getQueryString(req.query.status);
@@ -2136,7 +2137,8 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
 
 app.get('/api/courses/:id', optionalAuthenticateToken, async (req, res) => {
   try {
-    const isPublicRequest = !req.headers.authorization;
+    const isPublicRequest = !res.locals.userId && !req.headers.authorization;
+    res.vary('Authorization, Cookie');
     const id = String(req.params.id);
     const cacheKey = 'detail:' + id;
     const cached = isPublicRequest ? publicCoursesCache.get(cacheKey) : undefined;
@@ -7512,9 +7514,8 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
   try {
     const { message, history } = req.body;
     
-    // Authenticate user manually from token
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
+    // Authenticate user manually from Bearer or Cookie tq_session
+    const token = extractSessionToken(req);
     let user: any = null;
     if (token) {
       try {
@@ -8213,7 +8214,7 @@ async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: str
         }]),
       },
     });
-  if (existing) await promoteGuestAfterGrant(tx, order.userId);
+  await promoteGuestAfterGrant(tx, order.userId);
   const students = parseInt(course.students, 10);
   await tx.course.update({ where: { id: course.id }, data: { students: String((Number.isNaN(students) ? 0 : students) + 1) } });
   await tx.notification.create({
@@ -8663,7 +8664,6 @@ async function fulfillCourseOrderInTx(
       if (existingEnr.accessStatus === 'REVOKED') {
         // Mua lại khóa đã bị thu hồi: kích hoạt lại đúng bản ghi cũ để tiến độ và điểm hiện lại.
         await reactivateEnrollment(tx, existingEnr, { totalAmount: item.unitPriceVnd });
-        await promoteGuestAfterGrant(tx, order.userId);
       }
       await tx.courseOrderItem.update({ where: { id: item.id }, data: { enrollmentId: existingEnr.id } });
       continue;
@@ -8694,6 +8694,7 @@ async function fulfillCourseOrderInTx(
       });
     }
   }
+  await promoteGuestAfterGrant(tx, order.userId);
 
   if (order.voucherCode && order.discountVnd > 0) {
     const voucher = await tx.voucher.findUnique({ where: { code: order.voucherCode } });
@@ -9424,6 +9425,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
   try {
     const isLoggedIn = Boolean(res.locals.userId);
     const isPublicRequest = !isLoggedIn && !req.headers.authorization;
+    res.vary('Authorization, Cookie');
     const pagination = parsePagination(req.query);
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const courseId = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';

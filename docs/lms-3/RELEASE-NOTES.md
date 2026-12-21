@@ -1,6 +1,6 @@
 # TQ Academy LMS 3.0 & 3.1 — Release Notes, Live Production Status, RLS Audit & Release Runbook
 
-> **Cập nhật đối chiếu thực tế:** `2026-12-21 16:20 (UTC+7)` — Nhánh Preview `feat/lms-3.1-ux-qa` đã hoàn tất kiểm thử cục bộ toàn diện (25/25 Backend + 7/7 PostgreSQL PGlite + 51/51 Frontend + ảnh trước/sau 3 Portal). **Chưa gộp `main`, chưa chạy migration trên Supabase Production và chưa triển khai lên 2 domain chính thức.**
+> **Cập nhật đối chiếu thực tế:** `2026-12-21 17:00 (UTC+7)` — Nhánh Preview `feat/lms-3.1-ux-qa` ([PR #5](https://github.com/tqacademysupport/tq-academy/pull/5)) đã hoàn tất kiểm thử cục bộ toàn diện (**26/26 bộ test Backend** + **7/7 PostgreSQL PGlite gồm RLS đa vai trò** + **51/51 trang Frontend** + ảnh trước/sau 3 Portal). **Chưa gộp `main`, chưa chạy migration trên Supabase Production và chưa triển khai lên 2 domain chính thức.** Hạng mục Vercel Preview nối PostgreSQL thử nghiệm riêng (`LMS31-INFRA-01`) hiện ở trạng thái **`BLOCKED`** chờ cấu hình hạ tầng Staging/Preview.
 
 ---
 
@@ -30,14 +30,17 @@
   - **Khóa quyền tức thì trên mọi API (kể cả phiên cookie/token cũ):** Toàn bộ endpoint `/api/auth/me`, `/api/learn/*`, `/api/my/*`, `/api/academic/*`, `/api/exam-attempts/*`, `/api/analytics/*`, `/api/ai/*`, `/api/courses/:id/reviews`, `/api/discussions`, `/api/absence-requests`, `/api/cart`, `/api/enrollments/progress` đều lọc `accessStatus = 'ACTIVE'` và đọc vai trò trực tiếp từ DB (`403 LMS_ACCESS_REQUIRED` ngay lập tức, không đợi token 7 ngày hết hạn).
   - **Tái kích hoạt an toàn & tôn trọng sĩ số `maxStudents`:** Cấp lại khóa (`POST /api/admin/enrollments`) tái kích hoạt đúng bản ghi `Enrollment` cũ (`accessStatus = 'ACTIVE'`), khôi phục `HOC_VIEN` + đúng mã HV 6 chữ số cũ + toàn bộ tiến độ/điểm/bài nộp/chứng chỉ, **không tự động chiếm lại chỗ lớp cũ** (`ClassEnrollment` cũ giữ `REVOKED` làm lịch sử, học viên vào hàng chờ xếp lớp để học vụ xếp lớp mới kiểm tra `maxStudents` và hỗ trợ chuyển lớp an toàn).
   - **Chặn xóa tài khoản có lịch sử (`DELETE /api/admin/users/:id`):** Trả `409 USER_HAS_PROTECTED_HISTORY` nếu tài khoản có bất kỳ đơn hàng thanh toán, ghi danh (kể cả đã thu hồi mềm), bài nộp, lượt thi, điểm danh hoặc chứng chỉ; chặn tự xóa (`CANNOT_DELETE_SELF`) và xóa Admin duy nhất (`CANNOT_DELETE_LAST_ADMIN`).
+  - **Đồng bộ Cookie SSO trên `/api/courses` & cấp mã HV 6 số ngay khi thanh toán:**
+    - Sửa `GET /api/courses` & `GET /api/courses/:id` nhận diện phiên Cookie `tq_session` (`res.locals.userId`, kèm `Vary: Authorization, Cookie`) và tách scope cache trên `useCourses.ts` cho `/dashboard`: Giảng viên & Học viên đăng nhập Cookie-only nhận đúng `meetLink` hợp lệ để hiện nút **`Vào phòng Meet`** / **`Vào lớp trực tuyến`**, trong khi Khách vãng lai hoặc tài khoản vừa thu hồi mềm bị ẩn hoàn toàn `meetLink`.
+    - Sửa `fulfillCourseOrderInTx` (SePay/PayOS) & `approveCourseOrderInTx` gọi `promoteGuestAfterGrant(tx, order.userId)` ngay cả với đơn mua đầu tiên để cấp và đồng bộ mã học viên 6 chữ số ngay trong giao dịch thanh toán.
 
 ### 2.2. Nâng cấp UI/UX 8 hạng mục & Tự kiểm tra trực quan
 1. Chuẩn hóa Design System (`globals.css`: `--lms-*`, Light/Dark parity) & vá Cookie SSO (`credentials: 'include'`) cho 28 tệp Dashboard/helper cũ.
 2. Bộ 36+ icon SVG Duotone 2 lớp + 8 hình minh họa vector KPI (`DuotoneIcon.tsx`); thiết kế lại Sidebar 3 Portal, Topbar & `PortalCommandBar`.
 3. Nâng cấp Admin Dashboard thành Trung tâm điều hành đào tạo (`AdminCommandCenter.tsx`).
-4. Nâng cấp Teaching Workspace, AI gợi ý giáo án (`CurriculumManagerModal.tsx`) và chấm bài 2 cột có chip chọn nhanh mức Rubric + phím `Escape`.
+4. Nâng cấp Teaching Workspace (**hiển thị rõ nút `Vào phòng Meet`** bên cạnh `Chi tiết lớp & điểm danh` khi buổi học có link Meet hợp lệ), AI gợi ý giáo án (`CurriculumManagerModal.tsx`) và chấm bài 2 cột có chip chọn nhanh mức Rubric + phím `Escape`.
 5. Nâng cấp Assessment Center (`QuestionBankPickerModal.tsx`, phúc khảo câu tự chấm + xem nhật ký `AssessmentAuditLog`) và Phòng thi trực tuyến (`Xem lại kết quả` + thanh tập trung).
-6. Nâng cấp Student Dashboard, Bài tập (xem tiêu chí Rubric & lịch sử phiên bản) và Phòng học (liên kết nhanh, thu/mở chương, làm sạch thẻ HTML thô, khử trùng tiền tố Chương/Bài, breadcrumb `Phòng học bài giảng`).
+6. Nâng cấp Student Dashboard (**bỏ card lịch trùng lặp**, tích hợp thanh **`Tiến độ khóa học`**, phân tách rõ **`Vào lớp trực tuyến`** vs **`Tiếp tục bài học`** và giữ nút **`Báo lịch không phù hợp`** theo quy tắc trung tâm xếp lớp), Bài tập (xem tiêu chí Rubric & lịch sử phiên bản) và Phòng học (liên kết nhanh, thu/mở chương, làm sạch thẻ HTML thô, khử trùng tiền tố Chương/Bài, breadcrumb `Phòng học bài giảng`).
 7. Tối ưu Learning Analytics với biểu đồ xu hướng SVG (`TrendChart` trục tung số nguyên sạch) + biểu đồ so sánh theo khóa học (`CourseGroupChart`) có drill-down và bảng lượt dùng AI 7 ngày trong Cài đặt Admin (`?tab=ai`).
 8. Kiểm thử 22 màn hình Desktop (`1440px`) & Mobile (`390px`), Light & Dark (100% Cookie-only): 0 lỗi tràn ngang, 0 lỗi JS/console; sửa triệt để 6 lỗi thị giác phát hiện ở vòng soi đầu và chụp xác minh lại.
 
@@ -53,7 +56,9 @@
   - `PASS PG-4`: Giao dịch thu hồi mềm trên PostgreSQL giữ nguyên **12/12 bảng lịch sử** & FK (`CourseOrder`, `CourseOrderItem`, `Payment`, `LessonProgress`, `SessionCompletion`, `ScheduleConflictRequest`, `AssignmentSubmission`, `SubmissionRubricScore`, `GradeHistory`, `ExamAttempt`, `CourseCertificate`, `StudentProfile`).
   - `PASS PG-5`: Tái kích hoạt giữ đúng `studentCode` 6 chữ số, không vi phạm `UNIQUE(courseId, userId)`, giữ `ClassEnrollment` cũ là `REVOKED`.
   - `PASS PG-6`: Chạy SQL Rollback (`DROP INDEX` + `DROP COLUMN`) rồi chạy lại migration LMS 3.1: **0 mất dòng dữ liệu**.
-  - `PASS PG-7`: Kiểm thử bật `ENABLE ROW LEVEL SECURITY` trên **90/90 bảng `public`** thành công.
+  - `PASS PG-7`: Kiểm thử RLS **đa vai trò thực tế** trên **90/90 bảng `public`**:
+    - *Trước khi bật RLS:* vai trò `anon` đọc được `"User"` (2 dòng) và `authenticated` đọc được `"Payment"` (1 dòng) — xác nhận rủi ro nếu lộ `anon` key.
+    - *Sau khi bật RLS (0 policy cho `anon`/`authenticated`):* `SET LOCAL ROLE anon` & `SET LOCAL ROLE authenticated` đọc **0 dòng** trên toàn bộ 10 bảng nhạy cảm (`User`, `Enrollment`, `ClassEnrollment`, `CourseOrder`, `Payment`, `AssignmentSubmission`, `ExamAttempt`, `CourseCertificate`, `LessonProgress`, `GradeHistory`), bị PostgreSQL chặn `42501` khi `INSERT` và xóa 0 dòng khi `DELETE`; trong khi `SET LOCAL ROLE app_backend` (`BYPASSRLS`, tương đương kết nối Prisma server-side) đọc/ghi đầy đủ 100%.
 
 ### 3.2. Kiểm toán RLS & Bảo mật phiên đăng nhập
 - **Kiến trúc truy cập Supabase hiện tại:** 100% truy vấn DB đi qua Backend Express/Prisma bằng kết nối server-side (`DATABASE_URL`, vai trò owner `postgres` có quyền `BYPASSRLS`). Frontend **không** gọi Supabase PostgREST trực tiếp và không chứa khóa bí mật DB.
@@ -127,14 +132,14 @@
 
 ---
 
-## 6. Chiến lược Rollback An toàn
-- **Hoàn tác nhanh ứng dụng (< 2 phút, KHÔNG cần đụng DB):** Vì migration LMS 3.1 là cộng dồn 100% (`accessStatus` có `DEFAULT 'ACTIVE'`), chỉ cần revert `main` về `75a9f03` (hoặc Promote deployment `75a9f03` trên Vercel) — hệ thống trở về LMS 3.0 ngay lập tức mà không mất dữ liệu. *(Lưu ý: nếu trước khi rollback đã có bản ghi `accessStatus = 'REVOKED'`, cần đảm bảo không để bản `75a9f03` coi nhầm là `ACTIVE` bằng cách chỉ rollback khi cần thiết hoặc lọc giữ nguyên `REVOKED` trước khi chạy lại 3.1).*
-- **Hoàn tác lược đồ DB (chỉ khi quyết định hủy hoàn toàn LMS 3.1 và đã kiểm tra 0 bản ghi `REVOKED`):**
-  ```sql
-  DROP INDEX IF EXISTS "Enrollment_userId_accessStatus_idx";
-  DROP INDEX IF EXISTS "Enrollment_courseId_accessStatus_idx";
-  ALTER TABLE "Enrollment" DROP COLUMN IF EXISTS "revokedReason";
-  ALTER TABLE "Enrollment" DROP COLUMN IF EXISTS "revokedAt";
-  ALTER TABLE "Enrollment" DROP COLUMN IF EXISTS "accessStatus";
-  ```
-- **Tắt khẩn cấp AI:** Tắt công tắc tổng trong `Admin → Cài đặt hệ thống → Trợ lý AI` (áp dụng ngay, không cần deploy lại).
+## 6. Chiến lược Rollback An toàn (ĐÃ SỬA — Cấm hạ cấp Backend về 3.0 `75a9f03`)
+
+> **QUY TẮC BẮT BUỘC:** **KHÔNG ĐƯỢC quay lại (rollback) Backend về bản LMS 3.0 (`75a9f03`)** sau khi LMS 3.1 đã triển khai hoặc đã có bất kỳ bản ghi `Enrollment.accessStatus = 'REVOKED'` nào. Lý do:
+> 1. Backend 3.0 (`75a9f03`) **không lọc `accessStatus = 'ACTIVE'`** → nếu chạy lại Backend 3.0, toàn bộ tài khoản đã thu hồi quyền học (`REVOKED`) sẽ bị **tái cấp quyền truy cập trái phép**!
+> 2. Backend 3.0 (`75a9f03`) **vẫn còn cơ chế xóa cứng `deleteMany`** khi chuyển Khách / xóa tài khoản → gây nguy cơ **mất vĩnh viễn lịch sử học tập & thanh toán**.
+
+### 3 phương án khôi phục an toàn được phép sử dụng
+1. **Sự cố chỉ nằm ở giao diện (Frontend UI):** Revert riêng commit giao diện hoặc Promote bản Frontend ổn định trên Vercel, **GIỮ NGUYÊN Backend 3.1** (API 3.1 tương thích ngược 100% với Frontend 3.0, mọi lớp bảo vệ `REVOKED` và chống xóa tài khoản vẫn nguyên vẹn).
+2. **Sự cố ở Backend 3.1 (ưu tiên số 1 — Forward-Fix):** Bật tạm **Chế độ Bảo trì Web (`maintenance_mode`)** nếu cần, tạo nhánh hotfix vá tiến trực tiếp từ bản 3.1 (bảo toàn 100% lọc `accessStatus = 'ACTIVE'`, soft-revoke và chặn `DELETE /api/admin/users/:id`) rồi triển khai bản vá mới thay vì quay lùi về 3.0.
+3. **Hủy hoàn toàn đợt phát hành (chỉ khi xảy ra lỗi nghiêm trọng ngay lúc cutover):** Bật `maintenance_mode` → khôi phục toàn bộ **Snapshot Supabase trước giờ phát hành** (chấp nhận quay về đúng thời điểm sao lưu trước deploy) → sau đó mới đưa ứng dụng về `75a9f03`. **Tuyệt đối KHÔNG chạy `ALTER TABLE "Enrollment" DROP COLUMN "accessStatus"`** trên dữ liệu đang vận hành có bản ghi `REVOKED`.
+4. **Tắt khẩn cấp AI:** Tắt công tắc tổng trong `Admin → Cài đặt hệ thống → Trợ lý AI` (áp dụng ngay lập tức, không cần deploy lại).

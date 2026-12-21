@@ -1,7 +1,7 @@
 # TQ Academy LMS 3.0 & 3.1 — Tiến độ Thực thi (PROGRESS)
 
 - **Production hiện hành (LMS 3.0):** `origin/main` tại `75a9f03` (PR #4 đã gộp, Vercel FE/BE `success`, Supabase PostgreSQL đã chạy migration 3.0).
-- **Nhánh Preview cục bộ (LMS 3.1 – UX & QA):** `feat/lms-3.1-ux-qa` (tách từ `75a9f03`, **chưa push GitHub / chưa deploy Production**, chờ chủ dự án duyệt bản Preview).
+- **Nhánh Preview (LMS 3.1 – UX & QA + Final Release Gate):** `feat/lms-3.1-ux-qa` ([PR #5](https://github.com/tqacademysupport/tq-academy/pull/5), tách từ `75a9f03`, **chưa gộp `main` / chưa chạy migration Production / chưa deploy 2 domain chính thức**).
 - **Quy tắc chuyển gate:** Chỉ chuyển gate phụ thuộc khi gate tiền đề `PASS`; mọi kiểm thử chạy thực tế trên nhánh tích hợp; không đụng `main` hay DB production trước khi chủ dự án duyệt.
 
 ## Nhật ký LMS 3.1 — Professional UX & Quality Assurance (2026-12-21)
@@ -21,7 +21,16 @@
 - **Đối chiếu 70/70 tiêu chí Master Blueprint 3.0 & kiểm toán trước phát hành (2026-12-21 16:25 +07:00):**
   - **Phân loại 3 nhóm minh bạch (`docs/lms-3/TEST-MATRIX.md`):** **64/70 PASS hoàn toàn** + **6/70 PASS có giới hạn môi trường** (`G1-05`, `G4-06`, `G10-01`, `G10-02`, `E08`, `E10`) + **12/12 LMS 3.1 PASS** + tách riêng **5 hạng mục chưa chạy tích hợp hạ tầng ngoài/Production** (SMTP thật, Google OAuth thật, LLM key ngoài, SQL LMS 3.1 trên Supabase Production, SePay tiền thật & deploy Production).
   - **Kiểm thử PostgreSQL cô lập (7/7 PASS trên engine PostgreSQL `PGlite` dựng đủ 90 bảng của `75a9f03`):** chạy lại SQL 3.0 idempotent, chạy SQL LMS 3.1 2 lần idempotent, xác minh bảo toàn 12 bảng khi thu hồi mềm, tái kích hoạt giữ mã 6 số & giữ `ClassEnrollment` cũ `REVOKED`, kiểm thử Rollback SQL + chạy lại 0 mất dữ liệu, kiểm thử bật RLS defense-in-depth trên `90/90` bảng `public`.
-  - **Vá 4 lỗ hổng sâu phát hiện khi rà soát trước phát hành:** (1) chặn `DELETE /api/admin/users/:id` trả `409 USER_HAS_PROTECTED_HISTORY` khi có `CourseOrder`/`Order`/ghi danh/bài nộp/lượt thi/chứng chỉ/điểm danh + chặn tự xóa/Admin cuối cùng (và hiển thị đúng thông báo lỗi trên `admin/users/page.tsx`), (2) không tự lật `ClassEnrollment` cũ từ `REVOKED` sang `ACTIVE` khi tái kích hoạt để tránh vượt sĩ số `maxStudents`, (3) lọc `accessStatus: 'ACTIVE'` trên `GET /api/cart`, (4) chặn `PUT /api/enrollments/progress` (`409`) trên ghi danh đã thu hồi. Xác minh lại **25/25 bộ test Backend PASS** + Frontend **51/51 trang 0 lỗi**.
+  - **Vá 4 lỗ hổng sâu phát hiện khi rà soát trước phát hành:** (1) chặn `DELETE /api/admin/users/:id` trả `409 USER_HAS_PROTECTED_HISTORY` khi có `CourseOrder`/`Order`/ghi danh/bài nộp/lượt thi/chứng chỉ/điểm danh + chặn tự xóa/Admin cuối cùng (và hiển thị đúng thông báo lỗi trên `admin/users/page.tsx`), (2) không tự lật `ClassEnrollment` cũ từ `REVOKED` sang `ACTIVE` khi tái kích hoạt để tránh vượt sĩ số `maxStudents`, (3) lọc `accessStatus: 'ACTIVE'` trên `GET /api/cart`, (4) chặn `PUT /api/enrollments/progress` (`409`) trên ghi danh đã thu hồi.
+- **Final Release Gate trên PR #5 (2026-12-21 17:00 +07:00):**
+  - **Hạ tầng Vercel Preview + test PostgreSQL (`LMS31-INFRA-01`):** Xác minh thực tế và báo cáo trung thực **`BLOCKED`** (Vercel Git Integration hiện chỉ deploy `main`, chưa có DB PostgreSQL Staging/Preview riêng biệt & chưa có `.github/workflows` CI).
+  - **Kiểm thử E2E liền mạch (`npm run test:lms31:e2e`, PASS 5/5) & phát hiện sửa 2 lỗi thật:**
+    1. Sửa `GET /api/courses` & `/api/courses/:id` nhận diện phiên Cookie `tq_session` (`res.locals.userId`, kèm `Vary: Authorization, Cookie`) + tách scope cache `useCourses.ts` → khôi phục nút **`Vào phòng Meet`** (Teacher Portal) & **`Vào lớp trực tuyến`** (Student Portal) dưới phiên Cookie-only SSO trong khi vẫn ẩn `meetLink` với Khách/tài khoản bị thu hồi.
+    2. Sửa `fulfillCourseOrderInTx` & `approveCourseOrderInTx` luôn gọi `promoteGuestAfterGrant(tx, order.userId)` để cấp và đồng bộ mã HV 6 số ngay khi mua khóa lần đầu.
+  - **Kiểm thử RLS đa vai trò thực tế (`PG-7` PASS):** `SET LOCAL ROLE anon` & `authenticated` đọc 0 dòng trên 10 bảng nhạy cảm (bị chặn `42501` khi `INSERT`) trên 90/90 bảng PostgreSQL sau khi bật RLS; `app_backend` (`BYPASSRLS`) đọc/ghi 100%.
+  - **Sửa chính sách Rollback (`RELEASE-NOTES.md` Mục 6):** **CẤM TUYỆT ĐỐI** rollback Backend về LMS 3.0 (`75a9f03`) sau khi đã có thu hồi mềm vì 3.0 bỏ qua `accessStatus = 'REVOKED'` và còn nhánh xóa cứng; chỉ cho phép rollback UI Frontend, hotfix forward trên Backend 3.1 hoặc khôi phục snapshot DB + mã nguồn đồng thời trong cửa sổ bảo trì.
+  - **Tinh chỉnh UI Teacher & Student Portal (chụp xác minh lại 22 ảnh):** Teacher Portal hiển thị rõ nút **`Vào phòng Meet`** cạnh `Chi tiết lớp & điểm danh` (Light + Dark); Student Portal gỡ card lịch trùng lặp, hiện thanh **`Tiến độ khóa học`**, phân tách rõ **`Vào lớp trực tuyến`** vs **`Tiếp tục bài học`** và giữ **`Báo lịch không phù hợp`**.
+  - **Kết quả xác minh cuối cùng:** **26/26 bộ test Backend PASS** (`exit 0`) + **7/7 PostgreSQL PGlite PASS** + Frontend **51/51 trang 0 lỗi** + lập kế hoạch **LMS 3.2 – Advanced Learning Experience** (`docs/lms-3/LMS-3.2-PLAN.md`).
 
 ---
 

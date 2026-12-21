@@ -115,6 +115,7 @@ function parseCoursePayload(payload: unknown, query: CourseQuery): PageResult<Co
 
 function readCachedCoursePage(query: CourseQuery): PageResult<Course> | null {
   if (typeof window === 'undefined' || query.instructorId === '') return null;
+  if (window.location.pathname.startsWith('/dashboard')) return null;
   const token = localStorage.getItem('tq_token');
   const headers = token ? { Authorization: 'Bearer ' + token } : undefined;
   const { cacheUrl } = buildCourseQueryContext(query);
@@ -147,9 +148,14 @@ export function useCourses(query: CourseQuery = {}) {
 
     const currentQuery: CourseQuery = { page, pageSize, q, status, sort, order, instructorId };
     const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
+    const inDashboard = typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard');
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = 'Bearer ' + token;
-    const cacheHeaderOpt = token ? { headers } : undefined;
+    const cacheHeaderOpt = token
+      ? { headers }
+      : inDashboard
+        ? { headers: { 'X-TQ-Scope': 'cookie-dashboard' } }
+        : undefined;
     const { params, paginated, cacheUrl } = buildCourseQueryContext(currentQuery);
 
     if (instructorId === '') {
@@ -181,12 +187,12 @@ export function useCourses(query: CourseQuery = {}) {
     setCoursesError(false);
 
     try {
-      const scopeKey = `${token ? `auth:${token.slice(-12)}` : 'guest'}:${cacheUrl}`;
+      const scopeKey = `${token ? `auth:${token.slice(-12)}` : inDashboard ? 'auth:cookie' : 'guest'}:${cacheUrl}`;
       let payloadPromise = !force ? inFlightCourseQueries.get(scopeKey) : undefined;
 
       if (!payloadPromise) {
         const requestOptions: RequestInit = {
-          cache: force || Boolean(token) ? 'no-store' : 'default',
+          cache: force || Boolean(token) || inDashboard ? 'no-store' : 'default',
           credentials: 'include',
           headers,
         };

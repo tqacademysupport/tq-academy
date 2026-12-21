@@ -131,6 +131,20 @@ export default function DashboardPage() {
   }, [instructorCourses, user])
 
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val || 0)
+  const isValidMeetUrl = (url?: string | null): url is string =>
+    typeof url === 'string' && /^https?:\/\//i.test(url.trim())
+
+  const progressByCourse = useMemo(() => {
+    const map: Record<string, { percent: number; completed?: number; total?: number }> = {}
+    for (const enr of enrollments) {
+      map[enr.courseId] = {
+        percent: enr.progressPercent ?? 0,
+        completed: enr.verifiedSessionsCount,
+        total: enr.totalProgressSessions,
+      }
+    }
+    return map
+  }, [enrollments])
 
   const teacherKpis = [
     { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, kind: 'classes' as KpiKind, href: ROUTES.instructor_schedule, hint: 'Mở lịch dạy' },
@@ -251,11 +265,18 @@ export default function DashboardPage() {
           ) : (
             <>
               <Link
-                href={ROUTES.my_courses}
+                href={myEnrolledCourses[0] ? `/dashboard/learn/${encodeURIComponent(myEnrolledCourses[0].id)}` : ROUTES.my_courses}
                 className="inline-flex h-9 items-center gap-1.5 px-4 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-[13px] font-semibold transition-colors no-underline"
               >
+                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>play_circle</span>
+                Tiếp tục bài học
+              </Link>
+              <Link
+                href={ROUTES.my_courses}
+                className="inline-flex h-9 items-center gap-1.5 px-3.5 rounded-xl bg-white dark:bg-[#172130] border border-[#DCE6F2] dark:border-white/10 text-[#0F2350] dark:text-slate-200 text-xs sm:text-[13px] font-semibold hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
+              >
                 <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>local_library</span>
-                Vào lớp học
+                Khóa học của tôi
               </Link>
               <Link
                 href={ROUTES.grades}
@@ -269,7 +290,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
+      {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact progressByCourse={progressByCourse} />}
 
       {roleMeta.key === 'INSTRUCTOR' && (
         <section aria-label="Chỉ số giảng dạy" className="space-y-3">
@@ -327,13 +348,14 @@ export default function DashboardPage() {
                         <h3 className="text-base font-bold text-on-surface">{item.course.title}</h3>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {item.schedule.meetLink && (
+                        {isValidMeetUrl(item.schedule.meetLink) && (
                           <a
-                            href={item.schedule.meetLink}
+                            href={item.schedule.meetLink.trim()}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex h-9 items-center rounded-xl bg-[#086fb5] px-4 text-xs font-bold text-white no-underline hover:bg-[#065f9b]"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0A54C2] px-4 text-xs font-bold !text-white no-underline transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#0844A0] active:scale-[0.98]"
                           >
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">videocam</span>
                             Vào phòng Meet
                           </a>
                         )}
@@ -407,10 +429,10 @@ export default function DashboardPage() {
                         <div className="flex items-center gap-2 shrink-0">
                           <Link
                             href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
-                            className="inline-flex h-9 items-center justify-center gap-1 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] no-underline"
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#10562A] px-3.5 text-xs font-semibold !text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] no-underline"
                           >
-                            Học tiếp
-                            <DuotoneIcon name="arrow_forward" size={14} />
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">play_circle</span>
+                            Tiếp tục bài học
                           </Link>
                           <Link
                             href={ROUTES.my_courses}
