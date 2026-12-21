@@ -11,6 +11,7 @@ import { fetchAdminStats, fetchNotifications } from '@/lib/clientCache'
 import StudentDashboardSchedule from '@/components/schedule/StudentDashboardSchedule'
 import SurfaceLink from '@/components/SurfaceLink'
 import AdminCommandCenter from '@/components/dashboard/AdminCommandCenter'
+import DuotoneIcon, { KpiIllustration, type KpiKind } from '@/components/ui/DuotoneIcon'
 
 export default function DashboardPage() {
   const { user, role } = useRole()
@@ -75,7 +76,7 @@ export default function DashboardPage() {
         setTeaching(null)
         setTeachingState('error')
       })
-  }, [role])
+  }, [role, reloadKey])
 
   const activeCourses = useMemo(
     () => courses.filter((c) => c.status === 'active'),
@@ -132,48 +133,53 @@ export default function DashboardPage() {
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val || 0)
 
   const teacherKpis = [
-    { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, icon: 'cast_for_education', href: ROUTES.instructor_schedule, hint: 'Mở lịch dạy' },
-    { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, icon: 'grading', href: ROUTES.instructor_grading, hint: 'Mở hàng chờ chấm bài' },
-    { label: 'Câu hỏi chưa trả lời', value: teaching?.unresolvedQuestionsCount, icon: 'help_center', href: ROUTES.questions, hint: 'Mở hỏi đáp học tập' },
+    { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, kind: 'classes' as KpiKind, href: ROUTES.instructor_schedule, hint: 'Mở lịch dạy' },
+    { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, kind: 'grading' as KpiKind, href: ROUTES.instructor_grading, hint: 'Mở hàng chờ chấm bài' },
+    { label: 'Câu hỏi chưa trả lời', value: teaching?.unresolvedQuestionsCount, kind: 'questions' as KpiKind, href: ROUTES.questions, hint: 'Mở hỏi đáp học tập' },
   ]
 
   const renderKpiCard = (
-    item: { label: string; value: number | undefined; icon: string; href: string; hint: string },
+    item: { label: string; value: number | undefined; kind: KpiKind; href: string; hint: string },
     state: 'loading' | 'ok' | 'error'
   ) => {
     const known = state === 'ok' && typeof item.value === 'number'
     const count = known ? (item.value as number) : 0
     const hot = known && count > 0
     return (
-      <Link
-        key={item.label}
-        href={item.href}
-        className={`group flex min-w-0 items-center justify-between gap-3 rounded-2xl border p-4 sm:p-5 no-underline transition-colors ${
-          hot
-            ? 'border-[#f05a28]/35 bg-[#fff0e7] dark:bg-[#f05a28]/10 hover:border-[#f05a28]'
-            : 'border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#172130] hover:border-[#086fb5]/40'
-        }`}
-      >
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-on-surface-variant">{item.label}</div>
-          <div
-            className={`mt-2 text-2xl font-bold tabular-nums ${hot ? 'text-[#f05a28]' : 'text-on-surface'}`}
-            aria-busy={state === 'loading'}
-          >
-            {state === 'loading' ? '…' : known ? fmt(count) : '—'}
-          </div>
-          <div className="mt-1 text-[11px] text-on-surface-variant">
-            {state === 'error' ? 'Chưa tải được số liệu' : item.hint}
-          </div>
-        </div>
-        <span
-          className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${
-            hot ? 'bg-[#f05a28] text-white' : 'bg-[#eaf2ff] text-[#086fb5] dark:bg-[#143560] dark:text-[#7DB1F5]'
+      <div key={item.label} className="min-w-0">
+        <Link
+          href={item.href}
+          className={`group flex min-w-0 items-center justify-between gap-3 rounded-2xl border p-4 sm:p-5 no-underline transition-[border-color,background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] ${
+            hot
+              ? 'border-[#F05A28]/35 bg-[#FFF0E7] dark:bg-[#F05A28]/10 hover:border-[#F05A28]'
+              : 'border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] hover:border-[#0A54C2]/40'
           }`}
         >
-          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{item.icon}</span>
-        </span>
-      </Link>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-on-surface-variant">{item.label}</div>
+            <div
+              className={`mt-2 text-2xl font-bold tabular-nums ${hot ? 'text-[#F05A28]' : 'text-on-surface'}`}
+              aria-busy={state === 'loading'}
+            >
+              {state === 'loading' ? '…' : known ? fmt(count) : '—'}
+            </div>
+            <div className="mt-1 text-[11px] text-on-surface-variant">
+              {state === 'error' ? 'Chưa tải được số liệu' : item.hint}
+            </div>
+          </div>
+          <KpiIllustration kind={item.kind} size={56} className="shrink-0" />
+        </Link>
+        {state === 'error' && (
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="mt-1.5 inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-3 text-[11px] font-semibold text-[#0A54C2] dark:text-[#8EC5FF] transition-[transform,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#0A54C2]/40 active:scale-[0.98]"
+          >
+            <DuotoneIcon name="refresh" size={14} />
+            Thử lại
+          </button>
+        )}
+      </div>
     )
   }
 
@@ -181,7 +187,8 @@ export default function DashboardPage() {
     { label: 'Bài tập', href: ROUTES.assignments, icon: 'assignment' },
     { label: 'Thi thử', href: ROUTES.exams, icon: 'quiz' },
     { label: 'Bảng điểm', href: ROUTES.grades, icon: 'grading' },
-    { label: 'Bảng tin học vụ', href: ROUTES.notifications, icon: 'campaign' },
+    { label: 'Chứng nhận', href: ROUTES.certificates, icon: 'workspace_premium' },
+    { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
   ]
 
   if (roleMeta.key === 'ADMIN') {
@@ -273,15 +280,16 @@ export default function DashboardPage() {
             {[
               { label: 'Lịch dạy', href: ROUTES.instructor_schedule, icon: 'event_note' },
               { label: 'Hàng chờ chấm bài', href: ROUTES.instructor_grading, icon: 'grading' },
-              { label: 'Hỏi đáp', href: ROUTES.questions, icon: 'help_center' },
               { label: 'Ngân hàng đề thi', href: ROUTES.instructor_exams, icon: 'quiz' },
+              { label: 'Giáo trình & Khóa học', href: ROUTES.courses, icon: 'menu_book' },
+              { label: 'Phân tích lớp', href: ROUTES.admin_analytics, icon: 'insights' },
             ].map((l) => (
               <Link
                 key={l.label}
                 href={l.href}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#172130] px-3.5 font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086fb5]/40 hover:text-[#086fb5]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-3.5 font-semibold text-[#182033] dark:text-slate-200 no-underline transition-[border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#0A54C2]/40 hover:text-[#0A54C2] active:scale-[0.98]"
               >
-                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{l.icon}</span>
+                <DuotoneIcon name={l.icon} size={18} className="text-[#0A54C2] dark:text-[#8EC5FF]" />
                 {l.label}
               </Link>
             ))}
@@ -294,7 +302,7 @@ export default function DashboardPage() {
         {/* Left 2 cols: Primary Workspace */}
         <div className="min-w-0 space-y-6">
           {roleMeta.key === 'INSTRUCTOR' ? (
-            <div className="space-y-4 rounded-lg border border-outline-variant bg-surface p-4 sm:p-6">
+            <div className="space-y-4 rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-surface p-4 sm:p-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-on-surface">
                   Ca giảng dạy hôm nay
@@ -311,8 +319,8 @@ export default function DashboardPage() {
                 <div className="space-y-3">
                   {todaySchedules.map((item, idx) => (
                     <div
-                      key={idx}
-                      className="p-4 rounded-2xl bg-background/60 border border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      key={item.schedule.id ?? idx}
+                      className="p-4 rounded-2xl bg-background/60 border border-[#E4EAF2] dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div className="space-y-1">
                         <span className="text-xs font-bold text-[#086fb5]">{item.schedule.name} · {item.schedule.time}</span>
@@ -330,8 +338,8 @@ export default function DashboardPage() {
                           </a>
                         )}
                         <Link
-                          href={ROUTES.instructor_schedule}
-                          className="inline-flex h-9 items-center rounded-xl border border-[#e4eaf2] dark:border-white/10 px-3.5 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086fb5]/40 hover:text-[#086fb5]"
+                          href={`${ROUTES.instructor_schedule}?scheduleId=${encodeURIComponent(item.schedule.id)}`}
+                          className="inline-flex h-9 items-center rounded-xl border border-[#E4EAF2] dark:border-white/10 px-3.5 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline transition-[border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#0A54C2]/40 hover:text-[#0A54C2] active:scale-[0.98]"
                         >
                           Chi tiết lớp &amp; điểm danh
                         </Link>
@@ -377,7 +385,7 @@ export default function DashboardPage() {
                     return (
                       <div
                         key={course.id}
-                        className="p-3.5 sm:p-4 rounded-xl bg-[#F8FAFC] dark:bg-white/[0.03] border border-[#E4EAF2] dark:border-white/10 hover:border-[#BFD7F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className="p-3.5 sm:p-4 rounded-xl bg-[#F8FAFC] dark:bg-white/[0.03] border border-[#E4EAF2] dark:border-white/10 hover:border-[#BFD7F5] dark:hover:border-[#0A54C2]/50 transition-colors duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
                           <div className="hidden sm:block w-24 aspect-[16/10] rounded-lg overflow-hidden shrink-0 bg-[#EEF3F9] dark:bg-white/[0.06] border border-[#E4EAF2] dark:border-white/10">
@@ -390,7 +398,7 @@ export default function DashboardPage() {
                             <p className="text-xs text-on-surface-variant truncate">Giảng viên: {course.instructor}</p>
                             <div className="flex items-center gap-2.5 pt-0.5">
                               <div className="flex-1 h-1.5 rounded-full bg-[#E8EFF7] dark:bg-white/10 overflow-hidden">
-                                <div className="h-full bg-[#0A54C2] rounded-full" style={{ width: `${pct}%` }} />
+                                <div className="h-full bg-[#0A54C2] dark:bg-[#7DC1FF] rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]" style={{ width: `${pct}%` }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Tiến độ ${cleanTitle}`} />
                               </div>
                               <span className="text-xs font-bold text-[#0A54C2] dark:text-[#7DC1FF] shrink-0 tabular-nums">{pct}%</span>
                             </div>
@@ -399,13 +407,14 @@ export default function DashboardPage() {
                         <div className="flex items-center gap-2 shrink-0">
                           <Link
                             href={`/dashboard/learn/${encodeURIComponent(course.id)}`}
-                            className="inline-flex h-9 items-center justify-center rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-3.5 text-xs font-semibold text-white transition-colors no-underline"
+                            className="inline-flex h-9 items-center justify-center gap-1 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] no-underline"
                           >
                             Học tiếp
+                            <DuotoneIcon name="arrow_forward" size={14} />
                           </Link>
                           <Link
                             href={ROUTES.my_courses}
-                            className="inline-flex h-9 items-center justify-center rounded-xl border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-3 text-xs font-semibold text-[#475569] dark:text-slate-200 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
+                            className="inline-flex h-9 items-center justify-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-3 text-xs font-semibold text-[#475569] dark:text-slate-200 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-[border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] no-underline"
                           >
                             Chi tiết
                           </Link>
@@ -416,14 +425,14 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2 border-t border-outline-variant/70 pt-4 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 border-t border-[#E4EAF2] dark:border-white/10 pt-4 sm:grid-cols-3 lg:grid-cols-5">
                 {studentShortcuts.map((l) => (
                   <Link
                     key={l.label}
                     href={l.href}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-2 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086fb5]/40 hover:text-[#086fb5]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-2 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline transition-[border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#0A54C2]/40 hover:text-[#0A54C2] active:scale-[0.98]"
                   >
-                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{l.icon}</span>
+                    <DuotoneIcon name={l.icon} size={18} className="text-[#0A54C2] dark:text-[#8EC5FF]" />
                     <span className="truncate">{l.label}</span>
                   </Link>
                 ))}

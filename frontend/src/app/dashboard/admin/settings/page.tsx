@@ -83,6 +83,13 @@ function CmsUploadButton({
 export default function AdminSettingsPage() {
   const [activeTab, setActiveTab] = useState('home');
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    const allowed = ['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram', 'ai'];
+    if (requested && allowed.includes(requested)) setActiveTab(requested);
+  }, []);
+
   const [homeSettings, setHomeSettings] = useState({
     title: '',
     desc: '',
@@ -468,15 +475,16 @@ export default function AdminSettingsPage() {
 
       <div className="glass-panel p-4 md:p-6 space-y-6">
         {/* Tabs */}
-        <div className="flex border-b border-outline-variant/30 mt-6 overflow-x-auto custom-scrollbar">
+        <div className="flex flex-wrap gap-1.5 border-b border-outline-variant/30 pb-3 mt-4">
           {['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram', 'ai'].map(tab => (
             <button
               key={tab}
+              type="button"
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 font-body-md transition-all rounded-t-lg flex items-center gap-2 whitespace-nowrap flex-shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-semibold transition-colors rounded-lg flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === tab 
-                  ? 'text-primary border-b-2 border-primary bg-surface-variant/50' 
-                  : 'text-on-surface-variant hover:text-white hover:bg-surface-variant/50'
+                  ? 'bg-[#EAF3FD] text-[#0A54C2] dark:bg-[#143560] dark:text-[#8EC5FF]' 
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low dark:hover:bg-white/5'
               }`}
             >
               {tab === 'home' && (

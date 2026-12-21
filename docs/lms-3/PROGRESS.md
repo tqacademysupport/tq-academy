@@ -1,9 +1,28 @@
-# TQ Academy LMS 3.0 — Tiến độ Thực thi (PROGRESS)
+# TQ Academy LMS 3.0 & 3.1 — Tiến độ Thực thi (PROGRESS)
 
-- **Nhánh Preview:** `feat/tq-3.0-phase-1` ([PR #4](https://github.com/tqacademysupport/tq-academy/pull/4))
-- **Quy tắc chuyển gate:** Chỉ chuyển gate phụ thuộc khi gate tiền đề `PASS`; mọi kiểm thử chạy thực tế trên nhánh tích hợp; không đụng `main` hay DB production trước khi chủ dự án duyệt G11.
+- **Production hiện hành (LMS 3.0):** `origin/main` tại `75a9f03` (PR #4 đã gộp, Vercel FE/BE `success`, Supabase PostgreSQL đã chạy migration 3.0).
+- **Nhánh Preview cục bộ (LMS 3.1 – UX & QA):** `feat/lms-3.1-ux-qa` (tách từ `75a9f03`, **chưa push GitHub / chưa deploy Production**, chờ chủ dự án duyệt bản Preview).
+- **Quy tắc chuyển gate:** Chỉ chuyển gate phụ thuộc khi gate tiền đề `PASS`; mọi kiểm thử chạy thực tế trên nhánh tích hợp; không đụng `main` hay DB production trước khi chủ dự án duyệt.
 
-## Bảng tổng hợp G0–G11
+## Nhật ký LMS 3.1 — Professional UX & Quality Assurance (2026-12-21)
+
+### Wave 1 (`bb68355`) + Wave 2 & Visual Polish (Preview Final trên `feat/lms-3.1-ux-qa`)
+- **Xác minh Production chỉ đọc:** Khẳng định `www.tqacademy.click`, `lms.tqacademy.click`, `tq-academy-bhx2.vercel.app` chạy đúng `75a9f03` (HTTP 200 các trang & API public, HTTP 401 đúng quyền cho API LMS 3.0); đồng bộ `RELEASE-NOTES.md` mà không chạy lại migration hay deploy ngoài phạm vi.
+- **Data (`20261221153000_lms31_enrollment_soft_revoke`):** Thêm 3 cột cộng dồn trên `Enrollment` (`accessStatus`, `revokedAt`, `revokedReason`) + 2 index trên cả `schema.prisma` và `schema.postgresql.prisma` (khớp 100%) + SQL PostgreSQL idempotent + test `lms31-soft-revoke-migration.test.ts` PASS.
+- **Backend (Soft Revocation Học viên → Khách + mở rộng API 3.1):**
+  - Chuyển toàn bộ nhánh thu hồi học viên/chuyển sang `GUEST` sang thu hồi mềm (`accessStatus = 'REVOKED'`, `ClassEnrollment.status = 'REVOKED'`), bảo toàn 100% lịch sử đơn hàng, tiến độ, bài nộp, điểm Rubric, `GradeHistory`, `ExamAttempt`, chứng chỉ & `StudentProfile` (mã HV 6 chữ số), đồng thời khóa 403 ngay toàn bộ quyền học/thi/bài tập và tự tái kích hoạt nguyên vẹn khi cấp khóa lại (`npm run test:lms31:guest` PASS).
+  - Bổ sung tương thích ngược: `trends[]` trên `/api/analytics/overview`, `GET /api/admin/ai/usage?days=7`, `assignment.rubric`/`maxAttempts`/`version`/`submissionHistory` trên `/api/academic/assignments/:id`, `latestSubmittedAttemptId`/`attempts[]` (ẩn điểm chưa công bố) trên `/api/my/exams`.
+  - **Kết quả kiểm thử Backend cuối:** `npx tsc --noEmit` (0 lỗi) + **25/25 bộ test PASS** (exit 0).
+- **Frontend (8 hạng mục UI/UX & 2 vòng tự soi ảnh trực quan):**
+  - Vá Cookie SSO (`credentials: 'include'`) cho 28 tệp Dashboard/helper cũ; chuẩn hóa token `--lms-*` & Light/Dark parity trong `globals.css`.
+  - Xây dựng bộ 36+ icon SVG Duotone 2 lớp + 8 hình minh họa KPI (`DuotoneIcon.tsx`); tái thiết kế Sidebar 3 Portal, `AdminCommandCenter`, Teaching Workspace + chip Rubric Quick-Select + nút `AI gợi ý giáo án`, Assessment Center (`QuestionBankPickerModal`, phúc khảo câu tự chấm & `AssessmentAuditLog`), Student Dashboard + Phòng thi (`Xem lại kết quả`) + Bài tập (Rubric & lịch sử phiên bản) + Phòng học + Learning Analytics (biểu đồ SVG `TrendChart` & `CourseGroupChart`) + `AiFeatureFlagsCard` (bảng 7 ngày).
+  - **2 vòng kiểm thử giao diện trình duyệt không đầu (22 ảnh Desktop `1440px` / Mobile `390px`, Light & Dark, 100% Cookie-only không `localStorage.tq_token`):** Vòng 1 phát hiện và sửa 6 lỗi thị giác (HTML thô `<p>` ở phòng học, trùng tiền tố `Chương`/`Bài`, breadcrumb `/dashboard/learn/*`, trục tung SVG Analytics bị lặp/lẻ, cột giờ học xuống 2 dòng ở Admin, hover tab Settings bị chữ trắng trên nền sáng). Vòng 2 chụp kiểm chứng lại 22/22 màn hình: `overflowCount = 0`, `pageErrorCount = 0`, `consoleErrorCount = 0`, `cookieOnlyConfirmed = true`.
+  - **Kết quả Build Frontend cuối:** `npx tsc --noEmit` (0 lỗi) + `npm run build` (**51/51 trang**, 0 lỗi).
+- **Đối chiếu 70/70 tiêu chí Master Blueprint 3.0:** Mở rộng đầy đủ từng dòng tại `docs/lms-3/TEST-MATRIX.md` (**70/70 PASS** gồm 6 tiêu chí có ghi chú rõ giới hạn hạ tầng ngoài + **11/11 PASS** hạng mục mở rộng LMS 3.1, 0 FAIL, 0 NOT_RUN).
+
+---
+
+## Bảng tổng hợp G0–G11 (LMS 3.0 Foundation — đã hợp nhất vào `main` `75a9f03`)
 
 | Gate | Tên giai đoạn | Phụ thuộc | Trạng thái | Checkpoint Commit | Ghi chú thực tế |
 |---|---|---|---|---|---|

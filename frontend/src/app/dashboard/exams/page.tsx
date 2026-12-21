@@ -21,6 +21,19 @@ interface MyExamItem {
   passed: boolean
   availableFrom?: string | null
   availableUntil?: string | null
+  latestSubmittedAttemptId?: string | null
+  attempts?: ExamAttemptSummary[]
+}
+
+interface ExamAttemptSummary {
+  id: string
+  attemptNo: number
+  status: string
+  gradingStatus: string
+  submittedAt: string | null
+  released: boolean
+  score: number | null
+  passed: boolean | null
 }
 
 type QType = 'SINGLE_CHOICE' | 'MULTI_CHOICE' | 'TRUE_FALSE' | 'SHORT_ANSWER' | 'ESSAY' | 'PRACTICAL'
@@ -106,6 +119,7 @@ export default function StudentExamsPage() {
   const [error, setError] = useState<{ status?: number; message: string } | null>(null)
   const [actionError, setActionError] = useState('')
   const [startingId, setStartingId] = useState<string | null>(null)
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
 
   const [attempt, setAttempt] = useState<ExamAttemptView | null>(null)
   const [answers, setAnswers] = useState<Record<string, AnswerState>>({})
@@ -308,6 +322,22 @@ export default function StudentExamsPage() {
     }
   }
 
+  const reviewAttempt = async (attemptId: string) => {
+    if (reviewingId) return
+    setActionError('')
+    setReviewingId(attemptId)
+    try {
+      const data = await lmsFetch<any>(`/api/exam-attempts/${encodeURIComponent(attemptId)}`)
+      const view: ExamAttemptView | undefined = data?.attempt ?? (data?.id ? data : undefined)
+      if (!view) throw new LmsApiError('Không tải được kết quả lượt thi.', 500)
+      setAttempt(view)
+    } catch (err) {
+      setActionError((err as LmsApiError).message || 'Không tải được kết quả lượt thi.')
+    } finally {
+      setReviewingId(null)
+    }
+  }
+
   const setOption = (q: AttemptQuestion, optionId: string) => {
     const t = qType(q)
     setAnswers((prev) => {
@@ -346,29 +376,49 @@ export default function StudentExamsPage() {
 
     return (
       <div className="space-y-4 min-w-0">
-        <div className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-on-surface-variant">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
-            <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white break-words">{attempt.exam.title}</h1>
+        <div className="sticky top-0 z-20 space-y-3 rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white/95 dark:bg-[#172130]/95 p-4 sm:p-5 backdrop-blur-sm" aria-label="Thanh phòng thi">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-on-surface-variant">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
+              <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white break-words">{attempt.exam.title}</h1>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SyncBadge state={sync} savedAt={lastSavedAt} onRetry={() => void flush()} />
+              <span
+                role="timer"
+                aria-label="Thời gian còn lại"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 font-mono text-lg font-bold tabular-nums ${low ? 'border-rose-300 bg-rose-100 text-[#B91C1C] dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200' : 'border-[#E4EAF2] dark:border-white/10 bg-[#EAF3FD] text-[#0A54C2] dark:bg-[#143560] dark:text-[#8EC5FF]'}`}
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">timer</span>
+                {formatRemaining(remainingMs)}
+              </span>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => { setSubmitError(''); setConfirmOpen(true) }}
+                className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2.5 text-xs font-bold text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] disabled:opacity-50"
+              >
+                {submitting ? 'Đang nộp…' : 'Nộp bài'}
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <SyncBadge state={sync} savedAt={lastSavedAt} onRetry={() => void flush()} />
-            <span
-              role="timer"
-              aria-label="Thời gian còn lại"
-              className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 font-mono text-sm font-bold tabular-nums ${low ? 'bg-rose-100 text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300' : 'bg-primary-container text-on-primary-container'}`}
+          <div className="flex items-center gap-3">
+            <div
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E8EFF7] dark:bg-white/10"
+              role="progressbar"
+              aria-label="Tiến độ làm bài"
+              aria-valuemin={0}
+              aria-valuemax={attempt.questions.length}
+              aria-valuenow={stats.answered}
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">timer</span>
-              {formatRemaining(remainingMs)}
+              <div
+                className="h-full rounded-full bg-[#146B34] dark:bg-emerald-400 transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                style={{ width: `${attempt.questions.length ? (stats.answered / attempt.questions.length) * 100 : 0}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-xs font-bold tabular-nums text-on-surface dark:text-slate-200">
+              Đã làm {stats.answered}/{attempt.questions.length} câu
             </span>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => { setSubmitError(''); setConfirmOpen(true) }}
-              className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-            >
-              {submitting ? 'Đang nộp…' : 'Nộp bài'}
-            </button>
           </div>
         </div>
 
@@ -385,7 +435,7 @@ export default function StudentExamsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4 items-start">
           {q && (
-            <div className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 space-y-4 min-w-0">
+            <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-surface p-4 sm:p-5 space-y-4 min-w-0">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="text-sm sm:text-base font-bold text-on-surface dark:text-white break-words">
                   Câu {currentIdx + 1}/{attempt.questions.length}. {q.prompt}
@@ -464,7 +514,7 @@ export default function StudentExamsPage() {
             </div>
           )}
 
-          <aside className="rounded-xl border border-outline-variant bg-surface p-4 space-y-3 lg:sticky lg:top-4" aria-label="Điều hướng câu hỏi">
+          <aside className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-surface p-4 space-y-3 lg:sticky lg:top-40" aria-label="Điều hướng câu hỏi">
             <p className="text-xs font-bold text-on-surface">Danh sách câu hỏi</p>
             <div className="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-5 gap-1.5">
               {attempt.questions.map((qq, i) => {
@@ -571,16 +621,47 @@ export default function StudentExamsPage() {
                   {notYet && <p className="text-[11px] font-semibold text-[#B45309] dark:text-amber-300">Chưa đến giờ mở đề.</p>}
                   {closed && <p className="text-[11px] font-semibold text-[#DC2626] dark:text-rose-300">Đề đã đóng.</p>}
                 </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={!canStart || exam.questionCount === 0 || startingId === exam.id}
-                    onClick={() => void startExam(exam.id)}
-                    className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
-                  >
-                    {startingId === exam.id ? 'Đang mở đề…' : exam.activeAttemptId ? 'Tiếp tục làm bài' : canStart ? 'Bắt đầu làm bài' : notYet ? 'Chưa mở' : closed ? 'Đã đóng' : 'Đã hết lượt thi'}
-                  </button>
-                </div>
+                {(() => {
+                  const submitted = (exam.attempts ?? []).filter((x) => x.status !== 'IN_PROGRESS')
+                  const reviewId = exam.latestSubmittedAttemptId ?? (submitted.length > 0 ? submitted[submitted.length - 1].id : null)
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4EAF2] dark:border-white/10 pt-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {submitted.length > 1 && submitted.map((x) => (
+                          <button
+                            key={x.id}
+                            type="button"
+                            disabled={reviewingId !== null}
+                            onClick={() => void reviewAttempt(x.id)}
+                            className="inline-flex h-8 items-center rounded-lg border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-2.5 text-[11px] font-bold tabular-nums text-[#182033] dark:text-slate-200 transition-[border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#0A54C2]/40 hover:text-[#0A54C2] active:scale-[0.98] disabled:opacity-50"
+                          >
+                            Lượt {x.attemptNo}{x.released && x.score !== null ? ` · ${x.score}` : ''}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="ml-auto flex flex-wrap items-center gap-2">
+                        {reviewId && (
+                          <button
+                            type="button"
+                            disabled={reviewingId !== null}
+                            onClick={() => void reviewAttempt(reviewId)}
+                            className="inline-flex h-9 items-center rounded-xl border border-[#0A54C2] px-3.5 text-xs font-bold text-[#0A54C2] dark:text-[#8EC5FF] dark:border-[#8EC5FF]/60 transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#EAF3FD] dark:hover:bg-[#143560] active:scale-[0.98] disabled:opacity-50"
+                          >
+                            {reviewingId === reviewId ? 'Đang mở…' : 'Xem lại kết quả'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!canStart || exam.questionCount === 0 || startingId === exam.id}
+                          onClick={() => void startExam(exam.id)}
+                          className="inline-flex h-9 items-center rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 text-xs font-bold text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] disabled:opacity-40"
+                        >
+                          {startingId === exam.id ? 'Đang mở đề…' : exam.activeAttemptId ? 'Tiếp tục làm bài' : canStart ? 'Bắt đầu làm bài' : notYet ? 'Chưa mở' : closed ? 'Đã đóng' : 'Đã hết lượt thi'}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })()}
               </div>
             )
           })}
@@ -620,7 +701,7 @@ function ResultView({ attempt, onBack }: { attempt: ExamAttemptView; onBack: () 
   const released = attempt.released ?? (gs === 'RELEASED' || (!gs && attempt.score !== null))
   return (
     <div className="space-y-5 min-w-0">
-      <div className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
+      <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-surface p-5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-on-surface-variant">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
@@ -657,7 +738,7 @@ function ResultView({ attempt, onBack }: { attempt: ExamAttemptView; onBack: () 
             const t = qType(q)
             const text = isTextType(t)
             return (
-              <div key={q.questionId} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
+              <div key={q.questionId} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-surface p-5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="text-sm sm:text-base font-bold text-on-surface dark:text-white break-words">Câu {q.orderNo}. {q.prompt}</h2>
                   <span className="shrink-0 text-xs font-semibold text-on-surface-variant tabular-nums">{q.earnedScore ?? 0}/{q.points}</span>

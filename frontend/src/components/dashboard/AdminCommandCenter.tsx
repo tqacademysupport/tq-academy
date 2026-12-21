@@ -247,7 +247,7 @@ export default function AdminCommandCenter({
                       className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex min-w-0 items-start gap-3">
-                        <span className="w-[88px] shrink-0 pt-0.5 text-[13px] font-bold tabular-nums text-[#0A54C2] dark:text-[#8EC5FF]">
+                        <span className="w-[108px] shrink-0 whitespace-nowrap pt-0.5 text-[13px] font-bold tabular-nums text-[#0A54C2] dark:text-[#8EC5FF]">
                           {s.time || s.startTime || '—'}
                         </span>
                         <div className="min-w-0">

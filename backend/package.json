@@ -39,7 +39,8 @@
     "test:lms3:g6g7": "tsx scripts/lms3-g6-g7-assessment.test.ts",
     "test:lms3:g8g9": "tsx scripts/lms3-g8-g9-analytics.test.ts",
     "test:lms3:g10": "tsx scripts/lms3-g10-ai.test.ts",
-    "test:lms3:g11": "tsx scripts/lms3-g11-e2e-security.test.ts"
+    "test:lms3:g11": "tsx scripts/lms3-g11-e2e-security.test.ts",
+    "test:lms31:guest": "tsx scripts/lms31-guest-revocation.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",

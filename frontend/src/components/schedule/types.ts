@@ -698,9 +698,40 @@ export interface StudentSubmissionRecord {
   scheduleName?: string
   courseTitle?: string
   dueAt?: string | null
+  version?: number
+  submissionHistory?: StudentSubmissionVersion[]
+}
+
+export interface StudentSubmissionVersion {
+  id?: string
+  version?: number
+  contentText?: string
+  submissionUrl?: string
+  grade?: string
+  feedback?: string
+  submittedAt?: string | null
+}
+
+export interface AssignmentRubricCriterion {
+  id?: string
+  name?: string
+  title?: string
+  description?: string | null
+  maxPoints?: number
+  maxScore?: number
+}
+
+export interface AssignmentRubric {
+  id?: string
+  name?: string
+  title?: string
+  totalPoints?: number
+  criteria?: AssignmentRubricCriterion[]
 }
 
 export interface ClassAssignmentItem {
+  maxAttempts?: number | null
+  rubric?: AssignmentRubric | null
   id: string
   scheduleId: string
   courseId?: string

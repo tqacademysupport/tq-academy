@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { asList, formatDateTimeVi, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import { btnGhost, inputCls } from '@/components/ui/StateBlocks'
 import TeacherAiDraftButton from '@/components/ai/TeacherAiDraftButton'
-import type { GradeHistoryEntry, GradingTarget } from './types'
+import type { GradeHistoryEntry, GradingTarget, RubricLevel } from './types'
 
 interface Props {
   target: GradingTarget
@@ -18,6 +18,12 @@ interface Props {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+const levelPoints = (l: RubricLevel): number | null => {
+  const v = l.points ?? l.score
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+const fmtPts = (n: number) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(n)
 
 export default function GradingWorkspace({ target, courseId, hasNext, onClose, onNext, onSaved }: Props) {
   const { student, assignment, cell } = target
@@ -44,6 +50,15 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
     version?: number
     submissionHistory?: NonNullable<typeof cell.submissionHistory>
   } | null>(null)
+
+  // Phím Escape đóng modal khi không đang lưu.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [saving, onClose])
 
   // Nạp lại form mỗi khi đổi bài + tải đầy đủ nội dung & lịch sử phiên bản từ máy chủ.
   useEffect(() => {
@@ -165,8 +180,8 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-950/55 p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Không gian chấm bài">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 flex w-full max-w-6xl flex-col overflow-hidden bg-white dark:bg-[#111822] sm:rounded-2xl border border-[#DBE6EB] dark:border-white/15 shadow-2xl">
-        <header className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 px-4 sm:px-5 py-3">
+      <div className="relative z-10 flex w-full max-w-6xl flex-col overflow-hidden bg-white dark:bg-[#111822] sm:rounded-2xl border border-[#E4EAF2] dark:border-white/15 shadow-2xl">
+        <header className="flex items-start justify-between gap-3 border-b border-[#E4EAF2] dark:border-white/10 px-4 sm:px-5 py-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">Chấm bài · {stateLabel}</p>
             <h2 className="text-base font-bold text-[#1B2124] dark:text-white break-words">{assignment.title}</h2>
@@ -175,14 +190,14 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
               {cell.version ? <> · Phiên bản <span className="tabular-nums">{cell.version}</span></> : null}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DBE6EB] dark:border-white/15">
+          <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4EAF2] dark:border-white/15">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2 overflow-y-auto lg:overflow-hidden">
           {/* Cột trái: bài nộp */}
-          <section className="min-w-0 space-y-3 p-4 sm:p-5 lg:overflow-y-auto lg:border-r border-[#DBE6EB] dark:border-white/10" aria-label="Bài nộp của học viên">
+          <section className="min-w-0 space-y-3 p-4 sm:p-5 lg:overflow-y-auto lg:border-r border-[#E4EAF2] dark:border-white/10" aria-label="Bài nộp của học viên">
             <h3 className="text-sm font-bold text-[#1B2124] dark:text-white">Nội dung học viên đã nộp</h3>
             {versions.length > 1 && (
               <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Các phiên bản nộp">
@@ -195,7 +210,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                       role="tab"
                       aria-selected={active}
                       onClick={() => setVersionIdx(i === versions.length - 1 ? null : i)}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold tabular-nums ${active ? 'border-[#0A54C2] bg-[#0A54C2] text-white' : 'border-[#DBE6EB] dark:border-white/15 text-[#4D595E] dark:text-slate-300'}`}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold tabular-nums ${active ? 'border-[#0A54C2] bg-[#0A54C2] text-white' : 'border-[#E4EAF2] dark:border-white/15 text-[#4D595E] dark:text-slate-300'}`}
                     >
                       Lần {v.version}{i === versions.length - 1 ? ' (mới nhất)' : ''}
                     </button>
@@ -208,7 +223,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                 Đang xem phiên bản cũ · nộp lúc {formatDateTimeVi(shownVersion.submittedAt)}
               </p>
             )}
-            <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-3.5 text-sm">
+            <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-3.5 text-sm">
               {shownText ? (
                 <p className="whitespace-pre-wrap break-words text-[#1B2124] dark:text-slate-200">{shownText}</p>
               ) : (
@@ -236,7 +251,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                   </span>
                 </div>
                 {criteria.map((c) => (
-                  <div key={c.id} className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-3 space-y-2">
+                  <div key={c.id} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 p-3 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#1B2124] dark:text-white">{c.title}</p>
@@ -256,6 +271,45 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                         <span className="shrink-0 whitespace-nowrap">/ {c.maxPoints}</span>
                       </label>
                     </div>
+                    {Array.isArray(c.levels) && c.levels.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Chọn nhanh mức điểm tiêu chí ${c.title}`}>
+                          {c.levels.map((lv, li) => {
+                            const pts = levelPoints(lv)
+                            if (pts === null) return null
+                            const name = lv.label || lv.title || `Mức ${li + 1}`
+                            const selected = points[c.id] !== undefined && points[c.id] !== '' && Number(points[c.id]) === pts
+                            return (
+                              <button
+                                key={`${name}-${li}`}
+                                type="button"
+                                aria-pressed={selected}
+                                title={lv.description || lv.desc || undefined}
+                                onClick={() => setPoints((p) => ({ ...p, [c.id]: String(Math.min(pts, c.maxPoints)) }))}
+                                className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-bold tabular-nums transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] ${
+                                  selected
+                                    ? 'border-[#0A54C2] bg-[#0A54C2] text-white'
+                                    : 'border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-white/[0.04] text-[#182033] dark:text-slate-200 hover:border-[#0A54C2]/50 hover:text-[#0A54C2] dark:hover:text-[#8EC5FF]'
+                                }`}
+                              >
+                                {name} · {fmtPts(pts)}đ
+                              </button>
+                            )
+                          })}
+                        </div>
+                        {(() => {
+                          const active = c.levels.find((lv) => levelPoints(lv) !== null && points[c.id] !== undefined && points[c.id] !== '' && Number(points[c.id]) === levelPoints(lv))
+                          const note = active ? (active.description || active.desc) : null
+                          return note ? (
+                            <p className="text-[11px] leading-relaxed text-[#5f6b7e] dark:text-slate-400">
+                              <span className="font-bold text-[#182033] dark:text-slate-200">{active?.label || active?.title}:</span> {note}
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-[#5f6b7e] dark:text-slate-400">Chạm vào mức điểm để điền nhanh; di chuột lên chip để xem mô tả.</p>
+                          )
+                        })()}
+                      </div>
+                    )}
                     <input
                       className={inputCls}
                       value={comments[c.id] ?? ''}
@@ -317,13 +371,13 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
             {error && <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200">{error}</div>}
             {info && <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-[#146B34] dark:text-emerald-200">{info}</div>}
 
-            <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10">
+            <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10">
               <button type="button" onClick={() => void loadHistory()} aria-expanded={historyOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-[#1B2124] dark:text-white">
                 Lịch sử sửa điểm
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{historyOpen ? 'expand_less' : 'expand_more'}</span>
               </button>
               {historyOpen && (
-                <div className="border-t border-[#EBF2F5] dark:border-white/10 px-3 py-2 text-xs space-y-1.5">
+                <div className="border-t border-[#E4EAF2] dark:border-white/10 px-3 py-2 text-xs space-y-1.5">
                   {historyError ? (
                     <p className="text-rose-700 dark:text-rose-300">{historyError}</p>
                   ) : !history ? (
@@ -352,7 +406,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
           </section>
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DBE6EB] dark:border-white/10 px-4 sm:px-5 py-3">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4EAF2] dark:border-white/10 px-4 sm:px-5 py-3">
           <button type="button" onClick={onNext} disabled={!hasNext || saving} className={btnGhost}>
             Bài kế tiếp
             <span className="material-symbols-outlined text-[16px] align-middle ml-1" aria-hidden="true">arrow_forward</span>

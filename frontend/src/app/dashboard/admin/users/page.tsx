@@ -137,9 +137,7 @@ export default function UsersManagementPage() {
         icon: 'warning',
         title: `Chuyển "${member.name || member.email}" về Khách?`,
         text:
-          ownedCount > 0
-            ? `Tài khoản này sẽ bị thu hồi toàn bộ ${ownedCount} khóa học đang ghi danh, gỡ khỏi lớp học phần và mất quyền vào LMS.`
-            : 'Tài khoản này sẽ mất quyền vào Cổng Học viên (LMS) và xóa mã học viên.',
+          'Thu hồi ngay quyền truy cập khóa học và giải phóng chỗ lớp; toàn bộ lịch sử thanh toán, điểm số, bài nộp và tiến độ học tập vẫn được bảo toàn an toàn.',
         showCancelButton: true,
         confirmButtonText: 'Chuyển về Khách & Thu hồi',
         cancelButtonText: 'Hủy',
@@ -578,6 +576,11 @@ export default function UsersManagementPage() {
                           <p className="text-on-surface-variant text-xs mt-0.5 truncate">
                             {member.email}
                           </p>
+                          {Number(member.revokedEnrollmentsCount) > 0 && (
+                            <span className="mt-1 inline-flex items-center rounded-md border border-[#E4EAF2] dark:border-white/10 bg-[#F4F8FB] dark:bg-white/[0.05] px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-[#475569] dark:text-slate-300">
+                              Đã lưu lịch sử ({member.revokedEnrollmentsCount} khóa)
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -587,7 +590,7 @@ export default function UsersManagementPage() {
                           type="button"
                           onClick={() => void copyStudentCode(String(member.studentCode))}
                           title="Bấm để sao chép mã học viên"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F2] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-[#0F2350] dark:text-slate-100 hover:border-[#0A54C2]/40 transition-colors tabular-nums"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4EAF2] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-[#0F2350] dark:text-slate-100 hover:border-[#0A54C2]/40 transition-colors tabular-nums"
                         >
                           <span>{member.studentCode}</span>
                           {copiedCode === String(member.studentCode) && (

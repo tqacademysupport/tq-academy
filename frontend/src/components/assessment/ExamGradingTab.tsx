@@ -32,7 +32,26 @@ interface AttemptAnswer {
   } | null
 }
 
+interface AuditLogEntry {
+  id?: string
+  action?: string
+  previousScore?: number | null
+  newScore?: number | null
+  scoreBefore?: number | null
+  scoreAfter?: number | null
+  reason?: string | null
+  actorName?: string | null
+  createdAt?: string
+}
+
+const AUDIT_ACTION_LABEL: Record<string, { text: string; cls: string }> = {
+  GRADE: { text: 'Chấm điểm', cls: 'bg-[#EAF3FD] text-[#0A54C2] dark:bg-[#143560] dark:text-[#8EC5FF]' },
+  REGRADE: { text: 'Phúc khảo / điều chỉnh', cls: 'bg-[#FFF0E7] text-[#C2410C] dark:bg-[#F05A28]/15 dark:text-[#FF8A5C]' },
+  RELEASE: { text: 'Công bố', cls: 'bg-emerald-100 text-[#146B34] dark:bg-emerald-950/40 dark:text-emerald-300' },
+}
+
 interface AttemptRow {
+  auditLogs?: AuditLogEntry[]
   id: string
   attemptNo: number
   status: string
@@ -104,7 +123,7 @@ export default function ExamGradingTab({ exams }: { exams: ExamLite[] }) {
           <h2 className="text-base font-bold text-[#1B2124] dark:text-white">Chấm thi &amp; Công bố</h2>
           <p className="text-xs text-[#5f6b7e] dark:text-slate-400">Chấm câu tự luận, xử lý phúc khảo, rồi công bố kết quả cho học viên.</p>
         </div>
-        <select value={examId} onChange={(e) => { setExamId(e.target.value); setOpenId(null) }} aria-label="Chọn đề thi" className="w-full sm:w-80 max-w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs font-semibold text-[#1B2124] dark:text-white">
+        <select value={examId} onChange={(e) => { setExamId(e.target.value); setOpenId(null) }} aria-label="Chọn đề thi" className="w-full sm:w-80 max-w-full rounded-xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs font-semibold text-[#1B2124] dark:text-white">
           {exams.length === 0 && <option value="">Chưa có đề thi</option>}
           {exams.map((e) => <option key={e.id} value={e.id}>{e.title}{e.course?.title ? ` · ${e.course.title}` : ''}</option>)}
         </select>
@@ -116,7 +135,7 @@ export default function ExamGradingTab({ exams }: { exams: ExamLite[] }) {
           { label: 'Chờ công bố', v: counts.ready, cls: 'text-[#4338CA] dark:text-indigo-300' },
           { label: 'Phúc khảo', v: counts.appeal, cls: 'text-[#DC2626] dark:text-rose-300' },
         ].map((k) => (
-          <div key={k.label} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-3">
+          <div key={k.label} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] p-3">
             <dt className="text-[11px] font-semibold text-[#5f6b7e] dark:text-slate-400">{k.label}</dt>
             <dd className={`mt-1 text-xl font-bold tabular-nums ${k.cls}`}>{k.v}</dd>
           </div>
@@ -125,7 +144,7 @@ export default function ExamGradingTab({ exams }: { exams: ExamLite[] }) {
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc lượt thi">
         {([['ALL', 'Tất cả'], ['PENDING_MANUAL', 'Chờ chấm'], ['READY', 'Chờ công bố'], ['RELEASED', 'Đã công bố'], ['APPEAL', 'Phúc khảo']] as const).map(([k, label]) => (
-          <button key={k} type="button" onClick={() => setFilter(k)} aria-pressed={filter === k} className={`rounded-full border px-3 py-1 text-xs font-bold ${filter === k ? 'border-[#0A54C2] bg-[#0A54C2] text-white' : 'border-[#DBE6EB] dark:border-white/15 text-[#4D595E] dark:text-slate-300'}`}>
+          <button key={k} type="button" onClick={() => setFilter(k)} aria-pressed={filter === k} className={`rounded-full border px-3 py-1 text-xs font-bold ${filter === k ? 'border-[#0A54C2] bg-[#0A54C2] text-white' : 'border-[#E4EAF2] dark:border-white/15 text-[#4D595E] dark:text-slate-300'}`}>
             {label}
           </button>
         ))}
@@ -146,7 +165,7 @@ export default function ExamGradingTab({ exams }: { exams: ExamLite[] }) {
             const person = a.user || a.student
             const name = person?.name || a.studentName || 'Học viên'
             return (
-              <li key={a.id} className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822]">
+              <li key={a.id} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822]">
                 <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-[#1B2124] dark:text-white">{name}{person?.studentCode ? ` · ${person.studentCode}` : ''}</p>
@@ -178,9 +197,17 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
   const [scores, setScores] = useState<Record<string, string>>({})
   const [feedbacks, setFeedbacks] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
+  const [regrade, setRegrade] = useState(false)
   const [busy, setBusy] = useState<'save' | 'release' | null>(null)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+
+  const reloadDetail = async () => {
+    try {
+      const res = await lmsFetch<{ attempt?: AttemptRow }>(`/api/admin/exam-attempts/${encodeURIComponent(attempt.id)}`)
+      if (res?.attempt) setDetail(res.attempt)
+    } catch { /* giữ dữ liệu hiện tại */ }
+  }
 
   useEffect(() => {
     let active = true
@@ -214,18 +241,21 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
   const manual = answers.filter((a) => isManual(a.questionType || a.type))
   const totalPoints = detail?.totalPoints ?? attempt.totalPoints ?? answers.reduce((s, a) => s + a.points, 0)
   const total = answers.reduce((s, a) => s + (Number(scores[a.questionId]) || 0), 0)
-  const needReason = released || Boolean(attempt.appealReason)
+  const needReason = released || Boolean(attempt.appealReason) || regrade
+  const auditLogs = detail?.auditLogs ?? []
+  // Ở chế độ phúc khảo, mọi câu đều có thể nhập lại điểm (kể cả câu tự động chấm).
+  const editable = regrade ? answers : manual
 
   const save = async () => {
     setError(''); setInfo('')
-    for (const a of manual) {
+    for (const a of editable) {
       const raw = scores[a.questionId]
       if (raw === '' || raw === undefined) continue
       const v = Number(raw)
       if (Number.isNaN(v) || v < 0 || v > a.points) return setError(`Điểm câu "${a.prompt.slice(0, 40)}" phải từ 0 đến ${a.points}.`)
     }
-    if (needReason && !reason.trim()) return setError(released ? 'Điểm đã công bố: cần nhập lý do sửa.' : 'Cần nhập lý do khi xử lý phúc khảo.')
-    const grades = manual
+    if (needReason && !reason.trim()) return setError(regrade ? 'Chế độ phúc khảo: bắt buộc nhập lý do điều chỉnh điểm.' : released ? 'Điểm đã công bố: cần nhập lý do sửa.' : 'Cần nhập lý do khi xử lý phúc khảo.')
+    const grades = editable
       .filter((a) => scores[a.questionId] !== '' && scores[a.questionId] !== undefined)
       .map((a) => ({
         questionId: a.questionId,
@@ -239,11 +269,14 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
         method: 'PUT',
         json: {
           grades,
+          ...(regrade ? { regrade: true } : {}),
           ...(reason.trim() ? { reason: reason.trim() } : {}),
         },
       })
-      setInfo('Đã lưu điểm (chưa công bố).')
+      setInfo(regrade ? 'Đã lưu điều chỉnh phúc khảo.' : 'Đã lưu điểm (chưa công bố).')
+      setReason('')
       await onChanged()
+      void reloadDetail()
     } catch (err) {
       setError((err as LmsApiError).message || 'Không lưu được điểm.')
     } finally { setBusy(null) }
@@ -266,11 +299,19 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
   }
 
   if (loadingDetail) {
-    return <div className="border-t border-[#EBF2F5] dark:border-white/10 p-3.5"><SkeletonBlock rows={2} className="h-12" /></div>
+    return <div className="border-t border-[#E4EAF2] dark:border-white/10 p-3.5"><SkeletonBlock rows={2} className="h-12" /></div>
   }
 
   return (
-    <div className="border-t border-[#EBF2F5] dark:border-white/10 p-3.5 space-y-3">
+    <div className="border-t border-[#E4EAF2] dark:border-white/10 p-3.5 space-y-3">
+      <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/[0.03] px-3 py-2 text-xs font-semibold text-[#182033] dark:text-slate-200">
+        <input type="checkbox" checked={regrade} onChange={(e) => setRegrade(e.target.checked)} className="mt-0.5 size-4 accent-[#F05A28]" />
+        <span>
+          Phúc khảo / điều chỉnh câu tự động
+          <span className="block text-[11px] font-normal text-[#5f6b7e] dark:text-slate-400">Bật để nhập lại điểm cả các câu hệ thống đã tự chấm. Bắt buộc ghi lý do trước khi lưu.</span>
+        </span>
+      </label>
+
       {answers.length === 0 ? (
         <p className="text-xs text-[#77878F]">Lượt thi này chưa có dữ liệu câu trả lời.</p>
       ) : (
@@ -280,7 +321,7 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
           const autoScore = a.answer?.manualScore ?? a.answer?.score ?? a.earnedScore ?? 0
           const autoCorrect = a.answer?.isCorrect ?? a.isCorrect
           return (
-            <div key={a.questionId} className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-3 space-y-2">
+            <div key={a.questionId} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 p-3 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-[#1B2124] dark:text-white break-words">Câu {i + 1}. {a.prompt}</p>
                 <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#5f6b7e] dark:text-slate-400">{a.points} điểm</span>
@@ -301,10 +342,22 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
                   </div>
                 </>
               ) : (
-                <p className="text-xs tabular-nums text-[#4D595E] dark:text-slate-300">
-                  Tự động chấm: <span className="font-bold">{autoScore}/{a.points}</span>
-                  {autoCorrect === true ? ' · Đúng' : autoCorrect === false ? ' · Sai' : ''}
-                </p>
+                <>
+                  <p className="text-xs tabular-nums text-[#4D595E] dark:text-slate-300">
+                    Tự động chấm: <span className="font-bold">{autoScore}/{a.points}</span>
+                    {autoCorrect === true ? ' · Đúng' : autoCorrect === false ? ' · Sai' : ''}
+                  </p>
+                  {regrade && (
+                    <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-2">
+                      <label className="text-[11px] font-semibold text-[#4D595E] dark:text-slate-300">Điểm mới (0–{a.points})
+                        <input type="number" min={0} max={a.points} step="0.25" value={scores[a.questionId] ?? ''} onChange={(e) => setScores((s) => ({ ...s, [a.questionId]: e.target.value }))} className={`${inputCls} mt-1 tabular-nums`} />
+                      </label>
+                      <label className="text-[11px] font-semibold text-[#4D595E] dark:text-slate-300">Ghi chú điều chỉnh
+                        <input value={feedbacks[a.questionId] ?? ''} onChange={(e) => setFeedbacks((s) => ({ ...s, [a.questionId]: e.target.value }))} className={`${inputCls} mt-1`} />
+                      </label>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )
@@ -313,7 +366,7 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
 
       {needReason && (
         <label className="block text-xs font-semibold text-[#B45309] dark:text-amber-300">
-          {released ? 'Lý do sửa điểm đã công bố *' : 'Lý do / kết luận phúc khảo *'}
+          {regrade ? 'Lý do điều chỉnh / phúc khảo *' : released ? 'Lý do sửa điểm đã công bố *' : 'Lý do / kết luận phúc khảo *'}
           <input value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputCls} mt-1`} />
         </label>
       )}
@@ -321,11 +374,41 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
       {error && <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200">{error}</div>}
       {info && <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-[#146B34] dark:text-emerald-200">{info}</div>}
 
+      <details className="group rounded-xl border border-[#E4EAF2] dark:border-white/10">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-bold text-[#182033] dark:text-white">
+          Lịch sử chấm &amp; phúc khảo (Audit Log) <span className="font-semibold tabular-nums text-[#5f6b7e] dark:text-slate-400">· {auditLogs.length}</span>
+        </summary>
+        <div className="space-y-1.5 border-t border-[#E4EAF2] dark:border-white/10 px-3 py-2 text-xs">
+          {auditLogs.length === 0 ? (
+            <p className="text-[#77878F]">Chưa có thao tác chấm hay phúc khảo nào được ghi nhận.</p>
+          ) : (
+            auditLogs.map((log, i) => {
+              const act = AUDIT_ACTION_LABEL[log.action || ''] ?? { text: log.action || 'Thao tác', cls: 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300' }
+              const before = log.previousScore ?? log.scoreBefore
+              const after = log.newScore ?? log.scoreAfter
+              return (
+                <div key={log.id ?? i} className="rounded-lg bg-[#F4F8FB] dark:bg-white/[0.04] px-2.5 py-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1 tabular-nums">
+                    <span className="flex items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${act.cls}`}>{act.text}</span>
+                      <span className="font-semibold">{before ?? '—'} → {after ?? '—'}</span>
+                    </span>
+                    <span className="text-[#77878F]">{formatDateTimeVi(log.createdAt ?? null)}</span>
+                  </div>
+                  {log.actorName && <div className="text-[#5f6b7e] dark:text-slate-400">Bởi {log.actorName}</div>}
+                  {log.reason && <div className="text-[#4D595E] dark:text-slate-300">Lý do: {log.reason}</div>}
+                </div>
+              )
+            })
+          )}
+        </div>
+      </details>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold tabular-nums text-[#4D595E] dark:text-slate-300">Tổng tạm tính: {Math.round(total * 100) / 100}/{totalPoints}</span>
         <div className="flex gap-2">
-          <button type="button" disabled={busy !== null || manual.length === 0} onClick={() => void save()} className="rounded-xl border border-[#0A54C2] px-4 py-2 text-xs font-bold text-[#0A54C2] dark:text-sky-300 disabled:opacity-50">
-            {busy === 'save' ? 'Đang lưu...' : 'Lưu điểm'}
+          <button type="button" disabled={busy !== null || editable.length === 0} onClick={() => void save()} className="rounded-xl border border-[#0A54C2] px-4 py-2 text-xs font-bold text-[#0A54C2] dark:text-sky-300 disabled:opacity-50">
+            {busy === 'save' ? 'Đang lưu...' : regrade ? 'Lưu điều chỉnh' : 'Lưu điểm'}
           </button>
           <button type="button" disabled={busy !== null || (released && !reason.trim())} onClick={() => void release()} className="rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
             {busy === 'release' ? 'Đang công bố...' : released ? 'Công bố lại' : 'Công bố kết quả'}

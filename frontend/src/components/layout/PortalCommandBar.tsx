@@ -53,7 +53,11 @@ export default function PortalCommandBar() {
       const match = item.href === '/dashboard' ? pathname === '/dashboard' : pathname === item.href || pathname.startsWith(`${item.href}/`)
       if (match && (!best || item.href.length > best.href.length)) best = item
     }
-    return best?.label || 'Trang hiện tại'
+    if (best?.label) return best.label
+    if (pathname.startsWith('/dashboard/learn/')) return 'Phòng học bài giảng'
+    if (pathname.startsWith('/dashboard/courses/')) return 'Chi tiết khóa học'
+    if (pathname.startsWith('/dashboard/admin/schedules/')) return 'Chi tiết lớp học phần'
+    return 'Trang hiện tại'
   }, [items, pathname])
 
   const results = useMemo(() => {

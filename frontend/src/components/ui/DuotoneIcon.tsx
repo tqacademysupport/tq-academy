@@ -133,6 +133,31 @@ const GLYPHS: Record<string, Glyph> = {
     s: <path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18M8 9.500l2.500 2.500L8 14.500" />,
   },
   close: { s: <path d="M6 6l12 12M18 6L6 18" /> },
+  folder_copy: {
+    f: <path d="M7 7a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" />,
+    s: <path d="M4 8v10a2 2 0 0 0 2 2h12M7 7a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" />,
+  },
+  help_center: {
+    f: <circle cx="12" cy="12" r="9" />,
+    s: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.600 2.600 0 1 1 3.800 2.300c-.8.400-1.300 1-1.300 1.700M12 17h.01" />,
+  },
+  history: {
+    f: <circle cx="12" cy="12" r="8" />,
+    s: <path d="M3.500 12a8.500 8.500 0 1 0 2.600-6.100L3.500 8.500M3.500 4v4.500H8M12 7.500V12l3 2" />,
+  },
+  expand_less: { s: <path d="M6 15l6-6 6 6" /> },
+  cast_for_education: {
+    f: <rect x="3" y="5" width="18" height="12" rx="3" />,
+    s: <path d="M6 5h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6M3 21h.01M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8" />,
+  },
+  fact_check: {
+    f: <rect x="3" y="4" width="18" height="16" rx="3" />,
+    s: <path d="M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8 9l1.500 1.500L12 8M14 9.500h4M8 15l1.500 1.500L12 14M14 15.500h4" />,
+  },
+  library_add: {
+    f: <rect x="7" y="3" width="14" height="14" rx="3" />,
+    s: <path d="M4 7v11a3 3 0 0 0 3 3h11M10 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM14 7v6M11 10h6" />,
+  },
   expand_more: { s: <path d="M6 9l6 6 6-6" /> },
   chevron_right: { s: <path d="M9 6l6 6-6 6" /> },
   arrow_forward: { s: <path d="M5 12h14M13 6l6 6-6 6" /> },

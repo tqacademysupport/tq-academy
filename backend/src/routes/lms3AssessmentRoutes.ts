@@ -83,6 +83,17 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
   const bad = (status: number, message: string, details: Record<string, unknown> = {}) =>
     new (d().HttpError)(status, message, details);
 
+  // Học viên đã bị thu hồi quyền học (hạ về Khách) không được mở/nộp lượt thi cũ qua URL trực tiếp.
+  const assertActiveLearner = async (client: any, userId: string, role: unknown, courseId: string) => {
+    if (role === 'ADMIN' || role === 'INSTRUCTOR') return;
+    const enrolled = await client.enrollment.findUnique({
+      where: { courseId_userId: { courseId, userId } }, select: { accessStatus: true },
+    });
+    if (!enrolled || enrolled.accessStatus !== 'ACTIVE') {
+      throw bad(403, 'Quyền học khóa này đã bị thu hồi hoặc chưa được cấp.', { code: 'LMS_ACCESS_REQUIRED' });
+    }
+  };
+
   // ---------------------------------------------------------------- Câu hỏi
   type QuestionInput = {
     courseId: string | null; categoryId: string | null; type: string; prompt: string; explanation: string | null;
@@ -774,7 +785,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const exam = await tx.exam.findUnique({ where: { id: examId } });
         if (!exam || exam.status !== 'PUBLISHED') throw bad(404, 'Không tìm thấy đề thi đang mở.');
         const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } } });
-        if (!enrolled) throw bad(403, 'Bạn cần ghi danh khóa học để làm bài thi thử này.');
+        if (!enrolled || enrolled.accessStatus !== 'ACTIVE') throw bad(403, 'Bạn cần ghi danh khóa học để làm bài thi thử này.');
         if (exam.scheduleId && !parseScheduleIds(enrolled).includes(exam.scheduleId)) {
           throw bad(403, 'Đề thi này chỉ dành cho học viên của lớp được chỉ định.', { code: 'EXAM_CLASS_ONLY' });
         }
@@ -811,13 +822,14 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     }
   });
 
-  app.get('/api/exam-attempts/:id', auth, async (req, res) => {
+  app.get('/api/exam-attempts/:id', auth, lms, async (req, res) => {
     try {
       const { prisma } = d();
       const id = String(req.params.id);
       const attempt = await prisma.examAttempt.findUnique({ where: { id }, include: { exam: true } });
       if (!attempt) return res.status(404).json({ error: 'Không tìm thấy lượt thi.' });
       if (attempt.userId !== res.locals.userId) return res.status(403).json({ error: 'Không có quyền xem lượt thi này.' });
+      await assertActiveLearner(prisma, res.locals.userId, res.locals.userRole, attempt.exam.courseId);
       if (attempt.status === 'IN_PROGRESS' && Date.now() > attemptDeadline(attempt, attempt.exam).getTime()) {
         await scheduleTransaction((tx) => finalizeAttempt(tx, id), true);
       }
@@ -827,7 +839,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     }
   });
 
-  app.put('/api/exam-attempts/:id/answers', auth, async (req, res) => {
+  app.put('/api/exam-attempts/:id/answers', auth, lms, async (req, res) => {
     try {
       
       const attemptId = String(req.params.id);
@@ -841,6 +853,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const attempt = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: { exam: true, answers: true } });
         if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
         if (attempt.userId !== userId) throw bad(403, 'Không có quyền thao tác lượt thi này.');
+        await assertActiveLearner(tx, userId, res.locals.userRole, attempt.exam.courseId);
         if (attempt.status !== 'IN_PROGRESS') throw bad(409, 'Lượt thi đã nộp, không thể sửa đáp án.', { code: 'ATTEMPT_SUBMITTED' });
         const legacy = !attempt.exam.snapshotJson;
         const deadline = attemptDeadline(attempt, attempt.exam).getTime() + (legacy ? LEGACY_GRACE_MS : 0);
@@ -880,7 +893,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
     }
   });
 
-  app.post('/api/exam-attempts/:id/submit', auth, async (req, res) => {
+  app.post('/api/exam-attempts/:id/submit', auth, lms, async (req, res) => {
     try {
       
       const attemptId = String(req.params.id);
@@ -890,6 +903,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const attempt = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: { exam: true, answers: true } });
         if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
         if (attempt.userId !== userId) throw bad(403, 'Không có quyền nộp lượt thi này.');
+        await assertActiveLearner(tx, userId, res.locals.userRole, attempt.exam.courseId);
         if (attempt.status !== 'IN_PROGRESS') return { duplicate: true };
         const legacy = !attempt.exam.snapshotJson;
         const deadline = attemptDeadline(attempt, attempt.exam).getTime() + (legacy ? LEGACY_GRACE_MS : 0);

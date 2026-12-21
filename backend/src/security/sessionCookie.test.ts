@@ -106,6 +106,13 @@ try {
   process.env.DIRECT_URL = url
   const db = new PrismaClient({ datasourceUrl: url })
   prisma = db
+  for (const sql of [
+    `ALTER TABLE "Enrollment" ADD COLUMN "accessStatus" TEXT NOT NULL DEFAULT 'ACTIVE'`,
+    `ALTER TABLE "Enrollment" ADD COLUMN "revokedAt" DATETIME`,
+    `ALTER TABLE "Enrollment" ADD COLUMN "revokedReason" TEXT NOT NULL DEFAULT ''`,
+  ]) {
+    try { await db.$executeRawUnsafe(sql) } catch {}
+  }
   ;(globalThis as any).__tqPrisma = db
 
   const { getLmsSiteOrigin } = await import('../utils/emailTemplate.js')

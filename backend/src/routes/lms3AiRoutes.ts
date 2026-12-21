@@ -139,8 +139,8 @@ export const registerLms3AiRoutes: Lms3Register = (app, getDeps) => {
       if (course.instructorId === userId || course.schedules.some((s) => s.teacherId === userId)) return course;
       throw bad(403, 'Bạn không phụ trách khóa học này.');
     }
-    const enrollment = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } }, select: { id: true } });
-    if (!enrollment) throw bad(403, 'Bạn chưa ghi danh khóa học này.');
+    const enrollment = await prisma.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } }, select: { id: true, accessStatus: true } });
+    if (!enrollment || enrollment.accessStatus !== 'ACTIVE') throw bad(403, 'Bạn chưa ghi danh khóa học này.');
     return course;
   }
 
@@ -164,6 +164,47 @@ export const registerLms3AiRoutes: Lms3Register = (app, getDeps) => {
   app.get('/api/admin/ai/settings', auth, adminOnly, async (_req, res) => {
     try {
       res.json(await settingsPayload());
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  // Thống kê sử dụng AI cho Admin: chỉ số tổng hợp + sự kiện gần đây, tuyệt đối không có khóa API hay PII.
+  app.get('/api/admin/ai/usage', auth, adminOnly, async (req, res) => {
+    try {
+      const { prisma } = d();
+      const rawDays = Number(Array.isArray(req.query.days) ? req.query.days[0] : req.query.days);
+      const days = Number.isFinite(rawDays) && rawDays > 0 ? Math.min(90, Math.floor(rawDays)) : 7;
+      const since = new Date(startOfVnDay().getTime() - (days - 1) * 86400_000);
+      const [rows, today, recent] = await Promise.all([
+        prisma.aiUsageLog.groupBy({ by: ['feature', 'status'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+        prisma.aiUsageLog.count({ where: { createdAt: { gte: startOfVnDay() } } }),
+        prisma.aiUsageLog.findMany({
+          where: { createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, take: 20,
+          select: { id: true, feature: true, role: true, status: true, errorCode: true, createdAt: true },
+        }),
+      ]);
+      const byFeatureMap = new Map<string, { feature: string; count: number; successCount: number; blockedCount: number; quotaExceededCount: number; errorCount: number }>();
+      let total = 0;
+      for (const row of rows) {
+        const cur = byFeatureMap.get(row.feature)
+          || { feature: row.feature, count: 0, successCount: 0, blockedCount: 0, quotaExceededCount: 0, errorCount: 0 };
+        const n = row._count._all;
+        cur.count += n;
+        total += n;
+        if (row.status === 'SUCCESS') cur.successCount += n;
+        else if (row.status === 'BLOCKED') cur.blockedCount += n;
+        else if (row.status === 'QUOTA_EXCEEDED') cur.quotaExceededCount += n;
+        else cur.errorCount += n;
+        byFeatureMap.set(row.feature, cur);
+      }
+      res.json({
+        days, total, today,
+        byFeature: [...byFeatureMap.values()].sort((a, b) => b.count - a.count || a.feature.localeCompare(b.feature)),
+        recentEvents: recent.map((e) => ({
+          id: e.id, feature: e.feature, role: e.role, status: e.status, errorCode: e.errorCode, createdAt: e.createdAt.toISOString(),
+        })),
+      });
     } catch (error) {
       fail(res, error);
     }
