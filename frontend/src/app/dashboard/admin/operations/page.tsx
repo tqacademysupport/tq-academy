@@ -157,15 +157,15 @@ function AdminOperationsContent() {
 
   const authHeaders = (): Record<string, string> => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null;
-    return token ? { Authorization: `Bearer ${token}` } : {};
+    return token ? { ...(token ? { Authorization: `Bearer ${token}` } : {}) } : {};
   };
 
   const loadOrdersAndAnalytics = useCallback(async () => {
     const params = orderFilter !== 'ALL' ? `?status=${encodeURIComponent(orderFilter)}` : '';
     const [ordRes, revRes, sepayRes] = await Promise.all([
-      fetch(`/api/admin/checkout/orders${params}`, { headers: authHeaders() }),
-      fetch('/api/admin/analytics/revenue', { headers: authHeaders() }),
-      fetch('/api/admin/payments/sepay-status', { headers: authHeaders() }),
+      fetch(`/api/admin/checkout/orders${params}`, { credentials: 'include', headers: authHeaders() }),
+      fetch('/api/admin/analytics/revenue', { credentials: 'include', headers: authHeaders() }),
+      fetch('/api/admin/payments/sepay-status', { credentials: 'include', headers: authHeaders() }),
     ]);
     if (ordRes.ok) {
       const data = await ordRes.json();
@@ -189,7 +189,7 @@ function AdminOperationsContent() {
   }, [orderFilter]);
 
   const loadCategories = useCallback(async () => {
-    const res = await fetch('/api/admin/categories', { headers: authHeaders() });
+    const res = await fetch('/api/admin/categories', { credentials: 'include', headers: authHeaders() });
     if (res.ok) {
       const data = await res.json();
       setCategories(Array.isArray(data?.items) ? data.items : []);
@@ -197,7 +197,7 @@ function AdminOperationsContent() {
   }, []);
 
   const loadReviews = useCallback(async () => {
-    const res = await fetch('/api/admin/reviews', { headers: authHeaders() });
+    const res = await fetch('/api/admin/reviews', { credentials: 'include', headers: authHeaders() });
     if (res.ok) {
       const data = await res.json();
       setReviews(Array.isArray(data?.items) ? data.items : []);
@@ -206,8 +206,8 @@ function AdminOperationsContent() {
 
   const loadSystem = useCallback(async () => {
     const [obRes, logRes] = await Promise.all([
-      fetch('/api/admin/outbox', { headers: authHeaders() }),
-      fetch('/api/admin/activity-logs', { headers: authHeaders() }),
+      fetch('/api/admin/outbox', { credentials: 'include', headers: authHeaders() }),
+      fetch('/api/admin/activity-logs', { credentials: 'include', headers: authHeaders() }),
     ]);
     if (obRes.ok) {
       const data = await obRes.json();
@@ -239,7 +239,7 @@ function AdminOperationsContent() {
     e.preventDefault();
     setSepaySaving(true);
     try {
-      const res = await fetch('/api/admin/payments/sepay-config', {
+      const res = await fetch('/api/admin/payments/sepay-config', { credentials: 'include',
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
@@ -354,7 +354,7 @@ function AdminOperationsContent() {
     if (!confirm.isConfirmed) return;
     setBusyId(order.id);
     try {
-      const res = await fetch(`/api/admin/checkout/orders/${encodeURIComponent(order.id)}/reconcile`, {
+      const res = await fetch(`/api/admin/checkout/orders/${encodeURIComponent(order.id)}/reconcile`, { credentials: 'include',
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ manualConfirm }),
@@ -376,7 +376,7 @@ function AdminOperationsContent() {
     if (!catName.trim()) return;
     setBusyId('new-cat');
     try {
-      const res = await fetch('/api/admin/categories', {
+      const res = await fetch('/api/admin/categories', { credentials: 'include',
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
@@ -402,7 +402,7 @@ function AdminOperationsContent() {
   const toggleCategory = async (cat: AdminCategory) => {
     setBusyId(cat.id);
     try {
-      const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, {
+      const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, { credentials: 'include',
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ isActive: !cat.isActive }),
@@ -425,7 +425,7 @@ function AdminOperationsContent() {
     if (!ok.isConfirmed) return;
     setBusyId(cat.id);
     try {
-      const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, {
+      const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, { credentials: 'include',
         method: 'DELETE',
         headers: authHeaders(),
       });
@@ -439,7 +439,7 @@ function AdminOperationsContent() {
     const nextStatus = rev.status === 'APPROVED' ? 'HIDDEN' : 'APPROVED';
     setBusyId(rev.id);
     try {
-      const res = await fetch(`/api/admin/reviews/${encodeURIComponent(rev.id)}`, {
+      const res = await fetch(`/api/admin/reviews/${encodeURIComponent(rev.id)}`, { credentials: 'include',
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ status: nextStatus }),
@@ -453,7 +453,7 @@ function AdminOperationsContent() {
   const processOutboxNow = async () => {
     setBusyId('process-outbox');
     try {
-      const res = await fetch('/api/admin/outbox/process', { method: 'POST', headers: authHeaders() });
+      const res = await fetch('/api/admin/outbox/process', { credentials: 'include', method: 'POST', headers: authHeaders() });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await Swal.fire({

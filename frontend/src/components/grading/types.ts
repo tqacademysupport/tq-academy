@@ -31,13 +31,22 @@ export interface GradebookCell {
   rubricScores?: RubricScoreRow[]
 }
 
+export interface RubricLevel {
+  label?: string
+  title?: string
+  points?: number
+  score?: number
+  description?: string
+  desc?: string
+}
+
 export interface GradebookAssignment {
   id: string
   title: string
   dueAt: string
   isPublished: boolean
   rubricId?: string | null
-  rubric?: { id: string; title: string; criteria: { id: string; title: string; description?: string; maxPoints: number; weight?: number }[] } | null
+  rubric?: { id: string; title: string; criteria: { id: string; title: string; description?: string; maxPoints: number; weight?: number; levels?: RubricLevel[] | null }[] } | null
   maxScore?: number | null
   weight?: number | null
   maxAttempts?: number | null

@@ -111,7 +111,6 @@ export default function WeeklyTimetableTab({
 
   const loadTimetable = useCallback(async () => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setLoading(true)
     setError(null)
     try {
@@ -121,8 +120,8 @@ export default function WeeklyTimetableTab({
       if (courseFilter && courseFilter !== 'ALL') params.set('courseId', courseFilter)
       if (scheduleFilter && scheduleFilter !== 'ALL') params.set('scheduleId', scheduleFilter)
 
-      const res = await fetch(`/api/admin/schedules/timetable?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/admin/schedules/timetable?${params.toString()}`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = await res.json().catch(() => null)
@@ -157,12 +156,11 @@ export default function WeeklyTimetableTab({
 
   const loadSessionStudents = useCallback(async (scheduleId: string) => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setStudentsLoading(true)
     setStudentsError(null)
     try {
-      const res = await fetch(`/api/admin/schedules/${scheduleId}/students`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/admin/schedules/${scheduleId}/students`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = await res.json().catch(() => null)
@@ -208,7 +206,6 @@ export default function WeeklyTimetableTab({
     e.preventDefault()
     if (!activeSession) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setOverrideFeedback(null)
 
@@ -256,11 +253,11 @@ export default function WeeklyTimetableTab({
 
     setIsSavingOverride(true)
     try {
-      const res = await fetch(`/api/admin/schedules/${activeSession.scheduleId}/overrides`, {
+      const res = await fetch(`/api/admin/schedules/${activeSession.scheduleId}/overrides`, { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           type,
@@ -347,14 +344,13 @@ export default function WeeklyTimetableTab({
     if (!confirmRes.isConfirmed) return
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsRestoringOverride(true)
     try {
       const res = await fetch(
         `/api/admin/schedules/${activeSession.scheduleId}/overrides/${activeSession.overrideId}`,
-        {
+        { credentials: 'include',
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         }
       )
       const data = await res.json().catch(() => ({}))
@@ -428,14 +424,13 @@ export default function WeeklyTimetableTab({
     }
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsSavingMakeup(true)
     try {
-      const res = await fetch(`/api/admin/schedules/${makeupScheduleId}/overrides`, {
+      const res = await fetch(`/api/admin/schedules/${makeupScheduleId}/overrides`, { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           type: 'MAKEUP',

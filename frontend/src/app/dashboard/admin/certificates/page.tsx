@@ -62,19 +62,18 @@ export default function AdminCertificatesPage() {
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      if (!token) return
-      const headers = { Authorization: `Bearer ${token}` }
+      const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       const params = new URLSearchParams()
       if (statusFilter !== 'ALL') params.set('status', statusFilter)
       if (courseFilter !== 'ALL') params.set('courseId', courseFilter)
 
       const [certRes, enrollRes, courseRes] = await Promise.all([
-        fetch(`/api/admin/certificates${params.toString() ? `?${params.toString()}` : ''}`, {
+        fetch(`/api/admin/certificates${params.toString() ? `?${params.toString()}` : ''}`, { credentials: 'include',
           headers,
           cache: 'no-store',
         }),
-        fetch('/api/enrollments?all=true', { headers, cache: 'no-store' }),
-        fetch('/api/courses', { cache: 'no-store' }),
+        fetch('/api/enrollments?all=true', { credentials: 'include', headers, cache: 'no-store' }),
+        fetch('/api/courses', { credentials: 'include', cache: 'no-store' }),
       ])
 
       const certData = await certRes.json().catch(() => ({}))
@@ -152,11 +151,11 @@ export default function AdminCertificatesPage() {
     setNotice('')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/admin/certificates/issue', {
+      const res = await fetch('/api/admin/certificates/issue', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ courseId, userId }),
       })
@@ -178,11 +177,11 @@ export default function AdminCertificatesPage() {
     setNotice('')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/certificates/${encodeURIComponent(cert.id)}`, {
+      const res = await fetch(`/api/admin/certificates/${encodeURIComponent(cert.id)}`, { credentials: 'include',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ status: nextStatus }),
       })

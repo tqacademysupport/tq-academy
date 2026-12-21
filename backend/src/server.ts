@@ -684,21 +684,94 @@ async function getUserLmsAccess(userId: string, role?: string | null) {
   if (currentRole === 'GUEST') {
     return { hasLmsAccess: false, enrollmentCount: 0 };
   }
-  const enrollmentCount = await prisma.enrollment.count({ where: { userId } });
+  const enrollmentCount = await prisma.enrollment.count({ where: { userId, accessStatus: 'ACTIVE' } });
   return { hasLmsAccess: enrollmentCount > 0, enrollmentCount };
 }
 
-/** Thu hồi toàn bộ quyền học khóa học, lớp học phần và mã học viên khi chuyển thành viên về Khách (GUEST). */
-async function revokeUserCourseAccess(tx: Prisma.TransactionClient, userId: string) {
-  const [deletedEnrollments, deletedClassEnrollments] = await Promise.all([
-    tx.enrollment.deleteMany({ where: { userId } }),
-    tx.classEnrollment.deleteMany({ where: { studentId: userId } }),
-  ]);
-  await tx.studentProfile.deleteMany({ where: { userId } });
+function appendEnrollmentHistory(raw: string | null | undefined, entry: Record<string, unknown>): string {
+  let history: unknown[] = [];
+  try { const parsed = JSON.parse(raw || '[]'); if (Array.isArray(parsed)) history = parsed; } catch { history = []; }
+  history.push(entry);
+  return JSON.stringify(history.slice(-50));
+}
+
+/**
+ * Thu hồi MỀM quyền học: chỉ đổi accessStatus của Enrollment/ClassEnrollment sang REVOKED và bỏ gán lớp,
+ * giữ nguyên StudentProfile cùng toàn bộ tiến độ, bài nộp, điểm, bài thi, chứng chỉ, đơn hàng để khôi phục khi cấp khóa lại.
+ */
+async function revokeUserCourseAccess(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  reason = 'ROLE_CHANGED_TO_GUEST',
+  actorId?: string,
+  onlyCourseId?: string,
+) {
+  const now = new Date();
+  const activeRows = await tx.enrollment.findMany({
+    where: { userId, accessStatus: 'ACTIVE', ...(onlyCourseId ? { courseId: onlyCourseId } : {}) },
+  });
+  for (const e of activeRows) {
+    await tx.enrollment.update({
+      where: { id: e.id },
+      data: {
+        accessStatus: 'REVOKED',
+        revokedAt: now,
+        revokedReason: reason,
+        registeredScheduleId: null,
+        registeredScheduleIds: '[]',
+        history: appendEnrollmentHistory(e.history, {
+          time: now.toISOString(),
+          action: 'REVOKED',
+          reason,
+          previousScheduleId: e.registeredScheduleId,
+          previousScheduleIds: parseScheduleIds(e),
+          by: actorId || null,
+        }),
+      },
+    });
+  }
+  const classRows = await tx.classEnrollment.updateMany({
+    where: onlyCourseId
+      ? { studentId: userId, status: 'ACTIVE', enrollmentId: { in: activeRows.map((r) => r.id) } }
+      : { studentId: userId, status: 'ACTIVE' },
+    data: { status: 'REVOKED' },
+  });
+  await tx.activityLog.create({
+    data: {
+      actorId: actorId || null,
+      action: 'USER_ACCESS_REVOKED',
+      entityType: 'USER',
+      entityId: userId,
+      metadata: JSON.stringify({ reason, revokedEnrollments: activeRows.length, courseIds: activeRows.map((r) => r.courseId) }),
+    },
+  });
   return {
-    revokedEnrollments: deletedEnrollments.count,
-    revokedClassEnrollments: deletedClassEnrollments.count,
+    revokedEnrollments: activeRows.length,
+    revokedClassEnrollments: classRows.count,
   };
+}
+
+/** Kích hoạt lại bản ghi Enrollment đã thu hồi (giữ nguyên toàn bộ lịch sử học tập; không tự khôi phục chỗ lớp cũ để đảm bảo sĩ số maxStudents). */
+async function reactivateEnrollment(tx: Prisma.TransactionClient, enrollment: { id: string; history: string }, extra: Prisma.EnrollmentUpdateInput = {}) {
+  return tx.enrollment.update({
+    where: { id: enrollment.id },
+    data: {
+      ...extra,
+      accessStatus: 'ACTIVE',
+      revokedAt: null,
+      revokedReason: '',
+      history: appendEnrollmentHistory(enrollment.history, { time: new Date().toISOString(), action: 'REACTIVATED' }),
+    },
+  });
+}
+
+/** Sau khi cấp/kích hoạt lại khóa: nâng GUEST → HOC_VIEN và đồng bộ lại mã học viên đã bảo toàn. */
+async function promoteGuestAfterGrant(tx: Prisma.TransactionClient, userId: string) {
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (user && effectiveRole(user.role) === 'GUEST') {
+    await tx.user.update({ where: { id: userId }, data: { role: 'HOC_VIEN' } });
+  }
+  await ensureStudentProfile(tx, userId);
 }
 
 const requireLmsAccess = async (_req: Request, res: Response, next: NextFunction) => {
@@ -1391,6 +1464,8 @@ app.get('/api/auth/me', authenticateToken, async (_req, res) => {
       studentCode = profile.studentCode
     }
 
+    // Khách (đã thu hồi quyền học) không còn mã học viên hiển thị; mã vẫn được giữ trong StudentProfile để khôi phục khi cấp lại.
+    if (effectiveRole(user.role) === 'GUEST') studentCode = null
     res.json({ id: user.id, name: user.name, email: user.email, phone: user.phone, studentCode, role: effectiveRole(user.role), createdAt: user.createdAt, isTwoFactorEnabled: user.isTwoFactorEnabled, isEmailVerified: user.isEmailVerified, ...lmsAccess })
   } catch (err) {
     res.status(500).json({ error: 'Lỗi server' })
@@ -1476,6 +1551,7 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
         enrollments: {
           select: {
             courseId: true,
+            accessStatus: true,
             course: { select: { title: true } },
           },
           orderBy: { createdAt: 'desc' },
@@ -1492,7 +1568,9 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
       foundUsers.map(async (u: any) => {
         const { studentProfile, enrollments, ...rest } = u;
         const userRole = effectiveRole(u.role);
-        const enrollmentList = Array.isArray(enrollments) ? enrollments : [];
+        const allEnrollments = Array.isArray(enrollments) ? enrollments : [];
+        const enrollmentList = allEnrollments.filter((e: any) => e.accessStatus !== 'REVOKED');
+        const revokedEnrollmentsCount = allEnrollments.length - enrollmentList.length;
         let normalizedCode = await normalizeLegacyUuidStudentCode(
           prisma,
           u.id,
@@ -1511,6 +1589,7 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
             courseId: e.courseId,
             courseTitle: e.course?.title || 'Khóa học',
           })),
+          revokedEnrollmentsCount,
         };
       })
     );
@@ -1559,7 +1638,7 @@ app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res
     if (role === 'GUEST') {
       updateData.studentCode = null;
       const result = await prisma.$transaction(async (tx) => {
-        const revoked = await revokeUserCourseAccess(tx, id);
+        const revoked = await revokeUserCourseAccess(tx, id, 'ROLE_CHANGED_TO_GUEST', res.locals.userId as string | undefined);
         await tx.user.update({ where: { id }, data: updateData });
         return revoked;
       });
@@ -1586,13 +1665,68 @@ app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res
 app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
-    // Xóa giảng viên: lớp đã phân công trở về giảng viên của khóa (teacherId tự thành null).
-    // Đơn đã duyệt là chứng từ mua hàng nên giữ lại; đơn chờ / đã hủy xóa cùng tài khoản.
-    if (await prisma.order.count({ where: { userId: id, platform: 'COURSE', status: 'completed' } })) {
-      return res.status(409).json({ error: 'Tài khoản đã có đơn mua khóa học được duyệt nên không thể xóa.' });
+    if (id === String(res.locals.userId || '')) {
+      return res.status(409).json({
+        code: 'CANNOT_DELETE_SELF',
+        error: 'Không thể tự xóa tài khoản quản trị đang đăng nhập.',
+      });
+    }
+    const targetUser = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!targetUser) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+    if (effectiveRole(targetUser.role) === 'ADMIN') {
+      const adminCount = await prisma.user.count({ where: { role: 'ADMIN' } });
+      if (adminCount <= 1) {
+        return res.status(409).json({
+          code: 'CANNOT_DELETE_LAST_ADMIN',
+          error: 'Không thể xóa tài khoản quản trị viên duy nhất của hệ thống.',
+        });
+      }
+    }
+    // Bảo vệ tuyệt đối lịch sử thanh toán, ghi danh (kể cả đã thu hồi mềm), bài nộp, điểm, lượt thi, điểm danh & chứng chỉ.
+    const [
+      completedLegacyOrders,
+      protectedCourseOrders,
+      enrollmentsCount,
+      submissionsCount,
+      examAttemptsCount,
+      certificatesCount,
+      attendanceCount,
+    ] = await Promise.all([
+      prisma.order.count({ where: { userId: id, platform: 'COURSE', status: 'completed' } }),
+      prisma.courseOrder.count({ where: { userId: id, status: { in: ['PAID', 'COMPLETED', 'NEEDS_REVIEW', 'REFUNDED'] } } }),
+      prisma.enrollment.count({ where: { userId: id } }),
+      prisma.assignmentSubmission.count({ where: { userId: id } }),
+      prisma.examAttempt.count({ where: { userId: id } }),
+      prisma.courseCertificate.count({ where: { userId: id } }),
+      prisma.sessionAttendance.count({ where: { userId: id } }),
+    ]);
+    if (
+      completedLegacyOrders > 0 ||
+      protectedCourseOrders > 0 ||
+      enrollmentsCount > 0 ||
+      submissionsCount > 0 ||
+      examAttemptsCount > 0 ||
+      certificatesCount > 0 ||
+      attendanceCount > 0
+    ) {
+      return res.status(409).json({
+        code: 'USER_HAS_PROTECTED_HISTORY',
+        error:
+          'Tài khoản đã có lịch sử thanh toán, ghi danh, bài nộp, điểm, lượt thi, điểm danh hoặc chứng chỉ nên không thể xóa vĩnh viễn. Hãy chuyển vai trò sang Khách (GUEST) để thu hồi quyền học mà vẫn bảo toàn dữ liệu.',
+        protectedCounts: {
+          completedLegacyOrders,
+          protectedCourseOrders,
+          enrollmentsCount,
+          submissionsCount,
+          examAttemptsCount,
+          certificatesCount,
+          attendanceCount,
+        },
+      });
     }
     await prisma.$transaction([
       prisma.order.deleteMany({ where: { userId: id, platform: 'COURSE' } }),
+      prisma.courseOrder.deleteMany({ where: { userId: id, status: { notIn: ['PAID', 'COMPLETED', 'NEEDS_REVIEW', 'REFUNDED'] } } }),
       prisma.schedule.updateMany({ where: { teacherId: id }, data: { instructorName: '' } }),
       prisma.user.delete({ where: { id } }),
     ]);
@@ -1614,7 +1748,7 @@ app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req
     let revokedEnrollments = 0;
     if (role === 'GUEST') {
       const result = await prisma.$transaction(async (tx) => {
-        const revoked = await revokeUserCourseAccess(tx, id);
+        const revoked = await revokeUserCourseAccess(tx, id, 'ROLE_CHANGED_TO_GUEST', res.locals.userId as string | undefined);
         await tx.user.update({ where: { id }, data: { role: 'GUEST', studentCode: null } });
         return revoked;
       });
@@ -1811,7 +1945,7 @@ const withoutInternalCourseFields = <T extends { importPrice: number; codePrefix
 const courseListInclude = {
   schedules: true,
   category: { select: { id: true, name: true, slug: true } },
-  _count: { select: { enrollments: true } },
+  _count: { select: { enrollments: { where: { accessStatus: 'ACTIVE' } } } },
 } satisfies Prisma.CourseInclude;
 type ListedCourse = Prisma.CourseGetPayload<{ include: typeof courseListInclude }>;
 
@@ -1855,7 +1989,7 @@ async function courseViewer(userId: string | undefined) {
   const [user, enrollments] = userId ? await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.enrollment.findMany({
-      where: { userId },
+      where: { userId, accessStatus: 'ACTIVE' },
       select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
     }),
   ]) : [null, []];
@@ -1871,14 +2005,14 @@ type CourseViewer = Awaited<ReturnType<typeof courseViewer>>;
 function visibleCourseWhere(viewer: CourseViewer): Prisma.CourseWhereInput {
   if (viewer.role === 'ADMIN') return {};
   const allowed: Prisma.CourseWhereInput[] = [{ status: 'active' }];
-  if (viewer.id) allowed.push({ enrollments: { some: { userId: viewer.id } } });
+  if (viewer.id) allowed.push({ enrollments: { some: { userId: viewer.id, accessStatus: 'ACTIVE' } } });
   if (viewer.role === 'INSTRUCTOR') allowed.push({ instructorId: viewer.id }, { schedules: { some: { teacherId: viewer.id } } });
   return { OR: allowed };
 }
 
 async function formatCourses(courses: ListedCourse[], viewer: CourseViewer) {
   const members = courses.length ? await prisma.enrollment.findMany({
-    where: { courseId: { in: courses.map((course) => course.id) } },
+    where: { courseId: { in: courses.map((course) => course.id) }, accessStatus: 'ACTIVE' },
     select: { registeredScheduleId: true, registeredScheduleIds: true },
   }) : [];
   const seats = new Map<string, number>();
@@ -1910,7 +2044,8 @@ async function formatCourses(courses: ListedCourse[], viewer: CourseViewer) {
 
 app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
   try {
-    const isPublicRequest = !req.headers.authorization;
+    const isPublicRequest = !res.locals.userId && !req.headers.authorization;
+    res.vary('Authorization, Cookie');
     const pagination = parsePagination(req.query);
     const q = getQueryString(req.query.q);
     const status = getQueryString(req.query.status);
@@ -1982,7 +2117,7 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
       findCourses,
       prisma.course.aggregate({ where, _count: true, _sum: { lessons: true } }),
       prisma.course.count({ where: { AND: [where, { status: 'active' }] } }),
-      prisma.enrollment.count({ where: { course: where } }),
+      prisma.enrollment.count({ where: { course: where, accessStatus: 'ACTIVE' } }),
     ], { isolationLevel: 'Serializable' });
     const payload = {
       ...pageResponse(await formatCourses(courses, viewer), pagination, totals._count),
@@ -2002,7 +2137,8 @@ app.get('/api/courses', optionalAuthenticateToken, async (req, res) => {
 
 app.get('/api/courses/:id', optionalAuthenticateToken, async (req, res) => {
   try {
-    const isPublicRequest = !req.headers.authorization;
+    const isPublicRequest = !res.locals.userId && !req.headers.authorization;
+    res.vary('Authorization, Cookie');
     const id = String(req.params.id);
     const cacheKey = 'detail:' + id;
     const cached = isPublicRequest ? publicCoursesCache.get(cacheKey) : undefined;
@@ -2350,7 +2486,7 @@ async function isClassFull(
 ) {
   if (schedule.status === 'FULL') return true;
   const members = await tx.enrollment.findMany({
-    where: { courseId: schedule.courseId },
+    where: { courseId: schedule.courseId, accessStatus: 'ACTIVE' },
     select: { registeredScheduleId: true, registeredScheduleIds: true },
   });
   return members.filter((member) => parseScheduleIds(member).includes(schedule.id)).length >= schedule.maxStudents;
@@ -2623,7 +2759,7 @@ app.get('/api/admin/schedules', authenticateToken, requireAdminOrInstructor, asy
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
       prisma.enrollment.findMany({
-        where: isInstructor ? { courseId: { in: allowedCourseIds } } : undefined,
+        where: isInstructor ? { courseId: { in: allowedCourseIds }, accessStatus: 'ACTIVE' } : { accessStatus: 'ACTIVE' },
         select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
       }).then((rows) => scope ? rows.filter(scope.sees) : rows),
     ]);
@@ -3147,7 +3283,7 @@ app.get('/api/admin/schedules/:id/students', authenticateToken, requireAdminOrIn
     const scope = res.locals.userRole === 'INSTRUCTOR' ? await instructorScope(res.locals.userId) : null;
 
     const enrollments = await prisma.enrollment.findMany({
-      where: { courseId: schedule.courseId },
+      where: { courseId: schedule.courseId, accessStatus: 'ACTIVE' },
       include: {
         user: { select: { id: true, name: true, email: true, phone: true, studentCode: true } },
       },
@@ -3214,9 +3350,9 @@ app.post('/api/admin/schedules/:id/assign-students', authenticateToken, requireA
 
       const [students, enrollments, members, actor] = await Promise.all([
         tx.user.findMany({ where: { id: { in: cleanUserIds } }, select: { id: true, name: true, email: true } }),
-        tx.enrollment.findMany({ where: { userId: { in: cleanUserIds } } }),
+        tx.enrollment.findMany({ where: { userId: { in: cleanUserIds }, accessStatus: 'ACTIVE' } }),
         tx.enrollment.findMany({
-          where: { courseId: schedule.courseId },
+          where: { courseId: schedule.courseId, accessStatus: 'ACTIVE' },
           select: { registeredScheduleId: true, registeredScheduleIds: true },
         }),
         tx.user.findUnique({ where: { id: res.locals.userId }, select: { name: true } }),
@@ -3591,7 +3727,7 @@ const parsePublicationScheduleIds = (value: unknown): string[] =>
 type ScheduleRecipient = { id: string; name: string; email: string; studentCode?: string | null };
 async function scheduleRecipientsById(tx: Prisma.TransactionClient, schedules: { id: string; courseId: string }[]) {
   const enrollments = await tx.enrollment.findMany({
-    where: { courseId: { in: [...new Set(schedules.map((schedule) => schedule.courseId))] } },
+    where: { courseId: { in: [...new Set(schedules.map((schedule) => schedule.courseId))] }, accessStatus: 'ACTIVE' },
     include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
   });
   const courseBySchedule = new Map(schedules.map((schedule) => [schedule.id, schedule.courseId]));
@@ -3863,7 +3999,7 @@ app.get('/api/admin/schedules/timetable', authenticateToken, requireAdminOrInstr
         orderBy: [{ semester: 'desc' }, { createdAt: 'desc' }],
       }),
       prisma.enrollment.findMany({
-        where: scope ? { courseId: { in: [...scope.courseIds] } } : undefined,
+        where: scope ? { courseId: { in: [...scope.courseIds] }, accessStatus: 'ACTIVE' } : { accessStatus: 'ACTIVE' },
         select: { registeredScheduleId: true, registeredScheduleIds: true },
       }),
     ]);
@@ -3898,7 +4034,7 @@ app.get('/api/admin/schedules/unassigned-students', authenticateToken, requireAd
     const includeAssigned = getQueryString(req.query.includeAssigned) === 'true';
     const search = getQueryString(req.query.search).toLowerCase();
 
-    const enrollmentWhere: Prisma.EnrollmentWhereInput = {};
+    const enrollmentWhere: Prisma.EnrollmentWhereInput = { accessStatus: 'ACTIVE' };
     const scope = isInstructor ? await instructorScope(userId) : null;
     if (scope) enrollmentWhere.courseId = { in: [...scope.courseIds] };
     if (courseIdFilter && courseIdFilter !== 'ALL') {
@@ -4969,7 +5105,7 @@ app.put('/api/admin/schedules/:id/session-completion', authenticateToken, requir
       }
 
       const enrollments = await tx.enrollment.findMany({
-        where: { courseId: schedule.courseId, userId: { in: [...recordsByUser.keys()] } },
+        where: { courseId: schedule.courseId, userId: { in: [...recordsByUser.keys()] }, accessStatus: 'ACTIVE' },
         select: { id: true, userId: true, registeredScheduleId: true, registeredScheduleIds: true },
       });
       if (enrollments.length !== recordsByUser.size || enrollments.some((enrollment) => !parseScheduleIds(enrollment).includes(scheduleId))) {
@@ -5026,7 +5162,7 @@ app.post('/api/admin/schedules/transfer-student', authenticateToken, requireAdmi
     const result = await scheduleTransaction(async (tx) => {
       const target = await getManagedSchedule(tx, toScheduleId, res.locals);
       if (target.courseId !== courseId) throw new AcademicHttpError(400, 'Lớp đích không thuộc khóa học đã chọn.');
-      const enrollments = await tx.enrollment.findMany({ where: { userId } });
+      const enrollments = await tx.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' } });
       const enrolled = enrollments.find((row) => row.courseId === courseId);
       if (!enrolled) throw new AcademicHttpError(404, 'Học viên chưa ghi danh khóa học này.');
       const currentIds = parseScheduleIds(enrolled);
@@ -5320,7 +5456,7 @@ app.get('/api/admin/assignments/:id/submissions', authenticateToken, requireAdmi
     const assignment = await getManagedAssignment(prisma, String(req.params.id), res.locals);
     const [enrollments, submitted] = await Promise.all([
       prisma.enrollment.findMany({
-        where: { courseId: assignment.courseId },
+        where: { courseId: assignment.courseId, accessStatus: 'ACTIVE' },
         include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
         orderBy: { user: { name: 'asc' } },
       }),
@@ -5384,7 +5520,7 @@ async function resolveCourseLearnerAccess(courseId: string, userId?: string) {
   const role = effectiveRole(user?.role);
   const canManage = role === 'ADMIN' || (role === 'INSTRUCTOR' && course.instructorId === userId);
   const teachesAnyClass = role === 'INSTRUCTOR' && course.schedules.some((s) => s.teacherId === userId);
-  return { course, canManage, canLearn: canManage || teachesAnyClass || Boolean(enrollment), enrollment };
+  return { course, canManage, canLearn: canManage || teachesAnyClass || Boolean(enrollment && enrollment.accessStatus === 'ACTIVE'), enrollment: enrollment && enrollment.accessStatus === 'ACTIVE' ? enrollment : null };
 }
 
 app.get('/api/courses/:id/curriculum', optionalAuthenticateToken, async (req, res) => {
@@ -5733,7 +5869,7 @@ app.put('/api/learn/lessons/:lessonId/progress', authenticateToken, async (req, 
     const enrollment = await prisma.enrollment.findUnique({
       where: { courseId_userId: { courseId: lesson.courseId, userId } },
     });
-    if (!enrollment) return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để lưu tiến độ bài học.' });
+    if (!enrollment || enrollment.accessStatus !== 'ACTIVE') return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để lưu tiến độ bài học.' });
 
     const lastPositionSec = req.body?.lastPositionSec !== undefined ? Math.max(0, Math.floor(Number(req.body.lastPositionSec) || 0)) : undefined;
     const rawProgress = req.body?.progress !== undefined ? Math.min(100, Math.max(0, Math.round(Number(req.body.progress) || 0))) : undefined;
@@ -5798,7 +5934,7 @@ app.get('/api/academic/my-assignments', authenticateToken, requireLmsAccess, asy
     const result = await scheduleTransaction(async (tx) => {
       const [user, enrollments, submissions] = await Promise.all([
         tx.user.findUnique({ where: { id: userId }, select: { studentCode: true } }),
-        tx.enrollment.findMany({ where: { userId }, select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true } }),
+        tx.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' }, select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true } }),
         tx.assignmentSubmission.findMany({
           where: { userId }, include: { assignment: { include: assignmentInclude } }, orderBy: { submittedAt: 'desc' },
         }),
@@ -5825,11 +5961,16 @@ app.get('/api/academic/my-assignments', authenticateToken, requireLmsAccess, asy
 async function getStudentAssignment(tx: Prisma.TransactionClient, id: string, userId: string) {
   const assignment = await tx.classAssignment.findUnique({ where: { id }, include: assignmentInclude });
   if (!assignment) throw new AcademicHttpError(404, 'Không tìm thấy bài tập.');
-  const [enrollment, submission] = await Promise.all([
+  const [viewer, enrollment, submission] = await Promise.all([
+    tx.user.findUnique({ where: { id: userId }, select: { role: true } }),
     tx.enrollment.findUnique({ where: { courseId_userId: { courseId: assignment.courseId, userId } } }),
     tx.assignmentSubmission.findUnique({ where: { assignmentId_userId: { assignmentId: id, userId } } }),
   ]);
-  const active = Boolean(enrollment && parseScheduleIds(enrollment).includes(assignment.scheduleId) &&
+  // Tài khoản đã bị hạ về Khách hoặc bị thu hồi quyền học không được xem bài tập qua URL trực tiếp.
+  if (!viewer || effectiveRole(viewer.role) === 'GUEST' || (enrollment && enrollment.accessStatus !== 'ACTIVE')) {
+    throw new AcademicHttpError(403, LMS_ACCESS_REQUIRED.error);
+  }
+  const active = Boolean(enrollment && enrollment.accessStatus === 'ACTIVE' && parseScheduleIds(enrollment).includes(assignment.scheduleId) &&
     assignment.isPublished && activeClassStatus(assignment.schedule.status));
   if (!active && !submission) throw new AcademicHttpError(403, 'Bạn không có quyền truy cập bài tập này.');
   return { assignment, submission, active };
@@ -5847,9 +5988,34 @@ app.get('/api/academic/assignments/:id', authenticateToken, async (req, res) => 
   try {
     const { assignment, submission, active } = await scheduleTransaction((tx) =>
       getStudentAssignment(tx, String(req.params.id), res.locals.userId));
+    const base = assignmentForStudent(assignment, submission);
+    const rubricId = (assignment as { rubricId?: string | null }).rubricId;
+    let rubric: unknown = null;
+    if (rubricId) {
+      const r = await prisma.rubric.findUnique({
+        where: { id: rubricId },
+        include: { criteria: { orderBy: { orderNo: 'asc' } } },
+      });
+      if (r) {
+        rubric = {
+          id: r.id, title: r.title, maxPoints: r.maxPoints,
+          criteria: r.criteria.map((c) => {
+            let levels: unknown[] = [];
+            try { const parsed = JSON.parse(c.levels || '[]'); if (Array.isArray(parsed)) levels = parsed; } catch { levels = []; }
+            return { id: c.id, title: c.title, description: c.description, maxPoints: c.maxPoints, orderNo: c.orderNo, levels };
+          }),
+        };
+      }
+    }
+    const parseHistory = (raw?: string | null) => {
+      try { const parsed = JSON.parse(raw || '[]'); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+    };
+    const subView = submission
+      ? { ...studentSubmissionView(submission), version: submission.version, submissionHistory: parseHistory(submission.submissionHistory) }
+      : null;
     res.json({
-      assignment: assignmentForStudent(assignment, submission),
-      submission: submission ? studentSubmissionView(submission) : null,
+      assignment: { ...base, maxAttempts: assignment.maxAttempts, ...(rubric ? { rubric } : {}) },
+      submission: subView,
       canSubmit: active && !isGradedSubmission(submission),
     });
   } catch (error) {
@@ -5926,7 +6092,7 @@ app.get('/api/academic/my-timetable', authenticateToken, requireLmsAccess, async
     const userId = res.locals.userId as string;
     const data = await scheduleTransaction(async (tx) => {
       const enrollments = await tx.enrollment.findMany({
-        where: { userId },
+        where: { userId, accessStatus: 'ACTIVE' },
         include: {
           course: { select: { title: true, instructor: true, curriculum: true, lessons: true, deliveryMode: true } },
           sessionCompletions: verifiedSessionCompletions,
@@ -6116,7 +6282,7 @@ app.post('/api/my/schedule-conflicts', authenticateToken, requireLmsAccess, asyn
     // retryUnique: hai lần gửi đồng thời đụng partial unique index (P2002) sẽ thử lại và nối vào yêu cầu OPEN.
     const result = await scheduleTransaction(async (tx) => {
       const enrollment = await tx.enrollment.findFirst({
-        where: { userId, ...(enrollmentId ? { id: enrollmentId } : { courseId }) },
+        where: { userId, accessStatus: 'ACTIVE', ...(enrollmentId ? { id: enrollmentId } : { courseId }) },
         include: { course: { select: { title: true } }, user: { select: { name: true } } },
       });
       if (!enrollment) throw new AcademicHttpError(404, 'Bạn chưa ghi danh khóa học này.');
@@ -6175,7 +6341,7 @@ async function conflictViews(
       orderBy: [{ code: 'asc' }, { createdAt: 'asc' }],
     }),
     client.enrollment.findMany({
-      where: { courseId: { in: courseIds } }, select: { registeredScheduleId: true, registeredScheduleIds: true },
+      where: { courseId: { in: courseIds }, accessStatus: 'ACTIVE' }, select: { registeredScheduleId: true, registeredScheduleIds: true },
     }),
   ]);
   const counts = new Map<string, number>();
@@ -6260,7 +6426,7 @@ app.post('/api/admin/schedule-conflicts/:id/resolve', authenticateToken, require
     const result = await scheduleTransaction(async (tx) => {
       const row = await tx.scheduleConflictRequest.findUnique({ where: { id }, include: conflictInclude });
       if (!row) throw new AcademicHttpError(404, 'Không tìm thấy yêu cầu.');
-      const enrollments = await tx.enrollment.findMany({ where: { userId: row.userId } });
+      const enrollments = await tx.enrollment.findMany({ where: { userId: row.userId, accessStatus: 'ACTIVE' } });
       const enrolled = enrollments.find((item) => item.id === row.enrollmentId);
       if (!enrolled) throw new AcademicHttpError(404, 'Học viên không còn ghi danh khóa học này.');
       const currentIds = parseScheduleIds(enrolled);
@@ -6600,7 +6766,7 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (_req, res) =
         prisma.enrollment.count({ where: notAdminFilter }),
         prisma.enrollment.aggregate({ where: todayFilter, _sum: { totalAmount: true } }),
         prisma.enrollment.findMany({
-          where: { course: { deliveryMode: { in: ['LIVE', 'BLENDED'] } } },
+          where: { accessStatus: 'ACTIVE', course: { deliveryMode: { in: ['LIVE', 'BLENDED'] } } },
           select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
         }),
         prisma.schedule.findMany({
@@ -7036,6 +7202,13 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
     if (typeof courseId !== 'string' || typeof userId !== 'string' || !Array.isArray(completedIndexes)) {
       return res.status(400).json({ error: 'Thông tin ghi danh hoặc danh sách nội dung không hợp lệ.' });
     }
+    const existingEnroll = await prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId, userId } },
+      select: { accessStatus: true },
+    });
+    if (!existingEnroll || existingEnroll.accessStatus !== 'ACTIVE') {
+      return res.status(409).json({ error: 'Ghi danh đã bị thu hồi hoặc không tồn tại.' });
+    }
 
     const updated = await prisma.enrollment.update({
       where: { courseId_userId: { courseId, userId } },
@@ -7341,9 +7514,8 @@ app.post('/api/chat', chatLimiter, async (req: Request, res: Response): Promise<
   try {
     const { message, history } = req.body;
     
-    // Authenticate user manually from token
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
+    // Authenticate user manually from Bearer or Cookie tq_session
+    const token = extractSessionToken(req);
     let user: any = null;
     if (token) {
       try {
@@ -7707,10 +7879,10 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       const filteredUserId = getQueryString(req.query.userId);
       const sort = parseSort(req.query.sort ?? req.query.sortBy, req.query.order, ['createdAt', 'updatedAt', 'totalAmount', 'totalImportAmount'] as const, 'createdAt');
       const scope = role === 'INSTRUCTOR' ? await instructorScope(userId) : null;
-      const where: Prisma.EnrollmentWhereInput = {};
+      const where: Prisma.EnrollmentWhereInput = { accessStatus: 'ACTIVE' };
       if (scope) {
         const rows = await prisma.enrollment.findMany({
-          where: { courseId: { in: [...scope.courseIds] } },
+          where: { courseId: { in: [...scope.courseIds] }, accessStatus: 'ACTIVE' },
           select: { id: true, courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
         });
         where.id = { in: rows.filter(scope.sees).map((row) => row.id) };
@@ -7762,7 +7934,7 @@ app.get('/api/enrollments', authenticateToken, (req, res, next) => {
       res.json(pagination.enabled ? pageResponse(mapped, pagination, total) : mapped);
     } else {
       const userEnrolls = await prisma.enrollment.findMany({
-        where: { userId },
+        where: { userId, accessStatus: 'ACTIVE' },
         include: {
           course: { include: { schedules: true } },
           user: { select: { studentCode: true } },
@@ -7810,23 +7982,32 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       const existing = await (prisma as any).enrollment.findUnique({
         where: { courseId_userId: { courseId, userId: user.id } }
       });
-      if (existing) return res.status(400).json({ error: 'Học viên này đã được thêm vào khóa học rồi' });
+      if (existing && existing.accessStatus !== 'REVOKED') return res.status(400).json({ error: 'Học viên này đã được thêm vào khóa học rồi' });
 
       const { enrollment, studentCode } = await prisma.$transaction(async (tx) => {
         const profile = await ensureStudentProfile(tx, user.id);
-        const created = await tx.enrollment.create({
-          data: {
-            courseId,
-            userId: user.id,
-            completedCurriculumIndexes: '[]',
-            totalAmount: 0
-          },
-          include: { course: true, user: { select: { id: true, name: true, email: true } } }
-        });
-        if (user.role === 'GUEST') {
-          await tx.user.updateMany({ where: { id: user.id, role: 'GUEST' }, data: { role: 'HOC_VIEN' } });
+        let created;
+        if (existing) {
+          // Cấp lại khóa đã thu hồi: kích hoạt lại đúng bản ghi cũ, toàn bộ tiến độ/điểm/bài thi hiện lại nguyên vẹn.
+          await reactivateEnrollment(tx, existing);
+          created = await tx.enrollment.findUniqueOrThrow({
+            where: { id: existing.id },
+            include: { course: true, user: { select: { id: true, name: true, email: true } } },
+          });
+        } else {
+          created = await tx.enrollment.create({
+            data: {
+              courseId,
+              userId: user.id,
+              completedCurriculumIndexes: '[]',
+              totalAmount: 0
+            },
+            include: { course: true, user: { select: { id: true, name: true, email: true } } }
+          });
         }
-        return { enrollment: created, studentCode: profile.studentCode };
+        await promoteGuestAfterGrant(tx, user.id);
+        const refreshed = await tx.studentProfile.findUnique({ where: { userId: user.id }, select: { studentCode: true } });
+        return { enrollment: created, studentCode: refreshed?.studentCode ?? profile.studentCode };
       });
       invalidateAdminStatsCache();
       academicStudentsCache.clear();
@@ -7839,7 +8020,7 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
         userEmail: enrollment.user?.email,
         courseTitle: enrollment.course?.title,
         courseCurriculum: enrollment.course?.curriculum ? JSON.parse(enrollment.course.curriculum) : [],
-        completedCurriculumIndexes: []
+        completedCurriculumIndexes: readEnrollmentArray(enrollment.completedCurriculumIndexes)
       });
     } catch (err) {
       console.error(err);
@@ -7853,14 +8034,18 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
         return res.status(400).json({ error: 'Thiếu xác nhận xóa toàn bộ ghi danh.' });
       }
       const result = await prisma.$transaction(async (tx) => {
-        const deleted = await tx.enrollment.deleteMany({});
-        await tx.classEnrollment.deleteMany({});
-        await tx.studentProfile.deleteMany({});
+        // Thu hồi mềm: giữ nguyên lịch sử học tập, StudentProfile và chứng từ mua hàng.
+        const activeUsers = await tx.enrollment.findMany({ where: { accessStatus: 'ACTIVE' }, select: { userId: true }, distinct: ['userId'] });
+        let revokedCount = 0;
+        for (const { userId } of activeUsers) {
+          const r = await revokeUserCourseAccess(tx, userId, 'ADMIN_CLEAR_ALL', res.locals.userId as string);
+          revokedCount += r.revokedEnrollments;
+        }
         const demoted = await tx.user.updateMany({
           where: { role: { notIn: ['ADMIN', 'INSTRUCTOR'] } },
           data: { role: 'GUEST', studentCode: null },
         });
-        return { deletedCount: deleted.count, demotedStudentsCount: demoted.count };
+        return { deletedCount: revokedCount, revokedCount, demotedStudentsCount: demoted.count };
       });
       invalidateAdminStatsCache();
       academicStudentsCache.clear();
@@ -7877,15 +8062,13 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
       const userId = String(req.params.userId);
       const result = await prisma.$transaction(async (tx) => {
         const target = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
-        const deleted = await tx.enrollment.deleteMany({ where: { userId } });
-        await tx.classEnrollment.deleteMany({ where: { studentId: userId } });
+        const revoked = await revokeUserCourseAccess(tx, userId, 'ADMIN_REMOVED_ALL_ENROLLMENTS', res.locals.userId as string);
         let demotedToGuest = false;
         if (target && effectiveRole(target.role) !== 'ADMIN' && effectiveRole(target.role) !== 'INSTRUCTOR') {
-          await tx.studentProfile.deleteMany({ where: { userId } });
           await tx.user.update({ where: { id: userId }, data: { role: 'GUEST', studentCode: null } });
           demotedToGuest = true;
         }
-        return { deletedCount: deleted.count, demotedToGuest };
+        return { deletedCount: revoked.revokedEnrollments, revokedCount: revoked.revokedEnrollments, demotedToGuest };
       });
       invalidateAdminStatsCache();
       academicStudentsCache.clear();
@@ -7915,18 +8098,16 @@ app.post('/api/admin/enrollments', authenticateToken, requireAdmin, async (req: 
     const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.enrollment.findUnique({
         where: { courseId_userId: { courseId, userId } },
-        select: { id: true },
+        select: { id: true, accessStatus: true },
       });
-      if (existing) {
-        await tx.classEnrollment.deleteMany({ where: { enrollmentId: existing.id } });
-        await tx.enrollment.delete({ where: { id: existing.id } });
+      if (existing && existing.accessStatus === 'ACTIVE') {
+        await revokeUserCourseAccess(tx, userId, 'ADMIN_REMOVED_ENROLLMENT', res.locals.userId as string, courseId);
       }
-      const remainingEnrollments = await tx.enrollment.count({ where: { userId } });
+      const remainingEnrollments = await tx.enrollment.count({ where: { userId, accessStatus: 'ACTIVE' } });
       let demotedToGuest = false;
       if (remainingEnrollments === 0) {
         const target = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
         if (target && effectiveRole(target.role) !== 'ADMIN' && effectiveRole(target.role) !== 'INSTRUCTOR') {
-          await tx.studentProfile.deleteMany({ where: { userId } });
           await tx.user.update({ where: { id: userId }, data: { role: 'GUEST', studentCode: null } });
           demotedToGuest = true;
         }
@@ -8013,23 +8194,27 @@ async function approveCourseOrderInTx(tx: Prisma.TransactionClient, orderId: str
   const existing = await tx.enrollment.findUnique({
     where: { courseId_userId: { courseId: course.id, userId: order.userId } },
   });
-  if (existing) throw new AcademicHttpError(409, ALREADY_ENROLLED.error, { code: ALREADY_ENROLLED.code });
+  if (existing && existing.accessStatus !== 'REVOKED') throw new AcademicHttpError(409, ALREADY_ENROLLED.error, { code: ALREADY_ENROLLED.code });
 
   const approvedAt = new Date();
-  const enrollment = await tx.enrollment.create({
-    data: {
-      courseId: course.id,
-      userId: order.userId,
-      completedCurriculumIndexes: '[]',
-      registeredScheduleId: null,
-      registeredScheduleIds: '[]',
-      totalAmount: order.totalNum,
-      history: JSON.stringify([{
-        time: approvedAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-        action: 'Duyệt đơn đặt mua ' + order.id + (data.note ? '. Ghi chú: ' + data.note : '.'),
-      }]),
-    },
-  });
+  const approveAction = 'Duyệt đơn đặt mua ' + order.id + (data.note ? '. Ghi chú: ' + data.note : '.');
+  const enrollment = existing
+    ? await reactivateEnrollment(tx, existing, { totalAmount: order.totalNum })
+    : await tx.enrollment.create({
+      data: {
+        courseId: course.id,
+        userId: order.userId,
+        completedCurriculumIndexes: '[]',
+        registeredScheduleId: null,
+        registeredScheduleIds: '[]',
+        totalAmount: order.totalNum,
+        history: JSON.stringify([{
+          time: approvedAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+          action: approveAction,
+        }]),
+      },
+    });
+  await promoteGuestAfterGrant(tx, order.userId);
   const students = parseInt(course.students, 10);
   await tx.course.update({ where: { id: course.id }, data: { students: String((Number.isNaN(students) ? 0 : students) + 1) } });
   await tx.notification.create({
@@ -8059,7 +8244,7 @@ app.post('/api/course-orders', authenticateToken, requireStudentEnrollment, asyn
       const course = await tx.course.findUnique({ where: { id: courseId.trim() } });
       if (!course || course.status !== 'active') throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
       const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: course.id, userId } } });
-      if (enrolled) throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
+      if (enrolled && enrolled.accessStatus !== 'REVOKED') throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
       const pending = await tx.order.findFirst({
         where: { userId, platform: COURSE_ORDER_PLATFORM, target: course.id, status: 'pending' },
       });
@@ -8319,7 +8504,7 @@ app.get('/api/cart', authenticateToken, requireStudentEnrollment, async (_req, r
         include: { course: true },
         orderBy: { updatedAt: 'desc' },
       }),
-      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+      prisma.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' }, select: { courseId: true } }),
     ]);
     const enrolledIds = new Set(enrollments.map((e) => e.courseId));
     const items = cartRows
@@ -8369,7 +8554,7 @@ app.post('/api/cart/items', authenticateToken, requireStudentEnrollment, async (
       const course = await tx.course.findUnique({ where: { id: courseId } });
       if (!course || course.status !== 'active') throw new AcademicHttpError(404, 'Không tìm thấy khóa học.');
       const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
-      if (enrolled) throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
+      if (enrolled && enrolled.accessStatus !== 'REVOKED') throw new AcademicHttpError(409, 'Bạn đã ghi danh khóa học này rồi.', { code: ALREADY_ENROLLED.code });
       return tx.cartItem.upsert({
         where: { userId_courseId: { userId, courseId } },
         create: { userId, courseId, scheduleId: null },
@@ -8476,6 +8661,10 @@ async function fulfillCourseOrderInTx(
       where: { courseId_userId: { courseId: item.courseId, userId: order.userId } },
     });
     if (existingEnr) {
+      if (existingEnr.accessStatus === 'REVOKED') {
+        // Mua lại khóa đã bị thu hồi: kích hoạt lại đúng bản ghi cũ để tiến độ và điểm hiện lại.
+        await reactivateEnrollment(tx, existingEnr, { totalAmount: item.unitPriceVnd });
+      }
       await tx.courseOrderItem.update({ where: { id: item.id }, data: { enrollmentId: existingEnr.id } });
       continue;
     }
@@ -8505,6 +8694,7 @@ async function fulfillCourseOrderInTx(
       });
     }
   }
+  await promoteGuestAfterGrant(tx, order.userId);
 
   if (order.voucherCode && order.discountVnd > 0) {
     const voucher = await tx.voucher.findUnique({ where: { code: order.voucherCode } });
@@ -8608,7 +8798,7 @@ app.post('/api/checkout', authenticateToken, requireStudentEnrollment, async (re
           throw new AcademicHttpError(404, 'Một khóa học trong giỏ không còn tồn tại hoặc đã đóng.');
         }
         const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: course.id, userId } } });
-        if (enrolled) {
+        if (enrolled && enrolled.accessStatus !== 'REVOKED') {
           throw new AcademicHttpError(409, `Bạn đã ghi danh khóa học "${course.title}" rồi.`, { code: ALREADY_ENROLLED.code });
         }
         resolvedItems.push({
@@ -9197,7 +9387,7 @@ async function documentAccess(locals: { userRole?: string; userId?: string }) {
   let scope: Awaited<ReturnType<typeof instructorScope>> | null = null;
   if (userId && userRole !== 'ADMIN') {
     const [enrolled, taughtScope] = await Promise.all([
-      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true } }),
+      prisma.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' }, select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true } }),
       userRole === 'INSTRUCTOR' ? instructorScope(userId) : Promise.resolve(null),
     ]);
     scope = taughtScope;
@@ -9235,6 +9425,7 @@ app.get('/api/documents', optionalAuthenticateToken, async (req, res) => {
   try {
     const isLoggedIn = Boolean(res.locals.userId);
     const isPublicRequest = !isLoggedIn && !req.headers.authorization;
+    res.vary('Authorization, Cookie');
     const pagination = parsePagination(req.query);
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const courseId = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : '';
@@ -9703,7 +9894,7 @@ async function runDailyScheduleReminders(daysAhead = 1) {
         where: { isPublished: true, status: { notIn: ['CANCELLED', 'COMPLETED'] } },
         include: timetableInclude,
       },
-      enrollments: { include: { user: { select: { email: true, name: true } } } },
+      enrollments: { where: { accessStatus: 'ACTIVE' }, include: { user: { select: { email: true, name: true } } } },
     },
   });
 
@@ -10056,7 +10247,7 @@ async function runAssignmentDeadlineReminders() {
     const windowKey = hoursLeft <= 3 ? '3H' : '24H';
     const submittedUsers = new Set(asg.submissions.map((s) => s.userId));
     const enrollments = await prisma.enrollment.findMany({
-      where: { courseId: asg.courseId },
+      where: { courseId: asg.courseId, accessStatus: 'ACTIVE' },
       include: { user: { select: { id: true, name: true, email: true } } },
     });
     const targets = enrollments.filter((e) => parseScheduleIds(e).includes(asg.scheduleId));
@@ -10255,7 +10446,7 @@ app.get('/api/my/exams', authenticateToken, requireLmsAccess, async (_req, res) 
   try {
     const userId = res.locals.userId as string;
     const enrollments = await prisma.enrollment.findMany({
-      where: { userId },
+      where: { userId, accessStatus: 'ACTIVE' },
       select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
     });
     const courseIds = enrollments.map((e) => e.courseId);
@@ -10299,6 +10490,7 @@ app.get('/api/my/exams', authenticateToken, requireLmsAccess, async (_req, res) 
         totalPoints,
         attemptsUsed: exam.attempts.length,
         activeAttemptId: activeAttempt?.id ?? null,
+        latestSubmittedAttemptId: exam.attempts.find((a) => a.submittedAt || a.status !== 'IN_PROGRESS')?.id ?? null,
         bestScore,
         passed: releasedAttempts.some((a) => a.passed === true),
         attempts: exam.attempts.map((a) => {
@@ -10480,7 +10672,7 @@ app.post('/api/courses/:id/reviews', authenticateToken, async (req, res) => {
 
     const result = await scheduleTransaction(async (tx) => {
       const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId, userId } } });
-      if (!enrolled) throw new AcademicHttpError(403, 'Chỉ học viên đã ghi danh khóa học mới có thể đánh giá.');
+      if (!enrolled || enrolled.accessStatus !== 'ACTIVE') throw new AcademicHttpError(403, 'Chỉ học viên đã ghi danh khóa học mới có thể đánh giá.');
       const review = await tx.courseReview.upsert({
         where: { courseId_userId: { courseId, userId } },
         create: { courseId, userId, rating, comment, status: 'APPROVED' },
@@ -10541,7 +10733,7 @@ app.get('/api/discussions', authenticateToken, async (req, res) => {
       allowedCourseIds = [courseId];
     } else if (role !== 'ADMIN') {
       const [enrs, scope] = await Promise.all([
-        prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+        prisma.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' }, select: { courseId: true } }),
         role === 'INSTRUCTOR' ? instructorScope(userId) : Promise.resolve(null),
       ]);
       const set = new Set<string>(enrs.map((e) => e.courseId));
@@ -11048,7 +11240,7 @@ app.get('/api/my/certificates', authenticateToken, requireLmsAccess, async (_req
         orderBy: { issuedAt: 'desc' },
       }),
       prisma.enrollment.findMany({
-        where: { userId },
+        where: { userId, accessStatus: 'ACTIVE' },
         include: {
           course: { select: { id: true, title: true, instructor: true, deliveryMode: true } },
         },
@@ -11104,7 +11296,7 @@ app.post('/api/my/certificates/issue', authenticateToken, requireLmsAccess, asyn
       prisma.courseCertificate.findUnique({ where: { courseId_userId: { courseId, userId } } }),
     ]);
 
-    if (!enrollment || !user) {
+    if (!enrollment || enrollment.accessStatus !== 'ACTIVE' || !user) {
       return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này.' });
     }
     if (existing) {
@@ -11185,7 +11377,7 @@ app.post('/api/admin/certificates/issue', authenticateToken, requireAdmin, async
       prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } }),
       prisma.courseCertificate.findUnique({ where: { courseId_userId: { courseId, userId } } }),
     ]);
-    if (!enrollment || !user) {
+    if (!enrollment || enrollment.accessStatus !== 'ACTIVE' || !user) {
       return res.status(404).json({ error: 'Học viên chưa ghi danh khóa học này.' });
     }
 
@@ -11305,7 +11497,7 @@ app.get('/api/recordings', authenticateToken, requireLmsAccess, async (req, res)
 
     if (userRole !== 'ADMIN' && userRole !== 'INSTRUCTOR') {
       const enrollments = await prisma.enrollment.findMany({
-        where: { userId },
+        where: { userId, accessStatus: 'ACTIVE' },
         select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
       });
       const enrolledIds = enrollments.map((e) => e.courseId);
@@ -11370,7 +11562,7 @@ app.post('/api/recordings', authenticateToken, requireAdminOrInstructor, async (
 
     const course = await prisma.course.findUnique({
       where: { id: String(courseId).trim() },
-      include: { enrollments: { include: { user: { select: { email: true } } } }, schedules: { select: { id: true, teacherId: true } } },
+      include: { enrollments: { where: { accessStatus: 'ACTIVE' }, include: { user: { select: { email: true } } } }, schedules: { select: { id: true, teacherId: true } } },
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
     const cleanScheduleId = scheduleId ? String(scheduleId).trim() : '';
@@ -11561,7 +11753,7 @@ app.post('/api/absence-requests', authenticateToken, requireLmsAccess, async (re
     const enrollment = await prisma.enrollment.findUnique({
       where: { courseId_userId: { courseId: course.id, userId: student.id } },
     });
-    if (!enrollment) return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này.' });
+    if (!enrollment || enrollment.accessStatus !== 'ACTIVE') return res.status(403).json({ error: 'Bạn chưa ghi danh khóa học này.' });
     // Không gửi scheduleId mà chỉ học một lớp của khóa thì gắn lớp đó để đúng giảng viên nhận đơn.
     const ownClasses = course.schedules.filter((s) => parseScheduleIds(enrollment).includes(s.id));
     const matchedSchedule = scheduleId
@@ -11704,7 +11896,7 @@ app.get('/api/academic/my-schedule', authenticateToken, requireLmsAccess, async 
   try {
     const userId = res.locals.userId;
     const enrollments = await prisma.enrollment.findMany({
-      where: { userId },
+      where: { userId, accessStatus: 'ACTIVE' },
       include: {
         course: { include: { schedules: { where: { isPublished: true } } } },
       },
@@ -11745,7 +11937,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
     const payload = await academicStudentsCache.getOrLoad(`${instructorId || 'admin'}:${limit}`, async () => {
       const scope = instructorId ? await instructorScope(instructorId) : null;
       const visible = scope ? (await prisma.enrollment.findMany({
-        where: { courseId: { in: [...scope.courseIds] } },
+        where: { courseId: { in: [...scope.courseIds] }, accessStatus: 'ACTIVE' },
         select: { id: true, userId: true, courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
       })).filter(scope.sees) : [];
       const classes = instructorId ? { where: taughtClassWhere(instructorId) } : true;
@@ -11765,7 +11957,7 @@ app.get('/api/academic/students', authenticateToken, requireAdminOrInstructor, a
           orderBy: { createdAt: 'desc' },
         }),
         prisma.enrollment.findMany({
-          where: scope ? { id: { in: visible.map((row) => row.id) } } : {},
+          where: scope ? { id: { in: visible.map((row) => row.id) } } : { accessStatus: 'ACTIVE' },
           select: {
             id: true,
             userId: true,
@@ -11839,7 +12031,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       const current = await prisma.enrollment.findUnique({
         where: { courseId_userId: { courseId: course.id, userId: student.id } },
       });
-      if (!current) {
+      if (!current || current.accessStatus !== 'ACTIVE') {
         return res.status(403).json({
           code: 'ADMIN_APPROVAL_REQUIRED',
           error: 'Chỉ quản trị viên được cấp quyền học viên mới vào khóa học.',
@@ -11862,7 +12054,8 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       const existing = await tx.enrollment.findUnique({
         where: { courseId_userId: { courseId: course.id, userId: student.id } },
       });
-      if (!existing && res.locals.userRole !== 'ADMIN') {
+      const wasRevoked = Boolean(existing && existing.accessStatus === 'REVOKED');
+      if ((!existing || wasRevoked) && res.locals.userRole !== 'ADMIN') {
         return {
           status: 403,
           body: {
@@ -11871,7 +12064,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
           },
         };
       }
-      if (!existing && !canReceiveCourseGrant(student.role)) {
+      if ((!existing || wasRevoked) && !canReceiveCourseGrant(student.role)) {
         return { status: 403, body: { error: 'Chỉ có thể ghi danh tài khoản học viên vào khóa học.' } };
       }
       // Chỉ kiểm sĩ số các lớp học viên chưa ở trong đó.
@@ -11894,6 +12087,9 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
       if (!existing) {
         await ensureStudentProfile(tx, student.id);
       }
+      if (wasRevoked) {
+        historyArr.unshift({ time: new Date().toISOString(), action: 'REACTIVATED' });
+      }
 
       const enrollment = existing
         ? await tx.enrollment.update({
@@ -11902,6 +12098,7 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
               registeredScheduleId: cleanScheduleIds[0] || null,
               registeredScheduleIds: JSON.stringify(cleanScheduleIds),
               history: JSON.stringify(historyArr.slice(0, 30)),
+              ...(wasRevoked ? { accessStatus: 'ACTIVE', revokedAt: null, revokedReason: '' } : {}),
             },
           })
         : await tx.enrollment.create({
@@ -11915,8 +12112,8 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             },
           });
 
-      if (student.role === 'GUEST') {
-        await tx.user.updateMany({ where: { id: student.id, role: 'GUEST' }, data: { role: 'HOC_VIEN' } });
+      if (student.role === 'GUEST' || wasRevoked) {
+        await promoteGuestAfterGrant(tx, student.id);
       }
 
       return { enrollment };
@@ -11979,7 +12176,7 @@ app.post('/api/academic/send-announcement', authenticateToken, requireAdminOrIns
     const targetCourse = targetId && targetId !== 'ALL'
       ? await prisma.course.findUnique({
           where: { id: targetId },
-          include: { enrollments: { include: { user: { select: { email: true } } } } },
+          include: { enrollments: { where: { accessStatus: 'ACTIVE' }, include: { user: { select: { email: true } } } } },
         })
       : null;
     if (res.locals.userRole === 'INSTRUCTOR' && isForeignInstructor(res.locals, targetCourse?.instructorId)) {
@@ -12054,7 +12251,7 @@ app.post('/api/academic/remind-schedule', authenticateToken, requireAdminOrInstr
       where: { id: String(courseId) },
       include: {
         schedules: { where: { isPublished: true } },
-        enrollments: { include: { user: { select: { email: true, name: true } } } },
+        enrollments: { where: { accessStatus: 'ACTIVE' }, include: { user: { select: { email: true, name: true } } } },
       },
     });
     if (!course) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });

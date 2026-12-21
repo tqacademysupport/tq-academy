@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
 import { deliveryModeLabel, type DeliveryMode } from '@/lib/courseDelivery'
+import DuotoneIcon from '@/components/ui/DuotoneIcon'
 import CourseAiTutorPanel from '@/components/ai/CourseAiTutorPanel'
 
 interface LessonDoc {
@@ -86,6 +87,29 @@ function formatPosition(sec: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
+function formatPrefixedTitle(prefix: 'Bài' | 'Chương', orderNo: number, title: string): string {
+  const clean = (title || '').trim()
+  if (!clean) return `${prefix} ${orderNo}`
+  if (new RegExp(`^${prefix}\\s*\\d+\\s*[:.\\-–]`, 'i').test(clean)) return clean
+  return `${prefix} ${orderNo}: ${clean}`
+}
+
+function formatLessonContent(raw: string): string {
+  return raw
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/\s*(p|div|li|h[1-6]|blockquote)\s*>/gi, '\n')
+    .replace(/<\s*li[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
   return token ? { ...extra, Authorization: `Bearer ${token}` } : extra
@@ -106,6 +130,7 @@ export default function CourseLearnPage() {
   const lastPositionRef = useRef(0)
   const savedPositions = useRef<Record<string, number>>({})
   const [savedHint, setSavedHint] = useState<Record<string, number>>({})
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   const loadCourse = useCallback(async () => {
     if (!courseId) return
@@ -206,6 +231,37 @@ export default function CourseLearnPage() {
     }
   }
 
+  const renderLessonBtn = (lesson: LessonItem) => {
+    const active = lesson.id === activeLessonId
+    const done = lesson.myProgress.status === 'COMPLETED'
+    const resume = !done ? savedHint[lesson.id] ?? 0 : 0
+    return (
+      <button
+        key={lesson.id}
+        type="button"
+        aria-current={active ? 'true' : undefined}
+        onClick={() => setActiveLessonId(lesson.id)}
+        className={`w-full text-left flex items-start gap-2 rounded-lg px-3 py-2 text-xs transition-[background-color,color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] ${
+          active
+            ? 'border-l-2 border-[#0A54C2] bg-primary-container dark:bg-primary/20 font-bold text-[#0A54C2] dark:text-sky-300'
+            : 'border-l-2 border-transparent hover:bg-surface-container-low dark:hover:bg-white/5 text-on-surface dark:text-slate-200'
+        }`}
+      >
+        <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">
+          {done ? 'check_circle' : active ? 'play_circle' : 'radio_button_unchecked'}
+        </span>
+        <span className="min-w-0 flex-1 break-words">
+          {/^Bài\s*\d+\s*[:.\-–]|^\d+\s*\./i.test(lesson.title.trim()) ? lesson.title.trim() : `${lesson.orderNo}. ${lesson.title.trim()}`}
+          {resume > 0 && (
+            <span className="mt-0.5 block text-[11px] font-semibold tabular-nums text-[#086fb5]">
+              Tiếp tục từ {formatPosition(resume)}
+            </span>
+          )}
+        </span>
+      </button>
+    )
+  }
+
   return (
     <div className="space-y-5 min-w-0">
       <div className="tq-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -234,13 +290,34 @@ export default function CourseLearnPage() {
             </div>
             <div className="h-2 w-full rounded-full bg-surface-container-high overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#086fb5] transition-all"
+                className="h-full rounded-full bg-[#086fb5] transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.stats.percent}
                 style={{ width: `${data.stats.percent}%` }}
               />
             </div>
           </div>
         )}
       </div>
+
+      {data && (
+        <nav aria-label="Liên kết nhanh" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[
+            { href: ROUTES.assignments, icon: 'assignment', label: 'Bài tập' },
+            { href: ROUTES.exams, icon: 'quiz', label: 'Thi thử' },
+            { href: ROUTES.grades, icon: 'fact_check', label: 'Bảng điểm' },
+            { href: ROUTES.dashboard_documents, icon: 'folder_copy', label: 'Tài liệu' },
+          ].map((l) => (
+            <Link
+              key={l.label}
+              href={l.href}
+              className="flex items-center gap-2 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] px-3 py-2 text-xs font-semibold text-[#182033] dark:text-slate-200 transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#F4F8FB] dark:hover:bg-white/5 active:scale-[0.98]"
+            >
+              <DuotoneIcon name={l.icon} size={20} />
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {loading ? (
         <div className="h-72 rounded-xl border border-outline-variant bg-surface animate-pulse" />
@@ -320,7 +397,7 @@ export default function CourseLearnPage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="text-base sm:text-lg font-bold text-on-surface dark:text-white break-words">
-                        Bài {activeLesson.orderNo}: {activeLesson.title}
+                        {formatPrefixedTitle('Bài', activeLesson.orderNo, activeLesson.title)}
                       </h2>
                       {activeLesson.durationMinutes ? (
                         <p className="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">
@@ -360,7 +437,7 @@ export default function CourseLearnPage() {
 
                   {activeLesson.content && (
                     <div className="rounded-xl border border-outline-variant dark:border-white/10 bg-surface-container-low dark:bg-white/[0.03] p-4 text-xs sm:text-sm text-on-surface dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                      {activeLesson.content}
+                      {formatLessonContent(activeLesson.content)}
                     </div>
                   )}
 
@@ -412,66 +489,47 @@ export default function CourseLearnPage() {
           <aside className="min-w-0 tq-card p-4 space-y-4">
             <h2 className="text-sm font-bold text-on-surface dark:text-white">Nội dung khóa học</h2>
             <div className="space-y-4">
-              {data?.chapters.map((chapter) => (
-                <div key={chapter.id} className="space-y-1.5">
-                  <div className="text-xs font-bold text-on-surface-variant dark:text-slate-300">
-                    Chương {chapter.orderNo}: {chapter.title}
+              {data?.chapters.map((chapter) => {
+                const doneCount = chapter.lessons.filter((l) => l.myProgress.status === 'COMPLETED').length
+                const total = chapter.lessons.length
+                const pct = total ? Math.round((doneCount / total) * 100) : 0
+                const isOpen = !collapsed[chapter.id]
+                return (
+                  <div key={chapter.id} className="space-y-1.5">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setCollapsed((p) => ({ ...p, [chapter.id]: isOpen }))}
+                      className="w-full space-y-1.5 rounded-lg px-1 py-1 text-left transition-colors hover:bg-surface-container-low dark:hover:bg-white/5"
+                    >
+                      <span className="flex items-center justify-between gap-2 text-xs font-bold text-on-surface-variant dark:text-slate-300">
+                        <span className="min-w-0 break-words">{formatPrefixedTitle('Chương', chapter.orderNo, chapter.title)}</span>
+                        <span className="flex shrink-0 items-center gap-1 tabular-nums">
+                          {doneCount}/{total} bài
+                          <DuotoneIcon name={isOpen ? 'expand_less' : 'expand_more'} size={16} />
+                        </span>
+                      </span>
+                      <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-container-high">
+                        <span
+                          className="block h-full rounded-full bg-[#0A54C2] transition-[width] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <div className="space-y-1">
+                        {chapter.lessons.map((lesson) => renderLessonBtn(lesson))}
+                      </div>
+                    )}
                   </div>
-                  <div className="space-y-1">
-                    {chapter.lessons.map((lesson) => {
-                      const active = lesson.id === activeLessonId
-                      const done = lesson.myProgress.status === 'COMPLETED'
-                      return (
-                        <button
-                          key={lesson.id}
-                          type="button"
-                          onClick={() => setActiveLessonId(lesson.id)}
-                          className={`w-full text-left flex items-start gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
-                            active
-                              ? 'bg-primary-container dark:bg-primary/20 font-bold text-primary dark:text-primary'
-                              : 'hover:bg-surface-container-low dark:hover:bg-white/5 text-on-surface dark:text-slate-200'
-                          }`}
-                        >
-                          <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">
-                            {done ? 'check_circle' : 'play_circle'}
-                          </span>
-                          <span className="min-w-0 flex-1 break-words">
-                            {lesson.orderNo}. {lesson.title}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
+                )
+              })}
 
               {data && data.ungroupedLessons.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-xs font-bold text-on-surface-variant dark:text-slate-300">Bài học khác</div>
                   <div className="space-y-1">
-                    {data.ungroupedLessons.map((lesson) => {
-                      const active = lesson.id === activeLessonId
-                      const done = lesson.myProgress.status === 'COMPLETED'
-                      return (
-                        <button
-                          key={lesson.id}
-                          type="button"
-                          onClick={() => setActiveLessonId(lesson.id)}
-                          className={`w-full text-left flex items-start gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
-                            active
-                              ? 'bg-primary-container dark:bg-primary/20 font-bold text-primary dark:text-primary'
-                              : 'hover:bg-surface-container-low dark:hover:bg-white/5 text-on-surface dark:text-slate-200'
-                          }`}
-                        >
-                          <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">
-                            {done ? 'check_circle' : 'play_circle'}
-                          </span>
-                          <span className="min-w-0 flex-1 break-words">
-                            {lesson.orderNo}. {lesson.title}
-                          </span>
-                        </button>
-                      )
-                    })}
+                    {data.ungroupedLessons.map((lesson) => renderLessonBtn(lesson))}
                   </div>
                 </div>
               )}

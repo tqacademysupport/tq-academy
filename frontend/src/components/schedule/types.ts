@@ -698,9 +698,40 @@ export interface StudentSubmissionRecord {
   scheduleName?: string
   courseTitle?: string
   dueAt?: string | null
+  version?: number
+  submissionHistory?: StudentSubmissionVersion[]
+}
+
+export interface StudentSubmissionVersion {
+  id?: string
+  version?: number
+  contentText?: string
+  submissionUrl?: string
+  grade?: string
+  feedback?: string
+  submittedAt?: string | null
+}
+
+export interface AssignmentRubricCriterion {
+  id?: string
+  name?: string
+  title?: string
+  description?: string | null
+  maxPoints?: number
+  maxScore?: number
+}
+
+export interface AssignmentRubric {
+  id?: string
+  name?: string
+  title?: string
+  totalPoints?: number
+  criteria?: AssignmentRubricCriterion[]
 }
 
 export interface ClassAssignmentItem {
+  maxAttempts?: number | null
+  rubric?: AssignmentRubric | null
   id: string
   scheduleId: string
   courseId?: string
@@ -994,7 +1025,7 @@ export async function apiFetch<T>(
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

@@ -27,6 +27,13 @@ type Props =
       onApply: (draft: AiQuestionDraft) => void
     }
   | {
+      mode: 'LESSON_OUTLINE'
+      courseId: string
+      label?: string
+      context?: Record<string, unknown>
+      onApply: (draft: string) => void
+    }
+  | {
       mode: 'RUBRIC_FEEDBACK'
       courseId?: string
       label?: string
@@ -40,6 +47,8 @@ interface AssistResponse {
   items?: AiQuestionDraft[]
   draft?: AiQuestionDraft | string | boolean
   suggestedFeedback?: string
+  outline?: string
+  content?: string
   feedback?: string
   suggestion?: string
   fallback?: boolean
@@ -61,7 +70,8 @@ export default function TeacherAiDraftButton(props: Props) {
   if (ai.state !== 'ready' || !ai.status.enabled || !ai.status.teacherAssistantEnabled) return null
 
   const isQuestions = props.mode === 'QUESTIONS'
-  const label = props.label || (isQuestions ? 'Tạo nháp bằng AI' : 'Gợi ý nhận xét bằng AI')
+  const isOutline = props.mode === 'LESSON_OUTLINE'
+  const label = props.label || (isQuestions ? 'Tạo nháp bằng AI' : isOutline ? 'Gợi ý dàn ý bài học bằng AI' : 'Gợi ý nhận xét bằng AI')
 
   const generate = async () => {
     setLoading(true)
@@ -72,7 +82,7 @@ export default function TeacherAiDraftButton(props: Props) {
       const ctx = props.context || {}
       const topic = instruction.trim()
         || (typeof ctx.assignmentTitle === 'string' && ctx.assignmentTitle.trim())
-        || (isQuestions ? 'Nội dung bài học chính trong khóa' : 'Nhận xét bài nộp học viên')
+        || (isQuestions ? 'Nội dung bài học chính trong khóa' : isOutline ? 'Dàn ý bài học cho khóa này' : 'Nhận xét bài nộp học viên')
       const res = await lmsFetch<AssistResponse>('/api/ai/teacher-assist', {
         method: 'POST',
         json: {
@@ -91,8 +101,8 @@ export default function TeacherAiDraftButton(props: Props) {
         if (list.length === 0) setError(res.message || 'AI chưa tạo được bản nháp nào. Hãy mô tả cụ thể hơn.')
         setQuestions(list)
       } else {
-        const t = res.suggestedFeedback || res.feedback || res.suggestion || (typeof res.draft === 'string' ? res.draft : '') || ''
-        if (!t) setError(res.message || 'AI chưa gợi ý được nhận xét.')
+        const t = res.outline || res.content || res.suggestedFeedback || res.feedback || res.suggestion || (typeof res.draft === 'string' ? res.draft : '') || ''
+        if (!t) setError(res.message || (isOutline ? 'AI chưa gợi ý được dàn ý.' : 'AI chưa gợi ý được nhận xét.'))
         setText(t)
       }
     } catch (err) {
@@ -135,8 +145,8 @@ export default function TeacherAiDraftButton(props: Props) {
 
             <div className="space-y-3 overflow-y-auto p-4">
               <label className="block text-xs font-semibold text-[#182033] dark:text-slate-200">
-                {isQuestions ? 'Chủ đề / yêu cầu' : 'Điều bạn muốn nhấn mạnh (không bắt buộc)'}
-                <textarea rows={2} value={instruction} onChange={(e) => setInstruction(e.target.value)} className={`${inputCls} mt-1`} placeholder={isQuestions ? 'VD: Câu hỏi về vòng lặp for, mức trung bình' : 'VD: Khích lệ, nêu 2 điểm cần cải thiện'} />
+                {isQuestions ? 'Chủ đề / yêu cầu' : isOutline ? 'Chủ đề bài học / yêu cầu' : 'Điều bạn muốn nhấn mạnh (không bắt buộc)'}
+                <textarea rows={2} value={instruction} onChange={(e) => setInstruction(e.target.value)} className={`${inputCls} mt-1`} placeholder={isQuestions ? 'VD: Câu hỏi về vòng lặp for, mức trung bình' : isOutline ? 'VD: Bài 3 – Vòng lặp for, 45 phút, có bài tập thực hành' : 'VD: Khích lệ, nêu 2 điểm cần cải thiện'} />
               </label>
               {isQuestions && (
                 <label className="block text-xs font-semibold text-[#182033] dark:text-slate-200">
@@ -178,8 +188,8 @@ export default function TeacherAiDraftButton(props: Props) {
 
               {text && (
                 <div className="space-y-2">
-                  <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} aria-label="Bản nháp nhận xét" />
-                  <button type="button" onClick={() => apply(text)} className={btnPrimary}>Đưa vào ô nhận xét</button>
+                  <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} aria-label={isOutline ? 'Bản nháp dàn ý' : 'Bản nháp nhận xét'} />
+                  <button type="button" onClick={() => apply(text)} className={btnPrimary}>{isOutline ? 'Chèn vào mô tả bài học' : 'Đưa vào ô nhận xét'}</button>
                 </div>
               )}
             </div>
