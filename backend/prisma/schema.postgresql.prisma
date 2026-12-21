@@ -34,6 +34,7 @@ model User {
   orders                  Order[]
   transactions            Transaction[]
   enrollments             Enrollment[]
+  lessonNotes             LessonNote[]
   resourceOrders          ResourceOrder[]
   loginLogs               LoginLog[]
   referralRewardsGiven    ReferralReward[]            @relation("RewardReferrer")
@@ -201,6 +202,7 @@ model Course {
   subjects       CourseSubject[]
   chapters       Chapter[]
   lessonItems    Lesson[]
+  lessonNotes    LessonNote[]
   studyDocuments StudyDocument[]
   cartItems      CartItem[]
   orderItems     CourseOrderItem[]
@@ -984,6 +986,8 @@ model Lesson {
   content          String?
   videoUrl         String?
   videoDurationSec Int?
+  chaptersJson     String           @default("[]")
+  subtitlesJson    String           @default("[]")
   isPreview        Boolean          @default(false)
   orderNo          Int
   durationMinutes  Int?
@@ -997,6 +1001,7 @@ model Lesson {
   studyDocuments   StudyDocument[]
   progressRecords  LessonProgress[]
   discussions      Discussion[]
+  notes            LessonNote[]
 
   @@unique([courseId, orderNo])
   @@index([chapterId, orderNo])
@@ -1011,6 +1016,12 @@ model LessonProgress {
   status          String     @default("NOT_STARTED")
   progress        Int        @default(0)
   lastPositionSec Int        @default(0)
+  watchedSeconds  Int        @default(0)
+  watchedRangesJson String   @default("[]")
+  playbackRate    Float      @default(1)
+  sessionRevision Int        @default(0)
+  lastHeartbeatAt DateTime?
+  lastDeviceLabel String     @default("")
   startedAt       DateTime?
   completedAt     DateTime?
   updatedAt       DateTime   @updatedAt
@@ -1020,6 +1031,26 @@ model LessonProgress {
   @@unique([enrollmentId, lessonId])
   @@index([lessonId, status])
   @@index([enrollmentId, status])
+}
+
+model LessonNote {
+  id           String   @id @default(uuid())
+  userId       String
+  courseId     String
+  lessonId     String
+  timestampSec Int?
+  content      String
+  isBookmark   Boolean  @default(false)
+  tag          String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course       Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson       Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([userId, lessonId])
+  @@index([userId, courseId])
+  @@index([lessonId, isBookmark])
 }
 
 model UploadedFile {

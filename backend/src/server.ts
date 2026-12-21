@@ -37,6 +37,7 @@ import { isAttemptReleased, registerLms3AssessmentRoutes } from './routes/lms3As
 import { evaluateCourseCompletion, registerLms3AnalyticsAndCompletionRoutes, setLegacyCompletion } from './routes/lms3AnalyticsAndCompletionRoutes.js';
 import { registerLms3AiRoutes } from './routes/lms3AiRoutes.js';
 import type { Lms3Deps } from './routes/lms3Deps.js';
+import { mergeWatchedRanges, parseChapters, parseSubtitles, registerLms32LearningRoomRoutes, shapeProgress, COMPLETION_WATCH_RATIO, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE } from './routes/lms32LearningRoomRoutes.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
   createPayosPaymentLink,
@@ -5286,7 +5287,7 @@ function assignmentForStudent(assignment: AcademicAssignment, submission?: Stude
 const lms3Deps = (): Lms3Deps => ({
   prisma, auth: authenticateToken, adminOrInstructor: requireAdminOrInstructor, lmsAccess: requireLmsAccess,
   scheduleTransaction, HttpError: AcademicHttpError as unknown as Lms3Deps['HttpError'], sendError: academicError,
-  requireClassAccess, getManagedSchedule, instructorScope, assertCourseManageAccess, parseScheduleIds, assignmentInclude,
+  requireClassAccess, getManagedSchedule, instructorScope, assertCourseManageAccess, resolveCourseLearnerAccess, parseScheduleIds, assignmentInclude,
   isGradedSubmission, enqueueNotificationOutbox, clearNotificationsCache: () => notificationsCache.clear(), query: getQueryString,
 });
 
@@ -5778,7 +5779,8 @@ app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
     if (!access) return res.status(404).json({ error: 'Không tìm thấy khóa học.' });
     if (!access.canLearn) return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để vào phòng học bài giảng.' });
 
-    const [chapters, lessons, progressRows] = await Promise.all([
+    const userId = res.locals.userId as string;
+    const [chapters, lessons, progressRows, noteRows, courseAssignments] = await Promise.all([
       prisma.chapter.findMany({ where: { courseId, isPublished: true }, orderBy: { orderNo: 'asc' } }),
       prisma.lesson.findMany({
         where: { courseId, status: 'PUBLISHED' },
@@ -5791,22 +5793,35 @@ app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
       access.enrollment
         ? prisma.lessonProgress.findMany({ where: { enrollmentId: access.enrollment.id } })
         : Promise.resolve([]),
+      prisma.lessonNote.findMany({ where: { userId, courseId }, select: { lessonId: true, isBookmark: true } }),
+      access.enrollment && access.course.deliveryMode !== 'SELF_PACED'
+        ? scheduleTransaction((tx) => findStudentAssignments(tx, userId, [access.enrollment!]))
+        : Promise.resolve([]),
     ]);
     const progressByLesson = new Map(progressRows.map((p) => [p.lessonId, p]));
+    const noteStats = new Map<string, { noteCount: number; bookmarkCount: number }>();
+    for (const n of noteRows) {
+      const cur = noteStats.get(n.lessonId) ?? { noteCount: 0, bookmarkCount: 0 };
+      cur.noteCount += 1;
+      if (n.isBookmark) cur.bookmarkCount += 1;
+      noteStats.set(n.lessonId, cur);
+    }
     const shaped = lessons.map((lesson) => {
       const prog = progressByLesson.get(lesson.id) || null;
+      const counts = noteStats.get(lesson.id) ?? { noteCount: 0, bookmarkCount: 0 };
       return {
         ...lesson,
-        myProgress: prog ? {
-          status: prog.status,
-          progress: prog.progress,
-          lastPositionSec: prog.lastPositionSec,
-          completedAt: prog.completedAt,
-        } : { status: 'NOT_STARTED', progress: 0, lastPositionSec: 0, completedAt: null },
+        chapters: parseChapters(lesson.chaptersJson),
+        subtitles: parseSubtitles(lesson.subtitlesJson),
+        noteCount: counts.noteCount,
+        bookmarkCount: counts.bookmarkCount,
+        myProgress: shapeProgress(prog),
       };
     });
     const chapterIds = new Set(chapters.map((c) => c.id));
     const completedLessons = shaped.filter((l) => l.myProgress.status === 'COMPLETED').length;
+    let completionRule: unknown = null;
+    try { completionRule = access.course.completionRule ? JSON.parse(access.course.completionRule) : null; } catch { completionRule = null; }
     res.json({
       course: {
         id: access.course.id,
@@ -5817,10 +5832,23 @@ app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
       },
       chapters: chapters.map((ch) => ({ ...ch, lessons: shaped.filter((l) => l.chapterId === ch.id) })),
       ungroupedLessons: shaped.filter((l) => !l.chapterId || !chapterIds.has(l.chapterId)),
+      courseAssignments: courseAssignments.filter((a) => a.courseId === courseId).map((a) => {
+        const view = assignmentForStudent(a, a.submissions[0]);
+        const sub = view.mySubmission as any;
+        return {
+          id: a.id, title: a.title, description: a.description, dueAt: a.dueAt, maxScore: a.maxScore,
+          scheduleId: a.scheduleId, scheduleCode: view.scheduleCode, scheduleName: view.scheduleName,
+          submissionStatus: view.submissionStatus,
+          mySubmission: sub ? { id: sub.id, status: sub.status, score: sub.score ?? null, maxScore: sub.maxScore ?? null, submittedAt: sub.submittedAt } : null,
+        };
+      }),
+      completionRule,
       stats: {
         totalLessons: shaped.length,
         completedLessons,
         percent: shaped.length > 0 ? Math.round((completedLessons / shaped.length) * 100) : 0,
+        totalWatchedSeconds: shaped.reduce((sum, l) => sum + l.myProgress.watchedSeconds, 0),
+        totalNotes: noteRows.length,
       },
     });
   } catch (error) {
@@ -5852,8 +5880,8 @@ app.get('/api/learn/lessons/:lessonId', authenticateToken, async (req, res) => {
       ? await prisma.lessonProgress.findUnique({ where: { enrollmentId_lessonId: { enrollmentId: access.enrollment.id, lessonId } } })
       : null;
     res.json({
-      lesson,
-      myProgress: prog ?? { status: 'NOT_STARTED', progress: 0, lastPositionSec: 0, completedAt: null },
+      lesson: { ...lesson, chapters: parseChapters(lesson.chaptersJson), subtitles: parseSubtitles(lesson.subtitlesJson) },
+      myProgress: shapeProgress(prog),
     });
   } catch (error) {
     academicError(res, error);
@@ -5869,44 +5897,85 @@ app.put('/api/learn/lessons/:lessonId/progress', authenticateToken, async (req, 
     const enrollment = await prisma.enrollment.findUnique({
       where: { courseId_userId: { courseId: lesson.courseId, userId } },
     });
-    if (!enrollment || enrollment.accessStatus !== 'ACTIVE') return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để lưu tiến độ bài học.' });
+    if (!enrollment || enrollment.accessStatus !== 'ACTIVE') return res.status(403).json({ code: LMS_ACCESS_REQUIRED.code, error: 'Bạn cần ghi danh khóa học để lưu tiến độ bài học.' });
 
-    const lastPositionSec = req.body?.lastPositionSec !== undefined ? Math.max(0, Math.floor(Number(req.body.lastPositionSec) || 0)) : undefined;
-    const rawProgress = req.body?.progress !== undefined ? Math.min(100, Math.max(0, Math.round(Number(req.body.progress) || 0))) : undefined;
-    const completedFlag = typeof req.body?.completed === 'boolean' ? req.body.completed : undefined;
+    const body = req.body ?? {};
+    const lastPositionSec = body.lastPositionSec !== undefined ? Math.max(0, Math.floor(Number(body.lastPositionSec) || 0)) : undefined;
+    const rawProgress = body.progress !== undefined ? Math.min(100, Math.max(0, Math.round(Number(body.progress) || 0))) : undefined;
+    const completedFlag = typeof body.completed === 'boolean' ? body.completed : undefined;
+    const rate = typeof body.playbackRate === 'number' && body.playbackRate >= MIN_PLAYBACK_RATE && body.playbackRate <= MAX_PLAYBACK_RATE ? body.playbackRate : undefined;
+    const deviceLabel = typeof body.deviceLabel === 'string' ? body.deviceLabel.replace(/<[^>]*>/g, '').trim().slice(0, 80) : undefined;
+    const sentIntervals = body.watchedInterval !== undefined || body.watchedIntervals !== undefined;
+    const bodyDuration = Number(body.durationSec);
+    const durationSec = bodyDuration > 0 && Number.isFinite(bodyDuration)
+      ? Math.floor(bodyDuration)
+      : (sentIntervals && lesson.videoDurationSec && lesson.videoDurationSec > 0 ? lesson.videoDurationSec : 0);
+    const tracked = durationSec > 0 && (sentIntervals || body.durationSec !== undefined);
+    const incoming: unknown[] = [];
+    if (body.watchedInterval !== undefined) incoming.push(body.watchedInterval);
+    if (Array.isArray(body.watchedIntervals)) incoming.push(...body.watchedIntervals);
 
-    const existing = await prisma.lessonProgress.findUnique({
-      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
-    });
-    const nextProgress = completedFlag === true ? 100 : (rawProgress ?? existing?.progress ?? 0);
-    const nextStatus = completedFlag === true || nextProgress >= 100
-      ? 'COMPLETED'
-      : (nextProgress > 0 || (lastPositionSec ?? existing?.lastPositionSec ?? 0) > 0 ? 'IN_PROGRESS' : 'NOT_STARTED');
-    const now = new Date();
-    const saved = await prisma.lessonProgress.upsert({
-      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
-      create: {
-        enrollmentId: enrollment.id,
-        lessonId,
-        status: nextStatus,
-        progress: nextProgress,
-        lastPositionSec: lastPositionSec ?? 0,
-        startedAt: nextStatus !== 'NOT_STARTED' ? now : null,
-        completedAt: nextStatus === 'COMPLETED' ? now : null,
-      },
-      update: {
+    // Optimistic concurrency theo sessionRevision: nhiều tab/thiết bị cùng gửi không bao giờ cộng trùng hay ghi đè mất đoạn xem.
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const existing = await prisma.lessonProgress.findUnique({
+        where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      });
+      const merged = mergeWatchedRanges(existing ? safeJsonArray(existing.watchedRangesJson) : [], incoming, durationSec || null);
+      let nextProgress: number;
+      let nextStatus: string;
+      if (tracked && completedFlag !== true) {
+        const ratio = merged.watchedSeconds / durationSec;
+        const reached = ratio >= COMPLETION_WATCH_RATIO || existing?.status === 'COMPLETED';
+        nextProgress = reached ? 100 : Math.min(99, Math.round(ratio * 100));
+        nextStatus = reached ? 'COMPLETED'
+          : (nextProgress > 0 || merged.watchedSeconds > 0 || (lastPositionSec ?? existing?.lastPositionSec ?? 0) > 0 ? 'IN_PROGRESS' : 'NOT_STARTED');
+      } else {
+        nextProgress = completedFlag === true ? 100 : (rawProgress ?? existing?.progress ?? 0);
+        nextStatus = completedFlag === true || nextProgress >= 100
+          ? 'COMPLETED'
+          : (nextProgress > 0 || (lastPositionSec ?? existing?.lastPositionSec ?? 0) > 0 ? 'IN_PROGRESS' : 'NOT_STARTED');
+      }
+      const now = new Date();
+      const common = {
         status: nextStatus,
         progress: nextProgress,
         lastPositionSec: lastPositionSec ?? existing?.lastPositionSec ?? 0,
+        watchedSeconds: merged.watchedSeconds,
+        watchedRangesJson: JSON.stringify(merged.ranges),
+        playbackRate: rate ?? existing?.playbackRate ?? 1,
+        sessionRevision: (existing?.sessionRevision ?? 0) + 1,
+        lastHeartbeatAt: now,
+        lastDeviceLabel: deviceLabel ?? existing?.lastDeviceLabel ?? '',
         startedAt: existing?.startedAt ?? (nextStatus !== 'NOT_STARTED' ? now : null),
         completedAt: nextStatus === 'COMPLETED' ? (existing?.completedAt ?? now) : null,
-      },
-    });
-    res.json({ success: true, progress: saved });
+      };
+      try {
+        if (existing) {
+          const result = await prisma.lessonProgress.updateMany({
+            where: { id: existing.id, sessionRevision: existing.sessionRevision }, data: common,
+          });
+          if (result.count === 0) continue;
+        } else {
+          await prisma.lessonProgress.create({ data: { enrollmentId: enrollment.id, lessonId, ...common } });
+        }
+      } catch (error: any) {
+        if (error?.code === 'P2002') continue;
+        throw error;
+      }
+      const saved = await prisma.lessonProgress.findUniqueOrThrow({
+        where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      });
+      return res.json({ success: true, progress: { ...saved, watchedRanges: merged.ranges } });
+    }
+    res.status(409).json({ error: 'Tiến độ đang được cập nhật từ nhiều nơi, vui lòng thử lại.' });
   } catch (error) {
     academicError(res, error);
   }
 });
+
+const safeJsonArray = (raw: string | null | undefined): unknown[] => {
+  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+};
 
 async function findStudentAssignments(
   tx: Prisma.TransactionClient, userId: string,
@@ -10385,6 +10454,7 @@ registerLms3AssessmentRoutes(app, lms3Deps);
 setLegacyCompletion((enrollment) => computeCourseCompletionForCertificate(enrollment));
 registerLms3AnalyticsAndCompletionRoutes(app, lms3Deps);
 registerLms3AiRoutes(app, lms3Deps);
+registerLms32LearningRoomRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {

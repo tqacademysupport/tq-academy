@@ -19,6 +19,7 @@ export type Lms3Deps = {
   getManagedSchedule: (tx: Prisma.TransactionClient, id: string, locals: Locals) => Promise<any>;
   instructorScope: (userId: string, client?: Prisma.TransactionClient) => Promise<{ courseIds: Set<string>; owned: Set<string> }>;
   assertCourseManageAccess: (courseId: string, locals: Locals) => Promise<{ id: string; instructorId: string | null }>;
+  resolveCourseLearnerAccess: (courseId: string, userId?: string) => Promise<{ course: any; canManage: boolean; canLearn: boolean; enrollment: any } | null>;
   parseScheduleIds: (enrollment: any) => string[];
   assignmentInclude: any;
   isGradedSubmission: (submission: { status?: string | null } | null | undefined) => boolean;
