@@ -1,6 +1,6 @@
 # TQ Academy LMS 3.0 & 3.1 — Release Notes, Live Production Status, RLS Audit & Release Runbook
 
-> **Cập nhật đối chiếu thực tế:** `2026-12-21 17:00 (UTC+7)` — Nhánh Preview `feat/lms-3.1-ux-qa` ([PR #5](https://github.com/tqacademysupport/tq-academy/pull/5)) đã hoàn tất kiểm thử cục bộ toàn diện (**26/26 bộ test Backend** + **7/7 PostgreSQL PGlite gồm RLS đa vai trò** + **51/51 trang Frontend** + ảnh trước/sau 3 Portal). **Chưa gộp `main`, chưa chạy migration trên Supabase Production và chưa triển khai lên 2 domain chính thức.** Hạng mục Vercel Preview nối PostgreSQL thử nghiệm riêng (`LMS31-INFRA-01`) hiện ở trạng thái **`BLOCKED`** chờ cấu hình hạ tầng Staging/Preview.
+> **Cập nhật đối chiếu thực tế:** `2026-12-21 18:10 (UTC+7)` — Nhánh Preview `feat/lms-3.1-ux-qa` ([PR #5](https://github.com/tqacademysupport/tq-academy/pull/5)) đã mở khóa và nghiệm thu hoàn chỉnh toàn bộ môi trường Staging/Preview: **9/9 PR checks XANH** (GitHub Actions CI 3/3 job + Vercel Preview FE & BE `READY`), **Supabase Staging riêng (`tq-academy-staging` · `wmfcnikhnuzjnqwnkzaf`, `$0/tháng`, 90/90 bảng bật & kiểm RLS đa vai trò)**, **0 biến môi trường trùng Production**, kiểm thử sống E2E trên URL Preview đạt 4/4. **Chưa gộp `main`, chưa chạy migration trên Supabase Production và chưa triển khai lên 2 domain chính thức.**
 
 ---
 
