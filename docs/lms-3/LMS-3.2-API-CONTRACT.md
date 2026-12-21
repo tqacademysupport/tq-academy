@@ -132,3 +132,47 @@ Phản hồi `200`: `{ attempt:{id,attemptNo,isCorrect,score,maxScore,answeredAt
 
 ## 4. Kiểm thử
 `npm run test:lms32:w2` (backend). Mã nguồn: `backend/src/routes/lms32LessonBuilderRoutes.ts`, nâng cấp `/api/learn/*` trong `backend/src/server.ts`.
+
+---
+
+# LMS 3.2 — Wave 3: Live Teaching Cockpit — Hợp đồng API (TC01–TC05)
+Mã nguồn: `backend/src/routes/lms32TeachingCockpitRoutes.ts` (đăng ký trong `server.ts`). Kiểm thử: `npm run test:lms32:w3`.
+**Phân quyền:** mọi `/api/instructor/cockpit/*` yêu cầu `ADMIN` hoặc giảng viên phụ trách đúng lớp (qua `getManagedSchedule`); giảng viên lớp/khóa khác và học viên → `403`. API `/api/learn/*` chỉ cho học viên `Enrollment ACTIVE` được trung tâm xếp vào **đúng lớp** (sai lớp/thu hồi → `403 { code:'LMS_ACCESS_REQUIRED' }`). Điểm danh **luôn thủ công** — không có tự động từ Google Meet; mỗi thay đổi ghi `AttendanceAuditLog`. Chuỗi nhập vào đã được làm sạch HTML. Không đổi quy tắc trung tâm xếp lớp; tái sử dụng `SessionAttendance`, `ClassAssignment`, `AssignmentSubmission`.
+
+## 1. TC01 — `GET /api/instructor/cockpit/:scheduleId?sessionDate=YYYY-MM-DD`
+`sessionDate` mặc định là hôm nay (Asia/Ho_Chi_Minh); sai định dạng → `400`. Trả:
+`{ schedule:{id,courseId,courseTitle,name,code,days,time,room,meetLink,instructorName,teacherId,status,isPublished,startDate,endDate,maxStudents}, sessionDate, sessionInfo|null, availableSessionDates:[{sessionDate,sessionNumber,title,status}], roster, attendanceSummary, attendanceAuditLogs, lessonPlanTopics, sessionNote, polls, assignments, gradingQueue, atRiskStudents }`
+- `roster[]`: `{ userId,name,email,studentCode,enrollmentId, attendance:{status:'PRESENT'|'LATE'|'EXCUSED'|'ABSENT'|'UNMARKED',note,updatedAt}, attendanceRate, absentCount, pendingAssignments, avgScore|null, atRisk, atRiskReasons[] }` — chỉ học viên `ACTIVE` thuộc lớp (`registeredScheduleId`/`registeredScheduleIds`). `atRisk` khi `attendanceRate<75` (có ≥1 buổi đã điểm danh) hoặc `absentCount>=2` hoặc `pendingAssignments>=2` hoặc `avgScore<5` (thang 10).
+- `attendanceSummary`: `{ total, present, late, excused, absent, unmarked, attendanceRate }` — `(present+late)/(present+late+excused+absent)*100`, làm tròn 1 chữ số; `0` nếu chưa điểm danh.
+- `attendanceAuditLogs`: 30 dòng gần nhất `{id,userId,studentName,previousStatus,newStatus,previousNote,newNote,changedByName,createdAt}`.
+- `lessonPlanTopics`: `{id,chapterTitle,title,orderNo,durationMinutes,status}` theo chương/bài.
+- `sessionNote`: `{ id|null, sessionDate, lessonPlanNotes, teachingNotes, summaryNotes, completedTopicIds[], sharedWithStudents, archivedAt, updatedAt }` (chưa có → `id:null`, chuỗi rỗng).
+- `polls[]`: giảm dần theo `createdAt`; `{ id,type,prompt,options:[{id,label}],correctOptionIds,allowMultiple,status,createdAt,closedAt, stats:{totalResponses,responseRate,correctCount,optionCounts,textResponses:[{userId,studentName,textResponse,submittedAt}]} }`.
+- `assignments[]`: `{ id,title,dueAt,status,isPublished,rubricId,maxScore,submittedCount,gradedCount,pendingCount }`.
+- `gradingQueue[]`: bài chưa chấm/nháp (chưa chấm trước, nháp sau) `{ submissionId,assignmentId,assignmentTitle,maxScore,rubricId,userId,studentName,studentEmail,status,isDraftGrade,score,feedback,version,submittedAt }`.
+- `atRiskStudents[]`: `{ userId,name,email,studentCode,attendanceRate,absentCount,pendingAssignments,avgScore,reasons[] }`.
+
+## 2. TC02 — Điểm danh & ghi chú
+### `PUT /api/instructor/cockpit/:scheduleId/attendance`
+Body `{ sessionDate, entries:[{ userId, status:'PRESENT'|'LATE'|'EXCUSED'|'ABSENT', note? }] }` (1–500 dòng). `400`: sai ngày/status, hoặc có `userId` không phải học viên `ACTIVE` của lớp. Trong một `$transaction`: upsert `SessionAttendance` (`markedById`) + ghi `AttendanceAuditLog` (`changedById`, `changedByName`) **chỉ khi mới chấm hoặc đổi `status`/`note`**. Trả `{ success:true, updatedCount (số dòng thực sự thay đổi), attendanceSummary, attendanceAuditLogs }`.
+### `PUT /api/instructor/cockpit/:scheduleId/notes`
+Body `{ sessionDate, lessonPlanNotes?, teachingNotes?, summaryNotes?, completedTopicIds?:string[] (phải thuộc khóa), sharedWithStudents?:boolean, archive?:boolean }`. Chỉ cập nhật trường được gửi; `archive:true` → `archivedAt=now`, `false` → `null`. Trả `{ success:true, sessionNote }`.
+
+## 3. TC03 — Poll / câu hỏi nhanh
+- `POST /api/instructor/cockpit/:scheduleId/polls` — body `{ sessionDate, type:'QUICK_QUESTION'|'POLL'|'KNOWLEDGE_CHECK'|'FEEDBACK', prompt, options?:[{id?,label}], correctOptionIds?, allowMultiple? }`. `POLL`/`KNOWLEDGE_CHECK` cần ≥2 lựa chọn; `KNOWLEDGE_CHECK` cần ≥1 đáp án đúng nằm trong lựa chọn. `201 { poll }`.
+- `PATCH /api/instructor/cockpit/polls/:pollId/status` — `{ status:'OPEN'|'CLOSED' }` → cập nhật `closedAt`, trả `{ poll }` (giảng viên lớp của poll, khác → `403`).
+- `GET /api/learn/schedules/:scheduleId/polls?sessionDate=` → `{ polls:[{...poll, correctOptionIds, myResponse:{selectedOptionIds,textResponse,isCorrect,submittedAt}|null, stats:{totalResponses,responseRate,optionCounts}}] }`. `correctOptionIds` bị ẩn (`[]`) khi `KNOWLEDGE_CHECK` còn `OPEN` và học viên chưa trả lời. **Không** có danh tính/`textResponses` của học viên khác.
+- `POST /api/learn/polls/:pollId/respond` — body `{ selectedOptionIds?, textResponse? }`; poll `CLOSED` → `409 { code:'POLL_CLOSED' }`; lựa chọn sai/nhiều đáp án khi không `allowMultiple`/rỗng → `400`. Upsert 1 phản hồi/học viên, tự chấm `isCorrect` cho `KNOWLEDGE_CHECK`. Trả `{ response, isCorrect, stats }`.
+
+## 4. TC04 — Kho nhận xét mẫu Rubric (`ADMIN`/`INSTRUCTOR`)
+- `GET /api/admin/rubric-comments?courseId=&q=` → `{ comments, starterComments }` — mẫu của khóa mình quản lý + mẫu chung (`courseId=null`) + mẫu do mình tạo (ADMIN thấy tất cả); `courseId` phải là khóa mình quản lý (khác → `403`); tìm không dấu theo `tag`/`content`; sắp `usageCount DESC, updatedAt DESC`; `starterComments` = 5 mẫu chuẩn `{tag,content}`.
+- `POST /api/admin/rubric-comments` — `{ courseId?, tag?, content }` → `201 { comment }` (`tag` mặc định `Chung`; có `courseId` phải quản lý khóa đó).
+- `DELETE /api/admin/rubric-comments/:id` — ADMIN hoặc người tạo, khác → `403`. `{ success:true }`.
+- `POST /api/admin/rubric-comments/:id/use` — `usageCount + 1`, `{ comment }` (mẫu ngoài phạm vi nhìn thấy → `403`).
+
+## 5. TC05 — Báo cáo tổng kết buổi giảng
+- `GET /api/instructor/cockpit/:scheduleId/report?sessionDate=` → `{ schedule, sessionDate, generatedAt, attendanceSummary, rosterAttendance:[{userId,name,studentCode,status,note}], contentCompletion:{completedCount,totalCount,percent,completedTopics}, interactionSummary:{totalPolls,totalResponses,avgParticipationRate,polls}, atRiskStudents:[{userId,name,reasons}], assignments, sessionNote }`. Chỉ đọc, không ghi DB.
+- `GET /api/learn/schedules/:scheduleId/session-report?sessionDate=` — học viên `ACTIVE` đúng lớp; chưa `sharedWithStudents` → `404` (`Báo cáo buổi học chưa được giảng viên chia sẻ`). Bản rút gọn: `{ schedule:{id,courseTitle,name,code,room,time}, sessionDate, sessionInfo|null, completedTopics:[{id,chapterTitle,title}], summaryNotes, assignments:[{id,title,dueAt,maxScore}], myAttendance:{status,note} }` — **không** chứa điểm danh, rủi ro hay ghi chú nội bộ (`lessonPlanNotes`/`teachingNotes`) của người khác.
+
+## 6. Kiểm thử Wave 3
+`npm run test:lms32:w3` bao phủ TC01–TC05: 403 giảng viên lớp khác & học viên, 403/`LMS_ACCESS_REQUIRED` học viên ngoài lớp/thu hồi, audit log điểm danh, poll 4 loại + đóng poll `409`, comment bank CRUD + `usageCount`, chia sẻ/ẩn báo cáo không lộ dữ liệu học viên khác.

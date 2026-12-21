@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
+import StudentLiveSessionCard from '@/components/cockpit/StudentLiveSessionCard'
 import PlacementCards, { type CourseProgressHint } from './PlacementCards'
 import {
   addDaysIso,
@@ -477,6 +478,8 @@ export default function StudentDashboardSchedule({
         onOpenSession={setDetail}
         onReported={() => { invalidateAllScheduleCaches(); setRetry((value) => value + 1) }}
       />
+
+      {!compact && next && next.scheduleId && <StudentLiveSessionCard scheduleId={next.scheduleId} sessionDate={getSessionDateIso(next)} />}
 
       {showNext && !nextCoveredByPlacement && (
         <div className={`${panel} flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5`}>

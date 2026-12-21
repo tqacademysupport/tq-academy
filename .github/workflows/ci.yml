@@ -1,4 +1,4 @@
-name: TQ Academy CI (Backend 26 Suites · PostgreSQL 16 RLS · Frontend Build)
+name: TQ Academy CI (Backend 32 Suites · PostgreSQL 16 RLS · Frontend Build)
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   backend-tests:
-    name: Backend Typecheck & 26 Suites
+    name: Backend Typecheck & 32 Suites
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,7 +47,7 @@ jobs:
         run: |
           npx prisma db push --schema=prisma/schema.prisma --skip-generate
           npm run seed:staging
-      - name: Run all 26 Backend test suites
+      - name: Run all 32 Backend test suites
         env:
           TQ_SCHEDULE_TEST_PYTHON: python3
         run: |
@@ -57,7 +57,8 @@ jobs:
             test:v2-wave1 test:v2-wave23 test:p01b test:p02 test:p03 \
             test:step2 test:step3:sepay test:step4 test:step5 test:step6 test:step7 test:step8 \
             test:lms3:g5 test:lms3:g6g7 test:lms3:g8g9 test:lms3:g10 test:lms3:g11 \
-            test:lms31:guest test:lms31:e2e; do
+            test:lms31:guest test:lms31:e2e \
+            test:lms32:w1 test:lms32:w2 test:lms32:w3; do
             echo "=== Running $s ==="
             npm run "$s"
           done
@@ -65,6 +66,12 @@ jobs:
           npx tsx scripts/lms3-migration.test.ts
           echo "=== Running lms31-soft-revoke-migration ==="
           npx tsx scripts/lms31-soft-revoke-migration.test.ts
+          echo "=== Running lms32-wave1-migration ==="
+          npx tsx scripts/lms32-wave1-migration.test.ts
+          echo "=== Running lms32-wave2-migration ==="
+          npx tsx scripts/lms32-wave2-migration.test.ts
+          echo "=== Running lms32-wave3-migration ==="
+          npx tsx scripts/lms32-wave3-migration.test.ts
 
   postgres-16-migration-rls:
     name: PostgreSQL 16 Migration, Soft-Revoke & Multi-Role RLS

@@ -146,7 +146,14 @@ async function main() {
   });
   await db.lesson.upsert({
     where: { id: lesson1Id },
-    update: { status: 'PUBLISHED' },
+    update: {
+      status: 'PUBLISHED',
+      videoDurationSec: 360,
+      chaptersJson: JSON.stringify([
+        { id: 'stg-ch1', timeSec: 0, title: 'Tổng quan 3 tầng chiến dịch', description: 'Chiến dịch → Nhóm quảng cáo → Mẫu quảng cáo' },
+        { id: 'stg-ch2', timeSec: 3, title: 'Công thức đo lường ROAS hòa vốn', description: 'Biên lợi nhuận gộp & ngưỡng cắt lỗ' },
+      ]),
+    },
     create: {
       id: lesson1Id,
       courseId: course.id,
@@ -156,11 +163,48 @@ async function main() {
       status: 'PUBLISHED',
       content: 'Nội dung mẫu Staging cho kiểm thử phòng học bài giảng, tiến độ video và tài liệu.',
       videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+      videoDurationSec: 360,
+      chaptersJson: JSON.stringify([
+        { id: 'stg-ch1', timeSec: 0, title: 'Tổng quan 3 tầng chiến dịch', description: 'Chiến dịch → Nhóm quảng cáo → Mẫu quảng cáo' },
+        { id: 'stg-ch2', timeSec: 3, title: 'Công thức đo lường ROAS hòa vốn', description: 'Biên lợi nhuận gộp & ngưỡng cắt lỗ' },
+      ]),
     },
   });
+
+  const sampleBlocks = [
+    { id: 'stg-blk-h1', type: 'HEADING', order: 0, data: { level: 2, text: 'Quy trình tối ưu ngân sách sau 72 giờ', subtitle: 'Nội dung tương tác chuẩn LMS 3.2' } },
+    { id: 'stg-blk-rt', type: 'RICH_TEXT', order: 1, data: { html: '<p>Giữ ổn định ngân sách trong 72 giờ đầu để thuật toán hoàn tất giai đoạn máy học. Chỉ tăng tối đa <strong>20–30%</strong> mỗi chu kỳ khi ROAS vượt ngưỡng hòa vốn.</p>' } },
+    { id: 'stg-blk-co', type: 'CALLOUT', order: 2, data: { tone: 'TIP', title: 'Nguyên tắc an toàn ngân sách', text: 'Theo dõi đồng thời CPA, tỷ lệ chuyển đổi trang đích và biên lợi nhuận gộp trước khi nhân bản nhóm quảng cáo.' } },
+    {
+      id: 'stg-blk-qc',
+      type: 'QUICK_CHECK',
+      order: 3,
+      data: {
+        question: 'Ngưỡng tăng ngân sách an toàn mỗi chu kỳ để tránh khởi động lại giai đoạn máy học là bao nhiêu?',
+        kind: 'SINGLE_CHOICE',
+        options: [
+          { id: 'opt-a', label: 'Tối đa 20–30% mỗi lần điều chỉnh' },
+          { id: 'opt-b', label: 'Tăng gấp 3 lần ngay trong ngày đầu' },
+          { id: 'opt-c', label: 'Tắt bật chiến dịch liên tục mỗi 2 giờ' },
+        ],
+        correctOptionIds: ['opt-a'],
+        explanation: 'Tăng ngân sách 20–30% giúp hệ thống phân phối ổn định mà không đặt lại Learning Phase.',
+        points: 1,
+        maxAttempts: 3,
+      },
+    },
+  ];
   await db.lesson.upsert({
     where: { id: lesson2Id },
-    update: { status: 'PUBLISHED' },
+    update: {
+      status: 'PUBLISHED',
+      videoDurationSec: 420,
+      draftBlocksJson: JSON.stringify(sampleBlocks),
+      publishedBlocksJson: JSON.stringify(sampleBlocks),
+      currentVersion: 1,
+      publishedVersion: 1,
+      builderUpdatedAt: new Date(),
+    },
     create: {
       id: lesson2Id,
       courseId: course.id,
@@ -168,8 +212,14 @@ async function main() {
       title: 'Tối ưu ngân sách & phân tích chỉ số chuyển đổi',
       orderNo: 2,
       status: 'PUBLISHED',
-      content: 'Bài học thứ 2 dùng để kiểm thử điều hướng bài tiếp theo và tiến độ 50% / 100%.',
+      content: 'Bài học thứ 2 dùng để kiểm thử trình soạn bài dạng khối, Quick Knowledge Check và điều hướng phòng học.',
       videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+      videoDurationSec: 420,
+      draftBlocksJson: JSON.stringify(sampleBlocks),
+      publishedBlocksJson: JSON.stringify(sampleBlocks),
+      currentVersion: 1,
+      publishedVersion: 1,
+      builderUpdatedAt: new Date(),
     },
   });
 
@@ -189,6 +239,81 @@ async function main() {
       room: 'Online · Google Meet (Staging)',
       meetLink: 'https://meet.google.com/staging-k15-demo',
       status: 'SCHEDULED',
+    },
+  });
+
+  // Dữ liệu mẫu tổng hợp LMS 3.2 (Wave 1-3): Ghi chú mẫu, Phiên bản bài giảng, Poll buổi trực tiếp & Kho nhận xét Rubric
+  await db.lessonNote.upsert({
+    where: { id: 'staging-note-01' },
+    update: { content: 'Ghi chú mẫu Staging: luôn kiểm tra ngưỡng ROAS hòa vốn trước khi mở rộng ngân sách.' },
+    create: {
+      id: 'staging-note-01',
+      userId: student.id,
+      courseId: course.id,
+      lessonId: lesson1Id,
+      timestampSec: 3,
+      content: 'Ghi chú mẫu Staging: luôn kiểm tra ngưỡng ROAS hòa vốn trước khi mở rộng ngân sách.',
+      isBookmark: true,
+      tag: 'Quan trọng',
+    },
+  });
+  await db.lessonVersion.upsert({
+    where: { lessonId_versionNo: { lessonId: lesson2Id, versionNo: 1 } },
+    update: { blocksJson: JSON.stringify(sampleBlocks) },
+    create: {
+      lessonId: lesson2Id,
+      versionNo: 1,
+      title: 'Tối ưu ngân sách & phân tích chỉ số chuyển đổi',
+      summary: 'Bản công bố khởi tạo Staging LMS 3.2',
+      blocksJson: JSON.stringify(sampleBlocks),
+      status: 'PUBLISHED',
+      changeNote: 'Khởi tạo dữ liệu tổng hợp Preview LMS 3.2',
+      createdById: teacher.id,
+    },
+  });
+  await db.liveSessionNote.upsert({
+    where: { scheduleId_sessionDate: { scheduleId: schedule.id, sessionDate: todayStr } },
+    update: { sharedWithStudents: true },
+    create: {
+      scheduleId: schedule.id,
+      sessionDate: todayStr,
+      teacherId: teacher.id,
+      lessonPlanNotes: '1. Ôn cấu trúc chiến dịch\n2. Thực hành tính ROAS hòa vốn\n3. Hỏi đáp trực tiếp',
+      teachingNotes: 'Học viên tập trung tốt, cần nhấn mạnh thêm ví dụ phân bổ ngân sách.',
+      summaryNotes: 'Tổng kết buổi 1 (Staging): đã hoàn thành phần nền tảng chiến dịch và bài tập phân tích ROAS.',
+      completedTopicIdsJson: JSON.stringify([lesson1Id]),
+      sharedWithStudents: true,
+    },
+  });
+  await db.liveSessionPoll.upsert({
+    where: { id: 'staging-poll-today' },
+    update: { sessionDate: todayStr, status: 'OPEN' },
+    create: {
+      id: 'staging-poll-today',
+      scheduleId: schedule.id,
+      sessionDate: todayStr,
+      createdById: teacher.id,
+      type: 'POLL',
+      prompt: 'Bạn đã nắm vững cách tính ngưỡng ROAS hòa vốn chưa?',
+      optionsJson: JSON.stringify([
+        { id: 'p-opt-1', label: 'Đã nắm vững, sẵn sàng áp dụng' },
+        { id: 'p-opt-2', label: 'Cần thêm ví dụ thực chiến' },
+      ]),
+      correctOptionIdsJson: '[]',
+      allowMultiple: false,
+      status: 'OPEN',
+    },
+  });
+  await db.rubricCommentBank.upsert({
+    where: { id: 'staging-rubric-comment-01' },
+    update: { content: 'Phân tích số liệu chiến dịch rõ ràng, dẫn chứng sát mục tiêu doanh thu.' },
+    create: {
+      id: 'staging-rubric-comment-01',
+      courseId: course.id,
+      createdById: teacher.id,
+      tag: 'Xuất sắc',
+      content: 'Phân tích số liệu chiến dịch rõ ràng, dẫn chứng sát mục tiêu doanh thu.',
+      usageCount: 3,
     },
   });
 

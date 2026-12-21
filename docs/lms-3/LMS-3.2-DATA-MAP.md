@@ -127,3 +127,22 @@ Id khối `QUICK_CHECK` chính là `LessonQuickCheckAttempt.blockId`.
 - Ưu tiên rollback mã: mã 3.1/Wave 1 vẫn chạy vì cột mới có default và bảng mới độc lập; bài giảng vẫn hiển thị bằng `content`/`videoUrl`.
 - **Không** DROP trên production. Chỉ khi bắt buộc và đã sao lưu: `DROP TABLE` ba bảng mới rồi bỏ 5 cột — mất lịch sử phiên bản, mẫu và kết quả quick-check; cần người dùng duyệt riêng.
 
+
+
+---
+
+# Wave 3 — Live Teaching Cockpit (TC01–TC05)
+
+Migration `20261221200000_lms32_wave3_teaching_cockpit`. **Chỉ cộng dồn, 0 DROP**; giữ nguyên `SessionAttendance`, `Schedule`, `Enrollment`, `Rubric`, `AssignmentSubmission`, `GradeHistory` và toàn bộ quy tắc Trung tâm xếp lớp. Hai schema SQLite/PostgreSQL đồng bộ 100%.
+
+## W3.1 5 Bảng mới
+- **`AttendanceAuditLog`** (`TC02`): lưu mọi thay đổi trạng thái (`PRESENT | LATE | EXCUSED | ABSENT`) và ghi chú điểm danh thủ công kèm người sửa & thời điểm. **Nguyên tắc trung thực:** không giả lập tự động điểm danh từ Google Meet; mọi cập nhật đều ghi rõ do giảng viên/học vụ thực hiện.
+- **`LiveSessionNote`** (`TC01`, `TC05`, `@@unique([scheduleId, sessionDate])`): giáo án buổi dạy (`lessonPlanNotes`), ghi chú trực tiếp trong lớp (`teachingNotes`), ghi chú tổng kết (`summaryNotes`), danh sách chủ đề đã hoàn thành (`completedTopicIdsJson`), cờ chia sẻ đúng quyền cho học viên lớp (`sharedWithStudents`) và mốc lưu trữ (`archivedAt`).
+- **`LiveSessionPoll`** (`TC03`): câu hỏi nhanh (`QUICK_QUESTION`), khảo sát (`POLL`), kiểm tra kiến thức trong buổi (`KNOWLEDGE_CHECK`), phản hồi (`FEEDBACK`), trạng thái `OPEN | CLOSED`.
+- **`LiveSessionPollResponse`** (`TC03`, `@@unique([pollId, userId])`): câu trả lời của từng học viên đang hoạt động trong đúng lớp đó; xóa poll tự động `CASCADE`.
+- **`RubricCommentBank`** (`TC04`): kho nhận xét mẫu tái sử dụng theo khóa học hoặc dùng chung (`courseId = NULL`), gắn nhãn `tag` và đếm tần suất sử dụng `usageCount`, tích hợp trực tiếp với `GradingWorkspace` & thư viện `Rubric` 3.0.
+
+## W3.2 PostgreSQL, RLS & Rollback
+- Tệp SQL: `backend/prisma/postgresql/20261221200000_lms32_wave3_teaching_cockpit.sql` (idempotent, 0 DROP, bật `ENABLE ROW LEVEL SECURITY` và `REVOKE ALL ... FROM anon, authenticated` cho cả 5 bảng mới).
+- Đã kiểm chứng trên PostgreSQL thật (`PGlite` chạy lặp 2 lần cả Wave 1 + 2 + 3 + chặn `anon`/`authenticated` `42501` trên đủ 9 bảng mới) và SQLite (`lms32-wave3-migration.test.ts`).
+- Rollback an toàn: ưu tiên rollback mã; bảng mới độc lập, không đụng dữ liệu điểm danh hay sổ điểm cũ.

@@ -23,9 +23,15 @@ if (!/^postgres(ql)?:\/\//i.test(dbUrl)) {
 }
 
 const mode = (process.env.PG_VERIFY_MODE || 'staging').toLowerCase();
+const targetSchema = (() => {
+  try { return new URL(dbUrl).searchParams.get('schema') || 'public'; } catch { return 'public'; }
+})();
 const backendDir = fileURLToPath(new URL('../', import.meta.url));
 const sql30 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221040000_lms3_rubric_assessment_ai.sql'), 'utf8');
 const sql31 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221153000_lms31_enrollment_soft_revoke.sql'), 'utf8');
+const sql32W1 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221183000_lms32_wave1_smart_learning_room.sql'), 'utf8');
+const sql32W2 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221190000_lms32_wave2_lesson_builder.sql'), 'utf8');
+const sql32W3 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221200000_lms32_wave3_teaching_cockpit.sql'), 'utf8');
 
 const db = new PrismaClient({ datasourceUrl: dbUrl });
 
@@ -127,15 +133,20 @@ async function cleanupSynthetic() {
 try {
   // PG-1: Xác minh bảng PostgreSQL
   const tblRows: Array<{ n: number }> = await db.$queryRawUnsafe(
-    `SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`
+    `SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = '${targetSchema}' AND table_type = 'BASE TABLE'`
   );
   const tableCount = Number(tblRows[0]?.n || 0);
-  assert.ok(tableCount >= 80, `Số bảng public phải >= 80, thực tế ${tableCount}`);
-  console.log(`PASS PG-1: Kết nối PostgreSQL thật thành công (${tableCount} bảng public, mode=${mode})`);
+  assert.ok(tableCount >= 80, `Số bảng ${targetSchema} phải >= 80, thực tế ${tableCount}`);
+  console.log(`PASS PG-1: Kết nối PostgreSQL thật thành công (${tableCount} bảng ${targetSchema}, mode=${mode})`);
 
-  // PG-2: Chạy lại SQL 3.0 idempotent
+  // PG-2: Chạy lại SQL 3.0 & 3.2 Wave 1-3 idempotent (2 lần mỗi tệp)
   await execSqlScript(sql30);
-  console.log('PASS PG-2: SQL LMS 3.0 chạy lại idempotent thành công');
+  for (const [label, sql] of [['Wave 1', sql32W1], ['Wave 2', sql32W2], ['Wave 3', sql32W3]] as const) {
+    await execSqlScript(sql);
+    await execSqlScript(sql);
+    console.log(`PASS PG-2 (${label}): Migration SQL LMS 3.2 ${label} chạy lặp 2 lần idempotent thành công`);
+  }
+  console.log('PASS PG-2: SQL LMS 3.0 + LMS 3.2 (Wave 1-3) chạy lại idempotent thành công');
 
   // PG-3: Chạy SQL LMS 3.1 hai lần liên tiếp & xác minh metadata
   await execSqlScript(sql31);
@@ -144,7 +155,7 @@ try {
     await db.$queryRawUnsafe(`
       SELECT column_name, data_type, is_nullable, column_default
       FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'Enrollment'
+      WHERE table_schema = '${targetSchema}' AND table_name = 'Enrollment'
         AND column_name IN ('accessStatus','revokedAt','revokedReason')
       ORDER BY column_name
     `);
@@ -158,7 +169,7 @@ try {
 
   const idxs: Array<{ indexname: string }> = await db.$queryRawUnsafe(`
     SELECT indexname FROM pg_indexes
-    WHERE schemaname = 'public' AND tablename = 'Enrollment'
+    WHERE schemaname = '${targetSchema}' AND tablename = 'Enrollment'
       AND indexname IN ('Enrollment_userId_accessStatus_idx','Enrollment_courseId_accessStatus_idx')
     ORDER BY indexname
   `);
@@ -252,7 +263,7 @@ try {
     console.log('PASS PG-6: Bỏ qua bước DROP cột trên Staging persistent (đã kiểm trên CI PostgreSQL 16)');
   }
 
-  // PG-7: Bật RLS trên 100% bảng public & kiểm thử đa vai trò thực tế (anon, authenticated, app_backend/owner)
+  // PG-7: Bật RLS trên 100% bảng schema đích & kiểm thử đa vai trò thực tế (anon, authenticated, backend)
   await db.$executeRawUnsafe(`
     DO $$
     DECLARE t record;
@@ -263,10 +274,10 @@ try {
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS;
       END IF;
-      GRANT USAGE ON SCHEMA public TO anon, authenticated;
-      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-      FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
-        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', t.tablename);
+      GRANT USAGE ON SCHEMA "${targetSchema}" TO anon, authenticated;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "${targetSchema}" TO anon, authenticated;
+      FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = '${targetSchema}' LOOP
+        EXECUTE format('ALTER TABLE "${targetSchema}".%I ENABLE ROW LEVEL SECURITY;', t.tablename);
       END LOOP;
     END $$;
   `);
@@ -274,13 +285,15 @@ try {
   const rlsCountRows: Array<{ n: number }> = await db.$queryRawUnsafe(`
     SELECT count(*)::int AS n FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity = true
+    WHERE n.nspname = '${targetSchema}' AND c.relkind = 'r' AND c.relrowsecurity = true
   `);
-  assert.equal(Number(rlsCountRows[0]?.n || 0), tableCount, '100% bảng public phải bật RLS');
+  assert.equal(Number(rlsCountRows[0]?.n || 0), tableCount, `100% bảng ${targetSchema} phải bật RLS`);
 
   const sensitiveTables = [
     'User', 'Enrollment', 'ClassEnrollment', 'CourseOrder', 'Payment',
     'AssignmentSubmission', 'ExamAttempt', 'CourseCertificate', 'LessonProgress', 'GradeHistory',
+    'LessonNote', 'LessonVersion', 'LessonTemplate', 'LessonQuickCheckAttempt',
+    'AttendanceAuditLog', 'LiveSessionNote', 'LiveSessionPoll', 'LiveSessionPollResponse', 'RubricCommentBank',
   ];
 
   for (const role of ['anon', 'authenticated']) {

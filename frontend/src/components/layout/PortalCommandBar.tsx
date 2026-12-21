@@ -54,6 +54,8 @@ export default function PortalCommandBar() {
       if (match && (!best || item.href.length > best.href.length)) best = item
     }
     if (best?.label) return best.label
+    if (pathname.startsWith('/dashboard/instructor/lesson-builder')) return 'Trình soạn bài giảng'
+    if (pathname.startsWith('/dashboard/instructor/cockpit')) return 'Buồng lái giảng dạy'
     if (pathname.startsWith('/dashboard/learn/')) return 'Phòng học bài giảng'
     if (pathname.startsWith('/dashboard/courses/')) return 'Chi tiết khóa học'
     if (pathname.startsWith('/dashboard/admin/schedules/')) return 'Chi tiết lớp học phần'

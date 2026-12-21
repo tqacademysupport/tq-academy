@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { asList, formatDateTimeVi, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import { btnGhost, inputCls } from '@/components/ui/StateBlocks'
 import TeacherAiDraftButton from '@/components/ai/TeacherAiDraftButton'
+import RubricCommentBankPanel from '@/components/cockpit/RubricCommentBankPanel'
 import type { GradeHistoryEntry, GradingTarget, RubricLevel } from './types'
 
 interface Props {
@@ -356,6 +357,7 @@ export default function GradingWorkspace({ target, courseId, hasNext, onClose, o
                 />
               </div>
             )}
+            <RubricCommentBankPanel courseId={courseId} onInsert={(t) => setFeedback((cur) => (cur.trim() ? `${cur.trim()} ${t}` : t))} />
             <label className="block text-xs font-semibold text-[#1B2124] dark:text-slate-200">
               Nhận xét chung gửi học viên
               <textarea rows={3} value={feedback} onChange={(e) => setFeedback(e.target.value)} className={`${inputCls} mt-1`} placeholder="Điểm mạnh và góp ý cần cải thiện..." />
