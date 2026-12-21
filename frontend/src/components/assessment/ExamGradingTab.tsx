@@ -70,8 +70,8 @@ interface AttemptRow {
 
 const GRADING_LABEL: Record<string, { text: string; cls: string }> = {
   PENDING_MANUAL: { text: 'Chờ chấm tự luận', cls: 'bg-amber-100 text-[#B45309] dark:bg-amber-950/40 dark:text-amber-300' },
-  AUTO_GRADED: { text: 'Đã chấm tự động — chờ công bố', cls: 'bg-[#EEF2FF] text-[#4338CA] dark:bg-indigo-950/50 dark:text-indigo-300' },
-  GRADED: { text: 'Đã chấm — chờ công bố', cls: 'bg-[#EEF2FF] text-[#4338CA] dark:bg-indigo-950/50 dark:text-indigo-300' },
+  AUTO_GRADED: { text: 'Đã chấm tự động — chờ công bố', cls: 'bg-[#EAF2FF] text-[#0A54C2] dark:bg-[#132A47] dark:text-[#8EC5FF]' },
+  GRADED: { text: 'Đã chấm — chờ công bố', cls: 'bg-[#EAF2FF] text-[#0A54C2] dark:bg-[#132A47] dark:text-[#8EC5FF]' },
   RELEASED: { text: 'Đã công bố', cls: 'bg-emerald-100 text-[#146B34] dark:bg-emerald-950/40 dark:text-emerald-300' },
 }
 
@@ -132,7 +132,7 @@ export default function ExamGradingTab({ exams }: { exams: ExamLite[] }) {
       <dl className="grid grid-cols-3 gap-2.5">
         {[
           { label: 'Chờ chấm tự luận', v: counts.pending, cls: 'text-[#B45309] dark:text-amber-300' },
-          { label: 'Chờ công bố', v: counts.ready, cls: 'text-[#4338CA] dark:text-indigo-300' },
+          { label: 'Chờ công bố', v: counts.ready, cls: 'text-[#0A54C2] dark:text-[#8EC5FF]' },
           { label: 'Phúc khảo', v: counts.appeal, cls: 'text-[#DC2626] dark:text-rose-300' },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] p-3">
@@ -331,7 +331,7 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
                   <div className="rounded-lg bg-[#F4F8FB] dark:bg-white/[0.04] px-3 py-2 text-xs whitespace-pre-wrap break-words text-[#1B2124] dark:text-slate-200">
                     {textAns || <span className="italic text-[#77878F]">Học viên bỏ trống.</span>}
                   </div>
-                  {a.rubricGuide && <p className="text-[11px] text-[#4338CA] dark:text-indigo-300"><span className="font-bold">Hướng dẫn chấm:</span> {a.rubricGuide}</p>}
+                  {a.rubricGuide && <p className="text-[11px] text-[#0A54C2] dark:text-[#8EC5FF]"><span className="font-bold">Hướng dẫn chấm:</span> {a.rubricGuide}</p>}
                   <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-2">
                     <label className="text-[11px] font-semibold text-[#4D595E] dark:text-slate-300">Điểm (0–{a.points})
                       <input type="number" min={0} max={a.points} step="0.25" value={scores[a.questionId] ?? ''} onChange={(e) => setScores((s) => ({ ...s, [a.questionId]: e.target.value }))} className={`${inputCls} mt-1 tabular-nums`} />

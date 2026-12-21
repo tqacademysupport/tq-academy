@@ -214,7 +214,7 @@ export default function InstructorExamsPage() {
                         <>
                           <button type="button" className={btnGhost} onClick={() => setFormExam(exam)}>Cấu hình</button>
                           <button type="button" className={btnGhost} onClick={() => setActiveExam(exam)}>+ Thêm câu hỏi</button>
-                          <button type="button" className={btnGhost} onClick={() => setPickerExam(exam)}>+ Chọn từ ngân hàng</button>
+                          <button type="button" className={btnGhost} onClick={() => setPickerExam(exam)}>Dựng đề (Quản lý câu hỏi)</button>
                           <button type="button" className={btnGhost} disabled={busy} onClick={() => void drawQuestions(exam)}>Rút câu ngẫu nhiên</button>
                         </>
                       )}
@@ -425,7 +425,7 @@ function PreviewModal({ exam, onClose }: { exam: ManagedExam; onClose: () => voi
       <div className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-[#E4EAF2] dark:border-white/10 pb-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#4338CA] dark:text-indigo-300">Xem trước như học viên</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#0A54C2] dark:text-[#8EC5FF]">Xem trước như học viên</p>
             <h2 className="text-base font-bold text-[#1B2124] dark:text-white">{exam.title}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4EAF2] dark:border-white/15">

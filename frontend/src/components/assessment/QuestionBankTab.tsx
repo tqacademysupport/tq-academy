@@ -163,7 +163,7 @@ export default function QuestionBankTab({ courses }: Props) {
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <p className="text-sm font-semibold text-[#1B2124] dark:text-white break-words line-clamp-2">{qn.prompt}</p>
                   <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                    <span className="rounded-md bg-[#EEF2FF] dark:bg-indigo-950/50 px-2 py-0.5 text-[#4338CA] dark:text-indigo-300">{QUESTION_TYPE_LABEL[qn.questionType] || qn.questionType}</span>
+                    <span className="rounded-md bg-[#EAF2FF] dark:bg-[#132A47] px-2 py-0.5 text-[#0A54C2] dark:text-[#8EC5FF]">{QUESTION_TYPE_LABEL[qn.questionType] || qn.questionType}</span>
                     <span className="rounded-md bg-[#F4F8FB] dark:bg-white/[0.06] px-2 py-0.5 text-[#4D595E] dark:text-slate-300">{DIFFICULTY_LABEL[qn.difficulty] || qn.difficulty}</span>
                     {qn.category?.name && <span className="rounded-md bg-[#F4F8FB] dark:bg-white/[0.06] px-2 py-0.5 text-[#4D595E] dark:text-slate-300">{qn.category.name}</span>}
                     <span className="rounded-md bg-[#F4F8FB] dark:bg-white/[0.06] px-2 py-0.5 tabular-nums text-[#4D595E] dark:text-slate-300">{qn.points} điểm</span>
@@ -363,7 +363,7 @@ function QuestionForm({
         {courseId && (
           <div className="flex flex-wrap items-center gap-2">
             <TeacherAiDraftButton mode="QUESTIONS" courseId={courseId} onApply={applyAiDraft} />
-            {aiDrafted && <span className="text-[11px] font-semibold text-[#4338CA] dark:text-indigo-300">Nội dung từ bản nháp AI — hãy kiểm tra trước khi lưu</span>}
+            {aiDrafted && <span className="text-[11px] font-semibold text-[#0A54C2] dark:text-[#8EC5FF]">Nội dung từ bản nháp AI — hãy kiểm tra trước khi lưu</span>}
           </div>
         )}
 

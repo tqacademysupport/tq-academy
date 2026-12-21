@@ -27,6 +27,12 @@
 - Hỗ trợ chấm bài (`RubricCommentBank`): hàng chờ chấm bài & danh sách học viên cần hỗ trợ (`atRiskStudents`), Kho nhận xét mẫu tích hợp 1 chạm trực tiếp vào `GradingWorkspace` & thư viện Rubric 3.0.
 - Báo cáo tổng kết buổi giảng (`LiveSessionNote`): chuyên cần, % hoàn thành chủ đề giáo án, thống kê tương tác, học viên cần hỗ trợ, bài tập sau buổi, ghi chú tổng kết, lưu trữ, In/PDF và chia sẻ **bản rút gọn đúng quyền** cho học viên lớp đó (không lộ PII học viên khác).
 
+### Nâng cấp UI/UX 4 màn hình Khảo thí & Phân tích (Assessment & Analytics UI Polish)
+- **Phòng thi trực tuyến (`ExamRoomView.tsx`):** lưới điều hướng câu hỏi + đồng hồ đếm ngược theo server ở cột trái, cột trạng thái `CÂU HỎI #` nền navy `#17325C` kèm cờ đánh dấu, khung đáp án A/B/C/D rộng thoáng và thanh điều hướng `< Câu trước / 1/N / Câu tiếp > / Nộp bài`.
+- **Trình dựng đề thi 2 cột (`QuestionBankPickerModal.tsx`):** bố cục chia đôi Ngân hàng câu hỏi (`#0A54C2`) ↔ Đề thi của bạn (`#0E7A5F`), tìm/lọc, mở rộng xem đáp án, kéo-thả/đổi thứ tự, sửa điểm trực tiếp từng câu, thống kê đề thi và lưu thẳng qua `PUT /api/admin/exams/:id/bank-questions`.
+- **Tổng quan luyện tập & Báo cáo kết quả (`StudentPracticeVisuals.tsx`, `ExamResultView.tsx`):** thanh hiệu suất 30 vạch phân đoạn, đồng hồ bán nguyệt `ScoreGauge`, biểu đồ cột hoạt động luyện tập `ActivityBars` và thẻ xem lại bài làm 2 cột kèm dấu kiểm và lời giải thích.
+- **Phân tích hiệu suất đào tạo (`AnalyticsCharts.tsx`, `/dashboard/admin/analytics`):** tách 3 tab (`Tổng quan`, `Hiệu suất`, `Hồ sơ học viên`), cụm 2×2 thẻ KPI + biểu đồ `DonutChart`, đường xu hướng mượt `TrendAreaChart` kèm đường trung bình và biểu đồ thanh ngang `HBarList` lọc theo khóa học — giữ nguyên 100% dữ liệu API thật, hỗ trợ Light/Dark Mode và 0 tràn ngang trên Desktop/Tablet/Mobile.
+
 ## 2. Giới hạn hiện tại (trung thực & minh bạch)
 - **Video nhúng ngoài (YouTube/Google Drive iframe):** không cung cấp telemetry từng giây đáng tin cậy nên hệ thống hiển thị rõ giới hạn và không giả lập tiến độ xem hay tự hoàn thành.
 - **Điểm danh buổi trực tiếp:** thực hiện thủ công bởi giảng viên/học vụ (Google Meet Free/Workspace không cung cấp webhook điểm danh miễn phí); mọi chỉnh sửa được ghi dấu vết trong `AttendanceAuditLog`.
