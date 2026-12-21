@@ -47,6 +47,7 @@
     "test:lms32:w3": "tsx scripts/lms32-wave3-teaching-cockpit.test.ts",
     "test:lms33:w1": "tsx scripts/lms33-wave1-question-bank.test.ts",
     "test:lms33:w2": "tsx scripts/lms33-wave2-exam-studio.test.ts",
+    "test:lms33:w5": "tsx scripts/lms33-wave5-competency.test.ts",
     "test:lms33:w4": "tsx scripts/lms33-wave4-practice.test.ts",
     "test:lms33:w3": "tsx scripts/lms33-wave3-exam-room.test.ts",
     "test:lms31:pg-rls": "tsx scripts/lms31-pg-rls-verify.ts",

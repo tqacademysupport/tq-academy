@@ -10,6 +10,8 @@ datasource db {
 }
 
 model User {
+  examAppeals               ExamAppeal[]                @relation("ExamAppealStudent")
+  examAppealsResolved       ExamAppeal[]                @relation("ExamAppealResolver")
   practiceSessions PracticeSession[]
   practiceAnswers PracticeAnswer[]
   practiceReminders PracticeReminder[]
@@ -495,15 +497,15 @@ model Enrollment {
   registeredScheduleIds      String                    @default("[]") // JSON array of strings
   history                    String                    @default("[]") // JSON array of objects {time, action}
   totalAmount                Float                     @default(0)
-  totalImportAmount          Float                     @default(0)
-  createdAt                  DateTime                  @default(now())
-  updatedAt                  DateTime                  @updatedAt
+  totalImportAmount Float            @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   classEnrollment            ClassEnrollment?
   lessonProgress             LessonProgress[]
   sessionCompletions         SessionCompletion[]
   courseOrderItem            CourseOrderItem?
   accessStatus               String                    @default("ACTIVE") // ACTIVE | REVOKED
-  revokedAt                  DateTime?
+  revokedAt      DateTime?
   revokedReason              String                    @default("")
   scheduleConflicts          ScheduleConflictRequest[]
 
@@ -1228,6 +1230,10 @@ model QuestionOption {
 }
 
 model Exam {
+  rubricId       String?
+  rubric           Rubric?             @relation("ExamRubric", fields: [rubricId], references: [id], onDelete: SetNull)
+  assessmentStage  String              @default("REGULAR") // PRE_TEST | POST_TEST | REGULAR
+  appeals          ExamAppeal[]
   id               String              @id @default(uuid())
   courseId         String
   title            String
@@ -1261,6 +1267,8 @@ model Exam {
   drawRule         String              @default("")
   snapshotJson     String              @default("")
 
+  @@index([rubricId])
+  @@index([courseId, assessmentStage])
   @@index([courseId, status])
   @@index([availableFrom, availableUntil])
   @@index([scheduleId])
@@ -1280,6 +1288,7 @@ model ExamQuestion {
 }
 
 model ExamAttempt {
+  appeals             ExamAppeal[]
   id                  String               @id @default(uuid())
   examId              String
   userId              String
@@ -1328,13 +1337,14 @@ model ExamAttemptEvent {
   eventType  String // ATTEMPT_STARTED | ATTEMPT_RESUMED | ANSWERS_SAVED | OFFLINE_DETECTED | RECONNECTED | SESSION_CONFLICT | SESSION_TAKEN_OVER | VISIBILITY_HIDDEN | VISIBILITY_VISIBLE | AUTO_SUBMIT_EXPIRED | MANUAL_SUBMIT
   sessionId  String      @default("")
   detailJson String      @default("{}")
-  createdAt  DateTime    @default(now())
+  createdAt DateTime @default(now())
 
   @@index([attemptId, createdAt])
   @@index([attemptId, eventType])
 }
 
 model AttemptAnswer {
+  rubricScores      ExamAnswerRubricScore[]
   id                String          @id @default(uuid())
   attemptId         String
   questionId        String
@@ -1768,6 +1778,7 @@ model CourseCertificate {
 
 // ===== LMS 3.0 (G5/G10): Rubric, lịch sử sửa điểm, AI audit — chỉ cộng dồn =====
 model Rubric {
+  exams       Exam[]            @relation("ExamRubric")
   id          String            @id @default(uuid())
   courseId    String?
   course      Course?           @relation(fields: [courseId], references: [id], onDelete: SetNull)
@@ -1787,6 +1798,7 @@ model Rubric {
 }
 
 model RubricCriterion {
+  examAnswerScores ExamAnswerRubricScore[]
   id          String                  @id @default(uuid())
   rubricId    String
   rubric      Rubric                  @relation(fields: [rubricId], references: [id], onDelete: Cascade)
@@ -1903,7 +1915,7 @@ model LessonQuickCheckAttempt {
   maxScore   Float    @default(1)
   answeredAt DateTime @default(now())
   lesson     Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, lessonId, blockId, attemptNo])
   @@index([userId, lessonId, blockId])
@@ -2014,9 +2026,9 @@ model ExamVariant {
   snapshotJson      String
   matrixSummaryJson String        @default("{}")
   isActive          Boolean       @default(true)
-  createdById       String?
-  createdAt         DateTime      @default(now())
-  exam              Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  createdById   String?
+  createdAt DateTime @default(now())
+  exam          Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
   attempts          ExamAttempt[]
 
   @@unique([examId, version, code])
@@ -2088,6 +2100,7 @@ model PracticeSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   answers PracticeAnswer[]
+
   @@index([userId, courseId, startedAt])
   @@index([userId, status, startedAt])
   @@index([courseId, mode])
@@ -2111,6 +2124,7 @@ model PracticeAnswer {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
   @@unique([sessionId, questionId])
   @@index([userId, courseId, isCorrect])
   @@index([userId, questionId, answeredAt])
@@ -2133,6 +2147,49 @@ model PracticeReminder {
   updatedAt DateTime @updatedAt
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
   @@index([userId, status, scheduledAt])
   @@index([userId, courseId])
+}
+
+// LMS 3.3 Wave 5: official exam appeals and criterion grading.
+model ExamAppeal {
+  id String @id @default(uuid())
+  attemptId   String
+  examId        String
+  userId String
+  questionIdsJson String      @default("[]")
+  reason         String
+  status          String      @default("PENDING") // PENDING | IN_REVIEW | RESOLVED | REJECTED
+  previousScore  Float?
+  revisedScore    Float?
+  resolutionNote  String      @default("")
+  resolvedById      String?
+  resolvedAt        DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam          Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user            User        @relation("ExamAppealStudent", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy      User?       @relation("ExamAppealResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([examId, status, createdAt])
+  @@index([attemptId, createdAt])
+  @@index([userId, status])
+}
+
+model ExamAnswerRubricScore {
+  id String @id @default(uuid())
+  attemptAnswerId String
+  criterionId  String
+  points       Float
+  comment      String               @default("")
+  gradedById   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  attemptAnswer   AttemptAnswer   @relation(fields: [attemptAnswerId], references: [id], onDelete: Cascade)
+  criterion    RubricCriterion      @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptAnswerId, criterionId])
+  @@index([criterionId])
 }

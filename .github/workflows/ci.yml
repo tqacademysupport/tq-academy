@@ -1,4 +1,4 @@
-name: TQ Academy CI (Backend 32 Suites · PostgreSQL 16 RLS · Frontend Build)
+name: TQ Academy CI (Backend 37 Suites · PostgreSQL 16 RLS · Frontend Build)
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   backend-tests:
-    name: Backend Typecheck & 32 Suites
+    name: Backend Typecheck & 37 Suites
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,7 +47,7 @@ jobs:
         run: |
           npx prisma db push --schema=prisma/schema.prisma --skip-generate
           npm run seed:staging
-      - name: Run all 32 Backend test suites
+      - name: Run all 37 Backend test suites
         env:
           TQ_SCHEDULE_TEST_PYTHON: python3
         run: |
@@ -58,7 +58,8 @@ jobs:
             test:step2 test:step3:sepay test:step4 test:step5 test:step6 test:step7 test:step8 \
             test:lms3:g5 test:lms3:g6g7 test:lms3:g8g9 test:lms3:g10 test:lms3:g11 \
             test:lms31:guest test:lms31:e2e \
-            test:lms32:w1 test:lms32:w2 test:lms32:w3; do
+            test:lms32:w1 test:lms32:w2 test:lms32:w3 \
+            test:lms33:w1 test:lms33:w2 test:lms33:w3 test:lms33:w4 test:lms33:w5; do
             echo "=== Running $s ==="
             npm run "$s"
           done

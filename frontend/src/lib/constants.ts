@@ -11,6 +11,7 @@ export const ROUTES = {
   certificates: '/dashboard/certificates',
   exams: '/dashboard/exams',
   practice: '/dashboard/practice',
+  competency: '/dashboard/competency',
   questions: '/dashboard/questions',
   recordings: '/dashboard/recordings',
   attendance: '/dashboard/attendance',
@@ -247,6 +248,7 @@ export const PORTAL_ADMIN: PortalMeta = {
         { label: 'Khóa học & Giáo trình', href: ROUTES.admin_courses, icon: 'menu_book' },
         { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
         { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+        { label: 'Năng lực & Khảo thí', href: ROUTES.competency, icon: 'analytics' },
         { label: 'Chứng nhận', href: ROUTES.admin_certificates, icon: 'workspace_premium' },
         { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
         { label: 'Tài liệu', href: ROUTES.dashboard_documents, icon: 'folder_open' },
@@ -303,6 +305,7 @@ export const PORTAL_TEACHER: PortalMeta = {
       items: [
         { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
         { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+        { label: 'Năng lực & Khảo thí', href: ROUTES.competency, icon: 'analytics' },
       ],
     },
     {
@@ -342,6 +345,7 @@ export const PORTAL_STUDENT: PortalMeta = {
         { label: 'Thi thử & Kiểm tra', href: ROUTES.exams, icon: 'quiz' },
         { label: 'Luyện tập cá nhân', href: ROUTES.practice, icon: 'school' },
         { label: 'Bảng điểm', href: ROUTES.grades, icon: 'grading' },
+        { label: 'Hồ sơ năng lực', href: ROUTES.competency, icon: 'analytics' },
         { label: 'Chứng nhận', href: ROUTES.certificates, icon: 'workspace_premium' },
         { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
       ],

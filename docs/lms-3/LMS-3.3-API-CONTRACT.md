@@ -55,3 +55,19 @@ Tất cả endpoint đều dùng cookie SSO `tq_session` (kèm hỗ trợ Bearer
 | `PUT` | `/api/practice/sessions/:id/answers` | Chủ phiên (`ACTIVE`) | Lưu & tự chấm câu trắc nghiệm/đúng-sai/điền ngắn (`ESSAY`/`PRACTICAL` để `isCorrect: null`); `MOCK_EXAM` trả `feedback: null`. |
 | `POST` | `/api/practice/sessions/:id/complete` | Chủ phiên (`ACTIVE`) | Chốt phiên idempotent (`duplicate: true` khi nộp lặp), trả `topicBreakdown` và đáp án đầy đủ; 0 ghi vào bảng điểm thi chính thức. |
 | `GET/POST/PATCH/DELETE` | `/api/practice/reminders[/:id]` | Chủ sở hữu (`ACTIVE`) | CRUD lịch nhắc ôn tập cá nhân (`ONCE`/`DAILY`/`WEEKLY`, `ACTIVE`/`DONE`/`DISMISSED`). |
+
+## Wave 5 — Grading & Competency Analytics
+
+| Method | Path | Quyền | Mô tả & Hợp đồng chính |
+|---|---|---|---|
+| `PATCH` | `/api/admin/exams/:id/assessment-meta` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Gắn `rubricId` và giai đoạn đánh giá `assessmentStage` (`PRE_TEST | POST_TEST | REGULAR`). |
+| `GET` | `/api/admin/exam-attempts/:id/rubric-scores` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Đọc Rubric gắn với đề & điểm theo từng tiêu chí của lượt thi. |
+| `PUT` | `/api/admin/exam-attempts/:id/rubric-grade` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Chấm câu tự luận/thực hành theo từng `RubricCriterion` (chặn vượt `maxPoints`), quy đổi an toàn vào `AttemptAnswer.manualScore`, cập nhật `ExamAttempt.score` & ghi `AssessmentAuditLog`. |
+| `POST` | `/api/exam-attempts/:id/appeals` | Chủ lượt thi (`ACTIVE`) | Gửi yêu cầu phúc khảo cho lượt thi đã công bố (`released === true`); chặn trùng (`409 APPEAL_ALREADY_OPEN`). |
+| `GET` | `/api/my/exam-appeals` | Học viên (`ACTIVE`) | Danh sách yêu cầu phúc khảo & kết quả xử lý của chính học viên. |
+| `GET` | `/api/admin/grading-queue` | `ADMIN`, `INSTRUCTOR` (theo phạm vi) | Hàng chờ chấm & phúc khảo hợp nhất (`examQueue`, `appeals`, `assignmentQueue`, `summary`). |
+| `PATCH` | `/api/admin/exam-appeals/:id` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Xử lý phúc khảo (`IN_REVIEW | RESOLVED | REJECTED`), bắt buộc lý do; khi `RESOLVED` kèm `revisedScore` tự cập nhật điểm & ghi `AssessmentAuditLog` `REGRADE`. |
+| `GET` | `/api/admin/competency/item-analysis?examId=...` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Phổ điểm 7 khoảng, thống kê (`mean`, `median`, `stdDev`, `passRate`, `null` khi `n = 0`), Item Analysis ($p$, $D$, phân bố phương án nhiễu) và `smallSampleWarning` khi `n < 15`. |
+| `GET` | `/api/admin/competency/overview?courseId=...` | `ADMIN`, `INSTRUCTOR` (theo phạm vi) | Hồ sơ năng lực theo chủ đề/chương, so sánh Trước/Sau (`PRE_TEST` ↔ `POST_TEST`, cảnh báo cỡ mẫu khi `matchedStudents < 10`), `atRiskStudents` và `scoreHistory`. |
+| `GET` | `/api/my/competency?courseId=...` | Học viên (`ACTIVE`) | Hồ sơ năng lực, tiến bộ Trước/Sau, lịch sử điểm & phúc khảo của riêng học viên (cô lập tuyệt đối, `403` khi thu hồi quyền). |
+| `GET` | `/api/admin/competency/export?format=csv\|xlsx` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Xuất Excel (`.xlsx` OOXML ZIP) hoặc CSV (UTF-8 BOM + chống formula injection) cho bộ dữ liệu `competency`, `item-analysis`, `at-risk`. |

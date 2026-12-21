@@ -68,3 +68,18 @@
 ### Tệp migration
 - SQLite: `backend/prisma/migrations/20261221223000_lms33_wave4_personalized_practice/migration.sql`
 - PostgreSQL (idempotent): `backend/prisma/postgresql/20261221223000_lms33_wave4_personalized_practice.sql`
+
+## Wave 5 — Grading & Competency Analytics (`20261221230000_lms33_wave5_grading_competency_analytics`)
+
+### Cột bổ sung trên bảng hiện có
+1. **`Exam`:**
+   - `rubricId` (`TEXT`, FK → `Rubric.id`, `ON DELETE SET NULL`, index `Exam_rubricId_idx`)
+   - `assessmentStage` (`TEXT NOT NULL DEFAULT 'REGULAR'` — `PRE_TEST | POST_TEST | REGULAR`, index `Exam_courseId_assessmentStage_idx`)
+
+### Bảng mới (có RLS + REVOKE ALL `anon`/`authenticated`)
+1. **`ExamAppeal`:** yêu cầu phúc khảo cho `ExamAttempt` đã công bố (`attemptId`, `examId`, `userId`, `questionIdsJson`, `reason`, `status` `PENDING|IN_REVIEW|RESOLVED|REJECTED`, `previousScore`, `revisedScore`, `resolutionNote`, `resolvedById`, `resolvedAt`).
+2. **`ExamAnswerRubricScore`** (`@@unique([attemptAnswerId, criterionId])`): điểm chấm tự luận/thực hành trong bài thi theo từng `RubricCriterion` (`points`, `comment`, `gradedById`).
+
+### Tệp migration
+- SQLite: `backend/prisma/migrations/20261221230000_lms33_wave5_grading_competency_analytics/migration.sql`
+- PostgreSQL (idempotent): `backend/prisma/postgresql/20261221230000_lms33_wave5_grading_competency_analytics.sql`

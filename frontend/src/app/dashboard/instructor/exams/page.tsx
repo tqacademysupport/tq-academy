@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { ROUTES } from '@/lib/constants'
 import { useCourses } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { asList, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
@@ -161,11 +163,20 @@ export default function InstructorExamsPage() {
 
   return (
     <div className="space-y-5 min-w-0">
-      <div className="tq-card p-5">
-        <h1 className="academy-page-title text-on-surface">Assessment Center</h1>
-        <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
-          Soạn đề, quản lý ngân hàng câu hỏi, chấm thi và công bố kết quả cho các khóa học bạn phụ trách.
-        </p>
+      <div className="tq-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="academy-page-title text-on-surface">Assessment Center</h1>
+          <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
+            Soạn đề, quản lý ngân hàng câu hỏi, chấm thi và công bố kết quả cho các khóa học bạn phụ trách.
+          </p>
+        </div>
+        <Link
+          href={ROUTES.competency}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start sm:self-center rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] px-3.5 text-xs font-bold text-[#0A54C2] transition-colors hover:bg-[#DCEBFE] dark:border-[#8EC5FF]/30 dark:bg-[#132A47] dark:text-[#8EC5FF]"
+        >
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">analytics</span>
+          Năng lực &amp; Khảo thí
+        </Link>
       </div>
 
       <div role="tablist" aria-label="Assessment Center" className="flex gap-1 overflow-x-auto border-b border-[#E4EAF2] dark:border-white/10">

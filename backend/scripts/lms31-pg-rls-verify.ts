@@ -32,6 +32,11 @@ const sql31 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221153
 const sql32W1 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221183000_lms32_wave1_smart_learning_room.sql'), 'utf8');
 const sql32W2 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221190000_lms32_wave2_lesson_builder.sql'), 'utf8');
 const sql32W3 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221200000_lms32_wave3_teaching_cockpit.sql'), 'utf8');
+const sql33W1 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221210000_lms33_wave1_advanced_question_bank.sql'), 'utf8');
+const sql33W2 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221213000_lms33_wave2_exam_design_studio.sql'), 'utf8');
+const sql33W3 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221220000_lms33_wave3_exam_room_resilience.sql'), 'utf8');
+const sql33W4 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221223000_lms33_wave4_personalized_practice.sql'), 'utf8');
+const sql33W5 = readFileSync(join(backendDir, 'prisma', 'postgresql', '20261221230000_lms33_wave5_grading_competency_analytics.sql'), 'utf8');
 
 const db = new PrismaClient({ datasourceUrl: dbUrl });
 
@@ -139,14 +144,18 @@ try {
   assert.ok(tableCount >= 80, `Số bảng ${targetSchema} phải >= 80, thực tế ${tableCount}`);
   console.log(`PASS PG-1: Kết nối PostgreSQL thật thành công (${tableCount} bảng ${targetSchema}, mode=${mode})`);
 
-  // PG-2: Chạy lại SQL 3.0 & 3.2 Wave 1-3 idempotent (2 lần mỗi tệp)
+  // PG-2: Chạy lại SQL 3.0, 3.2 Wave 1-3 & 3.3 Wave 1-5 idempotent (2 lần mỗi tệp)
   await execSqlScript(sql30);
-  for (const [label, sql] of [['Wave 1', sql32W1], ['Wave 2', sql32W2], ['Wave 3', sql32W3]] as const) {
+  for (const [label, sql] of [
+    ['LMS 3.2 Wave 1', sql32W1], ['LMS 3.2 Wave 2', sql32W2], ['LMS 3.2 Wave 3', sql32W3],
+    ['LMS 3.3 Wave 1', sql33W1], ['LMS 3.3 Wave 2', sql33W2], ['LMS 3.3 Wave 3', sql33W3],
+    ['LMS 3.3 Wave 4', sql33W4], ['LMS 3.3 Wave 5', sql33W5],
+  ] as const) {
     await execSqlScript(sql);
     await execSqlScript(sql);
-    console.log(`PASS PG-2 (${label}): Migration SQL LMS 3.2 ${label} chạy lặp 2 lần idempotent thành công`);
+    console.log(`PASS PG-2 (${label}): Migration SQL ${label} chạy lặp 2 lần idempotent thành công`);
   }
-  console.log('PASS PG-2: SQL LMS 3.0 + LMS 3.2 (Wave 1-3) chạy lại idempotent thành công');
+  console.log('PASS PG-2: SQL LMS 3.0 + LMS 3.2 (W1-W3) + LMS 3.3 (W1-W5) chạy lại idempotent thành công');
 
   // PG-3: Chạy SQL LMS 3.1 hai lần liên tiếp & xác minh metadata
   await execSqlScript(sql31);
@@ -294,6 +303,8 @@ try {
     'AssignmentSubmission', 'ExamAttempt', 'CourseCertificate', 'LessonProgress', 'GradeHistory',
     'LessonNote', 'LessonVersion', 'LessonTemplate', 'LessonQuickCheckAttempt',
     'AttendanceAuditLog', 'LiveSessionNote', 'LiveSessionPoll', 'LiveSessionPollResponse', 'RubricCommentBank',
+    'QuestionVersion', 'QuestionAuditLog', 'ExamVariant', 'ExamVersion', 'ExamAccommodation',
+    'ExamAttemptEvent', 'PracticeSession', 'PracticeAnswer', 'PracticeReminder', 'ExamAppeal', 'ExamAnswerRubricScore',
   ];
 
   for (const role of ['anon', 'authenticated']) {

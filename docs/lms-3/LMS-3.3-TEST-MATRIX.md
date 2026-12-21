@@ -53,3 +53,16 @@
 | `W4-API-05` | Nhắc lịch CRUD + RBAC chặn người khác (`403`) + Soft-Revocation/GUEST chặn toàn bộ `/api/practice/*` (`403`) nhưng bảo toàn dữ liệu khi cấp lại | Backend integration | **PASS** | `npm run test:lms33:w4` (`exit 0`) |
 | `W4-REG-01` | Hồi quy toàn bộ 13 bộ test LMS 3.0–3.2 & Wave 1–3 (`w3`, `w2`, `w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) | 14 bộ Backend | **PASS** | 14/14 bộ test `exit 0` |
 | `W4-UI-01` | Trang `/dashboard/practice` + điều hướng mới, giữ nguyên 100% 4 màn `e3fb217` & Wave 1–3, 0 `progress_activity`, `tsc` & `next build` 52/52 trang | Frontend `tsc` + `next build` | **PASS** | `tsc` 0 lỗi, `next build` 52/52 `exit 0` (`/dashboard/practice` 22.3 kB) |
+
+## Gate W5 — Grading & Competency Analytics
+
+| Mã | Tiêu chí kiểm thử | Phạm vi kiểm tra | Trạng thái | Bằng chứng thực tế |
+|---|---|---|---|---|
+| `W5-DATA-01` | Đồng bộ `schema.prisma` ↔ `schema.postgresql.prisma`, migration additive-only (`20261221230000`, 0 `DROP`), SQLite & PGlite idempotent 2 lần + RLS chặn `anon`/`authenticated` trên `ExamAppeal` & `ExamAnswerRubricScore` | SQLite + PGlite PostgreSQL | **PASS** | `prisma validate` 2/2 đạt, `rowsecurity = true` 2/2 bảng, cập nhật `lms31-pg-rls-verify.ts` phủ đủ 5 migration LMS 3.3 |
+| `W5-API-01` | Gắn Rubric & `assessmentStage` (`PRE_TEST`/`POST_TEST`), chấm tự luận theo tiêu chí Rubric (chặn vượt `maxPoints` `400`), lưu `ExamAnswerRubricScore`, cập nhật tổng điểm & ghi `AssessmentAuditLog` | Backend integration | **PASS** | `npm run test:lms33:w5` (`exit 0`) |
+| `W5-API-02` | Phúc khảo & Hàng chờ chấm hợp nhất: chặn phúc khảo khi chưa công bố (`400`), chống gửi trùng (`409`), xử lý `RESOLVED` điều chỉnh điểm + `AssessmentAuditLog` `REGRADE` | Backend integration | **PASS** | `npm run test:lms33:w5` (`exit 0`) |
+| `W5-API-03` | Phổ điểm 7 khoảng & Item Analysis ($p$, $D$, phân bố phương án nhiễu): `null` khi `n = 0`, bật `smallSampleWarning` khi `n < 15` | Backend integration | **PASS** | `npm run test:lms33:w5` (`exit 0`) |
+| `W5-API-04` | Hồ sơ năng lực, So sánh Trước/Sau (`deltaPercent`, `improvedCount`, `smallSampleWarning` khi `< 10`), Danh sách cần hỗ trợ (`atRiskStudents`), `/api/my/competency` cô lập & `403` khi thu hồi mềm | Backend integration | **PASS** | `npm run test:lms33:w5` (`exit 0`) |
+| `W5-API-05` | Xuất báo cáo `.csv` (UTF-8 BOM + chống formula injection) & `.xlsx` (OOXML ZIP đọc lại đúng dữ liệu); RBAC `403` học viên / GV khóa khác | Backend integration | **PASS** | `npm run test:lms33:w5` (`exit 0`) |
+| `W5-REG-01` | Hồi quy toàn bộ 14 bộ test LMS 3.0–3.2 & Wave 1–4 (`w4..w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) + cập nhật CI lên 37 suites | 15 bộ Backend | **PASS** | 15/15 bộ test `exit 0` |
+| `W5-UI-01` | Trang `/dashboard/competency` (Staff + Student) + điều hướng mới, giữ nguyên 100% 4 màn `e3fb217` & Wave 1–4, 0 `progress_activity`, `tsc` & `next build` 53/53 trang | Frontend `tsc` + `next build` | **PASS** | `tsc` 0 lỗi, `next build` 53/53 `exit 0` |
