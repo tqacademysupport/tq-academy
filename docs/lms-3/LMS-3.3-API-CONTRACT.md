@@ -31,3 +31,15 @@ Tất cả endpoint đều dùng cookie SSO `tq_session` (kèm hỗ trợ Bearer
 | `PATCH` | `/api/admin/exams/:id/status` | `ADMIN`, `INSTRUCTOR` | Khi chuyển `PUBLISHED`: tăng `publishedVersion`, đặt `frozenAt`, đóng băng `ExamVersion` bất biến & mã đề đang bật. |
 | `GET` | `/api/admin/exams/:id/versions` | `ADMIN`, `INSTRUCTOR` | Lịch sử các phiên bản đề đã đóng băng. |
 | `GET/PUT/DELETE` | `/api/admin/exams/:id/accommodations[/:userId]` | `ADMIN`, `INSTRUCTOR` | Quản lý thời gian bổ sung (`0..240` phút) & lượt bổ sung (`0..10` lượt) theo học viên; tự động áp dụng khi học viên bắt đầu thi (`POST /api/exams/:id/attempts` / `/start`). |
+
+## Wave 3 — Professional Exam Room
+
+| Method | Path | Quyền | Mô tả & Hợp đồng chính |
+|---|---|---|---|
+| `POST` | `/api/exams/:id/attempts` (alias `/start`) | `HOC_VIEN` (ACTIVE) | Mở rộng nhận `{ sessionId?, takeOver? }`: phát hiện đa phiên `sessionConflict` khi tab khác heartbeat trong 45 giây, hỗ trợ tiếp quản phiên, ghi `ATTEMPT_STARTED`/`ATTEMPT_RESUMED`/`SESSION_CONFLICT`/`SESSION_TAKEN_OVER`. |
+| `POST` | `/api/exam-attempts/:id/claim-session` | Chủ lượt thi (ACTIVE) | Tiếp quản phiên `{ sessionId }`, tăng `sessionClaimCount`, ghi `SESSION_TAKEN_OVER`, trả `attempt` mới nhất & đồng hồ server; nếu quá hạn tự chốt `409 ATTEMPT_EXPIRED`. |
+| `POST` | `/api/exam-attempts/:id/heartbeat` | Chủ lượt thi (ACTIVE) | Đồng bộ đồng hồ máy chủ (`serverNow`, `expiresAt`, `remainingMs`), phát hiện `sessionSuperseded`, tự chốt `AUTO_EXPIRED` khi hết giờ. |
+| `PUT` | `/api/exam-attempts/:id/answers` | Chủ lượt thi (ACTIVE) | Kiểm tra `sessionId` (chặn `409 SESSION_SUPERSEDED` tránh ghi đè từ tab cũ), bảo toàn `revision`, tự chốt `AUTO_EXPIRED` khi quá hạn. |
+| `POST` | `/api/exam-attempts/:id/events` | Chủ lượt thi (ACTIVE) | Ghi sự kiện kỹ thuật khách quan (`OFFLINE_DETECTED`, `RECONNECTED`, `VISIBILITY_HIDDEN`, `VISIBILITY_VISIBLE`), giới hạn tối đa 300 sự kiện/lượt. |
+| `POST` | `/api/exam-attempts/:id/submit` | Chủ lượt thi (ACTIVE) | Chống nộp trùng tuyệt đối bằng `submissionKey` trong giao dịch nối tiếp (`duplicate: true`), lưu `submitReason` (`MANUAL`/`AUTO_EXPIRED`), không lộ đáp án trước khi công bố. |
+| `GET` | `/api/admin/exam-attempts/:id/events` | `ADMIN`, `INSTRUCTOR` (đúng khóa) | Trả thông tin phiên (`variantCode`, `extraMinutesApplied`, `submitReason`, `sessionClaimCount`), chuỗi sự kiện khách quan & `note` minh bạch (không webcam, không thu âm, không tự kết luận gian lận). |

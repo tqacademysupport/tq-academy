@@ -41,6 +41,7 @@ import { buildLearnerBlocksView, omitBuilderColumns, registerLms32LessonBuilderR
 import { registerLms32TeachingCockpitRoutes } from './routes/lms32TeachingCockpitRoutes.js';
 import { registerLms33QuestionBankRoutes } from './routes/lms33QuestionBankRoutes.js';
 import { registerLms33ExamStudioRoutes } from './routes/lms33ExamStudioRoutes.js';
+import { registerLms33ExamRoomRoutes } from './routes/lms33ExamRoomRoutes.js';
 import { mergeWatchedRanges, parseChapters, parseSubtitles, registerLms32LearningRoomRoutes, shapeProgress, COMPLETION_WATCH_RATIO, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE } from './routes/lms32LearningRoomRoutes.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
@@ -10473,6 +10474,7 @@ registerLms32LessonBuilderRoutes(app, lms3Deps);
 registerLms32TeachingCockpitRoutes(app, lms3Deps);
 registerLms33QuestionBankRoutes(app, lms3Deps);
 registerLms33ExamStudioRoutes(app, lms3Deps);
+registerLms33ExamRoomRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {

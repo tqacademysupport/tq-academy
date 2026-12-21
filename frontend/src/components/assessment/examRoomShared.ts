@@ -65,6 +65,12 @@ export interface ExamAttemptView {
   passingScore: number
   passed: boolean | null
   revision?: number
+  variantCode?: string | null
+  extraMinutesApplied?: number | null
+  examVersion?: number | null
+  activeSessionId?: string | null
+  sessionClaimCount?: number | null
+  submitReason?: 'MANUAL' | 'AUTO_EXPIRED' | string | null
   flaggedQuestionIds?: string[]
   showExplanation?: boolean
   exam: { id: string; title: string; courseTitle: string; durationMinutes: number }
@@ -72,7 +78,7 @@ export interface ExamAttemptView {
 }
 
 export interface AnswerState { optionIds: string[]; text: string }
-export type SyncState = 'saved' | 'saving' | 'offline'
+export type SyncState = 'saved' | 'saving' | 'offline' | 'superseded'
 
 export const qType = (q: AttemptQuestion): QType => {
   if (q.questionType) return q.questionType
@@ -105,4 +111,83 @@ export function serializeAnswers(questions: AttemptQuestion[], answers: Record<s
         ? { questionId: q.questionId, textAnswer: a.text }
         : { questionId: q.questionId, selectedOptionId: a.optionIds[0] ?? null, selectedOptionIds: a.optionIds }
     })
+}
+
+// ===== LMS 3.3 Wave 3: phiên thi theo tab, bản nháp cục bộ, đa tab =====
+const TAB_SESSION_KEY = 'tq_exam_tab_session_id'
+const ACTIVE_EXAM_KEY = 'tq_exam_active_attempt_exam_id'
+const DRAFT_PREFIX = 'tq_exam_draft_v33:'
+export const EXAM_CHANNEL = 'tq-exam-room'
+
+export function newUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/** sessionId giữ nguyên khi F5 cùng tab; tab/trình duyệt mới sẽ có giá trị khác. */
+export function getTabSessionId(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    let id = window.sessionStorage.getItem(TAB_SESSION_KEY)
+    if (!id) { id = newUuid(); window.sessionStorage.setItem(TAB_SESSION_KEY, id) }
+    return id
+  } catch { return newUuid() }
+}
+
+export function getActiveExamId(): string | null {
+  if (typeof window === 'undefined') return null
+  try { return window.sessionStorage.getItem(ACTIVE_EXAM_KEY) } catch { return null }
+}
+export function setActiveExamId(id: string | null) {
+  if (typeof window === 'undefined') return
+  try { if (id) window.sessionStorage.setItem(ACTIVE_EXAM_KEY, id); else window.sessionStorage.removeItem(ACTIVE_EXAM_KEY) } catch { /* bỏ qua */ }
+}
+
+export interface ExamDraft {
+  answers: Record<string, AnswerState>
+  flagged: string[]
+  dirty: boolean
+  updatedAt: string
+}
+
+export function loadDraft(attemptId: string): ExamDraft | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(DRAFT_PREFIX + attemptId)
+    if (!raw) return null
+    const d = JSON.parse(raw)
+    if (!d || typeof d !== 'object' || typeof d.answers !== 'object') return null
+    return { answers: d.answers, flagged: Array.isArray(d.flagged) ? d.flagged : [], dirty: Boolean(d.dirty), updatedAt: String(d.updatedAt || '') }
+  } catch { return null }
+}
+export function saveDraft(attemptId: string, draft: ExamDraft) {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.setItem(DRAFT_PREFIX + attemptId, JSON.stringify(draft)) } catch { /* đầy bộ nhớ: bỏ qua */ }
+}
+export function clearDraft(attemptId: string) {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.removeItem(DRAFT_PREFIX + attemptId) } catch { /* bỏ qua */ }
+}
+
+/** Đáp án khởi tạo từ dữ liệu máy chủ. */
+export function answersFromAttempt(a: ExamAttemptView): Record<string, AnswerState> {
+  const out: Record<string, AnswerState> = {}
+  for (const q of a.questions) {
+    const ids = q.selectedOptionIds?.length ? q.selectedOptionIds : q.selectedOptionId ? [q.selectedOptionId] : []
+    if (ids.length || q.textAnswer) out[q.questionId] = { optionIds: ids, text: q.textAnswer || '' }
+  }
+  return out
+}
+
+/** Trộn bản nháp chưa đồng bộ lên dữ liệu máy chủ: không xóa đáp án máy chủ đã xác nhận. */
+export function mergeDraft(
+  server: Record<string, AnswerState>, serverFlagged: string[], draft: ExamDraft | null,
+): { answers: Record<string, AnswerState>; flagged: string[]; needsFlush: boolean } {
+  if (!draft || !draft.dirty) return { answers: server, flagged: serverFlagged, needsFlush: false }
+  const answers = { ...server }
+  for (const [qid, st] of Object.entries(draft.answers)) {
+    if (st && (st.optionIds?.length || (st.text ?? '').length)) answers[qid] = st
+  }
+  const flagged = Array.from(new Set([...serverFlagged, ...draft.flagged]))
+  return { answers, flagged, needsFlush: true }
 }

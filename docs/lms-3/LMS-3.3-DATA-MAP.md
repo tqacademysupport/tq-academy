@@ -41,3 +41,19 @@
 ### Tệp migration
 - SQLite: `backend/prisma/migrations/20261221213000_lms33_wave2_exam_design_studio/migration.sql`
 - PostgreSQL (idempotent): `backend/prisma/postgresql/20261221213000_lms33_wave2_exam_design_studio.sql`
+
+## Wave 3 — Professional Exam Room (`20261221220000_lms33_wave3_exam_room_resilience`)
+
+### Cột bổ sung trên bảng hiện có
+1. **`ExamAttempt`:**
+   - `activeSessionId` (`TEXT NOT NULL DEFAULT ''`)
+   - `sessionHeartbeatAt` (`TIMESTAMP(3)`)
+   - `sessionClaimCount` (`INTEGER NOT NULL DEFAULT 1`)
+   - `submitReason` (`TEXT NOT NULL DEFAULT ''` — `MANUAL | AUTO_EXPIRED`)
+
+### Bảng mới (có RLS + REVOKE ALL `anon`/`authenticated`)
+1. **`ExamAttemptEvent`** (`ON DELETE CASCADE` từ `ExamAttempt`): nhật ký sự kiện kỹ thuật khách quan (`ATTEMPT_STARTED`, `ATTEMPT_RESUMED`, `SESSION_CONFLICT`, `SESSION_TAKEN_OVER`, `OFFLINE_DETECTED`, `RECONNECTED`, `VISIBILITY_HIDDEN`, `VISIBILITY_VISIBLE`, `AUTO_SUBMIT_EXPIRED`, `MANUAL_SUBMIT`), kèm `sessionId`, `detailJson`, `createdAt`. Index: `ExamAttemptEvent_attemptId_createdAt_idx`, `ExamAttemptEvent_attemptId_eventType_idx`.
+
+### Tệp migration
+- SQLite: `backend/prisma/migrations/20261221220000_lms33_wave3_exam_room_resilience/migration.sql`
+- PostgreSQL (idempotent): `backend/prisma/postgresql/20261221220000_lms33_wave3_exam_room_resilience.sql`

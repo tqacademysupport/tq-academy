@@ -63,6 +63,27 @@ export function attemptDeadline(
   return new Date(exam.availableUntil ? Math.min(end, exam.availableUntil.getTime() + extra) : end);
 }
 
+/** Cầu nối nội bộ cho lms33ExamRoomRoutes (các hàm dùng chung transaction/ chốt bài nằm trong register). */
+export const examRoomBridge: {
+  finalizeAttempt?: (tx: Prisma.TransactionClient, attemptId: string, opts?: { reason?: string; sessionId?: string }) => Promise<any>;
+  shapeAttempt?: (attemptId: string) => Promise<any>;
+  assertActiveLearner?: (client: any, userId: string, role: unknown, courseId: string) => Promise<void>;
+  assertExamStaffAccess?: (exam: { courseId: string; scheduleId: string | null }, locals: { userRole?: string; userId?: string }) => Promise<void>;
+  scheduleTransaction?: Lms3Deps['scheduleTransaction'];
+} = {};
+
+/** Phiên khác được coi là còn sống nếu heartbeat trong 45 giây gần nhất. */
+export const SESSION_LIVE_MS = 45_000;
+export const MAX_ATTEMPT_EVENTS = 300;
+
+export async function logAttemptEvent(
+  tx: Prisma.TransactionClient, attemptId: string, eventType: string, sessionId = '', detail: Record<string, unknown> = {},
+) {
+  return tx.examAttemptEvent.create({
+    data: { attemptId, eventType, sessionId: String(sessionId || '').slice(0, 128), detailJson: JSON.stringify(detail).slice(0, 4000) },
+  });
+}
+
 export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
   const d = () => getDeps();
   const auth = (req: Request, res: Response, next: any) => d().auth(req, res, next);
@@ -635,7 +656,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
   type AttemptWithExam = Prisma.ExamAttemptGetPayload<{ include: { exam: true; answers: true } }>;
 
   /** Chốt bài (idempotent) — chấm tự động từ đề đóng băng. Gọi trong transaction. */
-  async function finalizeAttempt(tx: Prisma.TransactionClient, attemptId: string) {
+  async function finalizeAttempt(tx: Prisma.TransactionClient, attemptId: string, opts: { reason?: string; sessionId?: string } = {}) {
     const attempt = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: { exam: true, answers: true } });
     if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
     if (attempt.status !== 'IN_PROGRESS') return { attempt, duplicate: true };
@@ -672,9 +693,11 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       where: { id: attemptId },
       data: {
         status: 'SUBMITTED', submittedAt: new Date(), score, passed: hasManual ? null : score >= attempt.exam.passingScore, gradingStatus,
+        submitReason: opts.reason === 'AUTO_EXPIRED' ? 'AUTO_EXPIRED' : 'MANUAL',
       },
       include: { exam: true, answers: true },
     });
+    await logAttemptEvent(tx, attemptId, opts.reason === 'AUTO_EXPIRED' ? 'AUTO_SUBMIT_EXPIRED' : 'MANUAL_SUBMIT', opts.sessionId || '', { score });
     return { attempt: updated, duplicate: false };
   }
 
@@ -700,6 +723,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       id: attempt.id, examId: attempt.examId, attemptNo: attempt.attemptNo, status: attempt.status, gradingStatus: attempt.gradingStatus,
       released, variantCode: attempt.variantCode, extraMinutesApplied: attempt.extraMinutesApplied, examVersion: attempt.examVersion,
       startedAt: attempt.startedAt, expiresAt, submittedAt: attempt.submittedAt, serverNow: new Date(),
+      activeSessionId: attempt.activeSessionId, sessionClaimCount: attempt.sessionClaimCount, submitReason: attempt.submitReason,
       revision: attempt.revision, flaggedQuestionIds: parseJson<string[]>(attempt.flaggedQuestionIds, []),
       score: released ? attempt.score : null, totalPoints, passingScore: attempt.exam.passingScore, passed: released ? attempt.passed : null,
       exam: {
@@ -759,7 +783,9 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       const { parseScheduleIds } = d();
       const examId = String(req.params.id);
       const userId = res.locals.userId as string;
-      const { attemptId, created } = await scheduleTransaction(async (tx) => {
+      const sessionId = text(req.body?.sessionId).slice(0, 128);
+      const takeOver = req.body?.takeOver === true;
+      const { attemptId, created, flags } = await scheduleTransaction(async (tx) => {
         const exam = await tx.exam.findUnique({ where: { id: examId } });
         if (!exam || exam.status !== 'PUBLISHED') throw bad(404, 'Không tìm thấy đề thi đang mở.');
         const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } } });
@@ -771,8 +797,29 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const inProgress = existing.find((a) => a.status === 'IN_PROGRESS');
         const now = new Date();
         if (inProgress) {
-          if (now.getTime() <= attemptDeadline(inProgress, exam).getTime()) return { attemptId: inProgress.id, created: false };
-          await finalizeAttempt(tx, inProgress.id); // hết hạn: chốt an toàn rồi xét lượt mới
+          if (now.getTime() <= attemptDeadline(inProgress, exam).getTime()) {
+            const held = inProgress.activeSessionId;
+            const heartbeatAge = inProgress.sessionHeartbeatAt ? now.getTime() - inProgress.sessionHeartbeatAt.getTime() : Infinity;
+            if (sessionId && held && held !== sessionId) {
+              if (takeOver || heartbeatAge > SESSION_LIVE_MS) {
+                await tx.examAttempt.update({
+                  where: { id: inProgress.id },
+                  data: { activeSessionId: sessionId, sessionHeartbeatAt: now, sessionClaimCount: { increment: 1 } },
+                });
+                await logAttemptEvent(tx, inProgress.id, 'SESSION_TAKEN_OVER', sessionId, { previousSessionId: held, takeOver });
+                return { attemptId: inProgress.id, created: false, flags: { sessionConflict: false, takenOver: true } };
+              }
+              await logAttemptEvent(tx, inProgress.id, 'SESSION_CONFLICT', sessionId, { heldBy: held });
+              return { attemptId: inProgress.id, created: false, flags: { sessionConflict: true, activeSessionHeldElsewhere: true } };
+            }
+            await tx.examAttempt.update({
+              where: { id: inProgress.id },
+              data: { sessionHeartbeatAt: now, ...(sessionId && !held ? { activeSessionId: sessionId } : {}) },
+            });
+            await logAttemptEvent(tx, inProgress.id, 'ATTEMPT_RESUMED', sessionId);
+            return { attemptId: inProgress.id, created: false, flags: { sessionConflict: false } };
+          }
+          await finalizeAttempt(tx, inProgress.id, { reason: 'AUTO_EXPIRED', sessionId }); // hết hạn: chốt an toàn rồi xét lượt mới
         }
         if (exam.availableFrom && now < exam.availableFrom) throw bad(403, 'Đề thi chưa mở.', { code: 'EXAM_NOT_OPEN', availableFrom: exam.availableFrom });
         if (exam.availableUntil && now > exam.availableUntil) throw bad(403, 'Đề thi đã đóng.', { code: 'EXAM_CLOSED' });
@@ -801,11 +848,13 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
             questionOrder: JSON.stringify(questionOrder), optionOrders: JSON.stringify(optionOrders),
             variantId: variant?.id ?? null, variantCode: variant?.code ?? '', examVersion: exam.publishedVersion,
             extraMinutesApplied: accommodation?.extraMinutes ?? 0,
+            activeSessionId: sessionId, sessionHeartbeatAt: now, sessionClaimCount: 1,
           },
         });
-        return { attemptId: row.id, created: true };
+        await logAttemptEvent(tx, row.id, 'ATTEMPT_STARTED', sessionId, { variantCode: variant?.code ?? '', examVersion: exam.publishedVersion });
+        return { attemptId: row.id, created: true, flags: { sessionConflict: false } as Record<string, boolean> };
       }, true);
-      res.status(created ? 201 : 200).json({ success: true, reused: !created, attempt: await shapeAttempt(attemptId) });
+      res.status(created ? 201 : 200).json({ success: true, reused: !created, ...flags, attempt: await shapeAttempt(attemptId) });
     } catch (error) {
       fail(res, error);
     }
@@ -820,7 +869,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       if (attempt.userId !== res.locals.userId) return res.status(403).json({ error: 'Không có quyền xem lượt thi này.' });
       await assertActiveLearner(prisma, res.locals.userId, res.locals.userRole, attempt.exam.courseId);
       if (attempt.status === 'IN_PROGRESS' && Date.now() > attemptDeadline(attempt, attempt.exam).getTime()) {
-        await scheduleTransaction((tx) => finalizeAttempt(tx, id), true);
+        await scheduleTransaction((tx) => finalizeAttempt(tx, id, { reason: 'AUTO_EXPIRED' }), true);
       }
       res.json({ attempt: await shapeAttempt(id) });
     } catch (error) {
@@ -838,6 +887,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       if (clientRevision !== null && (!Number.isInteger(clientRevision) || clientRevision < 0)) {
         return res.status(400).json({ error: 'revision phải là số nguyên không âm.' });
       }
+      const sessionId = text(req.body?.sessionId).slice(0, 128);
       const outcome = await scheduleTransaction(async (tx) => {
         const attempt = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: { exam: true, answers: true } });
         if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
@@ -847,8 +897,11 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const legacy = !attempt.exam.snapshotJson;
         const deadline = attemptDeadline(attempt, attempt.exam).getTime() + (legacy ? LEGACY_GRACE_MS : 0);
         if (Date.now() > deadline) {
-          await finalizeAttempt(tx, attemptId);
+          await finalizeAttempt(tx, attemptId, { reason: 'AUTO_EXPIRED', sessionId });
           return { expired: true as const, legacy };
+        }
+        if (sessionId && attempt.activeSessionId && attempt.activeSessionId !== sessionId) {
+          return { superseded: true as const };
         }
         if (clientRevision !== null && clientRevision < attempt.revision) {
           return { conflict: true as const, currentRevision: attempt.revision };
@@ -856,7 +909,7 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         const paper = await paperForAttempt(tx, attempt);
         await applyAnswers(tx, attempt as AttemptWithExam, paper, rawAnswers, true);
         const validIds = new Set(paper.map((q) => q.questionId));
-        const data: Prisma.ExamAttemptUpdateInput = { revision: { increment: 1 } };
+        const data: Prisma.ExamAttemptUpdateInput = { revision: { increment: 1 }, sessionHeartbeatAt: new Date() };
         if (Array.isArray(req.body?.flaggedQuestionIds)) {
           data.flaggedQuestionIds = JSON.stringify([...new Set<string>(req.body.flaggedQuestionIds.map(text))].filter((id) => validIds.has(id)));
         }
@@ -873,6 +926,11 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       if ('expired' in outcome) {
         return res.status(409).json({ error: 'Đã hết thời gian làm bài, bài đã được chốt.', code: outcome.legacy ? 'EXAM_TIME_EXPIRED' : 'ATTEMPT_EXPIRED' });
       }
+      if ('superseded' in outcome) {
+        return res.status(409).json({
+          error: 'Phiên thi đang mở ở tab hoặc thiết bị khác. Hãy bấm "Tiếp tục trên tab này" để đồng bộ.', code: 'SESSION_SUPERSEDED',
+        });
+      }
       if ('conflict' in outcome) {
         return res.status(409).json({ error: 'Bản lưu của bạn cũ hơn bản trên máy chủ.', code: 'REVISION_CONFLICT', currentRevision: outcome.currentRevision });
       }
@@ -888,6 +946,9 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       const attemptId = String(req.params.id);
       const userId = res.locals.userId as string;
       const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+      const submissionKey = text(req.body?.submissionKey).slice(0, 128);
+      const sessionId = text(req.body?.sessionId).slice(0, 128);
+      const clientReason = req.body?.submitReason === 'AUTO_EXPIRED' ? 'AUTO_EXPIRED' : 'MANUAL';
       const outcome = await scheduleTransaction(async (tx) => {
         const attempt = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: { exam: true, answers: true } });
         if (!attempt) throw bad(404, 'Không tìm thấy lượt thi.');
@@ -901,7 +962,12 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
           const paper = await paperForAttempt(tx, attempt);
           await applyAnswers(tx, attempt as AttemptWithExam, paper, rawAnswers, false);
         }
-        const result = await finalizeAttempt(tx, attemptId);
+        const expired = Date.now() > attemptDeadline(attempt, attempt.exam).getTime();
+        if (submissionKey && !attempt.submissionKey) {
+          const taken = await tx.examAttempt.findUnique({ where: { submissionKey }, select: { id: true } });
+          if (!taken) await tx.examAttempt.update({ where: { id: attemptId }, data: { submissionKey } });
+        }
+        const result = await finalizeAttempt(tx, attemptId, { reason: expired || clientReason === 'AUTO_EXPIRED' ? 'AUTO_EXPIRED' : 'MANUAL', sessionId });
         return { duplicate: result.duplicate };
       }, true);
       res.json({ success: true, duplicate: outcome.duplicate, attempt: await shapeAttempt(attemptId) });
@@ -909,6 +975,12 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
       fail(res, error);
     }
   });
+
+  examRoomBridge.finalizeAttempt = finalizeAttempt;
+  examRoomBridge.shapeAttempt = shapeAttempt;
+  examRoomBridge.assertActiveLearner = assertActiveLearner;
+  examRoomBridge.assertExamStaffAccess = assertExamStaffAccess;
+  examRoomBridge.scheduleTransaction = scheduleTransaction;
 
   // ---------------------------------------------------------------- Chấm thi (Admin/Giảng viên)
   app.get('/api/admin/exams/:id/attempts', auth, staff, async (req, res) => {
@@ -957,6 +1029,8 @@ export const registerLms3AssessmentRoutes: Lms3Register = (app, getDeps) => {
         attempt: {
           id: attempt.id, examId: attempt.examId, status: attempt.status, gradingStatus: attempt.gradingStatus, score: attempt.score, totalPoints,
           passed: attempt.passed, startedAt: attempt.startedAt, submittedAt: attempt.submittedAt, user: attempt.user, student: attempt.user,
+          variantCode: attempt.variantCode, extraMinutesApplied: attempt.extraMinutesApplied, submitReason: attempt.submitReason,
+          sessionClaimCount: attempt.sessionClaimCount, eventsCount: await prisma.examAttemptEvent.count({ where: { attemptId: attempt.id } }),
           clientEvents: parseJson<unknown[]>(attempt.clientEvents, []), auditLogs: attempt.auditLogs,
           questions: paper.map((q) => ({ ...q, questionType: q.type, answer: answers.get(q.questionId) ?? null })),
         },

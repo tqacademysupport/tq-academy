@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lmsFetch, LmsApiError, formatDateTimeVi } from '@/lib/lmsFetch'
 import { ApiErrorBlock, EmptyBlock, SkeletonBlock } from '@/components/ui/StateBlocks'
+import Spinner from '@/components/ui/Spinner'
 import ExamRoomView from '@/components/assessment/ExamRoomView'
 import ExamResultView from '@/components/assessment/ExamResultView'
 import { ActivityBars, PerformanceTickBar, ScoreGauge, deriveExamStats } from '@/components/assessment/StudentPracticeVisuals'
 import {
   type AnswerState, type AttemptQuestion, type ExamAttemptView, type MyExamItem, type SyncState,
   isAnswered, isTextType, qType, serializeAnswers,
+  EXAM_CHANNEL, answersFromAttempt, clearDraft, getActiveExamId, getTabSessionId, loadDraft, mergeDraft, newUuid, saveDraft, setActiveExamId,
 } from '@/components/assessment/examRoomShared'
 
 export default function StudentExamsPage() {
@@ -41,7 +43,15 @@ export default function StudentExamsPage() {
   const autoSubmittedRef = useRef(false)
   const submittingRef = useRef(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sessionIdRef = useRef('')
+  const submissionKeyRef = useRef<string | null>(null)
+  const supersededRef = useRef(false)
+  const channelRef = useRef<BroadcastChannel | null>(null)
+  const autoResumeRef = useRef(false)
+  const [claiming, setClaiming] = useState(false)
+  const [autoClosing, setAutoClosing] = useState(false)
 
+  if (!sessionIdRef.current) sessionIdRef.current = getTabSessionId()
   answersRef.current = answers
   flaggedRef.current = flagged
   attemptRef.current = attempt
@@ -68,10 +78,31 @@ export default function StudentExamsPage() {
     if (!Number.isNaN(t)) offsetRef.current = t - Date.now()
   }
 
+  const persistDraft = useCallback(() => {
+    const cur = attemptRef.current
+    if (!cur || cur.status !== 'IN_PROGRESS') return
+    saveDraft(cur.id, { answers: answersRef.current, flagged: flaggedRef.current, dirty: dirtyRef.current, updatedAt: new Date().toISOString() })
+  }, [])
+
+  const sendEvent = useCallback((eventType: string) => {
+    const cur = attemptRef.current
+    if (!cur || cur.status !== 'IN_PROGRESS') return
+    void lmsFetch(`/api/exam-attempts/${encodeURIComponent(cur.id)}/events`, {
+      method: 'POST', json: { eventType, sessionId: sessionIdRef.current },
+    }).catch(() => { /* bỏ qua lỗi, kể cả khi offline */ })
+  }, [])
+
+  const markSuperseded = useCallback(() => {
+    supersededRef.current = true
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    persistDraft()
+    setSync('superseded')
+  }, [persistDraft])
+
   /** Lưu toàn bộ đáp án hiện tại. Mất mạng → trạng thái 'offline', tự thử lại. */
   const flush = useCallback(async () => {
     const cur = attemptRef.current
-    if (!cur || cur.status !== 'IN_PROGRESS' || inFlightRef.current || submittingRef.current) return
+    if (!cur || cur.status !== 'IN_PROGRESS' || inFlightRef.current || submittingRef.current || supersededRef.current) return
     if (!dirtyRef.current) return
     inFlightRef.current = true
     dirtyRef.current = false
@@ -85,6 +116,7 @@ export default function StudentExamsPage() {
             answers: serializeAnswers(cur.questions, answersRef.current),
             flaggedQuestionIds: flaggedRef.current,
             revision: revisionRef.current,
+            sessionId: sessionIdRef.current,
             clientEvent: 'autosave',
           },
         },
@@ -93,10 +125,13 @@ export default function StudentExamsPage() {
       noteServerTime(res?.savedAt)
       setLastSavedAt(res?.savedAt || new Date().toISOString())
       setSync(dirtyRef.current ? 'saving' : 'saved')
+      persistDraft()
     } catch (err) {
       const e = err as LmsApiError
       dirtyRef.current = true
-      if (e.status === 409 && (e.code === 'ATTEMPT_EXPIRED' || e.code === 'EXAM_TIME_EXPIRED')) {
+      if (e.status === 409 && e.code === 'SESSION_SUPERSEDED') {
+        markSuperseded()
+      } else if (e.status === 409 && (e.code === 'ATTEMPT_EXPIRED' || e.code === 'EXAM_TIME_EXPIRED')) {
         dirtyRef.current = false
         setSync('offline')
         setSubmitError('Lượt thi đã hết hạn trên máy chủ. Bài đã được chốt tự động.')
@@ -112,26 +147,81 @@ export default function StudentExamsPage() {
       } else {
         setSync('offline') // lỗi mạng / 5xx: giữ nguyên dữ liệu cục bộ, thử lại sau
       }
+      persistDraft()
     } finally {
       inFlightRef.current = false
     }
-  }, [])
+  }, [persistDraft, markSuperseded])
 
   const scheduleSave = useCallback(() => {
     dirtyRef.current = true
-    setSync((s) => (s === 'offline' ? 'offline' : 'saving'))
+    persistDraft()
+    if (supersededRef.current) return
+    setSync((s) => (s === 'offline' ? 'offline' : s === 'superseded' ? s : 'saving'))
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => void flush(), 600)
-  }, [flush])
+  }, [flush, persistDraft])
 
   // Thử lại khi online lại + định kỳ khi đang offline.
   useEffect(() => {
     if (!attempt || attempt.status !== 'IN_PROGRESS') return
-    const onOnline = () => void flush()
+    const onOnline = () => { sendEvent('RECONNECTED'); void flush() }
+    const onOffline = () => sendEvent('OFFLINE_DETECTED')
+    const onVis = () => sendEvent(document.visibilityState === 'hidden' ? 'VISIBILITY_HIDDEN' : 'VISIBILITY_VISIBLE')
     window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    document.addEventListener('visibilitychange', onVis)
     const iv = setInterval(() => { if (dirtyRef.current) void flush() }, 5000)
-    return () => { window.removeEventListener('online', onOnline); clearInterval(iv) }
-  }, [attempt, flush])
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      document.removeEventListener('visibilitychange', onVis)
+      clearInterval(iv)
+    }
+  }, [attempt, flush, sendEvent])
+
+  // Heartbeat 20 giây: đồng bộ giờ máy chủ, phát hiện hết giờ / phiên bị thay thế.
+  const attemptId = attempt?.status === 'IN_PROGRESS' ? attempt.id : null
+  useEffect(() => {
+    if (!attemptId) return
+    const beat = async () => {
+      try {
+        const res = await lmsFetch<any>(`/api/exam-attempts/${encodeURIComponent(attemptId)}/heartbeat`, {
+          method: 'POST', json: { sessionId: sessionIdRef.current },
+        })
+        noteServerTime(res?.serverNow)
+        if (res?.sessionSuperseded) { markSuperseded(); return }
+        if (res?.expired || (res?.status && res.status !== 'IN_PROGRESS')) {
+          if (res?.attempt && res.attempt.status !== 'IN_PROGRESS') {
+            clearDraft(attemptId); setActiveExamId(null); setAutoClosing(false)
+            setAttempt(res.attempt as ExamAttemptView)
+          } else if (!autoSubmittedRef.current) {
+            autoSubmittedRef.current = true
+            void submitRef.current?.('AUTO_EXPIRED')
+          }
+        }
+      } catch (err) {
+        const e = err as LmsApiError
+        if (e.status === 409 && e.code === 'SESSION_SUPERSEDED') markSuperseded()
+      }
+    }
+    const iv = setInterval(() => void beat(), 20_000)
+    return () => clearInterval(iv)
+  }, [attemptId, markSuperseded])
+
+  // Nhiều tab cùng trình duyệt: tab mới tiếp quản sẽ báo CLAIM.
+  useEffect(() => {
+    if (!attemptId || typeof BroadcastChannel === 'undefined') return
+    const ch = new BroadcastChannel(EXAM_CHANNEL)
+    channelRef.current = ch
+    ch.onmessage = (ev: MessageEvent) => {
+      const m = ev.data
+      if (m?.type === 'CLAIM' && m.attemptId === attemptId && m.sessionId !== sessionIdRef.current) {
+        markSuperseded()
+      }
+    }
+    return () => { ch.close(); channelRef.current = null }
+  }, [attemptId, markSuperseded, sendEvent])
 
   // Cảnh báo khi rời trang mà còn dữ liệu chưa lưu.
   useEffect(() => {
@@ -141,9 +231,13 @@ export default function StudentExamsPage() {
     return () => window.removeEventListener('beforeunload', h)
   }, [attempt, sync])
 
-  const submitAttempt = useCallback(async () => {
+  const submitRef = useRef<((reason?: 'MANUAL' | 'AUTO_EXPIRED') => Promise<void>) | null>(null)
+  const submitAttempt = useCallback(async (reason: 'MANUAL' | 'AUTO_EXPIRED' = 'MANUAL') => {
     const cur = attemptRef.current
     if (!cur || submittingRef.current) return
+    if (supersededRef.current && reason === 'MANUAL') return
+    if (!submissionKeyRef.current) submissionKeyRef.current = `submit-${cur.id}-${newUuid()}`
+    if (reason === 'AUTO_EXPIRED') setAutoClosing(true)
     submittingRef.current = true
     setSubmitting(true)
     setSubmitError('')
@@ -155,22 +249,32 @@ export default function StudentExamsPage() {
           answers: serializeAnswers(cur.questions, answersRef.current),
           flaggedQuestionIds: flaggedRef.current,
           revision: revisionRef.current,
+          sessionId: sessionIdRef.current,
+          submissionKey: submissionKeyRef.current,
+          submitReason: reason,
         },
       })
       const result: ExamAttemptView | undefined = data?.attempt ?? (data?.id ? data : undefined)
       if (!result) throw new LmsApiError('Máy chủ không trả kết quả nộp bài.', 500)
       dirtyRef.current = false
+      clearDraft(cur.id)
+      setActiveExamId(null)
+      submissionKeyRef.current = null
+      setAutoClosing(false)
       setConfirmOpen(false)
       setAttempt(result)
       void loadExams()
     } catch (err) {
       setSubmitError((err as LmsApiError).message || 'Không nộp được bài thi. Bài làm vẫn được giữ trên máy bạn, hãy thử lại.')
       autoSubmittedRef.current = false
+      setAutoClosing(false)
+      if ((err as LmsApiError).status === 409 && (err as LmsApiError).code === 'SESSION_SUPERSEDED') markSuperseded()
     } finally {
       submittingRef.current = false
       setSubmitting(false)
     }
-  }, [loadExams])
+  }, [loadExams, markSuperseded])
+  submitRef.current = submitAttempt
 
   // Đồng hồ: bám expiresAt từ máy chủ + chênh lệch giờ.
   useEffect(() => {
@@ -181,7 +285,7 @@ export default function StudentExamsPage() {
       setRemainingMs(left)
       if (left <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true
-        void submitAttempt()
+        void submitAttempt('AUTO_EXPIRED')
       }
     }
     tick()
@@ -189,34 +293,98 @@ export default function StudentExamsPage() {
     return () => clearInterval(timer)
   }, [attempt, submitAttempt])
 
-  const startExam = async (examId: string) => {
+  /** Mở / tiếp tục lượt thi; trộn bản nháp cục bộ chưa đồng bộ rồi flush lên máy chủ. */
+  const startExam = async (examId: string, opts: { silent?: boolean } = {}) => {
     if (startingId) return
     setActionError('')
     setStartingId(examId)
     try {
-      const data = await lmsFetch<any>(`/api/exams/${encodeURIComponent(examId)}/attempts`, { method: 'POST', json: {} })
+      const data = await lmsFetch<any>(`/api/exams/${encodeURIComponent(examId)}/attempts`, {
+        method: 'POST', json: { sessionId: sessionIdRef.current },
+      })
       const next: ExamAttemptView | undefined = data?.attempt
       if (!next) throw new LmsApiError('Không thể mở đề thi.', 500)
-      const initial: Record<string, AnswerState> = {}
-      for (const q of next.questions) {
-        const ids = q.selectedOptionIds?.length ? q.selectedOptionIds : q.selectedOptionId ? [q.selectedOptionId] : []
-        if (ids.length || q.textAnswer) initial[q.questionId] = { optionIds: ids, text: q.textAnswer || '' }
-      }
+      const merged = mergeDraft(answersFromAttempt(next), next.flaggedQuestionIds ?? [], loadDraft(next.id))
       noteServerTime(next.serverNow)
       revisionRef.current = next.revision ?? 0
-      dirtyRef.current = false
+      dirtyRef.current = merged.needsFlush
       autoSubmittedRef.current = false
-      setAnswers(initial)
-      setFlagged(next.flaggedQuestionIds ?? [])
+      submissionKeyRef.current = null
+      supersededRef.current = Boolean(data?.sessionConflict)
+      answersRef.current = merged.answers
+      flaggedRef.current = merged.flagged
+      attemptRef.current = next
+      setAnswers(merged.answers)
+      setFlagged(merged.flagged)
       setCurrentIdx(0)
-      setSync('saved')
+      setSync(supersededRef.current ? 'superseded' : merged.needsFlush ? 'saving' : 'saved')
       setLastSavedAt(null)
       setSubmitError('')
+      setActiveExamId(examId)
       setAttempt(next)
+      if (!supersededRef.current) {
+        try { channelRef.current?.postMessage({ type: 'CLAIM', attemptId: next.id, sessionId: sessionIdRef.current }) } catch { /* bỏ qua */ }
+        try {
+          const ch = new BroadcastChannel(EXAM_CHANNEL)
+          ch.postMessage({ type: 'CLAIM', attemptId: next.id, sessionId: sessionIdRef.current })
+          setTimeout(() => ch.close(), 500)
+        } catch { /* trình duyệt không hỗ trợ */ }
+        if (merged.needsFlush) setTimeout(() => void flush(), 0)
+      }
     } catch (err) {
-      setActionError((err as LmsApiError).message || 'Không thể mở đề thi.')
+      setActiveExamId(null)
+      if (!opts.silent) setActionError((err as LmsApiError).message || 'Không thể mở đề thi.')
     } finally {
       setStartingId(null)
+    }
+  }
+
+  // F5 / đăng nhập lại cùng tab: tự vào lại phòng thi đang làm dở.
+  useEffect(() => {
+    if (autoResumeRef.current) return
+    autoResumeRef.current = true
+    const id = getActiveExamId()
+    if (id) void startExam(id, { silent: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** Tiếp tục trên tab này: lấy lại quyền phiên rồi đồng bộ đáp án. */
+  const claimSession = async () => {
+    const cur = attemptRef.current
+    if (!cur || claiming) return
+    setClaiming(true)
+    setSubmitError('')
+    try {
+      const res = await lmsFetch<any>(`/api/exam-attempts/${encodeURIComponent(cur.id)}/claim-session`, {
+        method: 'POST', json: { sessionId: sessionIdRef.current },
+      })
+      const next: ExamAttemptView | undefined = res?.attempt
+      noteServerTime(res?.serverNow)
+      if (next && next.status === 'IN_PROGRESS') {
+        const merged = mergeDraft(answersFromAttempt(next), next.flaggedQuestionIds ?? [], loadDraft(next.id))
+        revisionRef.current = next.revision ?? revisionRef.current
+        answersRef.current = merged.answers
+        flaggedRef.current = merged.flagged
+        dirtyRef.current = merged.needsFlush
+        setAnswers(merged.answers)
+        setFlagged(merged.flagged)
+        attemptRef.current = next
+        setAttempt(next)
+      } else if (next) {
+        clearDraft(cur.id); setActiveExamId(null); setAttempt(next)
+      }
+      supersededRef.current = false
+      setSync(dirtyRef.current ? 'saving' : 'saved')
+      try {
+        const ch = new BroadcastChannel(EXAM_CHANNEL)
+        ch.postMessage({ type: 'CLAIM', attemptId: cur.id, sessionId: sessionIdRef.current })
+        setTimeout(() => ch.close(), 500)
+      } catch { /* bỏ qua */ }
+      if (dirtyRef.current) void flush()
+    } catch (err) {
+      setSubmitError((err as LmsApiError).message || 'Không tiếp quản được phiên. Hãy thử lại.')
+    } finally {
+      setClaiming(false)
     }
   }
 
@@ -238,19 +406,24 @@ export default function StudentExamsPage() {
 
   const setOption = (q: AttemptQuestion, optionId: string) => {
     const t = qType(q)
-    setAnswers((prev) => {
-      const cur = prev[q.questionId]?.optionIds ?? []
-      const nextIds = t === 'MULTI_CHOICE' ? (cur.includes(optionId) ? cur.filter((x) => x !== optionId) : [...cur, optionId]) : [optionId]
-      return { ...prev, [q.questionId]: { optionIds: nextIds, text: '' } }
-    })
+    const cur = answersRef.current[q.questionId]?.optionIds ?? []
+    const nextIds = t === 'MULTI_CHOICE' ? (cur.includes(optionId) ? cur.filter((x) => x !== optionId) : [...cur, optionId]) : [optionId]
+    const next = { ...answersRef.current, [q.questionId]: { optionIds: nextIds, text: '' } }
+    answersRef.current = next
+    setAnswers(next)
     scheduleSave()
   }
   const setText = (q: AttemptQuestion, text: string) => {
-    setAnswers((prev) => ({ ...prev, [q.questionId]: { optionIds: [], text } }))
+    const next = { ...answersRef.current, [q.questionId]: { optionIds: [], text } }
+    answersRef.current = next
+    setAnswers(next)
     scheduleSave()
   }
   const toggleFlag = (id: string) => {
-    setFlagged((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+    const prev = flaggedRef.current
+    const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    flaggedRef.current = next
+    setFlagged(next)
     scheduleSave()
   }
 
@@ -264,11 +437,24 @@ export default function StudentExamsPage() {
   // ===== Màn hình làm bài / kết quả =====
   if (attempt) {
     if (attempt.status !== 'IN_PROGRESS') {
-      return <ExamResultView attempt={attempt} onBack={() => { setAttempt(null); void loadExams() }} />
+      return <ExamResultView attempt={attempt} onBack={() => { setActiveExamId(null); setAttempt(null); void loadExams() }} />
     }
 
     return (
       <div className="space-y-4 min-w-0">
+        {sync === 'superseded' && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
+            <span>Lượt thi này đang được mở ở một tab hoặc thiết bị khác. Tab này tạm dừng tự lưu; đáp án của bạn vẫn được giữ trên máy.</span>
+            <button type="button" disabled={claiming} onClick={() => void claimSession()} className="inline-flex h-8 items-center gap-2 rounded-lg bg-[#0A54C2] px-3 text-xs font-bold text-white hover:bg-[#0844A0] disabled:opacity-60">
+              {claiming && <Spinner size={14} />}Tiếp tục trên tab này
+            </button>
+          </div>
+        )}
+        {autoClosing && (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] dark:bg-[#0A54C2]/15 px-4 py-2.5 text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF]">
+            <Spinner size={14} />Đã hết giờ — hệ thống đang tự chốt bài của bạn…
+          </div>
+        )}
         {sync === 'offline' && (
           <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-4 py-2.5 text-xs font-semibold text-rose-800 dark:text-rose-200">
             Chưa lưu — mất kết nối. Đáp án vẫn được giữ trên màn hình này và sẽ tự lưu lại khi có mạng. Đồng hồ vẫn chạy theo giờ máy chủ.
@@ -313,8 +499,8 @@ export default function StudentExamsPage() {
               {submitError && <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200">{submitError}</div>}
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" disabled={submitting} onClick={() => setConfirmOpen(false)} className="rounded-xl border border-outline-variant px-4 py-2 text-xs font-semibold text-on-surface disabled:opacity-50">Quay lại làm bài</button>
-                <button type="button" disabled={submitting} onClick={() => void submitAttempt()} className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
-                  {submitting ? 'Đang nộp…' : 'Xác nhận nộp bài'}
+                <button type="button" disabled={submitting || sync === 'superseded'} onClick={() => void submitAttempt('MANUAL')} className="inline-flex items-center gap-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                  {submitting && <Spinner size={14} />}{submitting ? 'Đang nộp…' : 'Xác nhận nộp bài'}
                 </button>
               </div>
             </div>

@@ -27,3 +27,16 @@
 | `W2-API-04` | `ExamAccommodation` (+20 phút, +1 lượt) áp thực tế vào `expiresAt`, lượt tối đa, cấp mã đề xoay vòng, chấm điểm từ snapshot mã đề; RBAC học viên/GV khóa khác `403` | Backend integration | **PASS** | `npm run test:lms33:w2` (`exit 0`) |
 | `W2-REG-01` | Hồi quy toàn bộ 11 bộ test LMS 3.0–3.2 & Wave 1 (`w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) + giữ nguyên 4 màn `e3fb217` & `QuestionBankTab` | 12 bộ Backend + FE build | **PASS** | 12/12 bộ test `exit 0`, `PROTECTED_SCREENS_UNTOUCHED=OK`, `next build` 51/51 |
 | `W2-UI-01` | E2E Chrome thật: mở Studio → Validate ma trận → Sinh 3 mã đề → Xem trước không lộ đáp án → Bổ sung +15p/+1 lượt → Đóng băng v1 → Light/Dark & Tablet/Mobile 0 tràn ngang | Chrome CDP thật | **PASS** | `LMS33_GATE_W2_BROWSER_PASS` (0 pageErrors, 0 failedApis, 0 overflow, 6 ảnh kiểm tra thị giác đạt) |
+
+## Gate W3 — Professional Exam Room
+
+| Mã | Tiêu chí kiểm thử | Phạm vi kiểm tra | Trạng thái | Bằng chứng thực tế |
+|---|---|---|---|---|
+| `W3-DATA-01` | Đồng bộ `schema.prisma` ↔ `schema.postgresql.prisma`, migration additive-only (`20261221220000`, 0 `DROP`), PostgreSQL idempotent & RLS + `REVOKE ALL` `anon`/`authenticated` cho `ExamAttemptEvent` | SQLite + PostgreSQL | **PASS** | `prisma validate` 2/2 đạt, SQL migration `20261221220000_lms33_wave3_exam_room_resilience.sql` idempotent + RLS |
+| `W3-API-01` | Khởi tạo, autosave, tải lại/khôi phục phiên giữ nguyên đáp án & cờ, không lộ đáp án trước công bố | Backend integration | **PASS** | `npm run test:lms33:w3` (`exit 0`) |
+| `W3-API-02` | Đa phiên/nhiều tab: phát hiện `sessionConflict`, `claim-session` tăng `sessionClaimCount`, chặn Tab cũ `409 SESSION_SUPERSEDED` không ghi đè đáp án & `heartbeat` báo `sessionSuperseded` | Backend integration | **PASS** | `npm run test:lms33:w3` (`exit 0`) |
+| `W3-API-03` | Nộp bài đồng thời 5 request (`submissionKey`): 0 lỗi 5xx, đúng 1 lần chốt, các lần sau `duplicate: true`, bảo toàn điểm 10/10, không lộ đề trước công bố | Backend integration | **PASS** | `npm run test:lms33:w3` (`exit 0`) |
+| `W3-API-04` | Hết giờ máy chủ: `heartbeat` tự động chốt `AUTO_EXPIRED`, bảo toàn đáp án đã lưu, ghi `AUTO_SUBMIT_EXPIRED` | Backend integration | **PASS** | `npm run test:lms33:w3` (`exit 0`) |
+| `W3-API-05` | Ghi sự kiện kỹ thuật khách quan (`OFFLINE`/`RECONNECTED`/`VISIBILITY`) + từ chối loại sai; Giảng viên/Admin đọc `/events` kèm `note` không cáo buộc gian lận; Học viên/GV khóa khác `403` | Backend integration | **PASS** | `npm run test:lms33:w3` (`exit 0`) |
+| `W3-REG-01` | Hồi quy toàn bộ 12 bộ test LMS 3.0–3.2 & Wave 1–2 (`w2`, `w1`, `g5..g11`, `lms31`, `lms32:w1..w3`) | 13 bộ Backend | **PASS** | 13/13 bộ test `exit 0` |
+| `W3-UI-01` | Giữ nguyên 100% bố cục `ExamRoomView.tsx` (`e3fb217`), 0 `progress_activity`, 0 chạm các màn hình bảo vệ, `tsc --noEmit` & `next build` 51/51 trang | Frontend `tsc` + `next build` | **PASS** | `tsc` 0 lỗi, `next build` 51/51 `exit 0` |

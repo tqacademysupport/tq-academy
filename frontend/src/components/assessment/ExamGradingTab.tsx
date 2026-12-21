@@ -50,6 +50,39 @@ const AUDIT_ACTION_LABEL: Record<string, { text: string; cls: string }> = {
   RELEASE: { text: 'Công bố', cls: 'bg-emerald-100 text-[#146B34] dark:bg-emerald-950/40 dark:text-emerald-300' },
 }
 
+interface ExamEventEntry {
+  id?: string
+  eventType: string
+  sessionId?: string
+  createdAt?: string
+}
+interface ExamEventsPayload {
+  variantCode?: string
+  extraMinutesApplied?: number
+  submitReason?: string
+  sessionClaimCount?: number
+  events?: ExamEventEntry[]
+  note?: string
+}
+const EXAM_EVENT_LABEL: Record<string, string> = {
+  ATTEMPT_STARTED: 'Bắt đầu làm bài',
+  ATTEMPT_RESUMED: 'Khôi phục phiên thi',
+  ANSWERS_SAVED: 'Lưu đáp án',
+  OFFLINE_DETECTED: 'Mất kết nối mạng',
+  RECONNECTED: 'Kết nối mạng trở lại',
+  SESSION_CONFLICT: 'Phát hiện mở thêm tab/thiết bị',
+  SESSION_TAKEN_OVER: 'Tiếp quản quyền làm bài',
+  VISIBILITY_HIDDEN: 'Rời khỏi cửa sổ thi',
+  VISIBILITY_VISIBLE: 'Quay lại cửa sổ thi',
+  AUTO_SUBMIT_EXPIRED: 'Hết giờ — hệ thống tự chốt',
+  MANUAL_SUBMIT: 'Học viên nộp bài',
+}
+const SUBMIT_REASON_LABEL: Record<string, string> = {
+  MANUAL: 'Nộp thủ công',
+  AUTO_EXPIRED: 'Hết giờ tự chốt',
+  LEGACY: 'Chuẩn cũ',
+}
+
 interface AttemptRow {
   auditLogs?: AuditLogEntry[]
   id: string
@@ -201,6 +234,21 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
   const [busy, setBusy] = useState<'save' | 'release' | null>(null)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  const [eventLog, setEventLog] = useState<ExamEventsPayload | null>(null)
+  const [eventsLoading, setEventsLoading] = useState(false)
+
+  const loadEvents = useCallback(async () => {
+    if (eventLog || eventsLoading) return
+    setEventsLoading(true)
+    try {
+      const res = await lmsFetch<ExamEventsPayload>(`/api/admin/exam-attempts/${encodeURIComponent(attempt.id)}/events`)
+      setEventLog(res)
+    } catch {
+      setEventLog({ events: [] })
+    } finally {
+      setEventsLoading(false)
+    }
+  }, [attempt.id, eventLog, eventsLoading])
 
   const reloadDetail = async () => {
     try {
@@ -373,6 +421,47 @@ function AttemptGrader({ attempt, onChanged }: { attempt: AttemptRow; onChanged:
 
       {error && <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200">{error}</div>}
       {info && <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-[#146B34] dark:text-emerald-200">{info}</div>}
+
+      <details
+        className="group rounded-xl border border-[#E4EAF2] dark:border-white/10"
+        onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void loadEvents() }}
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-bold text-[#182033] dark:text-white">
+          Nhật ký sự kiện thi
+          <span className="font-semibold tabular-nums text-[#5f6b7e] dark:text-slate-400">
+            {eventLog ? `· ${eventLog.events?.length ?? 0}` : '· Xem'}
+          </span>
+        </summary>
+        <div className="space-y-2 border-t border-[#E4EAF2] dark:border-white/10 px-3 py-2.5 text-xs">
+          {eventsLoading ? (
+            <p className="text-[#5f6b7e] dark:text-slate-400">Đang tải nhật ký sự kiện…</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold tabular-nums">
+                {eventLog?.variantCode && <span className="rounded-md bg-[#EAF2FF] dark:bg-[#132A47] px-2 py-0.5 text-[#0A54C2] dark:text-[#8EC5FF]">Mã đề: {eventLog.variantCode}</span>}
+                {(eventLog?.extraMinutesApplied ?? 0) > 0 && <span className="rounded-md bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[#0E7A5F] dark:text-emerald-300">+{eventLog?.extraMinutesApplied} phút bổ sung</span>}
+                {(eventLog?.sessionClaimCount ?? 0) > 0 && <span className="rounded-md bg-[#F4F8FB] dark:bg-white/[0.06] px-2 py-0.5 text-[#4D595E] dark:text-slate-300">Số lần mở phiên: {eventLog?.sessionClaimCount}</span>}
+                {eventLog?.submitReason && <span className="rounded-md bg-[#F4F8FB] dark:bg-white/[0.06] px-2 py-0.5 text-[#4D595E] dark:text-slate-300">Cách nộp: {SUBMIT_REASON_LABEL[eventLog.submitReason] || eventLog.submitReason}</span>}
+              </div>
+              <p className="rounded-lg bg-[#F4F8FB] dark:bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-[#5f6b7e] dark:text-slate-400">
+                {eventLog?.note || 'Nhật ký sự kiện khách quan phục vụ giảng viên xem xét; hệ thống không ghi hình webcam, không thu âm và không tự kết luận gian lận.'}
+              </p>
+              {(eventLog?.events?.length ?? 0) === 0 ? (
+                <p className="text-[#77878F]">Chưa có sự kiện nào được ghi nhận cho lượt thi này.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {eventLog?.events?.map((ev, i) => (
+                    <li key={ev.id ?? i} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EBF2F5] dark:border-white/10 px-2.5 py-1.5">
+                      <span className="font-semibold text-[#1B2124] dark:text-slate-200">{EXAM_EVENT_LABEL[ev.eventType] || ev.eventType}</span>
+                      <span className="tabular-nums text-[11px] text-[#5f6b7e] dark:text-slate-400">{formatDateTimeVi(ev.createdAt ?? null)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      </details>
 
       <details className="group rounded-xl border border-[#E4EAF2] dark:border-white/10">
         <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-bold text-[#182033] dark:text-white">

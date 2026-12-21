@@ -1298,12 +1298,31 @@ model ExamAttempt {
   variantCode         String               @default("")
   extraMinutesApplied Int                  @default(0)
   examVersion         Int                  @default(0)
+  activeSessionId     String               @default("")
+  sessionHeartbeatAt  DateTime?
+  sessionClaimCount   Int                  @default(1)
+  submitReason        String               @default("") // MANUAL | AUTO_EXPIRED | LEGACY
+  events              ExamAttemptEvent[]
 
   @@unique([examId, userId, attemptNo])
   @@index([userId, createdAt])
   @@index([examId, status])
   @@index([userId, status])
   @@index([variantId])
+}
+
+// LMS 3.3 W3: nhật ký sự kiện phòng thi khách quan (không webcam/âm thanh/kết luận gian lận).
+model ExamAttemptEvent {
+  id         String      @id @default(uuid())
+  attemptId  String
+  attempt    ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  eventType  String // ATTEMPT_STARTED | ATTEMPT_RESUMED | ANSWERS_SAVED | OFFLINE_DETECTED | RECONNECTED | SESSION_CONFLICT | SESSION_TAKEN_OVER | VISIBILITY_HIDDEN | VISIBILITY_VISIBLE | AUTO_SUBMIT_EXPIRED | MANUAL_SUBMIT
+  sessionId  String      @default("")
+  detailJson String      @default("{}")
+  createdAt  DateTime    @default(now())
+
+  @@index([attemptId, createdAt])
+  @@index([attemptId, eventType])
 }
 
 model AttemptAnswer {

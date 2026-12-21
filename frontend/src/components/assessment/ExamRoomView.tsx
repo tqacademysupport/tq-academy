@@ -22,6 +22,14 @@ export function SyncBadge({ state, savedAt, onRetry }: { state: SyncState; saved
       </span>
     )
   }
+  if (state === 'superseded') {
+    return (
+      <span role="status" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-[#B45309] dark:text-amber-300">
+        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">tab</span>
+        Phiên đang mở ở tab khác
+      </span>
+    )
+  }
   return (
     <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1 text-xs font-bold text-[#BE123C] dark:text-rose-300" title="Bấm để thử lưu lại">
       <span className="material-symbols-outlined text-[14px]" aria-hidden="true">cloud_off</span>
@@ -75,6 +83,8 @@ export default function ExamRoomView(p: Props) {
         <span className="text-[var(--lms-ink-muted)]" aria-hidden="true">/</span>
         <h1 className="min-w-0 truncate font-semibold text-[var(--lms-ink)]">{attempt.exam.title}</h1>
         <span className="rounded-full bg-[var(--lms-surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--lms-ink-muted)]">Lượt {attempt.attemptNo}</span>
+        {attempt.variantCode ? <span className="rounded-full bg-[var(--lms-surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--lms-ink-muted)]">Mã đề {attempt.variantCode}</span> : null}
+        {(attempt.extraMinutesApplied ?? 0) > 0 ? <span className="rounded-full bg-[#0A54C2]/12 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#0A54C2] dark:text-[#8EC5FF]">+{attempt.extraMinutesApplied} phút bổ sung</span> : null}
       </nav>
 
       {/* Mobile: đồng hồ + trạng thái luôn thấy */}
@@ -238,7 +248,7 @@ export default function ExamRoomView(p: Props) {
                 </button>
                 <button
                   type="button"
-                  disabled={p.submitting}
+                  disabled={p.submitting || p.sync === 'superseded'}
                   onClick={p.onSubmit}
                   className="inline-flex h-11 items-center justify-center rounded-xl bg-[#0A54C2] px-4 text-sm font-bold text-white transition-colors hover:bg-[#0844A0] disabled:opacity-50"
                 >
