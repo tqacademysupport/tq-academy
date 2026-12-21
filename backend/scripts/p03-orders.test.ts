@@ -232,11 +232,15 @@ try {
   assert.equal(await enrollmentOf(paid.id, third.id), null);
   pass('từ chối: cancelled, lưu lý do, thông báo, không ghi danh');
 
-  // ---------- xóa tài khoản có đơn ----------
+  // ---------- xóa tài khoản có đơn / ghi danh ----------
   await call('DELETE', `/api/admin/users/${student.id}`, admin, undefined, 409);
-  await call('DELETE', `/api/admin/users/${third.id}`, admin);
-  assert.equal(await db.order.count({ where: { userId: third.id } }), 0);
-  pass('xóa tài khoản: giữ đơn đã duyệt, đơn chờ/hủy xóa theo tài khoản');
+  await call('DELETE', `/api/admin/users/${third.id}`, admin, undefined, 409);
+  const cancelledOnly = await actor();
+  const cancelledOrder = (await call('POST', '/api/course-orders', cancelledOnly, { courseId: paid.id }, 201)).order;
+  await call('POST', `/api/admin/course-orders/${cancelledOrder.id}/reject`, admin);
+  await call('DELETE', `/api/admin/users/${cancelledOnly.id}`, admin);
+  assert.equal(await db.order.count({ where: { userId: cancelledOnly.id } }), 0);
+  pass('xóa tài khoản: giữ đơn đã duyệt & tài khoản có ghi danh (409), đơn chờ/hủy không ghi danh xóa theo tài khoản');
 
   // ---------- tạo khóa thiếu trường ----------
   const body = { title: 'p03', instructor: 'p03', type: 'single', tag: 'x', originalPrice: 0, salePrice: '0' };

@@ -7,16 +7,25 @@
 
 ---
 
-## Tóm tắt kết quả đối chiếu 70 tiêu chí Master Blueprint 3.0 + 11 tiêu chí mở rộng LMS 3.1
+## Phân loại chính xác 3 nhóm tiêu chí (Master Blueprint 3.0 — 70 tiêu chí + LMS 3.1 — 12 tiêu chí)
 
-| Bộ tiêu chí | Tổng số | PASS | PASS (có ghi chú hạ tầng ngoài) | FAIL | NOT_RUN |
-|---|---:|---:|---:|---:|---:|
-| **Master Blueprint 3.0 (G0–G11, E01–E10)** | **70** | **64** | **6** (`G1-05`, `G4-06`, `G10-01`, `G10-02`, `E08`, `E10`) | **0** | **0** |
-| **LMS 3.1 mở rộng (Soft Revocation Học viên → Khách + 8 hạng mục UX/QA)** | **11** | **11** | **0** | **0** | **0** |
+| Phân nhóm kiểm thử | Mã tiêu chí | Số lượng | Ý nghĩa |
+|---|---|---:|---|
+| **Nhóm 1 — PASS hoàn toàn (`PASS_FULL`)** | `G0-01..04`, `G1-01..04`, `G2-01..05`, `X01..05`, `G3-06`, `G3-07`, `B01-B02`, `H01`, `G4-02..05`, `H02`, `G5-02..06`, `G6-01..06`, `G7-01..07`, `G8-01..05`, `G9-01..04`, `G10-03`, `G10-04`, `E01..07`, `E09` + toàn bộ `LMS31-*` | **64/70 Blueprint + 12/12 LMS 3.1** | Đã chạy thực tế trên nhánh tích hợp `feat/lms-3.1-ux-qa` (API/DB/Build/trình duyệt trực quan) và đạt 100%, không còn giới hạn. |
+| **Nhóm 2 — PASS có giới hạn môi trường (`PASS_LIMITED`)** | `G1-05`, `G4-06`, `G10-01`, `G10-02`, `E08`, `E10` | **6/70 Blueprint** | Toàn bộ logic ứng dụng, RBAC, bảo mật, migration PostgreSQL (trên `PGlite` 90 bảng tương đương Production `75a9f03`) và bản Preview đều đạt; phần phụ thuộc dịch vụ bên thứ ba/Production được tách rõ sang Nhóm 3. |
+| **Nhóm 3 — Chưa chạy tích hợp thật trên hạ tầng ngoài / Production (`NOT_RUN_LIVE`)** | 5 hạng mục phụ thuộc ngoài (chi tiết bảng dưới) | **5 hạng mục hạ tầng ngoài** | Không được tính là đã kiểm thử trên Production/bên thứ ba; sẽ xác minh ở bước Post-Deploy sau khi chủ dự án duyệt. |
+
+### Chi tiết Nhóm 3 — Các phần chưa chạy tích hợp thật trên hạ tầng ngoài / Production
+1. **Email SMTP / Resend thật (`G1-05`, `G4-06`):** Đã kiểm thử hàng đợi `NotificationOutbox`, chống trùng `dedupeKey`, thử lại và định dạng HTML cục bộ (`test:step4`, `test:v2-wave23`), chưa gửi email thật tới hộp thư ngoài.
+2. **Màn hình đăng nhập Google OAuth thật (`G1-05`):** Đã kiểm thử xác thực chữ ký/claims & luồng nâng quyền (`test:google`, `test:auth`), chưa bấm qua màn hình chọn tài khoản Google thật trên trình duyệt.
+3. **Gọi nhà cung cấp LLM bên ngoài bằng `GROQ_API_KEY` (`G10-01`, `G10-02`):** Đã kiểm thử RBAC theo khóa, trích nguồn học liệu, khóa `403 EXAM_IN_PROGRESS` khi thi, `AI_DRAFT`, quota & bảng thống kê 7 ngày (`test:lms3:g10`, `test:lms31:guest`), chưa gọi API LLM ngoài và giữ cờ AI **TẮT mặc định**.
+4. **Chạy SQL LMS 3.1 trực tiếp trên Supabase Production (`E08`):** Đã chạy kiểm thử đầy đủ 7 kịch bản PostgreSQL (tạo 90 bảng Production `75a9f03`, chạy 2 lần idempotent, thu hồi mềm 12 bảng, tái kích hoạt, rollback & bật RLS `90/90` bảng) trên engine PostgreSQL cô lập `PGlite`; **chưa chạy trên Supabase Production** theo lệnh chờ duyệt.
+5. **Webhook SePay thật với giao dịch tiền thật & deploy Production 2 domain (`E10`):** Đã kiểm thử đầy đủ webhook SePay giả lập (`test:sepay`, `test:step3:sepay`) và đẩy PR Preview; **chưa gộp `main` và chưa triển khai Production** trước khi chủ dự án duyệt.
 
 **Bộ kiểm thử tự động Backend (`25/25` PASS, `exit 0`):** `test:auth`, `test:google`, `test:query-options`, `test:session-cookie`, `test:sepay`, `test:v2-wave1`, `test:v2-wave23`, `test:p01b`, `test:p02`, `test:p03`, `test:step2`, `test:step3:sepay`, `test:step4`, `test:step5`, `test:step6`, `test:step7`, `test:step8`, `lms3-migration.test.ts`, `lms31-soft-revoke-migration.test.ts`, `test:lms3:g5`, `test:lms3:g6g7`, `test:lms3:g8g9`, `test:lms3:g10`, `test:lms3:g11`, `test:lms31:guest` + `npx tsc --noEmit` (0 lỗi).  
+**Kiểm thử PostgreSQL cô lập (`7/7` PASS, `exit 0`):** Engine PostgreSQL `PGlite` chạy toàn bộ 90 bảng của `75a9f03:schema.postgresql.prisma` + SQL 3.0 + SQL LMS 3.1 (2 lần idempotent) + thu hồi mềm 12 bảng + tái kích hoạt + rollback SQL + bật RLS `90/90` bảng.  
 **Build Frontend:** `npx tsc --noEmit` (0 lỗi) + `npm run build` (**51/51 trang**, 0 lỗi).  
-**Kiểm thử giao diện trình duyệt không đầu (22 ảnh, Cookie-only SSO):** `overflowCount = 0`, `pageErrorCount = 0`, `consoleErrorCount = 0`, `cookieOnlyConfirmed = true`.
+**Kiểm thử giao diện trình duyệt không đầu (22 ảnh LMS 3.1 + ảnh đối chiếu trước/sau 3 Portal, Cookie-only SSO):** `overflowCount = 0`, `pageErrorCount = 0`, `consoleErrorCount = 0`, `cookieOnlyConfirmed = true`.
 
 ---
 
@@ -160,7 +169,8 @@
 |---|---|---|---|
 | `LMS31-GUEST-01` | Migration cộng dồn `Enrollment.accessStatus` / `revokedAt` / `revokedReason` không làm mất dữ liệu cũ, khớp SQLite & PostgreSQL | **PASS** | `npx tsx backend/scripts/lms31-soft-revoke-migration.test.ts` exit 0; `schema.prisma` = `schema.postgresql.prisma`. |
 | `LMS31-GUEST-02` | Chuyển Học viên → Khách (`PUT /api/admin/users/:id/role` sang `GUEST`): thu hồi ngay quyền học & trả chỗ lớp, chặn `403` mọi route học/bài tập/đề thi/điểm, **bảo toàn 100%** `CourseOrder`/`CourseOrderItem`, `LessonProgress`, `SessionCompletion`, `ScheduleConflictRequest`, `AssignmentSubmission`, `SubmissionRubricScore`, `GradeHistory`, `ExamAttempt`, `CourseCertificate`, `StudentProfile` + ghi `ActivityLog` | **PASS** | `npm run test:lms31:guest` exit 0 (kiểm chứng từng bảng DB trước/sau chuyển đổi và kiểm chứng HTTP 403 trên tất cả endpoint học tập/thi/bài tập). |
-| `LMS31-GUEST-03` | Cấp lại khóa (`POST /api/admin/enrollments`) cho Khách từng là Học viên: tái kích hoạt `accessStatus = 'ACTIVE'`, khôi phục `HOC_VIEN` + đúng mã HV 6 chữ số cũ + nối lại nguyên vẹn toàn bộ tiến độ, điểm, bài nộp, lượt thi cũ | **PASS** | `npm run test:lms31:guest` exit 0 + `admin/users/page.tsx` hiển thị hộp thoại xác nhận rõ bảo toàn dữ liệu & nhãn `Đã lưu lịch sử (N khóa)` (`07-admin-users-desktop-light.png`). |
+| `LMS31-GUEST-03` | Cấp lại khóa (`POST /api/admin/enrollments`), xếp lớp (kiểm `maxStudents`) & chuyển lớp (`transfer-student`): tái kích hoạt `accessStatus = 'ACTIVE'`, giữ `ClassEnrollment` cũ `REVOKED` (không tự chiếm chỗ lớp cũ), khôi phục `HOC_VIEN` + mã HV 6 số cũ + 100% lịch sử; chuyển lớp tạo `ClassTransferLog` và giữ toàn bộ điểm/bài/tiến độ/thi | **PASS** | `npm run test:lms31:guest` exit 0 + `PG-5` trên PostgreSQL `PGlite` + `admin/users/page.tsx` (`07-admin-users-desktop-light.png`). |
+| `LMS31-GUEST-04` | Bảo vệ xóa tài khoản (`DELETE /api/admin/users/:id`) & đồng bộ phiên Cookie SSO qua vòng đời `HOC_VIEN → GUEST → HOC_VIEN → Logout`: chặn xóa `409 USER_HAS_PROTECTED_HISTORY` khi có lịch sử thanh toán/ghi danh/bài nộp/thi/chứng chỉ/điểm danh (chỉ cho xóa Khách sạch); cookie `tq_session` cũ cập nhật quyền tức thì không đợi hết hạn token | **PASS** | `npm run test:lms31:guest` exit 0 + `npm run test:p03` exit 0 + `PG-1..PG-7` (PostgreSQL `PGlite` 90 bảng + rollback + RLS). |
 | `LMS31-UX-01` | Chuẩn hóa Design System (`--lms-*`, Light/Dark parity) & vá Cookie SSO (`credentials: 'include'`) cho 28 tệp Dashboard cũ | **PASS** | 21/21 ảnh Dashboard trong `screenshots-lms31/` hoạt động 100% không cần `localStorage.tq_token` (`cookieOnlyConfirmed = true`, 0 lỗi 401 trên mọi màn quản trị/giảng dạy/học tập). |
 | `LMS31-UX-02` | Thiết kế lại Sidebar Navigation 3 Portal & bộ 36+ icon SVG Duotone + 8 hình minh họa KPI | **PASS** | `DuotoneIcon.tsx`, `Sidebar.tsx`, `DashboardNav.tsx`, `PortalCommandBar.tsx`; ảnh `02`, `03`, `09`, `10`, `13`, `14`. |
 | `LMS31-UX-03` | Nâng cấp Admin Dashboard thành Trung tâm điều hành đào tạo (`AdminCommandCenter`) | **PASS** | 4 KPI Duotone + Lịch học hôm nay (1 dòng giờ sắc nét) + 5 lối tắt điều phối + Quy mô + Bảng tin; ảnh `02`, `03`, `04`. |

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import { bootLms3 } from './lms3-harness.js';
 
 // Chạy từ backend/: npm run test:lms31:guest (trên bản sao tạm của dev.db, không đụng DB thật/Supabase)
@@ -218,6 +219,25 @@ try {
   assert.ok(await db.activityLog.findFirst({ where: { action: 'USER_ACCESS_REVOKED', entityId: student.id } }), 'ActivityLog USER_ACCESS_REVOKED');
   pass('PUT users {role:GUEST}: chặn truy cập, bảo toàn 100% lịch sử');
 
+  // ===== Kiểm tra giỏ hàng sau thu hồi mềm 1 khóa (học viên vẫn là HOC_VIEN có khóa khác -> alreadyEnrolled=false cho khóa đã thu hồi) =====
+  // Guest không được tự đăng ký khóa qua giỏ (quy tắc TQ Academy: chỉ HOC_VIEN) -> 403
+  assert.equal((await raw('GET', '/api/cart', asGuest)).status, 403);
+  // Staff không thể sửa tiến độ legacy trên enrollment đã thu hồi
+  assert.equal((await raw('PUT', '/api/enrollments/progress', adminUser, { courseId: course.id, userId: student.id, completedIndexes: [0] })).status, 409);
+  pass('Chặn GUEST tự gọi GET /api/cart (403) & chặn PUT /api/enrollments/progress trên bản ghi đã thu hồi (409)');
+
+  // ===== Bảo vệ xóa tài khoản (DELETE /api/admin/users/:id) =====
+  const delBlocked = await raw('DELETE', `/api/admin/users/${student.id}`, adminUser);
+  assert.equal(delBlocked.status, 409, 'Tài khoản Khách có lịch sử thanh toán/học tập phải bị chặn xóa 409');
+  const delBody: any = await delBlocked.json();
+  assert.equal(delBody.code, 'USER_HAS_PROTECTED_HISTORY');
+  assert.ok(await db.user.findUnique({ where: { id: student.id } }), 'Tài khoản được giữ nguyên sau khi chặn xóa');
+  assert.equal((await raw('DELETE', `/api/admin/users/${admin.id}`, adminUser)).status, 409, 'Không cho tự xóa tài khoản Admin đang đăng nhập');
+  const cleanGuest = await actor('GUEST');
+  assert.equal((await raw('DELETE', `/api/admin/users/${cleanGuest.id}`, adminUser)).status, 200, 'Tài khoản Khách sạch không có lịch sử vẫn xóa được');
+  assert.equal(await db.user.findUnique({ where: { id: cleanGuest.id } }), null);
+  pass('DELETE /api/admin/users/:id: chặn xóa tài khoản có lịch sử (409) & tự xóa, cho xóa Khách sạch');
+
   // ===== Cấp lại =====
   await call('POST', '/api/admin/enrollments', adminUser, { email: student.email, courseId: course.id });
   const reactivated = await db.enrollment.findUniqueOrThrow({ where: { courseId_userId: { courseId: course.id, userId: student.id } } });
@@ -225,6 +245,7 @@ try {
   assert.equal(reactivated.accessStatus, 'ACTIVE');
   assert.equal(reactivated.revokedAt, null);
   assert.equal(reactivated.revokedReason, '');
+  assert.equal(reactivated.registeredScheduleId, null, 'cấp lại không tự gán lại lớp cũ bỏ qua kiểm tra sĩ số');
   assert.ok(JSON.parse(reactivated.history).some((h: any) => h.action === 'REACTIVATED'));
   assert.equal((await db.enrollment.findUniqueOrThrow({ where: { id: enrollment2.id } })).accessStatus, 'REVOKED', 'khóa không được cấp lại vẫn bị thu hồi');
   const restored = await db.user.findUniqueOrThrow({ where: { id: student.id } });
@@ -239,8 +260,91 @@ try {
   const grades = await call('GET', '/api/my/grades', regrantedUser);
   assert.equal(grades.items.length, 1);
   assert.equal(grades.items[0].score, 9);
-  assert.equal((await db.classEnrollment.findFirstOrThrow({ where: { studentId: student.id } })).status, 'ACTIVE');
-  pass('POST admin/enrollments: kích hoạt lại, khôi phục HOC_VIEN + mã 6 số + tiến độ + điểm');
+  assert.equal((await db.classEnrollment.findFirstOrThrow({ where: { studentId: student.id } })).status, 'REVOKED', 'ClassEnrollment cũ giữ trạng thái lịch sử REVOKED, không tự chiếm lại chỗ lớp cũ');
+  pass('POST admin/enrollments: kích hoạt lại, khôi phục HOC_VIEN + mã 6 số + tiến độ + điểm (không tự chiếm chỗ lớp cũ)');
+
+  // ===== Xếp lớp mới & Chuyển lớp sau khi cấp lại =====
+  const scheduleFull = await db.schedule.create({
+    data: {
+      courseId: course.id, name: 'Lớp Đầy', code: `FULL-${tag}`, days: 'T3', time: '19:00 - 20:30',
+      meetLink: 'https://meet.google.com/g31-full', teacherId: teacher.id, maxStudents: 1, isPublished: true,
+    },
+  });
+  const filler = await actor('HOC_VIEN');
+  await db.enrollment.create({
+    data: { courseId: course.id, userId: filler.id, completedCurriculumIndexes: '[]', registeredScheduleId: scheduleFull.id, registeredScheduleIds: JSON.stringify([scheduleFull.id]) },
+  });
+  const scheduleNew = await db.schedule.create({
+    data: {
+      courseId: course.id, name: 'Lớp Mới K17', code: `K17-${tag}`, days: 'T4', time: '19:00 - 20:30',
+      meetLink: 'https://meet.google.com/g31-k17', teacherId: teacher.id, maxStudents: 20, isPublished: true,
+    },
+  });
+  // Gán vào lớp đầy phải trả 409
+  assert.equal((await raw('POST', '/api/academic/assign-student', adminUser, { userId: student.id, courseId: course.id, scheduleIds: [scheduleFull.id], notifyEmail: false })).status, 409);
+  // Gán vào lớp cũ còn chỗ rồi chuyển sang lớp mới K17
+  await call('POST', '/api/academic/assign-student', adminUser, { userId: student.id, courseId: course.id, scheduleIds: [schedule.id], notifyEmail: false });
+  const xfer = await call('POST', '/api/admin/schedules/transfer-student', adminUser, {
+    userId: student.id, courseId: course.id, fromScheduleId: schedule.id, toScheduleId: scheduleNew.id, reason: 'Đổi ca sau cấp lại', notifyEmail: false,
+  });
+  assert.equal(xfer.enrollment.registeredScheduleId, scheduleNew.id);
+  assert.equal(await db.classTransferLog.count({ where: { userId: student.id, toScheduleId: scheduleNew.id } }), 1);
+  assert.equal(await db.lessonProgress.count({ where: { enrollmentId: enrollment.id } }), 1);
+  assert.equal(await db.assignmentSubmission.count({ where: { userId: student.id } }), 1);
+  assert.equal(await db.examAttempt.count({ where: { userId: student.id } }), 2);
+  pass('Cấp lại → Xếp lớp (kiểm maxStudents) → Chuyển lớp (giữ nguyên toàn bộ điểm/bài/tiến độ/thi)');
+
+  // ===== Đăng nhập đồng bộ Cookie SSO qua toàn bộ vòng đời (HOC_VIEN → GUEST → HOC_VIEN → Logout) =====
+  await db.user.update({ where: { id: student.id }, data: { password: await bcrypt.hash('Password123!', 10) } });
+  const loginRes = await fetch(`${t.origin}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: student.email, password: 'Password123!' }),
+  });
+  assert.equal(loginRes.status, 200);
+  const setCookie = loginRes.headers.get('set-cookie') || '';
+  const cookiePair = setCookie.split(';')[0];
+  assert.ok(cookiePair.startsWith('tq_session='), 'Login phải phát cookie tq_session');
+  const meCookie1: any = await (await fetch(`${t.origin}/api/auth/me`, { headers: { Cookie: cookiePair } })).json();
+  assert.equal(meCookie1.role, 'HOC_VIEN');
+  assert.equal(meCookie1.hasLmsAccess, true);
+  // Chuyển sang GUEST bằng PUT /role: CÙNG cookie cũ lập tức mất quyền LMS (không chờ hết hạn token)
+  await call('PUT', `/api/admin/users/${student.id}/role`, adminUser, { role: 'GUEST' });
+  const meCookieDemoted: any = await (await fetch(`${t.origin}/api/auth/me`, { headers: { Cookie: cookiePair } })).json();
+  assert.equal(meCookieDemoted.role, 'GUEST');
+  assert.equal(meCookieDemoted.hasLmsAccess, false);
+  assert.equal((await fetch(`${t.origin}/api/my/exams`, { headers: { Cookie: cookiePair } })).status, 403);
+  // Cấp lại khóa: CÙNG cookie cũ lập tức khôi phục quyền LMS + mã HV cũ
+  await call('POST', '/api/admin/enrollments', adminUser, { email: student.email, courseId: course.id });
+  const meCookieRestored: any = await (await fetch(`${t.origin}/api/auth/me`, { headers: { Cookie: cookiePair } })).json();
+  assert.equal(meCookieRestored.role, 'HOC_VIEN');
+  assert.equal(meCookieRestored.hasLmsAccess, true);
+  assert.equal(meCookieRestored.studentCode, code);
+  // Handoff 2 domain + chống replay + Logout xóa cookie
+  const handoff: any = await (await fetch(`${t.origin}/api/auth/handoff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookiePair },
+    body: JSON.stringify({ targetPath: '/dashboard/exams' }),
+  })).json();
+  assert.ok(handoff.code, 'Sinh mã handoff 2 domain thành công bằng cookie');
+  const ex1 = await fetch(`${t.origin}/api/auth/handoff/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: handoff.code }),
+  });
+  assert.equal(ex1.status, 200);
+  assert.ok((ex1.headers.get('set-cookie') || '').includes('tq_session='));
+  const exReplay = await fetch(`${t.origin}/api/auth/handoff/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: handoff.code }),
+  });
+  assert.ok(exReplay.status >= 400, 'Mã handoff dùng lại phải bị từ chối');
+  const logoutRes = await fetch(`${t.origin}/api/auth/logout`, { method: 'POST', headers: { Cookie: cookiePair } });
+  assert.equal(logoutRes.status, 200);
+  const logoutCookie = logoutRes.headers.get('set-cookie') || '';
+  assert.ok(logoutCookie.includes('tq_session=;') && (logoutCookie.includes('Expires=Thu, 01 Jan 1970') || logoutCookie.includes('Max-Age=0')), `logout cookie phải xóa phiên: ${logoutCookie}`);
+  pass('Đăng nhập đồng bộ Cookie SSO: cập nhật quyền tức thì khi hạ GUEST/cấp lại, handoff chống replay & logout xóa cookie');
 
   // ===== Thu hồi qua DELETE enrollment =====
   await call('DELETE', `/api/admin/enrollments/${course.id}/${student.id}`, adminUser);

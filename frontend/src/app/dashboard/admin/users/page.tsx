@@ -202,7 +202,8 @@ export default function UsersManagementPage() {
         invalidateClientCache('/api/academic/students')
         fetchUsers()
       } else {
-        MySwal.fire({ icon: 'info', title: 'Thông báo', text: 'Lỗi khi xóa thành viên.' })
+        const data = await res.json().catch(() => ({}))
+        MySwal.fire({ icon: 'warning', title: 'Không thể xóa thành viên', text: data.error || 'Lỗi khi xóa thành viên.' })
       }
     } catch (err) {
       console.error(err)
@@ -323,10 +324,10 @@ export default function UsersManagementPage() {
   const handleRevokeCourse = async (userId: string, courseId: string, courseTitle: string) => {
     const ok = await MySwal.fire({
       icon: 'warning',
-      title: 'Gỡ khóa học khỏi học viên?',
-      text: `Gỡ quyền học khóa "${courseTitle}" khỏi tài khoản này?`,
+      title: 'Thu hồi quyền học khóa này?',
+      text: `Thu hồi quyền học khóa "${courseTitle}" và trả chỗ lớp hiện tại? Toàn bộ lịch sử thanh toán, điểm số, bài nộp, lượt thi và tiến độ vẫn được bảo toàn.`,
       showCancelButton: true,
-      confirmButtonText: 'Gỡ khóa',
+      confirmButtonText: 'Thu hồi quyền học',
       cancelButtonText: 'Hủy',
       confirmButtonColor: '#dc2626',
     })
@@ -366,10 +367,10 @@ export default function UsersManagementPage() {
   const handleRevokeAllUserCourses = async (member: any) => {
     const ok = await MySwal.fire({
       icon: 'warning',
-      title: 'Gỡ tất cả khóa của học viên này?',
-      text: `Xóa toàn bộ ghi danh khóa học của ${member.name || member.email}. Tài khoản vẫn được giữ nguyên.`,
+      title: 'Thu hồi toàn bộ khóa của học viên này?',
+      text: `Thu hồi mềm quyền học tất cả khóa của ${member.name || member.email} và chuyển sang Khách. Toàn bộ lịch sử thanh toán, bài nộp, điểm, lượt thi và tiến độ được bảo toàn để khôi phục khi cấp lại.`,
       showCancelButton: true,
-      confirmButtonText: 'Gỡ tất cả',
+      confirmButtonText: 'Thu hồi tất cả',
       cancelButtonText: 'Hủy',
       confirmButtonColor: '#dc2626',
     })

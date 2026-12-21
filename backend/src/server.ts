@@ -751,9 +751,8 @@ async function revokeUserCourseAccess(
   };
 }
 
-/** Kích hoạt lại bản ghi Enrollment đã thu hồi (giữ nguyên toàn bộ lịch sử học tập). */
+/** Kích hoạt lại bản ghi Enrollment đã thu hồi (giữ nguyên toàn bộ lịch sử học tập; không tự khôi phục chỗ lớp cũ để đảm bảo sĩ số maxStudents). */
 async function reactivateEnrollment(tx: Prisma.TransactionClient, enrollment: { id: string; history: string }, extra: Prisma.EnrollmentUpdateInput = {}) {
-  await tx.classEnrollment.updateMany({ where: { enrollmentId: enrollment.id, status: 'REVOKED' }, data: { status: 'ACTIVE' } });
   return tx.enrollment.update({
     where: { id: enrollment.id },
     data: {
@@ -1666,13 +1665,68 @@ app.put('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res
 app.delete('/api/admin/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const id = String(req.params.id);
-    // Xóa giảng viên: lớp đã phân công trở về giảng viên của khóa (teacherId tự thành null).
-    // Đơn đã duyệt là chứng từ mua hàng nên giữ lại; đơn chờ / đã hủy xóa cùng tài khoản.
-    if (await prisma.order.count({ where: { userId: id, platform: 'COURSE', status: 'completed' } })) {
-      return res.status(409).json({ error: 'Tài khoản đã có đơn mua khóa học được duyệt nên không thể xóa.' });
+    if (id === String(res.locals.userId || '')) {
+      return res.status(409).json({
+        code: 'CANNOT_DELETE_SELF',
+        error: 'Không thể tự xóa tài khoản quản trị đang đăng nhập.',
+      });
+    }
+    const targetUser = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!targetUser) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+    if (effectiveRole(targetUser.role) === 'ADMIN') {
+      const adminCount = await prisma.user.count({ where: { role: 'ADMIN' } });
+      if (adminCount <= 1) {
+        return res.status(409).json({
+          code: 'CANNOT_DELETE_LAST_ADMIN',
+          error: 'Không thể xóa tài khoản quản trị viên duy nhất của hệ thống.',
+        });
+      }
+    }
+    // Bảo vệ tuyệt đối lịch sử thanh toán, ghi danh (kể cả đã thu hồi mềm), bài nộp, điểm, lượt thi, điểm danh & chứng chỉ.
+    const [
+      completedLegacyOrders,
+      protectedCourseOrders,
+      enrollmentsCount,
+      submissionsCount,
+      examAttemptsCount,
+      certificatesCount,
+      attendanceCount,
+    ] = await Promise.all([
+      prisma.order.count({ where: { userId: id, platform: 'COURSE', status: 'completed' } }),
+      prisma.courseOrder.count({ where: { userId: id, status: { in: ['PAID', 'COMPLETED', 'NEEDS_REVIEW', 'REFUNDED'] } } }),
+      prisma.enrollment.count({ where: { userId: id } }),
+      prisma.assignmentSubmission.count({ where: { userId: id } }),
+      prisma.examAttempt.count({ where: { userId: id } }),
+      prisma.courseCertificate.count({ where: { userId: id } }),
+      prisma.sessionAttendance.count({ where: { userId: id } }),
+    ]);
+    if (
+      completedLegacyOrders > 0 ||
+      protectedCourseOrders > 0 ||
+      enrollmentsCount > 0 ||
+      submissionsCount > 0 ||
+      examAttemptsCount > 0 ||
+      certificatesCount > 0 ||
+      attendanceCount > 0
+    ) {
+      return res.status(409).json({
+        code: 'USER_HAS_PROTECTED_HISTORY',
+        error:
+          'Tài khoản đã có lịch sử thanh toán, ghi danh, bài nộp, điểm, lượt thi, điểm danh hoặc chứng chỉ nên không thể xóa vĩnh viễn. Hãy chuyển vai trò sang Khách (GUEST) để thu hồi quyền học mà vẫn bảo toàn dữ liệu.',
+        protectedCounts: {
+          completedLegacyOrders,
+          protectedCourseOrders,
+          enrollmentsCount,
+          submissionsCount,
+          examAttemptsCount,
+          certificatesCount,
+          attendanceCount,
+        },
+      });
     }
     await prisma.$transaction([
       prisma.order.deleteMany({ where: { userId: id, platform: 'COURSE' } }),
+      prisma.courseOrder.deleteMany({ where: { userId: id, status: { notIn: ['PAID', 'COMPLETED', 'NEEDS_REVIEW', 'REFUNDED'] } } }),
       prisma.schedule.updateMany({ where: { teacherId: id }, data: { instructorName: '' } }),
       prisma.user.delete({ where: { id } }),
     ]);
@@ -7146,6 +7200,13 @@ app.put('/api/enrollments/progress', authenticateToken, async (req: Request, res
     if (typeof courseId !== 'string' || typeof userId !== 'string' || !Array.isArray(completedIndexes)) {
       return res.status(400).json({ error: 'Thông tin ghi danh hoặc danh sách nội dung không hợp lệ.' });
     }
+    const existingEnroll = await prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId, userId } },
+      select: { accessStatus: true },
+    });
+    if (!existingEnroll || existingEnroll.accessStatus !== 'ACTIVE') {
+      return res.status(409).json({ error: 'Ghi danh đã bị thu hồi hoặc không tồn tại.' });
+    }
 
     const updated = await prisma.enrollment.update({
       where: { courseId_userId: { courseId, userId } },
@@ -8442,7 +8503,7 @@ app.get('/api/cart', authenticateToken, requireStudentEnrollment, async (_req, r
         include: { course: true },
         orderBy: { updatedAt: 'desc' },
       }),
-      prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } }),
+      prisma.enrollment.findMany({ where: { userId, accessStatus: 'ACTIVE' }, select: { courseId: true } }),
     ]);
     const enrolledIds = new Set(enrollments.map((e) => e.courseId));
     const items = cartRows
@@ -12049,9 +12110,6 @@ app.post('/api/academic/assign-student', authenticateToken, requireAdminOrInstru
             },
           });
 
-      if (wasRevoked) {
-        await tx.classEnrollment.updateMany({ where: { enrollmentId: existing!.id, status: 'REVOKED' }, data: { status: 'ACTIVE' } });
-      }
       if (student.role === 'GUEST' || wasRevoked) {
         await promoteGuestAfterGrant(tx, student.id);
       }
