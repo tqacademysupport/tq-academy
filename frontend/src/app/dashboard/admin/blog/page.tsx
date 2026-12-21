@@ -22,8 +22,8 @@ export default function AdminBlogPage() {
   const fetchPosts = async () => {
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch('/api/admin/posts', {
-        headers: { 'Authorization': `Bearer ${token}` }
+      const res = await fetch('/api/admin/posts', { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       });
       if (res.ok) {
         const data = await res.json();
@@ -58,11 +58,11 @@ export default function AdminBlogPage() {
     const newStatus = post.status === 'Công khai' ? 'Bản nháp' : 'Công khai';
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch(`/api/admin/posts/${id}`, {
+      const res = await fetch(`/api/admin/posts/${id}`, { credentials: 'include',
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({ ...post, status: newStatus })
       });
@@ -108,11 +108,11 @@ export default function AdminBlogPage() {
         : `/api/admin/posts`;
       const method = editingPost ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify(payload)
       });
@@ -132,9 +132,9 @@ export default function AdminBlogPage() {
     if (__confirmResult.isConfirmed) {
       try {
         const token = localStorage.getItem('tq_token');
-        const res = await fetch(`/api/admin/posts/${id}`, {
+        const res = await fetch(`/api/admin/posts/${id}`, { credentials: 'include',
           method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
         });
         if (res.ok) {
           setPosts(posts.filter(p => p.id !== id));

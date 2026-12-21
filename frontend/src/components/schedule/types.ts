@@ -994,7 +994,7 @@ export async function apiFetch<T>(
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

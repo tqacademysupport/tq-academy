@@ -12,6 +12,7 @@ import {
 } from '@/lib/constants'
 import { useRole } from '@/context/RoleContext'
 import TqBrandLogo from '@/components/layout/TqBrandLogo'
+import DuotoneIcon from '@/components/ui/DuotoneIcon'
 
 function getInitials(name?: string | null, email?: string | null) {
   const source = (name || email || 'TQ').trim()
@@ -75,6 +76,15 @@ export default function Sidebar({
       .catch(() => {})
   }, [roleMeta.key, pathname])
 
+  useEffect(() => {
+    if (!isMobileOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeMobile()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMobileOpen, closeMobile])
+
   const isActive = (href?: string) => {
     if (!href || href === '#') return false
     if (href === '/dashboard') return pathname === '/dashboard'
@@ -131,7 +141,7 @@ export default function Sidebar({
         onKeyDown={(event) => {
           if (event.key === 'Escape' && isMobileOpen) closeMobile()
         }}
-        className={`flex flex-col h-[100dvh] bg-[#F7F9FC] dark:bg-[#0C131E] fixed left-0 top-0 border-r border-[#E6EEF5] dark:border-white/10 z-50 motion-safe:transition-[transform,width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${sidebarWidth} ${
+        className={`flex flex-col h-[100dvh] bg-[#F7F9FC] dark:bg-[#0C131E] fixed left-0 top-0 border-r border-[#E4EAF2] dark:border-white/10 z-50 motion-safe:transition-[transform,width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${sidebarWidth} ${
           isMobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full md:visible md:translate-x-0'
         }`}
       >
@@ -163,12 +173,7 @@ export default function Sidebar({
               title="Thu gọn thanh bên"
               aria-label="Thu gọn thanh bên"
             >
-              <span
-                className="material-symbols-outlined text-[18px]"
-                style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
-              >
-                dock_to_left
-              </span>
+              <DuotoneIcon name="dock_to_left" size={18} />
             </button>
           )}
           <button
@@ -177,9 +182,7 @@ export default function Sidebar({
             aria-label="Đóng thanh điều hướng"
             className="md:hidden grid size-9 shrink-0 place-items-center rounded-full text-[#425260] dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.08]"
           >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-              close
-            </span>
+            <DuotoneIcon name="close" size={20} />
           </button>
         </div>
 
@@ -204,16 +207,11 @@ export default function Sidebar({
             <button
               type="button"
               onClick={toggleSidebar}
-              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E6EEF5] dark:border-white/10 text-[#64748B] hover:text-[#0B213F] dark:hover:text-white shadow-2xs active:scale-95 flex items-center justify-center transition-colors duration-150"
+              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#0B213F] dark:hover:text-white shadow-2xs active:scale-95 flex items-center justify-center transition-colors duration-150"
               title="Mở rộng thanh bên"
               aria-label="Mở rộng thanh bên"
             >
-              <span
-                className="material-symbols-outlined text-[18px]"
-                style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
-              >
-                dock_to_right
-              </span>
+              <DuotoneIcon name="dock_to_right" size={18} />
             </button>
           </div>
         )}
@@ -250,13 +248,12 @@ export default function Sidebar({
                         )}
                       </span>
                       <span
-                        className={`material-symbols-outlined text-[16px] transition-transform duration-150 ${
+                        className={`grid place-items-center transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
                           isSectionClosed ? '-rotate-90' : ''
                         }`}
-                        style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
                         aria-hidden="true"
                       >
-                        expand_more
+                        <DuotoneIcon name="expand_more" size={16} />
                       </span>
                     </button>
                   ) : (
@@ -278,10 +275,10 @@ export default function Sidebar({
                           key={item.href || item.label}
                           href={item.href || '/dashboard'}
                           title={isCollapsed ? item.label : undefined}
-                          aria-label={isCollapsed ? item.label : undefined}
+                          aria-label={isCollapsed ? (badge > 0 ? `${item.label}, ${badge} việc cần xử lý` : item.label) : undefined}
                           aria-current={active ? 'page' : undefined}
                           onClick={closeMobile}
-                          className={`group relative flex min-h-10 md:min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] leading-none transition-all duration-150 active:scale-[0.985] ${
+                          className={`group relative flex min-h-10 md:min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] leading-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 ${
                             isCollapsed ? 'md:justify-center md:px-0' : ''
                           } ${
                             active
@@ -289,6 +286,13 @@ export default function Sidebar({
                               : 'font-medium text-[#475569] dark:text-slate-300/85 hover:bg-white/75 dark:hover:bg-white/[0.06] hover:text-[#0F2350] dark:hover:text-white'
                           }`}
                         >
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full"
+                              style={{ backgroundColor: portal.accent }}
+                            />
+                          )}
                           <span
                             className={`grid size-7 shrink-0 place-items-center rounded-lg transition-colors duration-150 ${
                               active
@@ -297,16 +301,7 @@ export default function Sidebar({
                             }`}
                             aria-hidden="true"
                           >
-                            <span
-                              className="material-symbols-outlined text-[18px]"
-                              style={
-                                active
-                                  ? { fontVariationSettings: "'FILL' 1, 'wght' 400" }
-                                  : { fontVariationSettings: "'FILL' 0, 'wght' 300" }
-                              }
-                            >
-                              {item.icon}
-                            </span>
+                            <DuotoneIcon name={item.icon} size={20} active={active} />
                           </span>
                           <span className={`truncate flex-1 ${isCollapsed ? 'md:hidden' : ''}`}>
                             {item.label}
@@ -356,22 +351,17 @@ export default function Sidebar({
                 aria-label="Đăng xuất"
                 className="size-8 rounded-xl flex items-center justify-center text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
               >
-                <span
-                  className="material-symbols-outlined text-[18px]"
-                  style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
-                >
-                  logout
-                </span>
+                <DuotoneIcon name="logout" size={18} />
               </button>
             </div>
           ) : (
             <Link
               href={ROUTES.profile}
               onClick={closeMobile}
-              className={`flex items-center gap-2.5 min-w-0 rounded-2xl border p-2.5 transition-all duration-150 ${
+              className={`flex items-center gap-2.5 min-w-0 rounded-2xl border p-2.5 transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none ${
                 profileActive
                   ? 'border-[#B8D7F4] bg-white dark:border-[#244975] dark:bg-[#132A47] shadow-xs'
-                  : 'border-[#E6EEF5] dark:border-white/10 bg-white dark:bg-white/[0.04] hover:border-[#CFE0F5] hover:shadow-[0_4px_12px_-6px_rgba(15,35,80,0.12)]'
+                  : 'border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] hover:border-[#CFE0F5] hover:shadow-[0_4px_12px_-6px_rgba(15,35,80,0.12)]'
               }`}
               title="Mở hồ sơ cá nhân"
             >
@@ -388,13 +378,7 @@ export default function Sidebar({
                   {roleMeta.label}
                 </div>
               </div>
-              <span
-                className="material-symbols-outlined text-[17px] text-[#94A3B8] shrink-0"
-                style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
-                aria-hidden="true"
-              >
-                chevron_right
-              </span>
+              <DuotoneIcon name="chevron_right" size={17} className="text-[#94A3B8]" />
             </Link>
           )}
         </div>

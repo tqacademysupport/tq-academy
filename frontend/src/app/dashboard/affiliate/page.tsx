@@ -17,8 +17,8 @@ function AffiliatePage() {
 
   const fetchData = async () => {
     try {
-      const res = await fetch('/api/referrals', {
-        headers: { Authorization: `Bearer ${localStorage.getItem('tq_token')}` },
+      const res = await fetch('/api/referrals', { credentials: 'include',
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) },
       })
       const d = await res.json()
       if (d.success) {

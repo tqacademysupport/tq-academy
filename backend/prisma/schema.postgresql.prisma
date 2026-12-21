@@ -478,6 +478,9 @@ model Enrollment {
   lessonProgress             LessonProgress[]
   sessionCompletions         SessionCompletion[]
   courseOrderItem            CourseOrderItem?
+  accessStatus               String           @default("ACTIVE") // ACTIVE | REVOKED
+  revokedAt                  DateTime?
+  revokedReason              String           @default("")
   scheduleConflicts          ScheduleConflictRequest[]
 
   @@unique([courseId, userId])
@@ -485,6 +488,8 @@ model Enrollment {
   @@index([courseId, createdAt])
   @@index([createdAt])
   @@index([updatedAt])
+  @@index([userId, accessStatus])
+  @@index([courseId, accessStatus])
 }
 
 model Page {

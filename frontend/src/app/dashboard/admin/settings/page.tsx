@@ -188,7 +188,7 @@ export default function AdminSettingsPage() {
       })
       .catch(() => {});
 
-    fetch('/api/admin/settings', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
+    fetch('/api/admin/settings', { credentials: 'include', headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) } })
       .then(res => res.json())
       .then(data => {
         if (data.contact_hotline !== undefined) {
@@ -296,11 +296,11 @@ export default function AdminSettingsPage() {
     if (activeTab === 'pages') {
       try {
         const token = localStorage.getItem('tq_token');
-        const res = await fetch(`/api/admin/pages/${selectedPage}`, {
+        const res = await fetch(`/api/admin/pages/${selectedPage}`, { credentials: 'include',
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
           body: JSON.stringify({ title: pageTitle, content: pageContent })
         });
@@ -370,19 +370,19 @@ export default function AdminSettingsPage() {
         home_stats_growth: homeStats.growth
       };
       const responses = await Promise.all([
-        fetch('/api/admin/settings', {
+        fetch('/api/admin/settings', { credentials: 'include',
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
           body: JSON.stringify(payload)
         }),
-        fetch('/api/admin/pages/home-furniro', {
+        fetch('/api/admin/pages/home-furniro', { credentials: 'include',
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
           body: JSON.stringify({
             title: 'Cấu hình Giao diện Furniro TQ Academy',
@@ -408,11 +408,11 @@ export default function AdminSettingsPage() {
     }
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch('/api/admin/notifications', {
+      const res = await fetch('/api/admin/notifications', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({ title: notifTitle, content: notifContent, type: notifType })
       });
@@ -443,9 +443,9 @@ export default function AdminSettingsPage() {
 
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch(`/api/admin/notifications/${id}`, {
+      const res = await fetch(`/api/admin/notifications/${id}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       });
       if (res.ok) {
         invalidateClientCache('/api/notifications');

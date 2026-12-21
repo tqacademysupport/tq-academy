@@ -71,7 +71,6 @@ export default function PublishScheduleModal({
   const handlePublish = async () => {
     if (targets.length === 0) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setIsPublishing(true)
     setError(null)
@@ -91,11 +90,11 @@ export default function PublishScheduleModal({
         if (courseFilter !== 'ALL') body.courseId = courseFilter
       }
 
-      const res = await fetch('/api/admin/schedules/publish', {
+      const res = await fetch('/api/admin/schedules/publish', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(body),
       })

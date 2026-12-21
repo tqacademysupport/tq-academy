@@ -48,8 +48,8 @@ export default function ProfilePage() {
     const fetchLogs = async () => {
       try {
         const token = localStorage.getItem('tq_token')
-        const res = await fetch('/api/auth/login-logs', {
-          headers: { Authorization: `Bearer ${token}` },
+        const res = await fetch('/api/auth/login-logs', { credentials: 'include',
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         })
         const data = await res.json()
         if (data.success) setLoginLogs(data.logs)
@@ -85,11 +85,11 @@ export default function ProfilePage() {
     if (!name.trim()) return
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/profile', {
+      const res = await fetch('/api/auth/profile', { credentials: 'include',
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ name: name.trim(), phone }),
       })
@@ -111,9 +111,9 @@ export default function ProfilePage() {
     setIsSendingEmail(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/send-verification', {
+      const res = await fetch('/api/auth/send-verification', { credentials: 'include',
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       const data = await res.json()
       if (data.success) {
@@ -136,11 +136,11 @@ export default function ProfilePage() {
     }
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/verify-email', {
+      const res = await fetch('/api/auth/verify-email', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ code: emailCode }),
       })
@@ -162,8 +162,8 @@ export default function ProfilePage() {
   const handleEnable2FA = async () => {
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/2fa/generate', {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch('/api/auth/2fa/generate', { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       const data = await res.json()
       if (data.success) {
@@ -186,11 +186,11 @@ export default function ProfilePage() {
     }
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/2fa/enable', {
+      const res = await fetch('/api/auth/2fa/enable', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ token: twoFactorCode }),
       })
@@ -214,11 +214,11 @@ export default function ProfilePage() {
     if (!code) return
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/2fa/disable', {
+      const res = await fetch('/api/auth/2fa/disable', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ token: code }),
       })
@@ -247,11 +247,11 @@ export default function ProfilePage() {
     }
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/auth/password', {
+      const res = await fetch('/api/auth/password', { credentials: 'include',
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ oldPassword, newPassword }),
       })

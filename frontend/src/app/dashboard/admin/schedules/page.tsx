@@ -170,8 +170,7 @@ function AdminSchedulesContent() {
   useEffect(() => {
     if (!isAdmin) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
-    fetch('/api/admin/schedule-conflicts?status=OPEN', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+    fetch('/api/admin/schedule-conflicts?status=OPEN', { credentials: 'include', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => setOpenConflictCount(typeof data?.openCount === 'number' ? data.openCount : null))
       .catch(() => setOpenConflictCount(null))
@@ -259,7 +258,6 @@ function AdminSchedulesContent() {
   const loadSchedules = useCallback(async () => {
     if (!canManage) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setLoading(true)
     setError(null)
@@ -271,8 +269,8 @@ function AdminSchedulesContent() {
       const queryString = params.toString()
       const res = await fetch(
         queryString ? `/api/admin/schedules?${queryString}` : '/api/admin/schedules',
-        {
-          headers: { Authorization: `Bearer ${token}` },
+        { credentials: 'include',
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           cache: 'no-store',
         }
       )
@@ -740,7 +738,6 @@ function AdminSchedulesContent() {
     }
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setIsSubmitting(true)
     try {
@@ -769,11 +766,11 @@ function AdminSchedulesContent() {
           : `/api/admin/schedules/${form.id}`
       const method = formMode === 'create' ? 'POST' : 'PUT'
 
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(payload),
       })
@@ -825,15 +822,14 @@ function AdminSchedulesContent() {
   const handleQuickStatusChange = async (schedule: AdminScheduleItem, nextStatus: ScheduleStatus) => {
     if (schedule.status === nextStatus) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setUpdatingStatusId(schedule.id)
     try {
-      const res = await fetch(`/api/admin/schedules/${schedule.id}/status`, {
+      const res = await fetch(`/api/admin/schedules/${schedule.id}/status`, { credentials: 'include',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ status: nextStatus }),
       })
@@ -875,12 +871,11 @@ function AdminSchedulesContent() {
     if (!confirmInitial.isConfirmed) return
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     try {
-      const res = await fetch(`/api/admin/schedules/${schedule.id}`, {
+      const res = await fetch(`/api/admin/schedules/${schedule.id}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       const data = await res.json().catch(() => ({}))
 
@@ -922,9 +917,9 @@ function AdminSchedulesContent() {
         })
         if (!confirmForce.isConfirmed) return
 
-        const forceRes = await fetch(`/api/admin/schedules/${schedule.id}?force=true`, {
+        const forceRes = await fetch(`/api/admin/schedules/${schedule.id}?force=true`, { credentials: 'include',
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         })
         const forceData = await forceRes.json().catch(() => ({}))
         if (!forceRes.ok) {
@@ -1009,14 +1004,13 @@ function AdminSchedulesContent() {
   // Quick publish inside Students modal
   const handleQuickPublishInStudentsModal = async (schedule: AdminScheduleItem) => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setQuickPublishingId(schedule.id)
     try {
-      const res = await fetch('/api/admin/schedules/publish', {
+      const res = await fetch('/api/admin/schedules/publish', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           scheduleIds: [schedule.id],
@@ -1057,12 +1051,11 @@ function AdminSchedulesContent() {
   // Students modal loader & actions
   const fetchScheduleStudents = useCallback(async (scheduleId: string) => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setStudentsLoading(true)
     setStudentsError(null)
     try {
-      const res = await fetch(`/api/admin/schedules/${scheduleId}/students`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/admin/schedules/${scheduleId}/students`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = await res.json().catch(() => null)
@@ -1119,7 +1112,6 @@ function AdminSchedulesContent() {
   const handleAssignStudents = async () => {
     if (!selectedScheduleForStudents || selectedAssignIds.size === 0) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setIsAssigning(true)
     setAssignFeedback(null)
@@ -1127,11 +1119,11 @@ function AdminSchedulesContent() {
       const requestedCount = selectedAssignIds.size
       const res = await fetch(
         `/api/admin/schedules/${selectedScheduleForStudents.id}/assign-students`,
-        {
+        { credentials: 'include',
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
             userIds: Array.from(selectedAssignIds),
@@ -1225,15 +1217,14 @@ function AdminSchedulesContent() {
     if (!confirmResult.isConfirmed) return
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setRemovingStudentId(student.id)
     try {
       const res = await fetch(
         `/api/admin/schedules/${selectedScheduleForStudents.id}/students/${student.id}`,
-        {
+        { credentials: 'include',
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         }
       )
       const data = await res.json().catch(() => ({}))

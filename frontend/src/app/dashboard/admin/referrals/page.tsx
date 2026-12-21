@@ -17,8 +17,8 @@ function AdminReferralsPage() {
 
   const fetchRewards = async () => {
     try {
-      const res = await fetch('/api/admin/referrals', {
-        headers: { Authorization: `Bearer ${localStorage.getItem('tq_token')}` },
+      const res = await fetch('/api/admin/referrals', { credentials: 'include',
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) },
       })
       const d = await res.json()
       if (Array.isArray(d)) setRewards(d)
@@ -44,11 +44,11 @@ function AdminReferralsPage() {
         reason = value
       }
 
-      const res = await fetch(`/api/admin/referrals/${id}`, {
+      const res = await fetch(`/api/admin/referrals/${id}`, { credentials: 'include',
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('tq_token')}`,
+          ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}),
         },
         body: JSON.stringify({ status: newStatus, reason }),
       })

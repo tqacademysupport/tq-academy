@@ -1,36 +1,57 @@
-# TQ Academy LMS 3.0 — Release Notes, EdTech Assessment & Rollback Plan (Preview)
+# TQ Academy LMS 3.0 & 3.1 — Release Notes, Live Production Status & Rollback Plan
 
-> **Lưu ý:** Toàn bộ thay đổi hiện chỉ nằm trên nhánh Preview `feat/tq-3.0-phase-1` ([PR #4](https://github.com/tqacademysupport/tq-academy/pull/4)). **Chưa phát hành lên `main`, 2 domain production (`www.tqacademy.click`, `lms.tqacademy.click`) và chưa chạy migration lên Supabase production.**
+> **Cập nhật đối chiếu thực tế:** `2026-12-21 15:02 (UTC+7)` — Đã xác minh chỉ đọc trên 2 domain Production, GitHub/Vercel và API Supabase (không chạy lại migration hay deploy ngoài phạm vi).
 
-## 1. Thay đổi đã tích hợp trên Preview (`feat/tq-3.0-phase-1`)
-- **G0 (`d02e5ed`):** Chuẩn hóa trọn bộ 8 hồ sơ đặc tả `docs/lms-3/`, đối soát baseline 51 route / 85 model / 17 bộ test.
-- **Wave 1 (`7d9a2e2`, `1aa836e` — G1, G2, G4-04 & Schema G5–G10):**
-  - Hybrid Cookie SSO `tq_session` (`HttpOnly; SameSite=Lax; Secure`; `Domain=.tqacademy.click` trên domain thật), `POST /api/auth/logout`, hỗ trợ song song Bearer + Cookie, `SurfaceLink` trỏ thẳng `lms.tqacademy.click`.
-  - 3 Portal tách biệt (Admin / Teacher / Student), Breadcrumb + `Ctrl+K`, Admin Overview đúng 4 KPI học vụ B4 (tôn trọng giá trị `0`), Teacher Workspace, Student Dashboard ưu tiên buổi học tiếp theo & 4 trạng thái xếp lớp; Learning Room lưu/khôi phục `lastPositionSec`.
-  - Migration cộng dồn idempotent `20261221040000_lms3_rubric_assessment_ai` (5 bảng mới `Rubric`, `RubricCriterion`, `SubmissionRubricScore`, `GradeHistory`, `AiUsageLog` + cột/index mở rộng G5–G10, 0 `DROP`).
-- **Wave 2 (`c4d4901` — G5, G6, G7):**
-  - G5: Thư viện Rubric (`409 RUBRIC_IN_USE`), không gian chấm bài 2 cột, lưu nháp vs công bố điểm, lịch sử sửa điểm `GradeHistory`, sổ điểm trọng số tách `null` (chưa chấm) khỏi `0`, xuất CSV UTF-8 BOM chống CSV injection, Bảng điểm học viên xem chi tiết Rubric.
-  - G6–G7: Assessment Center 3 tab (Ngân hàng 6 dạng câu hỏi + nhập JSON lỗi từng dòng, Trình tạo đề + rút ngẫu nhiên `400 INSUFFICIENT_QUESTIONS` + xem trước học viên + đóng băng `snapshotJson` khi `PUBLISHED`, Chấm thi tự luận & công bố kèm `AssessmentAuditLog`), Phòng thi trực tuyến đồng bộ `expiresAt` server, huy hiệu đồng bộ mạng + hòa giải `revision`, nộp idempotent, stress test 25 lượt thi đồng thời 0 lỗi.
-- **Wave 3 (G8, G9, G10):**
-  - G8: Cấu hình `completionRule` theo từng khóa (`minLessonPercent`, `minAttendancePercent`, `minAverageScore`, `requiredExamIds`), trang chứng chỉ học viên hiện checklist từng tiêu chí & lý do thiếu (`400 COMPLETION_CRITERIA_NOT_MET`), giữ tương thích ngược 100% quy tắc Step 8 cho khóa chưa cấu hình.
-  - G9: Learning Analytics cho cả 3 vai trò (`ADMIN`, `INSTRUCTOR`, `HOC_VIEN`) trên `/api/analytics/overview` & `/api/analytics/export` (CSV UTF-8 BOM), tách chưa chấm khỏi điểm `0`, tôn trọng `0` vs `null`, liệt kê học viên cần hỗ trợ và câu hỏi khó nhất.
-  - G10: AI Copilot có feature flag mặc định TẮT (`AiFeatureFlagsCard` trong Cài đặt Admin), AI Tutor trong Phòng học (`CourseAiTutorPanel`) trích nguồn bài học và tự khóa `403 EXAM_IN_PROGRESS` khi học viên đang thi, AI Teacher Draft (`TeacherAiDraftButton`) chỉ tạo nháp chờ giảng viên duyệt, quản lý hạn mức ngày & `AiUsageLog`, fallback an toàn khi thiếu API key/lỗi nhà cung cấp.
+## 1. Trạng thái Production hiện hành (LMS 3.0 — ĐÃ PHÁT HÀNH)
 
-## 2. Đánh giá công nghệ giáo dục mở rộng (G10-04 — Trung thực, không quảng bá quá phạm vi)
+- **Nhánh & Commit Production:** `origin/main` tại **`75a9f030039304b7d6fc3e7ca20008fb4921a724`** (`Merge pull request #4 from tqacademysupport/feat/tq-3.0-phase-1`, gộp lúc `2026-12-21 14:44:46 +07:00`).
+- **Trạng thái Vercel (`75a9f03`):**
+  - Frontend (`Vercel – tq-academy`): **`success`** (`2026-12-21 14:45:57 +07:00`).
+  - Backend (`Vercel – tq-academy-bhx2`): **`success`** (`2026-12-21 14:46:43 +07:00`).
+- **Trạng thái Supabase PostgreSQL:**
+  - Migration cộng dồn idempotent [`backend/prisma/postgresql/20261221040000_lms3_rubric_assessment_ai.sql`](file:///C:/Users/quan/Desktop/web%20tq/tq-p02/backend/prisma/postgresql/20261221040000_lms3_rubric_assessment_ai.sql) **đã được áp dụng thành công** trên Supabase production.
+  - Xác minh chỉ đọc ngày `2026-12-21 15:02 +07:00`:
+    - `https://www.tqacademy.click/` → `HTTP 200` (858ms), `/academy` → `HTTP 200` (219ms).
+    - `https://lms.tqacademy.click/login`, `/dashboard`, `/dashboard/admin/analytics`, `/dashboard/instructor/grading`, `/dashboard/instructor/exams`, `/dashboard/exams` → tất cả `HTTP 200` (206–379ms).
+    - `https://tq-academy-bhx2.vercel.app/api/courses` → `HTTP 200` (trả đủ 3 khóa học live kèm trường LMS 3.0 `completionRule`), `/api/settings` → `HTTP 200`.
+    - Các endpoint LMS 3.0 có phân quyền (`/api/analytics/overview`, `/api/admin/rubrics`, `/api/admin/question-bank`) → `HTTP 401` đúng chuẩn bảo vệ phiên (không 404/500).
+- **Tính năng LMS 3.0 đang chạy trên Production (`75a9f03`):**
+  - **G0–G2:** Tách 2 domain `www.tqacademy.click` ↔ `lms.tqacademy.click`, Hybrid Cookie SSO `tq_session` (`HttpOnly; SameSite=Lax; Secure`; `Domain=.tqacademy.click`), `POST /api/auth/logout`, 3 Portal LMS (Admin / Teacher / Student), Breadcrumb + `Ctrl+K`, 4 KPI học vụ Admin B4, Teacher Workspace, Student Dashboard, lưu vị trí video `lastPositionSec`.
+  - **G5 (Rubric & Sổ điểm):** Thư viện Rubric (`409 RUBRIC_IN_USE`), chấm bài 2 cột, tách lưu nháp / công bố, `GradeHistory`, sổ điểm trọng số tách `null` khỏi `0`, xuất CSV UTF-8 BOM chống formula injection, Bảng điểm học viên xem chi tiết Rubric.
+  - **G6–G7 (Assessment Center & Phòng thi):** Ngân hàng 6 dạng câu hỏi + nhập JSON lỗi từng dòng, rút câu ngẫu nhiên (`400 INSUFFICIENT_QUESTIONS`), xem trước học viên, đóng băng `snapshotJson` khi `PUBLISHED`, phòng thi đồng bộ hạn server + hòa giải `revision` + nộp idempotent, chấm tự luận & công bố kèm `AssessmentAuditLog`.
+  - **G8–G10 (Chứng chỉ, Learning Analytics & AI):** `completionRule` cấu hình theo khóa (giữ tương thích ngược Step 8), Learning Analytics 3 vai trò + xuất CSV, AI Tutor (khóa `403 EXAM_IN_PROGRESS` khi đang thi) & AI Teacher Assist bản nháp (cờ AI mặc định **TẮT** trong Cài đặt Admin).
+
+---
+
+## 2. Giai đoạn đang triển khai trên Preview: TQ Academy LMS 3.1 – Professional UX & Quality Assurance
+
+- **Nhánh Preview cục bộ:** `feat/lms-3.1-ux-qa` (tách sạch từ `origin/main` `75a9f03`). **Chưa đẩy GitHub và chưa triển khai lên Production cho đến khi chủ dự án nghiệm thu bản Preview.**
+- **Phạm vi nâng cấp LMS 3.1:**
+  1. **Bảo toàn lịch sử khi chuyển Học viên → Khách (Soft Revocation):** Thay xóa cứng `Enrollment` / `ClassEnrollment` / `StudentProfile` (vốn gây cascade xóa `LessonProgress`, `SessionCompletion`, `ScheduleConflictRequest`) bằng thu hồi mềm cộng dồn (`Enrollment.accessStatus = 'REVOKED'`, `ClassEnrollment.status = 'REVOKED'`), giải phóng ngay chỗ lớp và chặn 100% quyền học, đồng thời bảo toàn nguyên vẹn lịch sử thanh toán, điểm, bài nộp, lượt thi và quá trình học tập; tự động khôi phục lịch sử khi Admin cấp khóa lại.
+  2. **Chuẩn hóa Design System & Cookie SSO toàn diện:** Thống nhất token Light/Dark, bổ sung `credentials: 'include'` cho toàn bộ các trang Dashboard cũ còn dùng `fetch` thuần.
+  3. **Sidebar Navigation & Bộ icon Duotone:** Tái thiết kế Sidebar 3 Portal với bộ icon SVG Duotone thống nhất + hình minh họa vector Duotone cho KPI Admin.
+  4. **Nâng cấp 3 Portal & Khảo thí/Analytics:** Trung tâm điều hành Admin Dashboard, Teaching Workspace & Rubric Quick-Select chips, Question Bank Picker & Audit Log phúc khảo trong Assessment Center, xem lại bài thi đã nộp & Rubric bài tập cho Học viên, Phòng học nâng cấp, biểu đồ trực quan SVG trong Learning Analytics.
+  5. **Đối chiếu đầy đủ 70 tiêu chí Blueprint 3.0 + kiểm thử trực quan Desktop/Mobile Light/Dark.**
+
+---
+
+## 3. Đánh giá công nghệ giáo dục mở rộng (G10-04 — Giữ phạm vi gọn, không cài công nghệ thừa)
 
 | Hạng mục | Trạng thái | Phân tích chi phí, giới hạn & quyết định |
 |---|---|---|
-| **AI Tutor & AI Teacher Assistant** | **IMPLEMENTED (Feature-flagged OFF mặc định)** | Tích hợp trực tiếp tại Backend với RBAC theo khóa học, trích dẫn bài học thật, khóa tự động khi đang thi (`403 EXAM_IN_PROGRESS`), hạn mức ngày (`AiUsageLog`), chống prompt injection và chế độ fallback không làm gián đoạn LMS khi chưa nạp `GROQ_API_KEY` hoặc quá tải. Không tốn phí hạ tầng thêm; chi phí gọi LLM phát sinh theo token Groq khi Admin chủ động bật cờ trong Cài đặt. |
-| **H5P / Nội dung tương tác nhúng** | **DEFERRED** | Chạy H5P self-hosted cần dịch vụ lưu trữ gói `.h5p` + runtime Node/PHP riêng hoặc gói SaaS `H5P.com` (có phí định kỳ theo seat); các khóa học hiện tại của TQ Academy chủ yếu là video thực chiến + tài liệu + bài tập nộp sản phẩm + đề thi 6 dạng đã đáp ứng trọn vẹn. Hoãn đến khi trung tâm có kho bài giảng H5P thật và ngân sách lưu trữ/runtime riêng. |
-| **SCORM / xAPI (LRS)** | **DEFERRED** | Tích hợp chuẩn SCORM 1.2/2004 hoặc xAPI đòi hỏi bộ giải nén gói `.zip` bảo mật (chống XSS/zip-slip), sandbox domain phụ và Learning Record Store (LRS) bên ngoài. Hiện chưa có học liệu SCORM đóng gói nào từ phía trung tâm; hoãn để tránh xây tính năng không dùng và giữ bề mặt bảo mật gọn. |
-| **PWA (Installable Web App)** | **DEFERRED** | Không bật Service Worker cache để tránh rủi ro cache nhầm đề thi, đáp án hoặc tài liệu học viên riêng tư giữa các tài khoản dùng chung máy. Toàn bộ giao diện LMS 3.0 đã tối ưu responsive từ `390px` đến `1920px` trên trình duyệt di động; chỉ cân nhắc manifest/SW tối giản (cache static asset thuần, tuyệt đối không cache `/api/*`) ở giai đoạn sau khi có nhu cầu cài icon màn hình chính. |
+| **AI Tutor & AI Teacher Assistant** | **IMPLEMENTED (Tắt mặc định)** | Tích hợp trực tiếp tại Backend với RBAC theo khóa, trích nguồn học liệu, tự khóa khi đang thi (`403 EXAM_IN_PROGRESS`), hạn mức ngày (`AiUsageLog`), chống prompt injection và fallback an toàn khi thiếu `GROQ_API_KEY`. |
+| **H5P / Nội dung tương tác nhúng** | **DEFERRED** | Cần runtime/lưu trữ `.h5p` hoặc SaaS trả phí theo seat; chưa có nhu cầu học liệu H5P thực tế từ trung tâm. |
+| **SCORM / xAPI (LRS)** | **DEFERRED** | Đòi hỏi sandbox giải nén gói `.zip` và LRS ngoài; hiện trung tâm chưa có gói SCORM. |
+| **PWA (Installable Web App)** | **DEFERRED** | Tránh rủi ro Service Worker cache nhầm đề thi/đáp án/học liệu riêng tư trên máy dùng chung; giao diện đã responsive đầy đủ từ `390px` đến `1920px`. |
 
-## 3. Thứ tự phát hành chuẩn khi chủ dự án duyệt GO (G11)
-1. Sao lưu snapshot Supabase PostgreSQL (trước mọi thay đổi schema).
-2. Chạy tệp SQL migration cộng dồn idempotent [`backend/prisma/postgresql/20261221040000_lms3_rubric_assessment_ai.sql`](file:///C:/Users/quan/Desktop/web%20tq/tq-p02/backend/prisma/postgresql/20261221040000_lms3_rubric_assessment_ai.sql) trên Supabase SQL Editor và xác nhận đủ 5 bảng mới + cột/index mới.
-3. Gộp [PR #4](https://github.com/tqacademysupport/tq-academy/pull/4) vào `main` để Vercel triển khai Backend (`tq-academy-bhx2`) và Frontend (`tq-academy`).
-4. Xác minh khói trên `www.tqacademy.click` và `lms.tqacademy.click` (đăng nhập SSO, kiểm tra 3 Portal, SePay config, thử tải Analytics & Rubric/Exam, kiểm tra 0 lỗi console).
+---
 
-## 4. Chiến lược Rollback an toàn
-- Do toàn bộ migration 3.0 là **additive-only** (không xóa/đổi kiểu cột 2.0), nếu cần hoàn tác nhanh chỉ cần rollback deployment hoặc revert commit trên `main` về `bb049ef`; toàn bộ dữ liệu 2.0 giữ nguyên không bị gián đoạn.
-- Các cờ AI (`ai_enabled`, `ai_student_tutor_enabled`, `ai_teacher_assistant_enabled`) mặc định **TẮT** và có thể tắt ngay lập tức trong trang Cài đặt Admin mà không cần deploy lại.
+## 4. Thứ tự phát hành LMS 3.1 (CHỈ thực hiện sau khi chủ dự án duyệt bản Preview)
+1. Sao lưu snapshot Supabase PostgreSQL.
+2. Chạy tệp SQL cộng dồn idempotent `backend/prisma/postgresql/20261221153000_lms31_enrollment_soft_revoke.sql` trên Supabase SQL Editor (thêm 3 cột cộng dồn `accessStatus`, `revokedAt`, `revokedReason` và 2 index trên bảng `Enrollment`, 0 `DROP`).
+3. Gộp nhánh Preview `feat/lms-3.1-ux-qa` vào `main` để Vercel tự động triển khai Backend & Frontend.
+4. Chạy kiểm thử khói chỉ đọc trên 2 domain và xác nhận quy trình chuyển Học viên → Khách + giao diện 3 Portal.
+
+## 5. Chiến lược Rollback an toàn
+- Mọi migration 3.0 & 3.1 đều là **additive-only** (không xóa/đổi kiểu cột cũ). Khi cần hoàn tác nhanh, chỉ cần revert `main` về `75a9f03` (LMS 3.0) hoặc `bb049ef` (LMS 2.0) mà không mất dữ liệu học viên.
+- Cờ AI có thể tắt ngay lập tức trong trang Cài đặt Admin mà không cần deploy lại.

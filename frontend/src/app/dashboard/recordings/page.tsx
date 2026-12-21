@@ -64,11 +64,10 @@ export default function RecordingsPage() {
 
   const fetchRecordings = useCallback(async () => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsLoading(true)
     try {
-      const res = await fetch('/api/recordings', {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch('/api/recordings', { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       if (res.ok) {
@@ -154,15 +153,14 @@ export default function RecordingsPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setIsSaving(true)
     setFeedback(null)
     try {
       const url = editing ? `/api/recordings/${editing.id}` : '/api/recordings'
       const method = editing ? 'PUT' : 'POST'
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           courseId,
           scheduleId: editing ? undefined : formScheduleId || undefined,
@@ -203,11 +201,10 @@ export default function RecordingsPage() {
   const handleDelete = async (rec: RecordingItem) => {
     if (!confirm(`Xóa video buổi học "${rec.title}"?`)) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     try {
-      const res = await fetch(`/api/recordings/${rec.id}`, {
+      const res = await fetch(`/api/recordings/${rec.id}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) {
         if (activeVideo?.id === rec.id) setActiveVideo(null)

@@ -53,10 +53,9 @@ export default function QuestionsPage() {
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      if (!token) return
       const query = courseFilter !== 'ALL' ? `?courseId=${encodeURIComponent(courseFilter)}` : ''
-      const res = await fetch('/api/discussions' + query, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch('/api/discussions' + query, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = await res.json().catch(() => [])
@@ -80,9 +79,9 @@ export default function QuestionsPage() {
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/discussions', {
+      const res = await fetch('/api/discussions', { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ courseId: askCourseId, title: title.trim(), content: content.trim() }),
       })
       const data = await res.json().catch(() => ({}))
@@ -103,9 +102,9 @@ export default function QuestionsPage() {
     setBusy(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/posts`, {
+      const res = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/posts`, { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ content: text }),
       })
       if (res.ok) {
@@ -119,9 +118,9 @@ export default function QuestionsPage() {
 
   const toggleResolve = async (item: DiscussionItem) => {
     const token = localStorage.getItem('tq_token')
-    const res = await fetch(`/api/discussions/${encodeURIComponent(item.id)}/resolve`, {
+    const res = await fetch(`/api/discussions/${encodeURIComponent(item.id)}/resolve`, { credentials: 'include',
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ isResolved: !item.isResolved }),
     })
     if (res.ok) await loadDiscussions()

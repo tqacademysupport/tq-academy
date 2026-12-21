@@ -340,6 +340,7 @@ export const PORTAL_STUDENT: PortalMeta = {
         { label: 'Thi thử & Kiểm tra', href: ROUTES.exams, icon: 'quiz' },
         { label: 'Bảng điểm', href: ROUTES.grades, icon: 'grading' },
         { label: 'Chứng nhận', href: ROUTES.certificates, icon: 'workspace_premium' },
+        { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
       ],
     },
     {

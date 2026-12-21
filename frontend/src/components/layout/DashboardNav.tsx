@@ -1,5 +1,6 @@
 'use client'
 
+import DuotoneIcon from '@/components/ui/DuotoneIcon'
 import { isLearningNotice } from '@/lib/legacyPayments'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
@@ -132,7 +133,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   }, [])
 
       return (
-        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#E6EEF5] dark:border-white/10 bg-white/95 dark:bg-[#111822]/95 backdrop-blur-md px-4 md:px-7">
+        <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#E4EAF2] dark:border-white/10 bg-white/95 dark:bg-[#111822]/95 backdrop-blur-md px-4 md:px-7">
           <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
             {pathname !== '/dashboard' && (
               <button type="button" aria-label="Quay lại" onClick={() => router.back()} className="md:hidden text-[#4D595E] p-2 hover:bg-[#EBF2F5] rounded-full transition-colors">
@@ -152,7 +153,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                 const trimmed = searchQuery.trim()
                 router.push(trimmed ? `/dashboard/courses?q=${encodeURIComponent(trimmed)}` : '/dashboard/courses')
               }}
-              className="hidden sm:flex items-center gap-2.5 w-full max-w-[300px] h-9 rounded-xl bg-[#F4F7FB] dark:bg-[#172130] border border-[#E6EEF5] dark:border-white/10 focus-within:border-[#0A54C2]/45 focus-within:bg-white dark:focus-within:bg-[#1A2638] px-3.5 text-sm text-[#475569] dark:text-slate-300 transition-colors"
+              className="hidden sm:flex items-center gap-2.5 w-full max-w-[300px] h-9 rounded-xl bg-[#F4F7FB] dark:bg-[#172130] border border-[#E4EAF2] dark:border-white/10 focus-within:border-[#0A54C2]/45 focus-within:bg-white dark:focus-within:bg-[#1A2638] px-3.5 text-sm text-[#475569] dark:text-slate-300 transition-colors"
             >
               <span className="material-symbols-outlined text-[17px] text-[#8392A5]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>search</span>
               <input
@@ -166,7 +167,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             </form>
           </div>
           <div className="flex items-center gap-2">
-        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-full border border-[#E6EEF5] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] active:scale-95 transition-[background-color,transform] duration-150" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
+        <button aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'} onClick={toggleTheme} className="flex items-center justify-center h-9 w-9 rounded-full border border-[#E4EAF2] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] active:scale-95 transition-[background-color,transform] duration-150" title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}>
           <span className="material-symbols-outlined text-[19px] text-on-surface-variant hover:text-on-surface transition-colors" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
             {theme === 'dark' ? 'light_mode' : 'dark_mode'}
           </span>
@@ -184,7 +185,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               if (!showNotifs) loadNotifications()
               setShowNotifs(!showNotifs)
             }} 
-            className="relative flex items-center justify-center h-9 w-9 rounded-full border border-[#E6EEF5] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] transition-colors"
+            className="relative flex items-center justify-center h-9 w-9 rounded-full border border-[#E4EAF2] dark:border-white/10 hover:bg-[#F4F8FC] dark:hover:bg-white/[0.06] transition-colors"
           >
             <span className="material-symbols-outlined text-[19px] text-on-surface-variant" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>notifications</span>
             {unreadCount > 0 && (
@@ -278,7 +279,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             aria-label="Tùy chọn tài khoản"
             aria-expanded={showProfileMenu}
             onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="inline-flex items-center gap-2 h-10 rounded-full border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#172130] pl-1.5 pr-2.5 hover:bg-[#F6F9FC] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-[background-color,transform] duration-150"
+            className="inline-flex items-center gap-2 h-10 rounded-full border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] pl-1.5 pr-2.5 hover:bg-[#F6F9FC] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-[background-color,transform] duration-150"
           >
             <span className="grid size-7 place-items-center rounded-full bg-primary-container text-xs font-bold text-on-primary-container" aria-hidden="true">
               {initials}
@@ -295,7 +296,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
           </button>
 
           {showProfileMenu && (
-            <div className="absolute right-0 top-full mt-2 w-64 origin-top-right rounded-2xl bg-white dark:bg-[#131C2B] shadow-[0_16px_48px_rgba(15,23,42,0.16)] overflow-hidden z-50 border border-[#DBE6EB] dark:border-white/10">
+            <div className="absolute right-0 top-full mt-2 w-64 origin-top-right rounded-2xl bg-white dark:bg-[#131C2B] shadow-[0_16px_48px_rgba(15,23,42,0.16)] overflow-hidden z-50 border border-[#E4EAF2] dark:border-white/10">
               <div className="px-4 py-3.5 border-b border-[#EBF0F4] dark:border-white/10">
                 <p className="text-sm font-semibold text-[#182033] dark:text-white truncate">
                   {user?.name || 'Thành viên TQ Academy'}
@@ -366,7 +367,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[19px]">logout</span>
+                  <DuotoneIcon name="logout" size={19} />
                   <span className="text-[13.5px] font-medium">Đăng xuất</span>
                 </button>
               </div>
@@ -383,9 +384,9 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
           }}
           title="Đăng xuất tài khoản"
           aria-label="Đăng xuất"
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#E6EEF5] dark:border-white/10 bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-200 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold transition-colors active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-200 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold transition-colors active:scale-[0.98]"
         >
-          <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }} aria-hidden="true">logout</span>
+          <DuotoneIcon name="logout" size={17} />
           <span className="hidden sm:inline">Đăng xuất</span>
         </button>
       </div>

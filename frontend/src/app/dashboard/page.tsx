@@ -10,6 +10,7 @@ import { useCourses } from '@/hooks/useCourses'
 import { fetchAdminStats, fetchNotifications } from '@/lib/clientCache'
 import StudentDashboardSchedule from '@/components/schedule/StudentDashboardSchedule'
 import SurfaceLink from '@/components/SurfaceLink'
+import AdminCommandCenter from '@/components/dashboard/AdminCommandCenter'
 
 export default function DashboardPage() {
   const { user, role } = useRole()
@@ -23,11 +24,13 @@ export default function DashboardPage() {
   } | null>(null)
   const [teachingState, setTeachingState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [adminState, setAdminState] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [reloadKey, setReloadKey] = useState(0)
 
   const roleMeta = getAcademicRoleMeta(role)
 
   useEffect(() => {
     const loadDashboardData = async () => {
+      if (role === 'ADMIN') setAdminState('loading')
       try {
         // Token là tùy chọn: phiên Cookie SSO vẫn hoạt động nhờ credentials: 'include'.
         const token = localStorage.getItem('tq_token')
@@ -51,7 +54,7 @@ export default function DashboardPage() {
       }
     }
     loadDashboardData()
-  }, [role])
+  }, [role, reloadKey])
 
   useEffect(() => {
     if (role !== 'INSTRUCTOR') return
@@ -128,53 +131,6 @@ export default function DashboardPage() {
 
   const fmt = (val: number) => new Intl.NumberFormat('vi-VN').format(val || 0)
 
-  const statCards =
-    roleMeta.key === 'ADMIN'
-      ? [
-          {
-            label: 'Khóa học đang mở',
-            value: fmt(activeCourses.length),
-            icon: 'school',
-            toneBg: 'bg-[#EAF3FD] dark:bg-[#143560]',
-            toneText: 'text-[#3385F0] dark:text-[#7DB1F5]',
-            hintPrefix: 'Quản lý tại ',
-            hintLabel: 'Danh sách khóa học',
-            hintHref: ROUTES.admin_courses,
-          },
-          {
-            label: 'Tổng thành viên',
-            value: typeof adminStats?.totalUsers === 'number' ? fmt(adminStats.totalUsers) : '—',
-            icon: 'groups',
-            toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
-            toneText: 'text-[#099F69] dark:text-emerald-400',
-            hintPrefix: 'Xem chi tiết ',
-            hintLabel: 'Học viên & Giảng viên',
-            hintHref: ROUTES.users,
-          },
-          {
-            label: 'Tổng bài giảng',
-            value: fmt(
-              activeCourses.reduce((sum, c) => sum + (c.curriculum?.length || c.lessons || 0), 0)
-            ),
-            icon: 'menu_book',
-            toneBg: 'bg-[#FEEFE1] dark:bg-amber-950/60',
-            toneText: 'text-[#F68D2A] dark:text-amber-400',
-            hintPrefix: 'Cập nhật ',
-            hintLabel: 'Thư viện học liệu',
-            hintHref: ROUTES.dashboard_documents,
-          },
-        ]
-      : []
-
-  const fmtVnd = (val: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)
-
-  const adminKpis = [
-    { label: 'Chờ xếp lớp', value: adminStats?.waitingClassCount, icon: 'event_seat', href: `${ROUTES.admin_schedules}?tab=unassigned`, hint: 'Học viên chờ trung tâm xếp lớp' },
-    { label: 'Phản hồi lịch mở', value: adminStats?.openScheduleConflictsCount, icon: 'event_busy', href: `${ROUTES.admin_schedules}?tab=conflicts`, hint: 'Học viên báo vướng lịch' },
-    { label: 'Buổi sắp tới thiếu link', value: adminStats?.upcomingMissingLinkCount, icon: 'link_off', href: `${ROUTES.admin_schedules}?tab=timetable`, hint: 'Cần bổ sung link phòng học' },
-    { label: 'Giao dịch cần đối soát', value: adminStats?.needsReviewOrdersCount, icon: 'receipt_long', href: `${ROUTES.admin_operations}?status=NEEDS_REVIEW`, hint: 'Đơn cần kiểm tra thủ công' },
-  ]
-
   const teacherKpis = [
     { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, icon: 'cast_for_education', href: ROUTES.instructor_schedule, hint: 'Mở lịch dạy' },
     { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, icon: 'grading', href: ROUTES.instructor_grading, hint: 'Mở hàng chờ chấm bài' },
@@ -228,6 +184,19 @@ export default function DashboardPage() {
     { label: 'Bảng tin học vụ', href: ROUTES.notifications, icon: 'campaign' },
   ]
 
+  if (roleMeta.key === 'ADMIN') {
+    return (
+      <AdminCommandCenter
+        adminState={adminState}
+        adminStats={adminStats}
+        onRetryStats={() => setReloadKey((k) => k + 1)}
+        activeCourseCount={activeCourses.length}
+        totalLessons={activeCourses.reduce((sum, c) => sum + (c.curriculum?.length || c.lessons || 0), 0)}
+        notifications={notifications}
+      />
+    )
+  }
+
   return (
     <div className="space-y-6">
       {/* Clean Unified Role Header */}
@@ -245,36 +214,17 @@ export default function DashboardPage() {
             )}
           </div>
           <h1 className="academy-page-title text-on-surface">
-            {roleMeta.key === 'ADMIN' ? 'Tổng quan học vụ & đào tạo' : roleMeta.key === 'INSTRUCTOR' ? 'Bàn làm việc giảng viên' : 'Không gian học tập của bạn'}
+            {roleMeta.key === 'INSTRUCTOR' ? 'Bàn làm việc giảng viên' : 'Không gian học tập của bạn'}
           </h1>
           <p className="text-xs sm:text-[13px] text-on-surface-variant max-w-2xl leading-relaxed">
-            {roleMeta.key === 'ADMIN'
-              ? 'Theo dõi lớp học, giảng viên, học viên và các công việc đào tạo trong ngày.'
-              : roleMeta.key === 'INSTRUCTOR'
+            {roleMeta.key === 'INSTRUCTOR'
               ? 'Xem lịch dạy hôm nay, danh sách học viên và nội dung các lớp bạn phụ trách.'
               : 'Theo dõi buổi học sắp tới, hạn nộp bài tập và tiến độ các khóa học tại một nơi duy nhất.'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {roleMeta.key === 'ADMIN' ? (
-            <>
-              <Link
-                href={ROUTES.admin_schedules}
-                className="inline-flex h-9 items-center gap-1.5 px-4 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] text-white text-xs sm:text-[13px] font-semibold transition-colors no-underline"
-              >
-                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>calendar_month</span>
-                Lịch &amp; Lớp học
-              </Link>
-              <Link
-                href={ROUTES.admin_operations}
-                className="inline-flex h-9 items-center gap-1.5 px-3.5 rounded-xl bg-white dark:bg-[#172130] border border-[#DCE6F2] dark:border-white/10 text-[#0F2350] dark:text-slate-200 text-xs sm:text-[13px] font-semibold hover:border-[#0A54C2]/40 hover:text-[#0A54C2] transition-colors no-underline"
-              >
-                <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>monitoring</span>
-                Doanh thu &amp; Đơn hàng
-              </Link>
-            </>
-          ) : roleMeta.key === 'INSTRUCTOR' ? (
+          {roleMeta.key === 'INSTRUCTOR' ? (
             <>
               <Link
                 href={ROUTES.instructor_schedule}
@@ -314,24 +264,6 @@ export default function DashboardPage() {
 
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
 
-      {roleMeta.key === 'ADMIN' && (
-        <section aria-label="Việc vận hành cần xử lý" className="space-y-2">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-            {adminKpis.map((item) => renderKpiCard(item, adminState))}
-          </div>
-          <p className="mb-0 text-xs text-on-surface-variant">
-            {adminState === 'error' && 'Chưa tải được số liệu vận hành — hiển thị “—” thay vì số giả. '}
-            Doanh thu &amp; đối soát chi tiết:{' '}
-            <Link href={ROUTES.admin_operations} className="font-semibold text-[#086fb5] hover:underline">
-              Mở Vận hành
-            </Link>
-            {typeof adminStats?.revenueVnd === 'number' && (
-              <span className="ml-1 tabular-nums">({fmtVnd(adminStats.revenueVnd)})</span>
-            )}
-          </p>
-        </section>
-      )}
-
       {roleMeta.key === 'INSTRUCTOR' && (
         <section aria-label="Chỉ số giảng dạy" className="space-y-3">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -355,30 +287,6 @@ export default function DashboardPage() {
             ))}
           </div>
         </section>
-      )}
-
-      {roleMeta.key === 'ADMIN' && (
-        <dl className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          {statCards.map((card) => (
-            <div key={card.label} className="tq-kpi min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <dt className="text-xs font-semibold text-on-surface-variant">{card.label}</dt>
-                  <dd className="mt-2 break-words text-2xl font-bold tabular-nums text-on-surface">{card.value}</dd>
-                </div>
-                <div className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${card.toneBg} ${card.toneText}`}>
-                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true" style={{ fontVariationSettings: "'FILL' 0, 'wght' 350" }}>{card.icon}</span>
-                </div>
-              </div>
-              <p className="mb-0 text-xs text-on-surface-variant">
-                {card.hintPrefix}
-                <Link href={card.hintHref} className="text-[#0A54C2] dark:text-[#7DC1FF] font-semibold hover:underline">
-                  {card.hintLabel}
-                </Link>
-              </p>
-            </div>
-          ))}
-        </dl>
       )}
 
       {/* MAIN ROLE WORKSPACE */}
@@ -432,34 +340,6 @@ export default function DashboardPage() {
                   ))}
                 </div>
               )}
-            </div>
-          ) : roleMeta.key === 'ADMIN' ? (
-            <div className="tq-card space-y-3 p-5 sm:p-6">
-              <h2 className="text-base font-bold text-on-surface">
-                Công việc đào tạo
-              </h2>
-              <div className="divide-y divide-outline-variant/70 border-t border-outline-variant/70">
-                {[
-                  { title: 'Đơn hàng, Doanh thu & Vận hành', desc: 'Đối soát đơn SePay / chuyển khoản, danh mục khóa học, đánh giá và nhật ký.', href: ROUTES.admin_operations, icon: 'monitoring' },
-                  { title: 'Khóa học và giáo trình', desc: 'Tạo khóa học, sắp xếp chương/bài học và cập nhật lịch học.', href: ROUTES.admin_courses, icon: 'menu_book' },
-                  { title: 'Lịch học & Xếp lớp', desc: 'Quản lý ca học, xếp lớp cho học viên chờ và xử lý phản hồi lịch.', href: ROUTES.admin_schedules, icon: 'calendar_month' },
-                  { title: 'Thành viên & Phân quyền', desc: 'Quản lý tài khoản, mã học viên 6 số, vai trò và cấp/thu hồi khóa học.', href: ROUTES.users, icon: 'groups' },
-                  { title: 'Lịch dạy toàn trường', desc: 'Theo dõi các ca học trực tuyến và link phòng học trong ngày.', href: ROUTES.instructor_schedule, icon: 'event_note' },
-                ].map((item) => (
-                  <Link
-                    key={item.title}
-                    href={item.href}
-                    className="group grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 py-3.5 transition-colors hover:bg-[#F7FAFE] dark:hover:bg-white/[0.03] -mx-2 px-2 rounded-lg no-underline"
-                  >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[19px] text-[#64748B] group-hover:text-[#0A54C2] transition-colors" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>{item.icon}</span>
-                    <span className="min-w-0">
-                      <span className="block text-[13.5px] font-semibold text-on-surface">{item.title}</span>
-                      <span className="mt-0.5 block text-xs leading-5 text-on-surface-variant">{item.desc}</span>
-                    </span>
-                    <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#94A3B8] motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5">chevron_right</span>
-                  </Link>
-                ))}
-              </div>
             </div>
           ) : (
             <div className="tq-card space-y-4 p-5 sm:p-6">

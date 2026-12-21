@@ -53,8 +53,8 @@ export default function CurriculumManagerModal({
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/courses/${encodeURIComponent(courseId)}/curriculum`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/courses/${encodeURIComponent(courseId)}/curriculum`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = await res.json().catch(() => ({}))
@@ -82,9 +82,9 @@ export default function CurriculumManagerModal({
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/courses/${encodeURIComponent(courseId)}/chapters`, {
+      const res = await fetch(`/api/admin/courses/${encodeURIComponent(courseId)}/chapters`, { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ title: chapterTitle.trim() }),
       })
       const data = await res.json().catch(() => ({}))
@@ -103,9 +103,9 @@ export default function CurriculumManagerModal({
     setBusy(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/chapters/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/admin/chapters/${encodeURIComponent(id)}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) await loadCurriculum()
     } finally {
@@ -120,9 +120,9 @@ export default function CurriculumManagerModal({
     setError('')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/courses/${encodeURIComponent(courseId)}/lessons`, {
+      const res = await fetch(`/api/admin/courses/${encodeURIComponent(courseId)}/lessons`, { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           chapterId: lessonChapterId || null,
           title: lessonTitle.trim(),
@@ -153,9 +153,9 @@ export default function CurriculumManagerModal({
     setBusy(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/lessons/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/admin/lessons/${encodeURIComponent(id)}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) await loadCurriculum()
     } finally {

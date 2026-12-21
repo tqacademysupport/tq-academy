@@ -150,9 +150,9 @@ export default function UsersManagementPage() {
 
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/users/${member.id}/role`, {
+      const res = await fetch(`/api/admin/users/${member.id}/role`, { credentials: 'include',
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ role: newRole }),
       })
       const data = await res.json().catch(() => ({}))
@@ -194,9 +194,9 @@ export default function UsersManagementPage() {
     if (!confirmResult.isConfirmed) return
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/users/${userId}`, {
+      const res = await fetch(`/api/admin/users/${userId}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) {
         invalidateClientCache('/api/admin/users')
@@ -244,9 +244,9 @@ export default function UsersManagementPage() {
       const payload = { ...formData }
       if (isEditing && !payload.password) delete (payload as any).password
 
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(payload),
       })
 
@@ -271,9 +271,9 @@ export default function UsersManagementPage() {
     setGrantSaving(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/admin/enrollments', {
+      const res = await fetch('/api/admin/enrollments', { credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ email: grantTarget.email, courseId: grantCourseId }),
       })
       const data = await res.json().catch(() => ({}))
@@ -338,7 +338,7 @@ export default function UsersManagementPage() {
       const token = localStorage.getItem('tq_token')
       const res = await fetch(
         `/api/admin/enrollments/${encodeURIComponent(courseId)}/${encodeURIComponent(userId)}`,
-        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+        { credentials: 'include', method: 'DELETE', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } }
       )
       if (res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -379,9 +379,9 @@ export default function UsersManagementPage() {
     setRevokingKey('__all__')
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/admin/enrollments/user/${encodeURIComponent(member.id)}`, {
+      const res = await fetch(`/api/admin/enrollments/user/${encodeURIComponent(member.id)}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -419,9 +419,9 @@ export default function UsersManagementPage() {
     setClearingAllEnrollments(true)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/admin/enrollments/all', {
+      const res = await fetch('/api/admin/enrollments/all', { credentials: 'include',
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ confirm: 'CLEAR_ALL_ENROLLMENTS' }),
       })
       const data = await res.json().catch(() => ({}))

@@ -60,7 +60,6 @@ export default function UnassignedStudentsTab({
 
   const loadUnassigned = useCallback(async () => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setLoading(true)
     setError(null)
     try {
@@ -68,8 +67,8 @@ export default function UnassignedStudentsTab({
       if (courseFilter && courseFilter !== 'ALL') params.set('courseId', courseFilter)
       if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
 
-      const res = await fetch(`/api/admin/schedules/unassigned-students?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/admin/schedules/unassigned-students?${params.toString()}`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = (await res.json().catch(() => null)) as UnassignedStudentsResponse | null
@@ -205,16 +204,15 @@ export default function UnassignedStudentsTab({
     }
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setAssigningCourseId(courseId)
     setBanner(null)
     try {
-      const res = await fetch(`/api/admin/schedules/${targetScheduleId}/assign-students`, {
+      const res = await fetch(`/api/admin/schedules/${targetScheduleId}/assign-students`, { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           userIds: selectedUserIds,
