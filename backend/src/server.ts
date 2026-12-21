@@ -30,7 +30,13 @@ import {
 } from './utils/emailTemplate.js';
 import { isPendingEmailTokenClaims, isSessionTokenClaims } from './security/authClaims.js';
 import { createGoogleLogin } from './security/googleLogin.js';
+import { clearSessionCookie, extractSessionToken, setSessionCookie } from './security/sessionCookie.js';
 import { effectiveRole, isRetiredRole } from './security/roles.js';
+import { registerLms3RubricRoutes } from './routes/lms3RubricRoutes.js';
+import { isAttemptReleased, registerLms3AssessmentRoutes } from './routes/lms3AssessmentRoutes.js';
+import { evaluateCourseCompletion, registerLms3AnalyticsAndCompletionRoutes, setLegacyCompletion } from './routes/lms3AnalyticsAndCompletionRoutes.js';
+import { registerLms3AiRoutes } from './routes/lms3AiRoutes.js';
+import type { Lms3Deps } from './routes/lms3Deps.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
   createPayosPaymentLink,
@@ -592,8 +598,7 @@ seedAdmin()
 
 // --- AUTH MIDDLEWARE ---
 const optionalAuthenticateToken = (req: Request, res: Response, next: NextFunction) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const token = extractSessionToken(req);
   if (!token) return next();
 
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
@@ -606,8 +611,7 @@ const optionalAuthenticateToken = (req: Request, res: Response, next: NextFuncti
 };
 
 const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
-  const authHeader = req.headers['authorization']
-  const token = authHeader && authHeader.split(' ')[1]
+  const token = extractSessionToken(req)
   if (!token) return res.status(401).json({ error: 'Không có quyền truy cập (Missing token)' })
 
   jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
@@ -1034,6 +1038,7 @@ app.post('/api/auth/login', verifyTurnstile, async (req: Request, res: Response)
     }
 
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
@@ -1057,6 +1062,11 @@ function normalizeSafeHandoffPath(raw: unknown): string {
 function hashHandoffCode(code: string): string {
   return crypto.createHash('sha256').update(code).digest('hex')
 }
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  clearSessionCookie(req, res)
+  res.status(200).json({ success: true })
+})
 
 app.post('/api/auth/handoff', authenticateToken, async (req: Request, res: Response) => {
   try {
@@ -1136,6 +1146,7 @@ app.post('/api/auth/handoff/exchange', async (req: Request, res: Response) => {
 
     const role = effectiveRole(user.role)
     const token = jwt.sign({ id: user.id, role }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({
       success: true,
@@ -1172,6 +1183,8 @@ app.post('/api/auth/google', googleLimiter, async (req: Request, res: Response) 
     const forwarded = req.headers['x-forwarded-for']
     const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded) || req.socket.remoteAddress || 'Unknown'
     const result = await googleLogin({ credential, ref, ip, device: req.headers['user-agent'] || 'Unknown Device' })
+    const googleToken = (result.body as any)?.token
+    if (result.status === 200 && typeof googleToken === 'string') setSessionCookie(req, res, googleToken)
     res.status(result.status).json(result.body)
   } catch (err) {
     console.error('Google Login Error:', err)
@@ -1269,6 +1282,7 @@ app.post('/api/auth/2fa/verify-login', async (req, res) => {
     if (!isValid.valid) return res.status(401).json({ error: 'Mã xác thực không đúng' })
 
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
@@ -1315,6 +1329,7 @@ app.post('/api/auth/verify-login-email', async (req, res) => {
 
     // Nếu không có 2FA, cấp token đăng nhập luôn
     const token = jwt.sign({ id: user.id, role: effectiveRole(user.role) }, JWT_SECRET, { expiresIn: '7d' })
+    setSessionCookie(req, res, token)
     const lmsAccess = await getUserLmsAccess(user.id, user.role)
     res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: effectiveRole(user.role), ...lmsAccess } })
   } catch (err) {
@@ -5131,6 +5146,14 @@ function assignmentForStudent(assignment: AcademicAssignment, submission?: Stude
   };
 }
 
+// LMS 3.0: phụ thuộc tiêm lười cho các module route (tránh import vòng và lỗi thứ tự khai báo).
+const lms3Deps = (): Lms3Deps => ({
+  prisma, auth: authenticateToken, adminOrInstructor: requireAdminOrInstructor, lmsAccess: requireLmsAccess,
+  scheduleTransaction, HttpError: AcademicHttpError as unknown as Lms3Deps['HttpError'], sendError: academicError,
+  requireClassAccess, getManagedSchedule, instructorScope, assertCourseManageAccess, parseScheduleIds, assignmentInclude,
+  isGradedSubmission, enqueueNotificationOutbox, clearNotificationsCache: () => notificationsCache.clear(), query: getQueryString,
+});
+
 function assignmentUpdate(body: Record<string, unknown>, existing?: AcademicAssignment) {
   const title = body.title === undefined ? existing?.title || '' : academicText(body.title);
   const rawDue = academicText(body.dueAt);
@@ -5149,13 +5172,48 @@ function assignmentUpdate(body: Record<string, unknown>, existing?: AcademicAssi
       throw new AcademicHttpError(400, 'Thiết lập công bố và nộp muộn phải là giá trị đúng hoặc sai.');
     }
   }
+  const num = (value: unknown, fallback: number, label: string, min: number, max: number, int = false) => {
+    if (value === undefined) return fallback;
+    const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
+    if (!Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) {
+      throw new AcademicHttpError(400, label + ' không hợp lệ.');
+    }
+    return n;
+  };
+  const rubricId = body.rubricId === undefined ? existing?.rubricId ?? null : academicText(body.rubricId) || null;
+  const maxScore = num(body.maxScore, existing?.maxScore ?? 10, 'Điểm tối đa', 0.01, 1000);
+  const weight = num(body.weight, existing?.weight ?? 1, 'Trọng số', 0, 1000);
+  const maxAttempts = num(body.maxAttempts, existing?.maxAttempts ?? 1, 'Số lần nộp tối đa', 0, 100, true);
+  const submissionType = body.submissionType === undefined ? existing?.submissionType ?? 'ANY' : String(body.submissionType);
+  if (!['ANY', 'TEXT', 'URL', 'FILE'].includes(submissionType)) throw new AcademicHttpError(400, 'Hình thức nộp bài không hợp lệ.');
+  if (body.status !== undefined && !['DRAFT', 'PUBLISHED', 'CLOSED'].includes(String(body.status))) {
+    throw new AcademicHttpError(400, 'Trạng thái bài tập phải là DRAFT, PUBLISHED hoặc CLOSED.');
+  }
+  let status = body.status === undefined ? existing?.status ?? 'PUBLISHED' : String(body.status);
+  let isPublished = typeof body.isPublished === 'boolean' ? body.isPublished : existing?.isPublished ?? true;
+  if (body.status !== undefined) isPublished = status !== 'DRAFT';
+  else if (typeof body.isPublished === 'boolean') status = isPublished ? (status === 'DRAFT' ? 'PUBLISHED' : status) : 'DRAFT';
   return {
-    title, dueAt, attachmentUrl: attachment.value,
+    title, dueAt, attachmentUrl: attachment.value, rubricId, maxScore, weight, maxAttempts, submissionType, status,
+    maxScoreGiven: body.maxScore !== undefined,
     description: body.description === undefined ? existing?.description ?? '' : academicText(body.description),
     sessionId: body.sessionId === undefined ? existing?.sessionId ?? null : academicText(body.sessionId) || null,
     allowLate: typeof body.allowLate === 'boolean' ? body.allowLate : existing?.allowLate ?? true,
-    isPublished: typeof body.isPublished === 'boolean' ? body.isPublished : existing?.isPublished ?? true,
+    isPublished,
   };
+}
+
+/** Rubric gắn vào bài tập phải tồn tại, chưa lưu trữ và thuộc cùng khóa học (hoặc dùng chung). */
+async function resolveAssignmentRubric(
+  tx: Prisma.TransactionClient, data: ReturnType<typeof assignmentUpdate>, courseId: string,
+) {
+  const { maxScoreGiven, ...rest } = data;
+  if (!rest.rubricId) return rest;
+  const rubric = await tx.rubric.findUnique({ where: { id: rest.rubricId } });
+  if (!rubric || rubric.isArchived || (rubric.courseId && rubric.courseId !== courseId)) {
+    throw new AcademicHttpError(400, 'Rubric không tồn tại, đã lưu trữ hoặc thuộc khóa học khác.', { code: 'INVALID_RUBRIC' });
+  }
+  return maxScoreGiven ? rest : { ...rest, maxScore: rubric.maxPoints };
 }
 
 async function assertAssignmentSession(tx: Prisma.TransactionClient, scheduleId: string, sessionId: string | null) {
@@ -5212,7 +5270,7 @@ app.post('/api/admin/schedules/:id/assignments', authenticateToken, requireAdmin
   try {
     const assignment = await scheduleTransaction(async (tx) => {
       const schedule = await getManagedSchedule(tx, String(req.params.id), res.locals);
-      const data = assignmentUpdate(req.body || {});
+      const data = await resolveAssignmentRubric(tx, assignmentUpdate(req.body || {}), schedule.courseId);
       await assertAssignmentSession(tx, schedule.id, data.sessionId);
       const item = await tx.classAssignment.create({
         data: { ...data, scheduleId: schedule.id, courseId: schedule.courseId, createdById: res.locals.userId },
@@ -5232,7 +5290,7 @@ app.put('/api/admin/assignments/:id', authenticateToken, requireAdminOrInstructo
   try {
     const assignment = await scheduleTransaction(async (tx) => {
       const current = await getManagedAssignment(tx, String(req.params.id), res.locals);
-      const data = assignmentUpdate(req.body || {}, current);
+      const data = await resolveAssignmentRubric(tx, assignmentUpdate(req.body || {}, current), current.courseId);
       if (data.sessionId !== current.sessionId) await assertAssignmentSession(tx, current.scheduleId, data.sessionId);
       const updated = await tx.classAssignment.update({ where: { id: current.id }, data, include: assignmentInclude });
       if (updated.isPublished && !current.isPublished) await notifyAssignmentPublished(tx, updated);
@@ -5303,223 +5361,7 @@ const formatScoreLabel = (score: number, maxScore: number) => {
   return `${fmt(score)}/${fmt(maxScore)}`;
 };
 
-app.put('/api/admin/submissions/:id/grade', authenticateToken, requireAdminOrInstructor, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const rawScore = req.body?.score;
-    const rawMax = req.body?.maxScore;
-    const rawGrade = typeof req.body?.grade === 'string' ? req.body.grade.trim() : '';
-    const feedback = academicText(req.body?.feedback);
-    if (feedback.length > 2000) {
-      return res.status(400).json({ error: 'Nhận xét giảng viên không được vượt quá 2.000 ký tự.' });
-    }
-    const publish = req.body?.publish ?? true;
-    if (typeof publish !== 'boolean') {
-      return res.status(400).json({ error: 'Trường publish phải là true hoặc false.' });
-    }
-    const maxScore = rawMax === undefined || rawMax === null || rawMax === '' ? 10 : Number(rawMax);
-    const score = Number(rawScore);
-    if (!Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 1000) {
-      return res.status(400).json({ error: 'Thang điểm tối đa không hợp lệ (lớn hơn 0 và tối đa 1000).' });
-    }
-    if (rawScore === undefined || rawScore === null || rawScore === '' || !Number.isFinite(score) || score < 0 || score > maxScore) {
-      return res.status(400).json({ error: `Điểm số phải nằm trong khoảng từ 0 đến ${maxScore}.` });
-    }
-    const gradeLabel = rawGrade || formatScoreLabel(score, maxScore);
-    if (gradeLabel.length > 80) {
-      return res.status(400).json({ error: 'Nhãn điểm không được vượt quá 80 ký tự.' });
-    }
-
-    const updated = await scheduleTransaction(async (tx) => {
-      const submission = await tx.assignmentSubmission.findUnique({
-        where: { id },
-        include: { assignment: { include: assignmentInclude } },
-      });
-      if (!submission) throw new AcademicHttpError(404, 'Không tìm thấy bài nộp.');
-      requireClassAccess(res.locals, submission.assignment.schedule);
-
-      if (!publish) {
-        if (isGradedSubmission(submission)) {
-          throw new AcademicHttpError(409, 'Điểm đã công bố nên không thể chuyển về bản nháp.', { code: 'ALREADY_PUBLISHED' });
-        }
-        return tx.assignmentSubmission.update({
-          where: { id: submission.id },
-          data: { score, maxScore, grade: gradeLabel, feedback, gradedById: res.locals.userId, gradedAt: null },
-        });
-      }
-
-      const gradedAt = new Date();
-      const saved = await tx.assignmentSubmission.update({
-        where: { id: submission.id },
-        data: {
-          status: 'GRADED',
-          score,
-          maxScore,
-          grade: gradeLabel,
-          feedback,
-          gradedById: res.locals.userId,
-          gradedAt,
-        },
-      });
-      const studentInfo = await tx.user.findUnique({ where: { id: submission.userId }, select: { email: true } });
-      const gradeContent = `${submission.assignment.title} · Điểm: ${gradeLabel}${feedback ? ` · ${feedback.slice(0, 120)}` : ''}`;
-      await tx.notification.create({
-        data: {
-          type: 'ASSIGNMENT_GRADED',
-          title: 'Bài tập đã có điểm',
-          content: gradeContent,
-          recipients: { create: { userId: submission.userId } },
-        },
-      });
-      await enqueueNotificationOutbox(tx, {
-        dedupeKey: `grade:${submission.id}:${gradedAt.getTime()}`,
-        eventType: 'ASSIGNMENT_GRADED',
-        recipientId: submission.userId,
-        toEmail: studentInfo?.email ?? null,
-        subject: `[TQ Academy] Kết quả chấm bài: ${submission.assignment.title}`,
-        title: 'Bài tập đã có điểm',
-        content: gradeContent,
-        courseId: submission.assignment.courseId,
-      });
-      return saved;
-    });
-    notificationsCache.clear();
-    res.json({ success: true, submission: updated });
-  } catch (error) {
-    academicError(res, error);
-  }
-});
-
-app.get('/api/admin/schedules/:id/gradebook', authenticateToken, requireAdminOrInstructor, async (req, res) => {
-  try {
-    const schedule = await getManagedSchedule(prisma, String(req.params.id), res.locals);
-    const [assignments, enrollments] = await Promise.all([
-      prisma.classAssignment.findMany({
-        where: { scheduleId: schedule.id },
-        orderBy: { dueAt: 'asc' },
-        include: { submissions: true },
-      }),
-      prisma.enrollment.findMany({
-        where: { courseId: schedule.courseId },
-        include: { user: { select: { id: true, name: true, email: true, studentCode: true } } },
-        orderBy: { user: { name: 'asc' } },
-      }),
-    ]);
-
-    const classStudents = enrollments
-      .filter((row) => parseScheduleIds(row).includes(schedule.id))
-      .map((row) => row.user);
-
-    const students = classStudents.map((student) => {
-      let normalizedSum = 0;
-      let gradedCount = 0;
-      const items = assignments.map((asg) => {
-        const sub = asg.submissions.find((s) => s.userId === student.id) || null;
-        const graded = isGradedSubmission(sub);
-        if (graded && typeof sub?.score === 'number' && typeof sub?.maxScore === 'number' && sub.maxScore > 0) {
-          normalizedSum += (sub.score / sub.maxScore) * 10;
-          gradedCount += 1;
-        }
-        return {
-          assignmentId: asg.id,
-          submissionId: sub?.id ?? null,
-          status: graded ? 'GRADED' : assignmentSubmissionStatus(asg.dueAt, sub),
-          score: sub?.score ?? null,
-          maxScore: sub?.maxScore ?? null,
-          grade: sub?.grade ?? '',
-          feedback: sub?.feedback ?? '',
-          submittedAt: sub?.submittedAt ?? null,
-          gradedAt: sub?.gradedAt ?? null,
-          contentText: sub?.contentText ?? '',
-          submissionUrl: sub?.submissionUrl ?? '',
-        };
-      });
-      return {
-        ...student,
-        gradedCount,
-        averageScore10: gradedCount > 0 ? Number((normalizedSum / gradedCount).toFixed(2)) : null,
-        items,
-      };
-    });
-
-    res.json({
-      schedule: {
-        id: schedule.id,
-        code: schedule.code,
-        name: schedule.name,
-        courseId: schedule.courseId,
-        courseTitle: schedule.course.title,
-      },
-      assignments: assignments.map((a) => ({
-        id: a.id,
-        title: a.title,
-        dueAt: a.dueAt,
-        isPublished: a.isPublished,
-      })),
-      students,
-    });
-  } catch (error) {
-    academicError(res, error);
-  }
-});
-
-app.get('/api/my/grades', authenticateToken, requireLmsAccess, async (_req, res) => {
-  try {
-    const userId = res.locals.userId as string;
-    const submissions = await prisma.assignmentSubmission.findMany({
-      where: { userId },
-      include: {
-        assignment: { include: assignmentInclude },
-        gradedBy: { select: { id: true, name: true } },
-      },
-      orderBy: [{ gradedAt: 'desc' }, { submittedAt: 'desc' }],
-    });
-
-    let normalizedSum = 0;
-    let gradedNumericCount = 0;
-    let gradedCount = 0;
-    const items = submissions.map((sub) => {
-      const graded = isGradedSubmission(sub);
-      if (graded) gradedCount += 1;
-      if (graded && typeof sub.score === 'number' && typeof sub.maxScore === 'number' && sub.maxScore > 0) {
-        normalizedSum += (sub.score / sub.maxScore) * 10;
-        gradedNumericCount += 1;
-      }
-      const visible = studentSubmissionView(sub);
-      return {
-        submissionId: sub.id,
-        assignmentId: sub.assignmentId,
-        assignmentTitle: sub.assignment.title,
-        dueAt: sub.assignment.dueAt,
-        courseId: sub.assignment.courseId,
-        courseTitle: sub.assignment.schedule.course.title,
-        scheduleId: sub.scheduleId,
-        scheduleCode: sub.assignment.schedule.code,
-        scheduleName: sub.assignment.schedule.name,
-        status: graded ? 'GRADED' : sub.status,
-        score: visible.score,
-        maxScore: visible.maxScore,
-        grade: visible.grade,
-        feedback: visible.feedback,
-        gradedByName: graded ? sub.gradedBy?.name ?? null : null,
-        gradedAt: visible.gradedAt,
-        submittedAt: sub.submittedAt,
-      };
-    });
-
-    res.json({
-      items,
-      summary: {
-        totalSubmissions: items.length,
-        gradedCount,
-        pendingCount: items.length - gradedCount,
-        averageScore10: gradedNumericCount > 0 ? Number((normalizedSum / gradedNumericCount).toFixed(2)) : null,
-      },
-    });
-  } catch (error) {
-    academicError(res, error);
-  }
-});
+registerLms3RubricRoutes(app, lms3Deps);
 
 // --- CHƯƠNG, BÀI HỌC & TIẾN ĐỘ HỌC TẬP (LESSON / LESSON PROGRESS) ---
 async function assertCourseManageAccess(courseId: string, locals: { userId?: string; userRole?: string }) {
@@ -6030,14 +5872,31 @@ app.post('/api/academic/assignments/:id/submit', authenticateToken, requireLmsAc
       if (!url.ok || (!contentText && !url.value)) {
         throw new AcademicHttpError(400, 'Vui lòng nhập nội dung hoặc link nộp bài HTTP hoặc HTTPS.');
       }
+      if (assignment.status === 'CLOSED') {
+        throw new AcademicHttpError(409, 'Bài tập đã đóng, không nhận bài nộp.', { code: 'ASSIGNMENT_CLOSED' });
+      }
+      if (assignment.submissionType === 'TEXT' && !contentText) throw new AcademicHttpError(400, 'Bài tập này yêu cầu nộp nội dung văn bản.');
+      if (assignment.submissionType === 'URL' && !url.value) throw new AcademicHttpError(400, 'Bài tập này yêu cầu nộp link.');
       const submittedAt = new Date();
       const late = submittedAt > assignment.dueAt;
       if (late && !assignment.allowLate) throw new AcademicHttpError(409, 'Bài tập đã hết hạn và không nhận bài nộp muộn.');
       const data = { contentText, submissionUrl: url.value, status: late ? 'LATE' : 'SUBMITTED', submittedAt };
-      return tx.assignmentSubmission.upsert({
+      if (!existingSubmission) {
+        return tx.assignmentSubmission.create({ data: { ...data, assignmentId: id, userId, scheduleId: assignment.scheduleId } });
+      }
+      // maxAttempts 0/1 (mặc định cũ) = nộp lại không giới hạn cho tới khi được chấm; chỉ khi >= 2 mới giới hạn số lần.
+      if (assignment.maxAttempts >= 2 && existingSubmission.version >= assignment.maxAttempts) {
+        throw new AcademicHttpError(409, 'Bạn đã dùng hết số lần nộp bài cho bài tập này.', { code: 'MAX_ATTEMPTS_REACHED' });
+      }
+      let history: unknown[] = [];
+      try { const parsed = JSON.parse(existingSubmission.submissionHistory || '[]'); if (Array.isArray(parsed)) history = parsed; } catch { history = []; }
+      history.push({
+        version: existingSubmission.version, contentText: existingSubmission.contentText, submissionUrl: existingSubmission.submissionUrl,
+        status: existingSubmission.status, submittedAt: existingSubmission.submittedAt,
+      });
+      return tx.assignmentSubmission.update({
         where: { assignmentId_userId: { assignmentId: id, userId } },
-        create: { ...data, assignmentId: id, userId, scheduleId: assignment.scheduleId },
-        update: data,
+        data: { ...data, version: { increment: 1 }, submissionHistory: JSON.stringify(history.slice(-50)) },
       });
     }, true);
     res.json({ success: true, submission: studentSubmissionView(submission) });
@@ -10331,37 +10190,10 @@ app.get('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (
   }
 });
 
-app.post('/api/admin/exams', authenticateToken, requireAdminOrInstructor, async (req, res) => {
-  try {
-    const courseId = academicText(req.body?.courseId);
-    const title = academicText(req.body?.title);
-    const description = academicText(req.body?.description) || null;
-    const durationMinutes = Number(req.body?.durationMinutes ?? 30);
-    const maxAttempts = Number(req.body?.maxAttempts ?? 1);
-    const passingScore = Number(req.body?.passingScore ?? 5);
-    const status = req.body?.status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
-
-    if (!courseId || !title || title.length > 250) {
-      return res.status(400).json({ error: 'Vui lòng chọn khóa học và nhập tên đề thi (tối đa 250 ký tự).' });
-    }
-    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 360) {
-      return res.status(400).json({ error: 'Thời lượng thi phải từ 1 đến 360 phút.' });
-    }
-    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
-      return res.status(400).json({ error: 'Số lần làm tối đa phải từ 1 đến 20.' });
-    }
-    if (!Number.isFinite(passingScore) || passingScore < 0) {
-      return res.status(400).json({ error: 'Điểm đạt không hợp lệ.' });
-    }
-    await assertCourseManageAccess(courseId, res.locals);
-    const exam = await prisma.exam.create({
-      data: { courseId, title, description, durationMinutes, maxAttempts, passingScore, status },
-    });
-    res.status(201).json({ success: true, exam });
-  } catch (err) {
-    academicError(res, err);
-  }
-});
+registerLms3AssessmentRoutes(app, lms3Deps);
+setLegacyCompletion((enrollment) => computeCourseCompletionForCertificate(enrollment));
+registerLms3AnalyticsAndCompletionRoutes(app, lms3Deps);
+registerLms3AiRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
@@ -10369,6 +10201,7 @@ app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInst
     const exam = await prisma.exam.findUnique({ where: { id: examId } });
     if (!exam) return res.status(404).json({ error: 'Không tìm thấy đề thi.' });
     await assertCourseManageAccess(exam.courseId, res.locals);
+    if (exam.snapshotJson) return res.status(409).json({ error: 'Đề đã đóng băng, không thể thêm câu hỏi.', code: 'EXAM_FROZEN' });
 
     const prompt = academicText(req.body?.prompt);
     const explanation = academicText(req.body?.explanation) || null;
@@ -10421,9 +10254,16 @@ app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInst
 app.get('/api/my/exams', authenticateToken, requireLmsAccess, async (_req, res) => {
   try {
     const userId = res.locals.userId as string;
-    const enrollments = await prisma.enrollment.findMany({ where: { userId }, select: { courseId: true } });
+    const enrollments = await prisma.enrollment.findMany({
+      where: { userId },
+      select: { courseId: true, registeredScheduleId: true, registeredScheduleIds: true },
+    });
     const courseIds = enrollments.map((e) => e.courseId);
     if (!courseIds.length) return res.json([]);
+    const enrolledScheduleIds = new Set<string>();
+    for (const enr of enrollments) {
+      for (const sid of parseScheduleIds(enr)) enrolledScheduleIds.add(sid);
+    }
 
     const exams = await prisma.exam.findMany({
       where: { courseId: { in: courseIds }, status: 'PUBLISHED' },
@@ -10435,17 +10275,23 @@ app.get('/api/my/exams', authenticateToken, requireLmsAccess, async (_req, res) 
       orderBy: { createdAt: 'desc' },
     });
 
-    const items = exams.map((exam) => {
+    const visibleExams = exams.filter((exam) => !exam.scheduleId || enrolledScheduleIds.has(exam.scheduleId));
+    const items = visibleExams.map((exam) => {
       const totalPoints = exam.questions.reduce((sum, q) => sum + q.points, 0);
       const activeAttempt = exam.attempts.find((a) => a.status === 'IN_PROGRESS') || null;
-      const submitted = exam.attempts.filter((a) => a.status === 'SUBMITTED');
-      const bestScore = submitted.length ? Math.max(...submitted.map((a) => a.score ?? 0)) : null;
+      const releasedAttempts = exam.attempts.filter((a) => isAttemptReleased(a, exam));
+      const bestScore = releasedAttempts.length ? Math.max(...releasedAttempts.map((a) => a.score ?? 0)) : null;
       return {
         id: exam.id,
         courseId: exam.courseId,
         courseTitle: exam.course.title,
         title: exam.title,
         description: exam.description,
+        purpose: exam.purpose,
+        scheduleId: exam.scheduleId,
+        releasePolicy: exam.releasePolicy,
+        availableFrom: exam.availableFrom,
+        availableUntil: exam.availableUntil,
         durationMinutes: exam.durationMinutes,
         maxAttempts: exam.maxAttempts,
         passingScore: exam.passingScore,
@@ -10454,16 +10300,21 @@ app.get('/api/my/exams', authenticateToken, requireLmsAccess, async (_req, res) 
         attemptsUsed: exam.attempts.length,
         activeAttemptId: activeAttempt?.id ?? null,
         bestScore,
-        passed: submitted.some((a) => a.passed === true),
-        attempts: exam.attempts.map((a) => ({
-          id: a.id,
-          attemptNo: a.attemptNo,
-          status: a.status,
-          score: a.score,
-          passed: a.passed,
-          startedAt: a.startedAt,
-          submittedAt: a.submittedAt,
-        })),
+        passed: releasedAttempts.some((a) => a.passed === true),
+        attempts: exam.attempts.map((a) => {
+          const released = isAttemptReleased(a, exam);
+          return {
+            id: a.id,
+            attemptNo: a.attemptNo,
+            status: a.status,
+            gradingStatus: a.gradingStatus,
+            released,
+            score: released ? a.score : null,
+            passed: released ? a.passed : null,
+            startedAt: a.startedAt,
+            submittedAt: a.submittedAt,
+          };
+        }),
       };
     });
     res.json(items);
@@ -10535,160 +10386,6 @@ async function shapeExamAttemptForStudent(attemptId: string) {
     }),
   };
 }
-
-app.post('/api/exams/:id/attempts', authenticateToken, requireLmsAccess, async (req, res) => {
-  try {
-    const examId = String(req.params.id);
-    const userId = res.locals.userId as string;
-    const attemptId = await scheduleTransaction(async (tx) => {
-      const exam = await tx.exam.findUnique({ where: { id: examId }, include: { questions: { select: { questionId: true } } } });
-      if (!exam || exam.status !== 'PUBLISHED') throw new AcademicHttpError(404, 'Không tìm thấy đề thi đang mở.');
-      const enrolled = await tx.enrollment.findUnique({ where: { courseId_userId: { courseId: exam.courseId, userId } } });
-      if (!enrolled) throw new AcademicHttpError(403, 'Bạn cần ghi danh khóa học để làm bài thi thử này.');
-      if (exam.questions.length === 0) throw new AcademicHttpError(400, 'Đề thi chưa có câu hỏi.');
-
-      const existing = await tx.examAttempt.findMany({
-        where: { examId, userId },
-        orderBy: { attemptNo: 'desc' },
-      });
-      const inProgress = existing.find((a) => a.status === 'IN_PROGRESS');
-      if (inProgress) return inProgress.id;
-      if (existing.length >= exam.maxAttempts) {
-        throw new AcademicHttpError(409, 'Bạn đã dùng hết số lượt làm bài cho đề thi này.', { code: 'MAX_ATTEMPTS_REACHED' });
-      }
-      const created = await tx.examAttempt.create({
-        data: { examId, userId, attemptNo: existing.length + 1, status: 'IN_PROGRESS' },
-      });
-      return created.id;
-    });
-    res.status(201).json({ success: true, attempt: await shapeExamAttemptForStudent(attemptId) });
-  } catch (err) {
-    academicError(res, err);
-  }
-});
-
-app.get('/api/exam-attempts/:id', authenticateToken, async (req, res) => {
-  try {
-    const id = String(req.params.id);
-    const attempt = await prisma.examAttempt.findUnique({ where: { id }, select: { id: true, userId: true } });
-    if (!attempt) return res.status(404).json({ error: 'Không tìm thấy lượt thi.' });
-    if (attempt.userId !== res.locals.userId) return res.status(403).json({ error: 'Không có quyền xem lượt thi này.' });
-    res.json({ attempt: await shapeExamAttemptForStudent(id) });
-  } catch (err) {
-    academicError(res, err);
-  }
-});
-
-app.put('/api/exam-attempts/:id/answers', authenticateToken, async (req, res) => {
-  try {
-    const attemptId = String(req.params.id);
-    const userId = res.locals.userId as string;
-    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
-
-    await scheduleTransaction(async (tx) => {
-      const attempt = await tx.examAttempt.findUnique({
-        where: { id: attemptId },
-        include: { exam: { include: { questions: { include: { question: { include: { options: true } } } } } } },
-      });
-      if (!attempt) throw new AcademicHttpError(404, 'Không tìm thấy lượt thi.');
-      if (attempt.userId !== userId) throw new AcademicHttpError(403, 'Không có quyền thao tác lượt thi này.');
-      if (attempt.status !== 'IN_PROGRESS') throw new AcademicHttpError(409, 'Lượt thi đã nộp, không thể sửa đáp án.');
-      const deadline = attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000 + 30_000;
-      if (Date.now() > deadline) {
-        throw new AcademicHttpError(409, 'Đã hết thời gian làm bài.', { code: 'EXAM_TIME_EXPIRED' });
-      }
-
-      const validQuestions = new Map(attempt.exam.questions.map((eq) => [eq.questionId, eq.question]));
-      for (const item of rawAnswers) {
-        const qid = academicText(item?.questionId);
-        const question = validQuestions.get(qid);
-        if (!question) continue;
-        const optionId = academicText(item?.selectedOptionId) || null;
-        if (optionId && !question.options.some((o) => o.id === optionId)) {
-          throw new AcademicHttpError(400, 'Lựa chọn không thuộc câu hỏi tương ứng.');
-        }
-        const textAnswer = item?.textAnswer !== undefined && item?.textAnswer !== null ? String(item.textAnswer).slice(0, 4000) : null;
-        await tx.attemptAnswer.upsert({
-          where: { attemptId_questionId: { attemptId, questionId: qid } },
-          create: { attemptId, questionId: qid, selectedOptionId: optionId, textAnswer },
-          update: { selectedOptionId: optionId, textAnswer, answeredAt: new Date() },
-        });
-      }
-    });
-    res.json({ success: true });
-  } catch (err) {
-    academicError(res, err);
-  }
-});
-
-app.post('/api/exam-attempts/:id/submit', authenticateToken, async (req, res) => {
-  try {
-    const attemptId = String(req.params.id);
-    const userId = res.locals.userId as string;
-    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
-
-    const outcome = await scheduleTransaction(async (tx) => {
-      const attempt = await tx.examAttempt.findUnique({
-        where: { id: attemptId },
-        include: {
-          exam: { include: { questions: { include: { question: { include: { options: true } } } } } },
-          answers: true,
-        },
-      });
-      if (!attempt) throw new AcademicHttpError(404, 'Không tìm thấy lượt thi.');
-      if (attempt.userId !== userId) throw new AcademicHttpError(403, 'Không có quyền nộp lượt thi này.');
-      if (attempt.status === 'SUBMITTED') return { duplicate: true };
-
-      const validQuestions = new Map(attempt.exam.questions.map((eq) => [eq.questionId, eq.question]));
-      const deadline = attempt.startedAt.getTime() + attempt.exam.durationMinutes * 60_000 + 30_000;
-      // Chỉ lưu thêm đáp án mới gửi kèm nếu chưa quá hạn; quá hạn vẫn chấm dựa trên đáp án đã lưu trước đó.
-      if (Date.now() <= deadline) {
-        for (const item of rawAnswers) {
-          const qid = academicText(item?.questionId);
-          const question = validQuestions.get(qid);
-          if (!question) continue;
-          const optionId = academicText(item?.selectedOptionId) || null;
-          if (optionId && !question.options.some((o) => o.id === optionId)) continue;
-          const textAnswer = item?.textAnswer !== undefined && item?.textAnswer !== null ? String(item.textAnswer).slice(0, 4000) : null;
-          await tx.attemptAnswer.upsert({
-            where: { attemptId_questionId: { attemptId, questionId: qid } },
-            create: { attemptId, questionId: qid, selectedOptionId: optionId, textAnswer },
-            update: { selectedOptionId: optionId, textAnswer, answeredAt: new Date() },
-          });
-        }
-      }
-
-      const savedAnswers = await tx.attemptAnswer.findMany({ where: { attemptId } });
-      const answerByQ = new Map(savedAnswers.map((a) => [a.questionId, a]));
-      let totalScore = 0;
-
-      for (const eq of attempt.exam.questions) {
-        const ans = answerByQ.get(eq.questionId);
-        if (!ans) continue;
-        const correctOpt = eq.question.options.find((o) => o.isCorrect);
-        const isCorrect = Boolean(correctOpt && ans.selectedOptionId === correctOpt.id);
-        const earned = isCorrect ? eq.points : 0;
-        totalScore += earned;
-        await tx.attemptAnswer.update({
-          where: { id: ans.id },
-          data: { isCorrect, score: earned },
-        });
-      }
-
-      const finalScore = Number(totalScore.toFixed(2));
-      const passed = finalScore >= attempt.exam.passingScore;
-      await tx.examAttempt.update({
-        where: { id: attemptId },
-        data: { status: 'SUBMITTED', submittedAt: new Date(), score: finalScore, passed },
-      });
-      return { duplicate: false };
-    }, true);
-
-    res.json({ success: true, duplicate: outcome.duplicate, attempt: await shapeExamAttemptForStudent(attemptId) });
-  } catch (err) {
-    academicError(res, err);
-  }
-});
 
 // --- ĐÁNH GIÁ KHÓA HỌC (COURSE REVIEW) ---
 async function recalculateCourseRating(tx: Prisma.TransactionClient, courseId: string) {
@@ -11362,7 +11059,14 @@ app.get('/api/my/certificates', authenticateToken, requireLmsAccess, async (_req
     const certByCourse = new Map(certs.map((c) => [c.courseId, c]));
     const courseStatuses = await Promise.all(
       enrollments.map(async (enr) => {
-        const completion = await computeCourseCompletionForCertificate(enr);
+        const evaluation = await evaluateCourseCompletion(prisma, { courseId: enr.courseId, userId: enr.userId, legacy: computeCourseCompletionForCertificate });
+        const completion = evaluation?.configured
+          ? {
+            totalCount: evaluation.metrics.totalLessons, completedCount: evaluation.metrics.completedLessons,
+            percent: Math.round(evaluation.metrics.lessonPercent ?? 0), eligible: evaluation.eligible,
+            configured: true, missingReasons: evaluation.missingReasons,
+          }
+          : { ...(evaluation?.legacy ?? await computeCourseCompletionForCertificate(enr)), configured: false, missingReasons: evaluation?.missingReasons ?? [] };
         const existing = certByCourse.get(enr.courseId);
         return {
           courseId: enr.courseId,
@@ -11410,8 +11114,17 @@ app.post('/api/my/certificates/issue', authenticateToken, requireLmsAccess, asyn
       return res.json({ success: true, alreadyIssued: true, certificate: serializeCertificate(existing) });
     }
 
-    const completion = await computeCourseCompletionForCertificate(enrollment);
-    if (!completion.eligible) {
+    const evaluation = await evaluateCourseCompletion(prisma, { courseId, userId, legacy: computeCourseCompletionForCertificate });
+    if (evaluation && !evaluation.eligible) {
+      if (evaluation.configured) {
+        return res.status(400).json({
+          error: `Bạn chưa đạt điều kiện hoàn thành khóa học: ${evaluation.missingReasons.join(' ')}`,
+          code: 'COMPLETION_CRITERIA_NOT_MET',
+          missingReasons: evaluation.missingReasons,
+          completion: evaluation,
+        });
+      }
+      const completion = evaluation.legacy!;
       return res.status(400).json({
         error: `Bạn cần hoàn thành 100% khóa học trước khi nhận chứng nhận (hiện tại: ${completion.percent}%).`,
         code: 'INCOMPLETE_COURSE',

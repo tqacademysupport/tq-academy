@@ -12,6 +12,7 @@ import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import PaginationControls from '@/components/PaginationControls';
 import CurriculumManagerModal from '@/components/CurriculumManagerModal';
+import CompletionRuleModal from '@/components/admin/CompletionRuleModal';
 import { useDebouncedSearch } from '@/hooks/usePaginatedList';
 import { fetchAllItems, parsePageResult } from '@/lib/pagination';
 import { fetchCachedJson } from '@/lib/clientCache';
@@ -26,6 +27,7 @@ export default function AdminCoursesPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [curriculumCourse, setCurriculumCourse] = useState<Course | null>(null);
+  const [completionCourse, setCompletionCourse] = useState<Course | null>(null);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [currentCourse, setCurrentCourse] = useState<Partial<Course>>({});
   const [instructors, setInstructors] = useState<any[]>([]);
@@ -412,6 +414,15 @@ export default function AdminCoursesPage() {
                         <span className="material-symbols-outlined text-[15px]">play_lesson</span>
                         <span>Bài giảng</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompletionCourse(course)}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#4338CA]/30 bg-[#EEF2FF] px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#E0E7FF] transition-colors dark:bg-indigo-950/40 dark:text-indigo-300"
+                        title="Điều kiện hoàn thành & cấp chứng chỉ"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">rule</span>
+                        <span>Điều kiện hoàn thành</span>
+                      </button>
                       <Link
                         href={`/dashboard/instructor/schedule?courseId=${encodeURIComponent(course.id)}&tab=timetable`}
                         className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-primary/30 bg-primary-container/50 px-2.5 py-1 text-xs font-semibold text-on-primary-container hover:bg-primary-container transition-colors"
@@ -458,6 +469,14 @@ export default function AdminCoursesPage() {
           courseId={curriculumCourse.id}
           courseTitle={curriculumCourse.title}
           onClose={() => setCurriculumCourse(null)}
+        />
+      )}
+
+      {completionCourse && (
+        <CompletionRuleModal
+          courseId={completionCourse.id}
+          courseTitle={completionCourse.title}
+          onClose={() => setCompletionCourse(null)}
         />
       )}
 

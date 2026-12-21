@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
 import { deliveryModeLabel, type DeliveryMode } from '@/lib/courseDelivery'
+import CourseAiTutorPanel from '@/components/ai/CourseAiTutorPanel'
 
 interface LessonDoc {
   id: string
@@ -75,6 +76,23 @@ function getVideoEmbed(url?: string | null): { type: 'iframe' | 'video' | 'link'
   return { type: 'link', src: url }
 }
 
+function formatPosition(sec: number): string {
+  const total = Math.max(0, Math.floor(sec))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const mm = String(m).padStart(2, '0')
+  const ss = String(s).padStart(2, '0')
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra
+}
+
+const SAVE_INTERVAL_MS = 10_000
+
 export default function CourseLearnPage() {
   const params = useParams<{ courseId: string }>()
   const courseId = String(params?.courseId || '')
@@ -83,20 +101,35 @@ export default function CourseLearnPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [savingProgress, setSavingProgress] = useState(false)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const lastSavedAtRef = useRef(0)
+  const lastPositionRef = useRef(0)
+  const savedPositions = useRef<Record<string, number>>({})
+  const [savedHint, setSavedHint] = useState<Record<string, number>>({})
 
   const loadCourse = useCallback(async () => {
     if (!courseId) return
     setLoading(true)
     setError('')
     try {
-      const token = localStorage.getItem('tq_token')
       const res = await fetch(`/api/learn/courses/${encodeURIComponent(courseId)}`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeaders(),
+        credentials: 'include',
         cache: 'no-store',
       })
       const payload = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(payload?.error || 'Không thể mở phòng học bài giảng.')
       setData(payload)
+      const positions: Record<string, number> = {}
+      for (const l of [
+        ...(payload.chapters || []).flatMap((ch: ChapterItem) => ch.lessons || []),
+        ...(payload.ungroupedLessons || []),
+      ] as LessonItem[]) {
+        const pos = Number(l.myProgress?.lastPositionSec || 0)
+        if (pos > 0) positions[l.id] = pos
+      }
+      savedPositions.current = { ...positions, ...savedPositions.current }
+      setSavedHint(savedPositions.current)
       const all: LessonItem[] = [
         ...(payload.chapters || []).flatMap((ch: ChapterItem) => ch.lessons || []),
         ...(payload.ungroupedLessons || []),
@@ -129,13 +162,42 @@ export default function CourseLearnPage() {
   const activeLesson = activeIndex >= 0 ? allLessons[activeIndex] : null
   const embed = getVideoEmbed(activeLesson?.videoUrl)
 
+  const savePosition = useCallback(async (lessonId: string, sec: number, duration?: number) => {
+    const position = Math.floor(sec)
+    if (!lessonId || !Number.isFinite(position) || position < 0) return
+    lastSavedAtRef.current = Date.now()
+    savedPositions.current = { ...savedPositions.current, [lessonId]: position }
+    setSavedHint(savedPositions.current)
+    const progress = duration && duration > 0 ? Math.min(99, Math.round((position / duration) * 100)) : undefined
+    try {
+      await fetch(`/api/learn/lessons/${encodeURIComponent(lessonId)}/progress`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ lastPositionSec: position, ...(progress !== undefined ? { progress } : {}) }),
+      })
+    } catch {
+      /* lưu vị trí là best-effort, không chặn việc xem */
+    }
+  }, [])
+
+  // Lưu vị trí khi chuyển bài hoặc rời trang.
+  useEffect(() => {
+    const lessonId = activeLessonId
+    return () => {
+      const v = videoRef.current
+      const pos = v ? v.currentTime : lastPositionRef.current
+      if (lessonId && pos > 0) void savePosition(lessonId, pos, v?.duration)
+    }
+  }, [activeLessonId, savePosition])
+
   const toggleCompleted = async (lesson: LessonItem, completed: boolean) => {
     setSavingProgress(true)
     try {
-      const token = localStorage.getItem('tq_token')
       const res = await fetch(`/api/learn/lessons/${encodeURIComponent(lesson.id)}/progress`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ completed, progress: completed ? 100 : 0 }),
       })
       if (res.ok) await loadCourse()
@@ -214,7 +276,30 @@ export default function CourseLearnPage() {
                         allowFullScreen
                       />
                     ) : embed.type === 'video' ? (
-                      <video src={embed.src} controls className="w-full h-full" />
+                      <video
+                        key={activeLesson.id}
+                        ref={videoRef}
+                        src={embed.src}
+                        controls
+                        playsInline
+                        className="w-full h-full"
+                        onLoadedMetadata={(e) => {
+                          const pos = savedPositions.current[activeLesson.id] ?? activeLesson.myProgress.lastPositionSec ?? 0
+                          const v = e.currentTarget
+                          if (pos > 0 && (!v.duration || pos < v.duration - 3)) v.currentTime = pos
+                        }}
+                        onTimeUpdate={(e) => {
+                          const v = e.currentTarget
+                          lastPositionRef.current = v.currentTime
+                          if (Date.now() - lastSavedAtRef.current >= SAVE_INTERVAL_MS && v.currentTime > 0) {
+                            void savePosition(activeLesson.id, v.currentTime, v.duration)
+                          }
+                        }}
+                        onPause={(e) => {
+                          const v = e.currentTarget
+                          if (v.currentTime > 0 && !v.ended) void savePosition(activeLesson.id, v.currentTime, v.duration)
+                        }}
+                      />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-white gap-3">
                         <span className="material-symbols-outlined text-4xl text-slate-300">smart_display</span>
@@ -259,6 +344,13 @@ export default function CourseLearnPage() {
                       {activeLesson.myProgress.status === 'COMPLETED' ? 'Đã hoàn thành' : 'Đánh dấu hoàn thành'}
                     </button>
                   </div>
+
+                  {embed?.type === 'video' && (savedHint[activeLesson.id] ?? 0) > 0 && activeLesson.myProgress.status !== 'COMPLETED' && (
+                    <p className="inline-flex items-center gap-1.5 rounded-lg bg-[#eaf2ff] px-3 py-1.5 text-xs font-semibold text-[#086fb5]">
+                      <span className="material-symbols-outlined text-[15px]">history</span>
+                      Tiếp tục từ {formatPosition(savedHint[activeLesson.id])}
+                    </p>
+                  )}
 
                   {activeLesson.summary && (
                     <p className="text-xs sm:text-sm font-medium text-on-surface-variant dark:text-slate-300">
@@ -310,6 +402,7 @@ export default function CourseLearnPage() {
                       Bài tiếp →
                     </button>
                   </div>
+                  <CourseAiTutorPanel courseId={courseId} lessonId={activeLesson.id} lessonTitle={activeLesson.title} />
                 </div>
               </div>
             )}

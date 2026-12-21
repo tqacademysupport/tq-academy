@@ -21,14 +21,16 @@ export default function DashboardPage() {
     pendingGradingCount?: number
     unresolvedQuestionsCount?: number
   } | null>(null)
+  const [teachingState, setTeachingState] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [adminState, setAdminState] = useState<'loading' | 'ok' | 'error'>('loading')
 
   const roleMeta = getAcademicRoleMeta(role)
 
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
+        // Token là tùy chọn: phiên Cookie SSO vẫn hoạt động nhờ credentials: 'include'.
         const token = localStorage.getItem('tq_token')
-        if (!token) return
 
         const [notifsData, adminStatsData] = await Promise.all([
           fetchNotifications({ token }),
@@ -39,11 +41,13 @@ export default function DashboardPage() {
           setNotifications(notifsData.filter(isLearningNotice).slice(0, 5))
         }
 
-        if (adminStatsData) {
+        if (role === 'ADMIN') {
           setAdminStats(adminStatsData)
+          setAdminState(adminStatsData ? 'ok' : 'error')
         }
       } catch (err) {
         console.error(err)
+        if (role === 'ADMIN') setAdminState('error')
       }
     }
     loadDashboardData()
@@ -52,12 +56,22 @@ export default function DashboardPage() {
   useEffect(() => {
     if (role !== 'INSTRUCTOR') return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
+    setTeachingState('loading')
     // Lỗi tải thì để "—", không hiển thị số giả.
-    fetch('/api/instructor/dashboard-summary', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(setTeaching)
-      .catch(() => setTeaching(null))
+    fetch('/api/instructor/dashboard-summary', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((data) => {
+        setTeaching(data)
+        setTeachingState('ok')
+      })
+      .catch(() => {
+        setTeaching(null)
+        setTeachingState('error')
+      })
   }, [role])
 
   const activeCourses = useMemo(
@@ -149,102 +163,70 @@ export default function DashboardPage() {
             hintLabel: 'Thư viện học liệu',
             hintHref: ROUTES.dashboard_documents,
           },
-          {
-            label: 'Thông báo học vụ',
-            value: fmt(notifications.length),
-            icon: 'campaign',
-            toneBg: 'bg-[#E0F3FA] dark:bg-sky-950/60',
-            toneText: 'text-[#0DA6D6] dark:text-sky-400',
-            hintPrefix: 'Mở ',
-            hintLabel: 'Bảng tin trường',
-            hintHref: ROUTES.notifications,
-          },
         ]
-      : roleMeta.key === 'INSTRUCTOR'
-      ? [
-          {
-            label: 'Lớp phụ trách',
-            value: fmt(instructorCourses.length),
-            icon: 'cast_for_education',
-            toneBg: 'bg-[#EAF3FD] dark:bg-[#143560]',
-            toneText: 'text-[#3385F0] dark:text-[#7DB1F5]',
-            hintPrefix: 'Xem ',
-            hintLabel: 'Giáo trình lớp',
-            hintHref: ROUTES.admin_courses,
-          },
-          {
-            label: 'Tổng ca học Live',
-            value: fmt(
-              instructorCourses.reduce(
-                (sum, c) => sum + (c.schedules || []).filter((s) => teachesClass(s, c, user?.id)).length,
-                0
-              )
-            ),
-            icon: 'videocam',
-            toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
-            toneText: 'text-[#099F69] dark:text-emerald-400',
-            hintPrefix: 'Lưu trữ ',
-            hintLabel: 'Video buổi học',
-            hintHref: ROUTES.recordings,
-          },
-          {
-            label: 'Tổng bài giảng',
-            value: fmt(
-              instructorCourses.reduce(
-                (sum, c) => sum + (c.curriculum?.length || c.lessons || 0),
-                0
-              )
-            ),
-            icon: 'folder_copy',
-            toneBg: 'bg-[#E0F3FA] dark:bg-sky-950/60',
-            toneText: 'text-[#0DA6D6] dark:text-sky-400',
-            hintPrefix: 'Quản lý ',
-            hintLabel: 'Tài liệu lớp',
-            hintHref: ROUTES.dashboard_documents,
-          },
-        ]
-      : [
-          {
-            label: 'Lớp đang theo học',
-            value: fmt(myEnrolledCourses.length),
-            icon: 'local_library',
-            toneBg: 'bg-[#EAF3FD] dark:bg-[#143560]',
-            toneText: 'text-[#3385F0] dark:text-[#7DB1F5]',
-            hintPrefix: 'Truy cập ',
-            hintLabel: 'Lớp học của tôi',
-            hintHref: ROUTES.my_courses,
-          },
-          {
-            label: 'Buổi học đã xác nhận',
-            value: `${fmt(studentProgress.completedLessons)}/${fmt(studentProgress.totalLessons)}`,
-            icon: 'task_alt',
-            toneBg: 'bg-[#E6F5F0] dark:bg-emerald-950/60',
-            toneText: 'text-[#099F69] dark:text-emerald-400',
-            hintPrefix: 'Xem lại ',
-            hintLabel: 'Video buổi học',
-            hintHref: ROUTES.recordings,
-          },
-          {
-            label: 'Tiến độ trung bình',
-            value: `${studentProgress.percent}%`,
-            icon: 'trending_up',
-            toneBg: 'bg-[#FEEFE1] dark:bg-amber-950/60',
-            toneText: 'text-[#F68D2A] dark:text-amber-400',
-            hintPrefix: 'Kiểm tra ',
-            hintLabel: 'Lịch học tuần này',
-            hintHref: ROUTES.schedule,
-          },
-          {
-            label: 'Kho học liệu mở',
-            value: fmt(activeCourses.length),
-            icon: 'folder_open',
-            toneBg: 'bg-[#E0F3FA] dark:bg-sky-950/60',
-            toneText: 'text-[#0DA6D6] dark:text-sky-400',
-            hintPrefix: 'Tra cứu ',
-            hintLabel: 'Tài liệu học tập',
-            hintHref: ROUTES.dashboard_documents,
-          },
-        ]
+      : []
+
+  const fmtVnd = (val: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)
+
+  const adminKpis = [
+    { label: 'Chờ xếp lớp', value: adminStats?.waitingClassCount, icon: 'event_seat', href: `${ROUTES.admin_schedules}?tab=unassigned`, hint: 'Học viên chờ trung tâm xếp lớp' },
+    { label: 'Phản hồi lịch mở', value: adminStats?.openScheduleConflictsCount, icon: 'event_busy', href: `${ROUTES.admin_schedules}?tab=conflicts`, hint: 'Học viên báo vướng lịch' },
+    { label: 'Buổi sắp tới thiếu link', value: adminStats?.upcomingMissingLinkCount, icon: 'link_off', href: `${ROUTES.admin_schedules}?tab=timetable`, hint: 'Cần bổ sung link phòng học' },
+    { label: 'Giao dịch cần đối soát', value: adminStats?.needsReviewOrdersCount, icon: 'receipt_long', href: `${ROUTES.admin_operations}?status=NEEDS_REVIEW`, hint: 'Đơn cần kiểm tra thủ công' },
+  ]
+
+  const teacherKpis = [
+    { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, icon: 'cast_for_education', href: ROUTES.instructor_schedule, hint: 'Mở lịch dạy' },
+    { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, icon: 'grading', href: ROUTES.instructor_grading, hint: 'Mở hàng chờ chấm bài' },
+    { label: 'Câu hỏi chưa trả lời', value: teaching?.unresolvedQuestionsCount, icon: 'help_center', href: ROUTES.questions, hint: 'Mở hỏi đáp học tập' },
+  ]
+
+  const renderKpiCard = (
+    item: { label: string; value: number | undefined; icon: string; href: string; hint: string },
+    state: 'loading' | 'ok' | 'error'
+  ) => {
+    const known = state === 'ok' && typeof item.value === 'number'
+    const count = known ? (item.value as number) : 0
+    const hot = known && count > 0
+    return (
+      <Link
+        key={item.label}
+        href={item.href}
+        className={`group flex min-w-0 items-center justify-between gap-3 rounded-2xl border p-4 sm:p-5 no-underline transition-colors ${
+          hot
+            ? 'border-[#f05a28]/35 bg-[#fff0e7] dark:bg-[#f05a28]/10 hover:border-[#f05a28]'
+            : 'border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#172130] hover:border-[#086fb5]/40'
+        }`}
+      >
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-on-surface-variant">{item.label}</div>
+          <div
+            className={`mt-2 text-2xl font-bold tabular-nums ${hot ? 'text-[#f05a28]' : 'text-on-surface'}`}
+            aria-busy={state === 'loading'}
+          >
+            {state === 'loading' ? '…' : known ? fmt(count) : '—'}
+          </div>
+          <div className="mt-1 text-[11px] text-on-surface-variant">
+            {state === 'error' ? 'Chưa tải được số liệu' : item.hint}
+          </div>
+        </div>
+        <span
+          className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${
+            hot ? 'bg-[#f05a28] text-white' : 'bg-[#eaf2ff] text-[#086fb5] dark:bg-[#143560] dark:text-[#7DB1F5]'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{item.icon}</span>
+        </span>
+      </Link>
+    )
+  }
+
+  const studentShortcuts = [
+    { label: 'Bài tập', href: ROUTES.assignments, icon: 'assignment' },
+    { label: 'Thi thử', href: ROUTES.exams, icon: 'quiz' },
+    { label: 'Bảng điểm', href: ROUTES.grades, icon: 'grading' },
+    { label: 'Bảng tin học vụ', href: ROUTES.notifications, icon: 'campaign' },
+  ]
 
   return (
     <div className="space-y-6">
@@ -332,96 +314,72 @@ export default function DashboardPage() {
 
       {roleMeta.key === 'STUDENT' && <StudentDashboardSchedule compact />}
 
+      {roleMeta.key === 'ADMIN' && (
+        <section aria-label="Việc vận hành cần xử lý" className="space-y-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            {adminKpis.map((item) => renderKpiCard(item, adminState))}
+          </div>
+          <p className="mb-0 text-xs text-on-surface-variant">
+            {adminState === 'error' && 'Chưa tải được số liệu vận hành — hiển thị “—” thay vì số giả. '}
+            Doanh thu &amp; đối soát chi tiết:{' '}
+            <Link href={ROUTES.admin_operations} className="font-semibold text-[#086fb5] hover:underline">
+              Mở Vận hành
+            </Link>
+            {typeof adminStats?.revenueVnd === 'number' && (
+              <span className="ml-1 tabular-nums">({fmtVnd(adminStats.revenueVnd)})</span>
+            )}
+          </p>
+        </section>
+      )}
+
       {roleMeta.key === 'INSTRUCTOR' && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {[
-            { label: 'Lớp dạy hôm nay', value: teaching?.todayClassesCount, href: ROUTES.instructor_schedule },
-            { label: 'Bài cần chấm', value: teaching?.pendingGradingCount, href: '/dashboard/instructor/grading' },
-            { label: 'Câu hỏi chưa trả lời', value: teaching?.unresolvedQuestionsCount, href: '/dashboard/questions' },
-          ].map((item) => {
-            const count = typeof item.value === 'number' ? item.value : 0
-            return (
+        <section aria-label="Chỉ số giảng dạy" className="space-y-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+            {teacherKpis.map((item) => renderKpiCard(item, teachingState))}
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {[
+              { label: 'Lịch dạy', href: ROUTES.instructor_schedule, icon: 'event_note' },
+              { label: 'Hàng chờ chấm bài', href: ROUTES.instructor_grading, icon: 'grading' },
+              { label: 'Hỏi đáp', href: ROUTES.questions, icon: 'help_center' },
+              { label: 'Ngân hàng đề thi', href: ROUTES.instructor_exams, icon: 'quiz' },
+            ].map((l) => (
               <Link
-                key={item.label}
-                href={item.href}
-                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-medium transition-colors ${
-                  count > 0
-                    ? 'border-amber-200 dark:border-amber-500/35 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70'
-                    : 'border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-[#111822] text-[#475569] dark:text-slate-300 hover:border-[#0A54C2]/40'
-                }`}
+                key={l.label}
+                href={l.href}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-[#172130] px-3.5 font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086fb5]/40 hover:text-[#086fb5]"
               >
-                <span>{item.label}</span>
-                <strong className="tabular-nums font-bold">{typeof item.value === 'number' ? fmt(item.value) : '—'}</strong>
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{l.icon}</span>
+                {l.label}
               </Link>
-            )
-          })}
-        </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {roleMeta.key === 'ADMIN' && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { label: 'Chờ xếp lớp', value: adminStats?.waitingClassCount, href: `${ROUTES.admin_schedules}?tab=unassigned` },
-              { label: 'Phản hồi lịch', value: adminStats?.openScheduleConflictsCount, href: `${ROUTES.admin_schedules}?tab=conflicts` },
-              { label: 'Thiếu link học', value: adminStats?.upcomingMissingLinkCount, href: `${ROUTES.admin_schedules}?tab=timetable` },
-              { label: 'Cần đối soát', value: adminStats?.needsReviewOrdersCount, href: `${ROUTES.admin_operations}?status=NEEDS_REVIEW` },
-            ].map((item) => {
-              const count = typeof item.value === 'number' ? item.value : 0
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-medium transition-colors ${
-                    count > 0
-                      ? 'border-amber-200 dark:border-amber-500/35 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70'
-                      : 'border-[#E2EAF2] dark:border-white/10 bg-white dark:bg-[#111822] text-[#475569] dark:text-slate-300 hover:border-[#0A54C2]/40'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  <strong className="tabular-nums font-bold">{typeof item.value === 'number' ? item.value.toLocaleString('vi-VN') : '—'}</strong>
+        <dl className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          {statCards.map((card) => (
+            <div key={card.label} className="tq-kpi min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <dt className="text-xs font-semibold text-on-surface-variant">{card.label}</dt>
+                  <dd className="mt-2 break-words text-2xl font-bold tabular-nums text-on-surface">{card.value}</dd>
+                </div>
+                <div className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${card.toneBg} ${card.toneText}`}>
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true" style={{ fontVariationSettings: "'FILL' 0, 'wght' 350" }}>{card.icon}</span>
+                </div>
+              </div>
+              <p className="mb-0 text-xs text-on-surface-variant">
+                {card.hintPrefix}
+                <Link href={card.hintHref} className="text-[#0A54C2] dark:text-[#7DC1FF] font-semibold hover:underline">
+                  {card.hintLabel}
                 </Link>
-              )
-            })}
-          </div>
-          <p className="mb-0 text-xs text-on-surface-variant">
-            Doanh thu:{' '}
-            <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
-              {typeof adminStats?.revenueVnd === 'number'
-                ? new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(adminStats.revenueVnd)
-                : '—'}
-            </strong>
-          </p>
-        </div>
-      )}
-
-      {/* Clean 4-Column KPI Grid */}
-      <dl className={`grid grid-cols-1 gap-3.5 ${statCards.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4'}`}>
-        {statCards.map((card) => (
-          <div
-            key={card.label}
-            className="tq-kpi min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <dt className="text-xs font-semibold text-on-surface-variant">{card.label}</dt>
-                <dd className="mt-2 break-words text-2xl font-bold tabular-nums text-on-surface">
-                  {card.value}
-                </dd>
-              </div>
-              <div className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${card.toneBg} ${card.toneText}`}>
-                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 0, 'wght' 350" }}>{card.icon}</span>
-              </div>
+              </p>
             </div>
-            <p className="mb-0 text-xs text-on-surface-variant">
-              {card.hintPrefix}
-              <Link href={card.hintHref} className="text-[#0A54C2] dark:text-[#7DC1FF] font-semibold hover:underline">
-                {card.hintLabel}
-              </Link>
-            </p>
-          </div>
-        ))}
-      </dl>
+          ))}
+        </dl>
+      )}
 
       {/* MAIN ROLE WORKSPACE */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -449,17 +407,27 @@ export default function DashboardPage() {
                       className="p-4 rounded-2xl bg-background/60 border border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <span className="text-xs font-bold text-indigo-400">{item.schedule.name} · {item.schedule.time}</span>
+                        <span className="text-xs font-bold text-[#086fb5]">{item.schedule.name} · {item.schedule.time}</span>
                         <h3 className="text-base font-bold text-on-surface">{item.course.title}</h3>
                       </div>
-                      {item.schedule.meetLink && (
-                        <button
-                          onClick={() => window.open(item.schedule.meetLink, '_blank')}
-                          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shrink-0"
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {item.schedule.meetLink && (
+                          <a
+                            href={item.schedule.meetLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-9 items-center rounded-xl bg-[#086fb5] px-4 text-xs font-bold text-white no-underline hover:bg-[#065f9b]"
+                          >
+                            Vào phòng Meet
+                          </a>
+                        )}
+                        <Link
+                          href={ROUTES.instructor_schedule}
+                          className="inline-flex h-9 items-center rounded-xl border border-[#e4eaf2] dark:border-white/10 px-3.5 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086fb5]/40 hover:text-[#086fb5]"
                         >
-                          Vào phòng Meet
-                        </button>
-                      )}
+                          Chi tiết lớp &amp; điểm danh
+                        </Link>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -567,6 +535,19 @@ export default function DashboardPage() {
                   })}
                 </div>
               )}
+
+              <div className="grid grid-cols-2 gap-2 border-t border-outline-variant/70 pt-4 sm:grid-cols-4">
+                {studentShortcuts.map((l) => (
+                  <Link
+                    key={l.label}
+                    href={l.href}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#e4eaf2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-2 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086fb5]/40 hover:text-[#086fb5]"
+                  >
+                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{l.icon}</span>
+                    <span className="truncate">{l.label}</span>
+                  </Link>
+                ))}
+              </div>
             </div>
           )}
         </div>

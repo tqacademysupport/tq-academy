@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
+import { lmsFetch, LmsApiError } from '@/lib/lmsFetch'
+import { ForbiddenBlock } from '@/components/ui/StateBlocks'
 
 interface GradeItem {
   submissionId: string
@@ -22,6 +24,16 @@ interface GradeItem {
   gradedByName: string | null
   gradedAt: string | null
   submittedAt: string
+  weight?: number | null
+  isDraftGrade?: boolean
+  rubricScores?: {
+    criterionId: string
+    title?: string
+    criterionTitle?: string
+    points: number | null
+    maxPoints: number
+    comment?: string | null
+  }[]
 }
 
 interface GradesResponse {
@@ -51,26 +63,21 @@ export default function StudentGradesPage() {
   const [data, setData] = useState<GradesResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [forbidden, setForbidden] = useState(false)
+  const [openRubric, setOpenRubric] = useState<string | null>(null)
   const [courseFilter, setCourseFilter] = useState('ALL')
 
   const loadGrades = useCallback(async () => {
     setLoading(true)
     setError('')
+    setForbidden(false)
     try {
-      const token = localStorage.getItem('tq_token')
-      if (!token) {
-        setError('Vui lòng đăng nhập lại để xem bảng điểm.')
-        return
-      }
-      const res = await fetch('/api/my/grades', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      })
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.error || 'Không tải được bảng điểm.')
+      const payload = await lmsFetch<GradesResponse>('/api/my/grades')
       setData(payload)
-    } catch (err: any) {
-      setError(err?.message || 'Không thể kết nối máy chủ.')
+    } catch (err) {
+      const e = err as LmsApiError
+      if (e.status === 403) setForbidden(true)
+      setError(e.message || 'Không thể kết nối máy chủ.')
     } finally {
       setLoading(false)
     }
@@ -157,6 +164,8 @@ export default function StudentGradesPage() {
             <div key={i} className="h-24 rounded-xl border border-outline-variant bg-surface animate-pulse" />
           ))}
         </div>
+      ) : forbidden ? (
+        <ForbiddenBlock message="Bảng điểm chỉ dành cho học viên đã được cấp quyền học." />
       ) : error ? (
         <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 p-6 text-center space-y-2">
           <p className="text-sm font-bold text-rose-800 dark:text-rose-200">{error}</p>
@@ -179,7 +188,10 @@ export default function StudentGradesPage() {
       ) : (
         <div className="space-y-3">
           {filteredItems.map((item) => {
-            const isGraded = item.status === 'GRADED' || Boolean(item.grade?.trim())
+            // Tuyệt đối không hiển thị điểm nháp: chỉ coi là đã chấm khi đã công bố.
+            const isGraded = !item.isDraftGrade && (item.status === 'GRADED' || Boolean(item.grade?.trim()))
+            const rubricRows = isGraded ? item.rubricScores ?? [] : []
+            const rubricOpen = openRubric === item.submissionId
             return (
                 <div
                   key={item.submissionId}
@@ -219,7 +231,41 @@ export default function StudentGradesPage() {
                     </div>
                   </div>
 
-                  {item.feedback && (
+                  {isGraded && (item.weight != null || item.maxScore != null) && (
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-on-surface-variant tabular-nums">
+                      {item.score !== null && <span className="rounded-md bg-surface-container px-2 py-0.5">Điểm: {item.score}/{item.maxScore ?? 10}</span>}
+                      {item.weight != null && <span className="rounded-md bg-surface-container px-2 py-0.5">Trọng số: {item.weight}</span>}
+                    </div>
+                  )}
+
+                  {rubricRows.length > 0 && (
+                    <div className="rounded-xl border border-outline-variant">
+                      <button
+                        type="button"
+                        onClick={() => setOpenRubric(rubricOpen ? null : item.submissionId)}
+                        aria-expanded={rubricOpen}
+                        className="flex w-full items-center justify-between px-3.5 py-2 text-xs font-bold text-on-surface"
+                      >
+                        Chi tiết tiêu chí Rubric
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{rubricOpen ? 'expand_less' : 'expand_more'}</span>
+                      </button>
+                      {rubricOpen && (
+                        <ul className="divide-y divide-outline-variant border-t border-outline-variant">
+                          {rubricRows.map((r) => (
+                            <li key={r.criterionId} className="px-3.5 py-2 text-xs space-y-0.5">
+                              <div className="flex justify-between gap-2">
+                                <span className="font-semibold text-on-surface">{r.title || r.criterionTitle || 'Tiêu chí'}</span>
+                                <span className="shrink-0 font-bold tabular-nums text-on-surface">{r.points ?? '—'}/{r.maxPoints}</span>
+                              </div>
+                              {r.comment && <p className="text-on-surface-variant whitespace-pre-wrap">{r.comment}</p>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {isGraded && item.feedback && (
                     <div className="rounded-xl border border-primary/20 bg-primary-container/40 px-3.5 py-2.5 text-xs sm:text-sm text-on-surface whitespace-pre-wrap">
                       <span className="font-bold text-primary">Nhận xét: </span>
                       {item.feedback}

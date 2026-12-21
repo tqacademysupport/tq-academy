@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import SurfaceLink from '@/components/SurfaceLink'
 import CelebrationBurst from '@/components/ui/CelebrationBurst'
+import { LmsApiError, lmsFetch } from '@/lib/lmsFetch'
+import { ApiErrorBlock, SkeletonBlock } from '@/components/ui/StateBlocks'
 
 interface CertificateItem {
   id: string
@@ -31,6 +33,48 @@ interface CourseCertStatus {
   certificateStatus: string | null
 }
 
+interface CompletionCriterion {
+  key: string
+  label: string
+  required: number | string | boolean | null
+  actual: number | string | boolean | null
+  passed: boolean
+}
+
+interface CompletionPayload {
+  courseId: string
+  courseTitle: string
+  configured: boolean
+  eligible: boolean
+  rule?: unknown
+  metrics?: {
+    lessonPercent?: number | null
+    completedLessons?: number | null
+    totalLessons?: number | null
+    attendancePercent?: number | null
+    attendedSessions?: number | null
+    totalSessions?: number | null
+    averageScore10?: number | null
+    gradedAssignmentsCount?: number | null
+    requiredExamsPassedCount?: number | null
+    requiredExamsTotalCount?: number | null
+  }
+  criteria: CompletionCriterion[]
+  missingReasons: string[]
+  certificate?: { id?: string; code?: string } | null
+}
+
+type CompletionState =
+  | { status: 'loading' }
+  | { status: 'error'; httpStatus?: number; message: string }
+  | { status: 'ready'; data: CompletionPayload }
+
+const fmtVal = (v: CompletionCriterion['actual']) => {
+  if (v === null || v === undefined) return '—'
+  if (typeof v === 'boolean') return v ? 'Có' : 'Chưa'
+  return String(v)
+}
+
 export default function StudentCertificatesPage() {
   const [items, setItems] = useState<CertificateItem[]>([])
   const [courses, setCourses] = useState<CourseCertStatus[]>([])
@@ -40,27 +84,47 @@ export default function StudentCertificatesPage() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [previewCert, setPreviewCert] = useState<CertificateItem | null>(null)
   const [justIssued, setJustIssued] = useState(false)
+  const [completion, setCompletion] = useState<Record<string, CompletionState>>({})
+
+  const loadCompletion = useCallback(async (courseId: string) => {
+    setCompletion((prev) => ({ ...prev, [courseId]: { status: 'loading' } }))
+    try {
+      const data = await lmsFetch<CompletionPayload>(`/api/my/completion/${encodeURIComponent(courseId)}`)
+      setCompletion((prev) => ({
+        ...prev,
+        [courseId]: {
+          status: 'ready',
+          data: {
+            ...data,
+            criteria: Array.isArray(data?.criteria) ? data.criteria : [],
+            missingReasons: Array.isArray(data?.missingReasons) ? data.missingReasons : [],
+          },
+        },
+      }))
+    } catch (err) {
+      const e = err as LmsApiError
+      setCompletion((prev) => ({
+        ...prev,
+        [courseId]: { status: 'error', httpStatus: e.status, message: e.message || 'Không tải được tiến độ hoàn thành.' },
+      }))
+    }
+  }, [])
 
   const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const token = localStorage.getItem('tq_token')
-      if (!token) return
-      const res = await fetch('/api/my/certificates', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || 'Không tải được danh sách chứng nhận.')
+      const data = await lmsFetch<any>('/api/my/certificates')
+      const nextCourses: CourseCertStatus[] = Array.isArray(data?.courses) ? data.courses : []
       setItems(Array.isArray(data?.items) ? data.items : [])
-      setCourses(Array.isArray(data?.courses) ? data.courses : [])
+      setCourses(nextCourses)
+      nextCourses.forEach((c) => void loadCompletion(c.courseId))
     } catch (err: any) {
       setError(err?.message || 'Lỗi tải dữ liệu chứng nhận.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [loadCompletion])
 
   useEffect(() => {
     void loadData()
@@ -70,22 +134,16 @@ export default function StudentCertificatesPage() {
     setIssuingCourseId(courseId)
     setError('')
     try {
-      const token = localStorage.getItem('tq_token')
-      const res = await fetch('/api/my/certificates/issue', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ courseId }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || 'Chưa đủ điều kiện cấp chứng nhận.')
+      const data = await lmsFetch<any>('/api/my/certificates/issue', { method: 'POST', json: { courseId } })
       await loadData()
       setJustIssued(true)
       if (data?.certificate) setPreviewCert(data.certificate)
     } catch (err: any) {
-      setError(err?.message || 'Không thể cấp chứng nhận lúc này.')
+      const reasons = Array.isArray((err as LmsApiError)?.details && (err as any).details.missingReasons)
+        ? ((err as any).details.missingReasons as string[]).join(' · ')
+        : ''
+      setError([err?.message || 'Không thể cấp chứng nhận lúc này.', reasons].filter(Boolean).join(' — '))
+      void loadCompletion(courseId)
     } finally {
       setIssuingCourseId(null)
     }
@@ -128,7 +186,7 @@ export default function StudentCertificatesPage() {
             Chứng nhận hoàn thành khóa học
           </h1>
           <p className="text-xs sm:text-sm text-[#4D595E] dark:text-slate-400 mt-1">
-            Hoàn thành 100% nội dung khóa học để nhận chứng nhận điện tử kèm mã xác thực công khai.
+            Đạt đủ điều kiện hoàn thành của khóa học để nhận chứng nhận điện tử kèm mã xác thực công khai.
           </p>
         </div>
         <SurfaceLink
@@ -211,7 +269,7 @@ export default function StudentCertificatesPage() {
           <p className="text-sm text-[#77878F]">Đang tải chứng nhận...</p>
         ) : items.length === 0 ? (
           <p className="text-sm text-[#77878F]">
-            Bạn chưa có chứng nhận nào. Hoàn thành 100% bài giảng ở một khóa học bên dưới để nhận chứng nhận ngay.
+            Bạn chưa có chứng nhận nào. Đạt đủ điều kiện hoàn thành ở một khóa học bên dưới để nhận chứng nhận.
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -277,63 +335,150 @@ export default function StudentCertificatesPage() {
       {/* Course Completion Eligibility */}
       <section className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-5 sm:p-6 space-y-4">
         <h2 className="text-base font-bold text-[#1B2124] dark:text-white">
-          Điều kiện nhận chứng nhận theo khóa học
+          Tiến độ hoàn thành &amp; điều kiện cấp chứng nhận
         </h2>
         {loading ? (
-          <p className="text-sm text-[#77878F]">Đang kiểm tra tiến độ...</p>
+          <SkeletonBlock rows={2} className="h-32" />
         ) : courses.length === 0 ? (
-          <p className="text-sm text-[#77878F]">Bạn chưa ghi danh khóa học nào.</p>
+          <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 p-6 text-center space-y-2">
+            <p className="text-sm font-bold text-[#1B2124] dark:text-white">Bạn chưa ghi danh khóa học nào</p>
+            <Link href="/dashboard/my-courses" className="inline-flex text-xs font-semibold text-[#0A54C2] hover:underline">
+              Xem lớp học của tôi →
+            </Link>
+          </div>
         ) : (
           <div className="space-y-3">
             {courses.map((course) => (
-              <div
+              <CompletionCard
                 key={course.courseId}
-                className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="font-bold text-sm text-[#1B2124] dark:text-white truncate">
-                    {course.courseTitle}
-                  </div>
-                  <div className="text-xs text-[#77878F]">
-                    {course.totalCount > 0
-                      ? `Đã hoàn thành ${course.completedCount}/${course.totalCount} bài giảng (${course.percent}%)`
-                      : `Tiến độ khóa học: ${course.percent}%`}
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-[#EBF2F5] dark:bg-white/10 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${course.eligible ? 'bg-[#146B34]' : 'bg-[#3385F0]'}`}
-                      style={{ width: `${course.percent}%` }}
-                    />
-                  </div>
-                </div>
-                <div className="shrink-0">
-                  {course.certificateCode ? (
-                    <span className="inline-flex items-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                      Đã cấp · {course.certificateCode}
-                    </span>
-                  ) : course.eligible ? (
-                    <button
-                      type="button"
-                      disabled={issuingCourseId === course.courseId}
-                      onClick={() => void handleIssue(course.courseId)}
-                      className="rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-                    >
-                      {issuingCourseId === course.courseId ? 'Đang cấp...' : 'Nhận chứng nhận'}
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/dashboard/learn/${encodeURIComponent(course.courseId)}`}
-                      className="inline-flex rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3.5 py-2 text-xs font-semibold text-[#1B2124] dark:text-white hover:bg-[#F4F8FB] dark:hover:bg-white/5"
-                    >
-                      Học tiếp bài giảng →
-                    </Link>
-                  )}
-                </div>
-              </div>
+                course={course}
+                state={completion[course.courseId] || { status: 'loading' }}
+                issuing={issuingCourseId === course.courseId}
+                onIssue={() => void handleIssue(course.courseId)}
+                onRetry={() => void loadCompletion(course.courseId)}
+              />
             ))}
           </div>
         )}
       </section>
+    </div>
+  )
+}
+
+function Metric({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-lg bg-[#F7F9FC] dark:bg-white/[0.04] px-3 py-2 min-w-0">
+      <div className="text-[11px] text-[#5f6b7e] dark:text-slate-400 truncate">{label}</div>
+      <div className="text-sm font-bold tabular-nums text-[#182033] dark:text-white">{value}</div>
+      {sub && <div className="text-[11px] tabular-nums text-[#5f6b7e] dark:text-slate-400">{sub}</div>}
+    </div>
+  )
+}
+
+function CompletionCard({
+  course, state, issuing, onIssue, onRetry,
+}: {
+  course: CourseCertStatus
+  state: CompletionState
+  issuing: boolean
+  onIssue: () => void
+  onRetry: () => void
+}) {
+  const pct = (v?: number | null) => (v === null || v === undefined ? '—' : `${v}%`)
+  const num = (v?: number | null) => (v === null || v === undefined ? '—' : String(v))
+  return (
+    <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 font-bold text-sm text-[#1B2124] dark:text-white truncate">{course.courseTitle}</div>
+        {course.certificateCode && (
+          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+            Đã cấp · {course.certificateCode}
+          </span>
+        )}
+      </div>
+
+      {state.status === 'loading' && <SkeletonBlock rows={1} className="h-24" />}
+      {state.status === 'error' && (
+        <ApiErrorBlock error={{ status: state.httpStatus, message: state.message }} onRetry={onRetry} />
+      )}
+
+      {state.status === 'ready' && (() => {
+        const d = state.data
+        const m = d.metrics || {}
+        const hasCert = Boolean(d.certificate || course.certificateCode)
+        return (
+          <>
+            {!d.configured && (
+              <p className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                Đang áp dụng quy tắc hoàn thành 100% bài học mặc định.
+              </p>
+            )}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <Metric label="Bài học" value={pct(m.lessonPercent)} sub={`${num(m.completedLessons)}/${num(m.totalLessons)} bài`} />
+              <Metric label="Chuyên cần" value={pct(m.attendancePercent)} sub={`${num(m.attendedSessions)}/${num(m.totalSessions)} buổi`} />
+              <Metric
+                label="Điểm TB (thang 10)"
+                value={m.averageScore10 === null || m.averageScore10 === undefined ? '—' : String(m.averageScore10)}
+                sub={m.averageScore10 === null || m.averageScore10 === undefined ? 'Chưa có bài được chấm' : `${num(m.gradedAssignmentsCount)} bài đã chấm`}
+              />
+              <Metric label="Đề thi bắt buộc" value={`${num(m.requiredExamsPassedCount)}/${num(m.requiredExamsTotalCount)}`} sub="đã đạt" />
+            </div>
+
+            {d.criteria.length > 0 && (
+              <ul className="space-y-1.5" aria-label="Tiêu chí hoàn thành">
+                {d.criteria.map((c) => (
+                  <li key={c.key} className="flex items-center gap-2 text-xs">
+                    <span
+                      className={`material-symbols-outlined text-[18px] ${c.passed ? 'text-[#146B34] dark:text-emerald-300' : 'text-[#DC2626] dark:text-rose-300'}`}
+                      aria-hidden="true"
+                    >
+                      {c.passed ? 'check_circle' : 'cancel'}
+                    </span>
+                    <span className="flex-1 min-w-0 text-[#182033] dark:text-white">{c.label}</span>
+                    <span className="tabular-nums text-[#5f6b7e] dark:text-slate-400">
+                      {fmtVal(c.actual)} / yêu cầu {c.required === false ? 'không' : fmtVal(c.required)}
+                    </span>
+                    <span className={`shrink-0 font-bold ${c.passed ? 'text-[#146B34] dark:text-emerald-300' : 'text-[#DC2626] dark:text-rose-300'}`}>
+                      {c.passed ? 'Đạt' : 'Chưa đạt'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {!d.eligible && d.missingReasons.length > 0 && (
+              <div className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
+                <p className="font-bold">Còn thiếu:</p>
+                <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                  {d.missingReasons.map((reason, i) => <li key={i}>{reason}</li>)}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {hasCert ? null : (
+                <button
+                  type="button"
+                  disabled={!d.eligible || issuing}
+                  onClick={onIssue}
+                  className="rounded-lg bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {issuing ? 'Đang cấp...' : 'Cấp chứng chỉ'}
+                </button>
+              )}
+              {!d.eligible && !hasCert && (
+                <Link
+                  href={`/dashboard/learn/${encodeURIComponent(course.courseId)}`}
+                  className="inline-flex rounded-lg border border-[#DBE6EB] dark:border-white/15 px-3.5 py-2 text-xs font-semibold text-[#1B2124] dark:text-white hover:bg-[#F4F8FB] dark:hover:bg-white/5"
+                >
+                  Học tiếp bài giảng →
+                </Link>
+              )}
+            </div>
+          </>
+        )
+      })()}
     </div>
   )
 }

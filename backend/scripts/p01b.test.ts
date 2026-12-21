@@ -118,8 +118,11 @@ try {
   }
   pass('L1 không tự ghi danh được, kể cả khóa miễn phí');
 
-  // Chưa có khóa payOS: báo tắt, tự ghi danh vẫn bị chặn (kiểm tra ở L1, L2).
-  assert.deepEqual(await call('/api/payments/config', null, undefined, 200, { method: 'GET' }), { provider: 'payos', enabled: false });
+  // Chưa có khóa thanh toán (SePay/payOS): báo tắt, tự ghi danh vẫn bị chặn (kiểm tra ở L1, L2).
+  const payCfg = await call('/api/payments/config', null, undefined, 200, { method: 'GET' });
+  assert.equal(payCfg.enabled, false);
+  assert.equal(payCfg.activeProvider, 'MANUAL');
+  assert.equal(payCfg.payos?.enabled, false);
 
   // ---------- Hợp đồng trang bán khóa ----------
   const shop = await course(200_000);

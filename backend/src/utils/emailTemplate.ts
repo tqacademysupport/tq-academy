@@ -26,6 +26,8 @@ export const getPublicSiteOrigin = () =>
 
 export const getLmsSiteOrigin = () => {
   const explicit =
+    process.env.LMS_SITE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_LMS_URL?.trim() ||
     process.env.LMS_URL?.trim() ||
     process.env.LMS_PUBLIC_SITE_URL?.trim() ||
     ''

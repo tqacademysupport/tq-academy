@@ -82,7 +82,13 @@ export function sanitizeRelativePath(raw: string | null | undefined, fallback = 
   if (!raw || typeof raw !== 'string') return fallback
   const trimmed = raw.trim()
   if (!trimmed || trimmed.length > 512) return fallback
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) return fallback
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\') || /[\r\n\0]/.test(trimmed)) return fallback
+  try {
+    const parsed = new URL(trimmed, 'https://tqacademy.local')
+    if (parsed.origin !== 'https://tqacademy.local') return fallback
+  } catch {
+    return fallback
+  }
   return trimmed
 }
 
@@ -129,9 +135,10 @@ export async function startSurfaceHandoff(target: TargetSurface, path: string): 
     try {
       const res = await fetch('/api/auth/handoff', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ targetPath: safePath }),
         signal: controller.signal,

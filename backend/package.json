@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "test:auth": "tsx src/security/authClaims.test.ts",
+    "test:session-cookie": "tsx src/security/sessionCookie.test.ts",
     "test:google": "tsx src/security/googleLogin.test.ts",
     "test:payos": "tsx src/payments/payos.test.ts",
     "test:sepay": "tsx src/payments/sepay.test.ts",
@@ -33,7 +34,12 @@
     "prisma:generate:pg": "prisma generate --schema=prisma/schema.postgresql.prisma",
     "prisma:push:pg": "prisma db push --schema=prisma/schema.postgresql.prisma",
     "seed:prod": "tsx src/seed-production.ts",
-    "vercel-build": "prisma generate --schema=prisma/schema.postgresql.prisma"
+    "vercel-build": "prisma generate --schema=prisma/schema.postgresql.prisma",
+    "test:lms3:g5": "tsx scripts/lms3-g5-rubric-gradebook.test.ts",
+    "test:lms3:g6g7": "tsx scripts/lms3-g6-g7-assessment.test.ts",
+    "test:lms3:g8g9": "tsx scripts/lms3-g8-g9-analytics.test.ts",
+    "test:lms3:g10": "tsx scripts/lms3-g10-ai.test.ts",
+    "test:lms3:g11": "tsx scripts/lms3-g11-e2e-security.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",

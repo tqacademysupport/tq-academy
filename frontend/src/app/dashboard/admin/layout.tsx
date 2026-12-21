@@ -12,11 +12,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (!isLoading) {
+      const isAnalytics = pathname === '/dashboard/admin/analytics'
       if (role === 'ADMIN') {
+        setAuthorized(true)
+      } else if (role === 'HOC_VIEN' && isAnalytics) {
+        // Học viên chỉ xem phân tích tiến độ cá nhân
         setAuthorized(true)
       } else if (role === 'INSTRUCTOR') {
         // Giảng viên được phép vào quản lý khóa học/giáo trình của mình và lịch học/lớp học phần
         if (
+          isAnalytics ||
           pathname === '/dashboard/admin/courses' ||
           pathname.startsWith('/dashboard/admin/courses/') ||
           pathname === '/dashboard/admin/schedules' ||
