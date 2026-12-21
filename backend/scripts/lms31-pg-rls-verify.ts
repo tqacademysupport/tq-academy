@@ -294,7 +294,7 @@ try {
         tx.$executeRawUnsafe(`INSERT INTO "User" ("id","name","email","password","role","updatedAt") VALUES ('${tag}_${role}_evil','Evil','${tag}_${role}@evil.test','h','ADMIN',NOW())`)
       );
     } catch (err: any) {
-      blockedCode = String(err?.code || err?.message || '');
+      blockedCode = [err?.code, err?.meta?.code, err?.meta?.message, err?.message].filter(Boolean).join(' | ');
     }
     assert.ok(
       blockedCode.includes('42501') || blockedCode.toLowerCase().includes('row-level security') || blockedCode.toLowerCase().includes('permission denied'),
