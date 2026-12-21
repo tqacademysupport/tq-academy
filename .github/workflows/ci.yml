@@ -1,0 +1,129 @@
+name: TQ Academy CI (Backend 26 Suites · PostgreSQL 16 RLS · Frontend Build)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, staging, 'feat/**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend Typecheck & 26 Suites
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate & generate Prisma (SQLite + PostgreSQL)
+        run: |
+          npx prisma validate --schema=prisma/schema.prisma
+          npx prisma validate --schema=prisma/schema.postgresql.prisma
+          npx prisma generate --schema=prisma/schema.prisma
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Initialize clean synthetic CI SQLite fixture database
+        env:
+          DATABASE_URL: file:${{ github.workspace }}/backend/prisma/dev.db
+          STAGING_SEED_CONFIRM: YES_SYNTHETIC_STAGING
+          STAGING_QA_PASSWORD: CiSyntheticQaPassword123!
+        run: |
+          npx prisma db push --schema=prisma/schema.prisma --skip-generate
+          npm run seed:staging
+      - name: Run all 26 Backend test suites
+        env:
+          TQ_SCHEDULE_TEST_PYTHON: python3
+        run: |
+          set -euo pipefail
+          for s in \
+            test:auth test:google test:query-options test:session-cookie test:sepay \
+            test:v2-wave1 test:v2-wave23 test:p01b test:p02 test:p03 \
+            test:step2 test:step3:sepay test:step4 test:step5 test:step6 test:step7 test:step8 \
+            test:lms3:g5 test:lms3:g6g7 test:lms3:g8g9 test:lms3:g10 test:lms3:g11 \
+            test:lms31:guest test:lms31:e2e; do
+            echo "=== Running $s ==="
+            npm run "$s"
+          done
+          echo "=== Running lms3-migration ==="
+          npx tsx scripts/lms3-migration.test.ts
+          echo "=== Running lms31-soft-revoke-migration ==="
+          npx tsx scripts/lms31-soft-revoke-migration.test.ts
+
+  postgres-16-migration-rls:
+    name: PostgreSQL 16 Migration, Soft-Revoke & Multi-Role RLS
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tq_ci
+          POSTGRES_PASSWORD: tq_ci_password
+          POSTGRES_DB: tq_academy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://tq_ci:tq_ci_password@127.0.0.1:5432/tq_academy_ci?schema=public
+      DIRECT_URL: postgresql://tq_ci:tq_ci_password@127.0.0.1:5432/tq_academy_ci?schema=public
+      ALLOW_PG_VERIFY: '1'
+      PG_VERIFY_MODE: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Push PostgreSQL schema & generate client
+        run: |
+          npx prisma db push --schema=prisma/schema.postgresql.prisma --accept-data-loss
+          npx prisma generate --schema=prisma/schema.postgresql.prisma
+      - name: Verify idempotent SQL migrations, soft revocation, rollback & multi-role RLS
+        run: npm run test:lms31:pg-rls
+
+  frontend-build:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_API_URL: https://ci-placeholder.invalid
+      NEXT_PUBLIC_SITE_MODE: all
+      NEXT_PUBLIC_DUAL_SURFACE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Next.js build
+        run: npm run build

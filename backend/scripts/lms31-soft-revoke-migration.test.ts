@@ -40,9 +40,17 @@ try {
   for (const s of pgStatements.filter((x) => x.startsWith('CREATE'))) assert.match(s, /^CREATE INDEX IF NOT EXISTS /);
   assert.equal(pgStatements.filter((x) => !/^(ALTER|CREATE)/.test(x)).length, 0);
 
-  // 3. Dữ liệu "cũ" (trước migration): một Enrollment cùng toàn bộ bản ghi liên quan.
-  const cols = (await q<{ name: string }>(`SELECT name FROM pragma_table_info('Enrollment')`)).map((c) => c.name);
-  assert.ok(!cols.includes('accessStatus'), 'bản sao dev.db phải chưa có cột accessStatus');
+  // 3. Dữ liệu "cũ" (trước migration): nếu bản sao tạm sinh từ schema mới (CI), hạ 3 cột tạm về đúng trạng thái trước migration 3.1.
+  let cols = (await q<{ name: string }>(`SELECT name FROM pragma_table_info('Enrollment')`)).map((c) => c.name);
+  if (cols.includes('accessStatus')) {
+    await run(`DROP INDEX IF EXISTS "Enrollment_userId_accessStatus_idx"`);
+    await run(`DROP INDEX IF EXISTS "Enrollment_courseId_accessStatus_idx"`);
+    for (const col of ['revokedReason', 'revokedAt', 'accessStatus']) {
+      if (cols.includes(col)) await run(`ALTER TABLE "Enrollment" DROP COLUMN "${col}"`);
+    }
+    cols = (await q<{ name: string }>(`SELECT name FROM pragma_table_info('Enrollment')`)).map((c) => c.name);
+  }
+  assert.ok(!cols.includes('accessStatus'), 'bản sao tạm phải ở trạng thái trước cột accessStatus');
   const s = Date.now().toString(36);
   const id = (p: string) => `${p}-${s}`;
   const now = Date.now();
@@ -66,7 +74,7 @@ try {
   const tables = ['Enrollment', 'ClassEnrollment', 'LessonProgress', 'SessionCompletion', 'ScheduleConflictRequest', 'CourseOrderItem', 'AssignmentSubmission', 'ExamAttempt'];
   const count = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, await n(t)])));
   const before = await count();
-  for (const t of tables) assert.equal(before[t], 1, `${t} phải có 1 bản ghi fixture`);
+  for (const t of tables) assert.ok(before[t] >= 1, `${t} phải có ít nhất 1 bản ghi fixture`);
 
   // 4. Áp migration SQLite.
   for (const stmt of sqliteStatements) await run(stmt);
