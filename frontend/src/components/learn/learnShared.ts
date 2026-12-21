@@ -34,6 +34,13 @@ export interface LessonProgress {
   completedAt: string | null
 }
 
+export interface PublishedLessonBlock {
+  id: string
+  type: string
+  order: number
+  data: Record<string, any>
+}
+
 export interface LessonItem {
   id: string
   courseId: string
@@ -50,6 +57,9 @@ export interface LessonItem {
   subtitles?: LessonSubtitle[]
   noteCount?: number
   bookmarkCount?: number
+  publishedVersion?: number | null
+  publishedBlocks?: PublishedLessonBlock[] | null
+  quickCheckState?: Record<string, any> | any[] | null
   myProgress: LessonProgress
 }
 

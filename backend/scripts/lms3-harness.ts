@@ -17,6 +17,7 @@ export async function bootLms3(name: string) {
   const database = join(directory, `${name}.db`);
   const jwtSecret = `local-${name}-fixture-secret-without-external-access`;
   const w1Migration = join(backend, 'prisma', 'migrations', '20261221183000_lms32_wave1_smart_learning_room', 'migration.sql');
+  const w2Migration = join(backend, 'prisma', 'migrations', '20261221190000_lms32_wave2_lesson_builder', 'migration.sql');
   execFileSync(process.env.TQ_SCHEDULE_TEST_PYTHON || 'python', ['-I', '-c', [
     'import pathlib, sqlite3, sys',
     'source = sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)',
@@ -24,8 +25,9 @@ export async function bootLms3(name: string) {
     'source.backup(target)',
     'if not any(c[1] == "accessStatus" for c in target.execute("PRAGMA table_info(Enrollment)")): target.executescript("ALTER TABLE Enrollment ADD COLUMN accessStatus TEXT NOT NULL DEFAULT \'ACTIVE\'; ALTER TABLE Enrollment ADD COLUMN revokedAt DATETIME; ALTER TABLE Enrollment ADD COLUMN revokedReason TEXT NOT NULL DEFAULT \'\'; CREATE INDEX IF NOT EXISTS Enrollment_userId_accessStatus_idx ON Enrollment(userId, accessStatus); CREATE INDEX IF NOT EXISTS Enrollment_courseId_accessStatus_idx ON Enrollment(courseId, accessStatus);")',
     'if not any(c[1] == "chaptersJson" for c in target.execute("PRAGMA table_info(Lesson)")): target.executescript(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8-sig"))',
+    'if not any(c[1] == "draftBlocksJson" for c in target.execute("PRAGMA table_info(Lesson)")): target.executescript(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8-sig"))',
     'target.commit(); target.close(); source.close()',
-  ].join('\n'), resolve(source), database, resolve(w1Migration)], { stdio: 'inherit' });
+  ].join('\n'), resolve(source), database, resolve(w1Migration), resolve(w2Migration)], { stdio: 'inherit' });
 
   Object.assign(process.env, {
     VERCEL: '1', NODE_ENV: 'test', JWT_SECRET: jwtSecret, TURNSTILE_SECRET_KEY: '',

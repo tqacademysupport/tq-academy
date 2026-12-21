@@ -41,9 +41,10 @@ try {
   assert.equal((pgBody.match(/CREATE TABLE IF NOT EXISTS "LessonNote"/g) || []).length, 1);
   assert.equal((pgBody.match(/CREATE INDEX IF NOT EXISTS/g) || []).length, 3);
   assert.equal((pgBody.match(/CREATE (UNIQUE )?INDEX(?! IF NOT EXISTS)/g) || []).length, 0);
-  assert.equal((pgBody.match(/DO \$\$ BEGIN/g) || []).length, 3);
+  assert.equal((pgBody.match(/DO \$\$ BEGIN/g) || []).length, 5);
   assert.equal((pgBody.match(/IF NOT EXISTS \(SELECT 1 FROM pg_constraint/g) || []).length, 3);
   assert.equal((pgBody.match(/ADD CONSTRAINT "LessonNote_\w+_fkey"[^;]*ON DELETE CASCADE/g) || []).length, 3);
+  assert.ok(/ALTER TABLE "LessonNote" ENABLE ROW LEVEL SECURITY;/i.test(pgBody), 'Phải bật RLS cho LessonNote');
 
   // 3. Hạ bản sao về trạng thái trước Wave 1 nếu đã có cột mới.
   if ((await cols('Lesson')).includes('chaptersJson') || (await cols('LessonNote')).length) {

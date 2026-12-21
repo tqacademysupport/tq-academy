@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import TeacherAiDraftButton from '@/components/ai/TeacherAiDraftButton'
 
 interface ManagedLesson {
@@ -335,13 +336,21 @@ export default function CurriculumManagerModal({
                               <span className="ml-2 text-on-surface-variant">{l.durationMinutes} phút</span>
                             ) : null}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => void deleteLesson(l.id)}
-                            className="shrink-0 font-semibold text-rose-600 hover:underline"
-                          >
-                            Xóa
-                          </button>
+                          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                            <Link
+                              href={`/dashboard/instructor/lesson-builder/${l.id}`}
+                              className="rounded-md border border-[#0A54C2]/40 px-2 py-1 font-semibold text-[#0A54C2] hover:bg-[#0A54C2]/10 dark:text-sky-300"
+                            >
+                              Mở trình soạn bài
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => void deleteLesson(l.id)}
+                              className="font-semibold text-rose-600 hover:underline"
+                            >
+                              Xóa
+                            </button>
+                          </div>
                         </div>
                       ))
                     )}
@@ -360,13 +369,21 @@ export default function CurriculumManagerModal({
                         <span className="font-semibold text-on-surface dark:text-white">
                           Bài {l.orderNo}: {l.title}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => void deleteLesson(l.id)}
-                          className="shrink-0 font-semibold text-rose-600 hover:underline"
-                        >
-                          Xóa
-                        </button>
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                          <Link
+                            href={`/dashboard/instructor/lesson-builder/${l.id}`}
+                            className="rounded-md border border-[#0A54C2]/40 px-2 py-1 font-semibold text-[#0A54C2] hover:bg-[#0A54C2]/10 dark:text-sky-300"
+                          >
+                            Mở trình soạn bài
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => void deleteLesson(l.id)}
+                            className="font-semibold text-rose-600 hover:underline"
+                          >
+                            Xóa
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

@@ -43,6 +43,7 @@
     "test:lms31:guest": "tsx scripts/lms31-guest-revocation.test.ts",
     "test:lms31:e2e": "tsx scripts/lms31-e2e-release-gate.test.ts",
     "test:lms32:w1": "tsx scripts/lms32-wave1-learning-room.test.ts",
+    "test:lms32:w2": "tsx scripts/lms32-wave2-lesson-builder.test.ts",
     "test:lms31:pg-rls": "tsx scripts/lms31-pg-rls-verify.ts",
     "seed:staging": "tsx scripts/seed-staging-qa.ts"
   },

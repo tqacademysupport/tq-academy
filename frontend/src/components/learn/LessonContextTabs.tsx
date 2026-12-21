@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
 import CourseAiTutorPanel from '@/components/ai/CourseAiTutorPanel'
 import LessonNotebookPanel from './LessonNotebookPanel'
+import LessonBlocksRenderer from '@/components/lesson-builder/LessonBlocksRenderer'
+import type { LessonBlock } from '@/components/lesson-builder/builderTypes'
 import {
   formatLessonContent,
   formatPosition,
@@ -99,6 +101,7 @@ export default function LessonContextTabs({
   const docs = lesson.studyDocuments || []
   const chapters = useMemo(() => [...(lesson.chapters || [])].sort((a, b) => a.timeSec - b.timeSec), [lesson.chapters])
   const content = useMemo(() => (lesson.content ? formatLessonContent(lesson.content) : ''), [lesson.content])
+  const hasBlocks = Array.isArray(lesson.publishedBlocks) && lesson.publishedBlocks.length > 0
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const tabs: Array<{ id: LessonTabId; label: string; badge?: number }> = [
@@ -247,7 +250,15 @@ export default function LessonContextTabs({
           <div className="space-y-5">
             {lesson.summary && <p className="text-sm font-medium leading-relaxed text-[var(--lms-ink)]">{lesson.summary}</p>}
 
-            {content ? (
+            {hasBlocks && (
+              <LessonBlocksRenderer
+                blocks={lesson.publishedBlocks as LessonBlock[]}
+                lessonId={lesson.id}
+                quickCheckState={lesson.quickCheckState as any}
+              />
+            )}
+
+            {hasBlocks ? null : content ? (
               <div className="whitespace-pre-wrap break-words text-sm leading-7 text-[var(--lms-ink)]">{content}</div>
             ) : (
               !lesson.summary && <p className="text-sm text-[var(--lms-ink-muted)]">Bài học này chưa có phần mô tả nội dung.</p>

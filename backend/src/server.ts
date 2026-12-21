@@ -37,6 +37,7 @@ import { isAttemptReleased, registerLms3AssessmentRoutes } from './routes/lms3As
 import { evaluateCourseCompletion, registerLms3AnalyticsAndCompletionRoutes, setLegacyCompletion } from './routes/lms3AnalyticsAndCompletionRoutes.js';
 import { registerLms3AiRoutes } from './routes/lms3AiRoutes.js';
 import type { Lms3Deps } from './routes/lms3Deps.js';
+import { buildLearnerBlocksView, omitBuilderColumns, registerLms32LessonBuilderRoutes } from './routes/lms32LessonBuilderRoutes.js';
 import { mergeWatchedRanges, parseChapters, parseSubtitles, registerLms32LearningRoomRoutes, shapeProgress, COMPLETION_WATCH_RATIO, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE } from './routes/lms32LearningRoomRoutes.js';
 import { getQueryString, pageResponse, parsePagination, parseSort } from './http/queryOptions.js';
 import {
@@ -5780,7 +5781,7 @@ app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
     if (!access.canLearn) return res.status(403).json({ error: 'Bạn cần ghi danh khóa học để vào phòng học bài giảng.' });
 
     const userId = res.locals.userId as string;
-    const [chapters, lessons, progressRows, noteRows, courseAssignments] = await Promise.all([
+    const [chapters, lessons, progressRows, noteRows, courseAssignments, quickCheckRows] = await Promise.all([
       prisma.chapter.findMany({ where: { courseId, isPublished: true }, orderBy: { orderNo: 'asc' } }),
       prisma.lesson.findMany({
         where: { courseId, status: 'PUBLISHED' },
@@ -5797,6 +5798,7 @@ app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
       access.enrollment && access.course.deliveryMode !== 'SELF_PACED'
         ? scheduleTransaction((tx) => findStudentAssignments(tx, userId, [access.enrollment!]))
         : Promise.resolve([]),
+      prisma.lessonQuickCheckAttempt.findMany({ where: { userId, lesson: { courseId } } }),
     ]);
     const progressByLesson = new Map(progressRows.map((p) => [p.lessonId, p]));
     const noteStats = new Map<string, { noteCount: number; bookmarkCount: number }>();
@@ -5810,7 +5812,8 @@ app.get('/api/learn/courses/:courseId', authenticateToken, async (req, res) => {
       const prog = progressByLesson.get(lesson.id) || null;
       const counts = noteStats.get(lesson.id) ?? { noteCount: 0, bookmarkCount: 0 };
       return {
-        ...lesson,
+        ...omitBuilderColumns(lesson),
+        ...buildLearnerBlocksView(lesson, quickCheckRows.filter((a) => a.lessonId === lesson.id)),
         chapters: parseChapters(lesson.chaptersJson),
         subtitles: parseSubtitles(lesson.subtitlesJson),
         noteCount: counts.noteCount,
@@ -5879,8 +5882,13 @@ app.get('/api/learn/lessons/:lessonId', authenticateToken, async (req, res) => {
     const prog = access.enrollment
       ? await prisma.lessonProgress.findUnique({ where: { enrollmentId_lessonId: { enrollmentId: access.enrollment.id, lessonId } } })
       : null;
+    const quickCheckRows = await prisma.lessonQuickCheckAttempt.findMany({ where: { userId: res.locals.userId, lessonId } });
+    const blocksView = buildLearnerBlocksView(lesson, quickCheckRows);
     res.json({
-      lesson: { ...lesson, chapters: parseChapters(lesson.chaptersJson), subtitles: parseSubtitles(lesson.subtitlesJson) },
+      lesson: { ...omitBuilderColumns(lesson), ...blocksView, chapters: parseChapters(lesson.chaptersJson), subtitles: parseSubtitles(lesson.subtitlesJson) },
+      publishedVersion: blocksView.publishedVersion,
+      publishedBlocks: blocksView.publishedBlocks,
+      quickCheckState: blocksView.quickCheckState,
       myProgress: shapeProgress(prog),
     });
   } catch (error) {
@@ -10455,6 +10463,7 @@ setLegacyCompletion((enrollment) => computeCourseCompletionForCertificate(enroll
 registerLms3AnalyticsAndCompletionRoutes(app, lms3Deps);
 registerLms3AiRoutes(app, lms3Deps);
 registerLms32LearningRoomRoutes(app, lms3Deps);
+registerLms32LessonBuilderRoutes(app, lms3Deps);
 
 app.post('/api/admin/exams/:id/questions', authenticateToken, requireAdminOrInstructor, async (req, res) => {
   try {
