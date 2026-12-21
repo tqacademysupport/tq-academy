@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import Link from 'next/link'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
@@ -649,9 +650,7 @@ export default function WeeklyTimetableTab({
         </div>
       ) : loading ? (
         <div className="rounded-2xl border border-outline-variant bg-surface py-16 text-center space-y-2 text-on-surface-variant">
-          <span className="material-symbols-outlined animate-spin text-3xl text-primary">
-            progress_activity
-          </span>
+          <Spinner size={30} className="text-primary" />
           <p className="text-sm">Đang tải thời khóa biểu tuần…</p>
         </div>
       ) : !timetable ? null : (
@@ -1141,9 +1140,7 @@ export default function WeeklyTimetableTab({
                     className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold shrink-0 disabled:opacity-50"
                   >
                     {isSavingOverride && (
-                      <span className="material-symbols-outlined animate-spin text-[15px]">
-                        progress_activity
-                      </span>
+                      <Spinner size={15} />
                     )}
                     {overrideMode === 'cancel'
                       ? 'Xác nhận báo nghỉ buổi'
@@ -1433,9 +1430,7 @@ export default function WeeklyTimetableTab({
                 className="btn-primary inline-flex items-center gap-1.5 rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-50"
               >
                 {isSavingMakeup && (
-                  <span className="material-symbols-outlined animate-spin text-[16px]">
-                    progress_activity
-                  </span>
+                  <Spinner size={16} />
                 )}
                 Xếp buổi học bù
               </button>

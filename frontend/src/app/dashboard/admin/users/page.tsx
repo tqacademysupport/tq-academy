@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import Swal from 'sweetalert2'
 import withReactContent from 'sweetalert2-react-content'
 import { useRole } from '@/context/RoleContext'
@@ -529,9 +530,7 @@ export default function UsersManagementPage() {
 
         {loading ? (
           <div className="text-center py-16 text-on-surface-variant flex flex-col items-center gap-3">
-            <span className="material-symbols-outlined text-3xl animate-spin text-primary">
-              progress_activity
-            </span>
+            <Spinner size={30} className="text-primary" />
             <span className="text-xs">Đang tải danh sách thành viên…</span>
           </div>
         ) : error ? (

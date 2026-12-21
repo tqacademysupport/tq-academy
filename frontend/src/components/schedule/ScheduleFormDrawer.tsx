@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import {
   AdminScheduleItem,
   ApiError,
@@ -743,9 +744,7 @@ export default function ScheduleFormDrawer({
             className="btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold disabled:opacity-50"
           >
             {submitting && (
-              <span className="material-symbols-outlined text-[16px] animate-spin">
-                progress_activity
-              </span>
+              <Spinner size={16} />
             )}
             {mode === 'create' ? 'Tạo lớp học phần' : 'Lưu thay đổi'}
           </button>

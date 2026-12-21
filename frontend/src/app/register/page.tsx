@@ -2,6 +2,7 @@
 
 import { useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import Spinner from '@/components/ui/Spinner'
 
 function RegisterRedirectContent() {
   const router = useRouter()
@@ -21,14 +22,14 @@ function RegisterRedirectContent() {
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">
-      <span className="material-symbols-outlined animate-spin text-4xl text-cyan-400">progress_activity</span>
+      <Spinner size={36} className="text-[#0A54C2] dark:text-[#8EC5FF]" label="Đang chuyển hướng" />
     </div>
   )
 }
 
 export default function RegisterRedirectPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-4xl text-cyan-400">progress_activity</span></div>}>
+    <Suspense fallback={<div className="min-h-screen bg-background flex items-center justify-center"><Spinner size={36} className="text-[#0A54C2] dark:text-[#8EC5FF]" label="Đang tải" /></div>}>
       <RegisterRedirectContent />
     </Suspense>
   )

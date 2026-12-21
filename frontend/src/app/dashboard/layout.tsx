@@ -7,6 +7,7 @@ import Sidebar from '@/components/layout/Sidebar'
 import DashboardNav from '@/components/layout/DashboardNav'
 import TopNavbar from '@/components/layout/TopNavbar'
 import SurfaceLink from '@/components/SurfaceLink'
+import Spinner from '@/components/ui/Spinner'
 import { useRole } from '@/context/RoleContext'
 
 const BUYER_ALLOWED_DASHBOARD_PATHS = ['/dashboard/orders', '/dashboard/profile']
@@ -24,7 +25,7 @@ export default function DashboardLayout({
   if (isLoading) {
     return (
       <div className="flex justify-center items-center h-screen bg-background">
-        <span className="material-symbols-outlined animate-spin text-4xl text-primary">progress_activity</span>
+        <Spinner size={36} className="text-[#0A54C2] dark:text-[#8EC5FF]" label="Đang tải không gian học tập" />
       </div>
     )
   }

@@ -1,6 +1,7 @@
 'use client'
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import { writeQuery } from '@/lib/urlQuery'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -1267,9 +1268,7 @@ function AdminSchedulesContent() {
   if (isRoleLoading || !canManage) {
     return (
       <div className="flex justify-center items-center h-[50vh]">
-        <span className="material-symbols-outlined animate-spin text-4xl text-primary">
-          progress_activity
-        </span>
+        <Spinner size={36} className="text-primary" label="Đang tải quản lý lịch học" />
       </div>
     )
   }
@@ -1791,9 +1790,7 @@ function AdminSchedulesContent() {
             </div>
           ) : loading ? (
             <div role="status" className="py-16 text-center space-y-2 text-on-surface-variant">
-              <span className="material-symbols-outlined animate-spin text-3xl text-primary">
-                progress_activity
-              </span>
+              <Spinner size={30} className="text-primary" />
               <p className="text-sm">Đang tải danh sách lớp học phần…</p>
             </div>
           ) : paginatedSchedules.length === 0 ? (
@@ -2368,9 +2365,7 @@ function AdminSchedulesContent() {
                 className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60"
               >
                 {isSubmitting && (
-                  <span className="material-symbols-outlined animate-spin text-[17px]">
-                    progress_activity
-                  </span>
+                  <Spinner size={17} />
                 )}
                 {formMode === 'create' ? 'Tạo lớp học phần' : 'Lưu thay đổi'}
               </button>
@@ -3080,9 +3075,7 @@ function AdminSchedulesContent() {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#0872b6] hover:bg-[#065e98] active:scale-[0.98] px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-all disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100"
                     >
                       {isAssigning ? (
-                        <span className="material-symbols-outlined animate-spin text-[16px]">
-                          progress_activity
-                        </span>
+                        <Spinner size={16} />
                       ) : (
                         <span className="material-symbols-outlined text-[16px]">
                           {notifyEmailOnAssign ? 'send' : 'person_add'}
@@ -3108,9 +3101,7 @@ export default function AdminSchedulesPage() {
     <Suspense
       fallback={
         <div className="flex justify-center items-center h-[50vh]">
-          <span className="material-symbols-outlined animate-spin text-4xl text-primary">
-            progress_activity
-          </span>
+          <Spinner size={36} className="text-primary" label="Đang tải quản lý lịch học" />
         </div>
       }
     >

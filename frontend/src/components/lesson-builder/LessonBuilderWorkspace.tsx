@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import BlockInspectorPanel, { RichTextEditor, btnSoft, fieldCls } from './BlockInspectorPanel'
 import LessonBlocksRenderer from './LessonBlocksRenderer'
 import { HistoryModal, Modal, PreviewModal, PublishModal, QuestionBankModal, TemplatesModal } from './LessonBuilderPanels'
@@ -340,7 +341,7 @@ export default function LessonBuilderWorkspace({ lessonId }: { lessonId: string 
   }
 
   const statusNode = (() => {
-    if (saveState === 'saving') return <span className="inline-flex items-center gap-1 text-[var(--lms-ink-muted)]"><span className="material-symbols-outlined animate-spin text-[14px]" aria-hidden>progress_activity</span>Đang lưu nháp...</span>
+    if (saveState === 'saving') return <span className="inline-flex items-center gap-1 text-[var(--lms-ink-muted)]"><Spinner size={14} />Đang lưu nháp...</span>
     if (saveState === 'pending') return <span className="text-[var(--lms-ink-muted)]">Chưa lưu · tự động lưu sau giây lát</span>
     if (saveState === 'error')
       return (
