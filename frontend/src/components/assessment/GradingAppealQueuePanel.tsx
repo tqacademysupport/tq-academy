@@ -346,12 +346,8 @@ export default function GradingAppealQueuePanel({
                   const st = APPEAL_STATUS_META[appeal.status]
                   const isOpen = openAppealId === appeal.id
                   const isActionable = appeal.status === 'PENDING' || appeal.status === 'IN_REVIEW'
-                  const effectiveScoreHistory = useMemo(
-    () => (queueData?.scoreHistory && queueData.scoreHistory.length > 0 ? queueData.scoreHistory : overviewScoreHistory),
-    [queueData?.scoreHistory, overviewScoreHistory],
-  )
 
-  return (
+                  return (
                     <li
                       key={appeal.id}
                       className="min-w-0 rounded-xl border border-[var(--lms-border)] bg-[var(--lms-surface)] p-3.5 sm:p-4 space-y-2.5"
@@ -479,12 +475,8 @@ export default function GradingAppealQueuePanel({
                     cls: 'bg-[var(--lms-surface-subtle)] text-[var(--lms-ink-muted)]',
                   }
                   const expanded = openAttemptId === item.attemptId
-                  const effectiveScoreHistory = useMemo(
-    () => (queueData?.scoreHistory && queueData.scoreHistory.length > 0 ? queueData.scoreHistory : overviewScoreHistory),
-    [queueData?.scoreHistory, overviewScoreHistory],
-  )
 
-  return (
+                  return (
                     <li
                       key={item.attemptId}
                       className="min-w-0 rounded-xl border border-[var(--lms-border)] bg-[var(--lms-surface)] overflow-hidden"
@@ -573,12 +565,8 @@ export default function GradingAppealQueuePanel({
                         label: h.action || 'Điều chỉnh',
                         cls: 'bg-[var(--lms-surface-subtle)] text-[var(--lms-ink-muted)]',
                       }
-                      const effectiveScoreHistory = useMemo(
-    () => (queueData?.scoreHistory && queueData.scoreHistory.length > 0 ? queueData.scoreHistory : overviewScoreHistory),
-    [queueData?.scoreHistory, overviewScoreHistory],
-  )
 
-  return (
+                      return (
                         <tr key={h.id} className="hover:bg-[var(--lms-surface-subtle)]/40">
                           <td className="px-4 py-2.5 font-semibold text-[var(--lms-ink)]">
                             {h.studentName || NO_DATA_LABEL}
