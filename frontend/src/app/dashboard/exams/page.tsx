@@ -1,104 +1,19 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ROUTES } from '@/lib/constants'
 import { lmsFetch, LmsApiError, formatDateTimeVi } from '@/lib/lmsFetch'
 import { ApiErrorBlock, EmptyBlock, SkeletonBlock } from '@/components/ui/StateBlocks'
-
-interface MyExamItem {
-  id: string
-  courseId: string
-  courseTitle: string
-  title: string
-  description: string | null
-  durationMinutes: number
-  maxAttempts: number
-  passingScore: number
-  questionCount: number
-  totalPoints: number
-  attemptsUsed: number
-  activeAttemptId: string | null
-  bestScore: number | null
-  passed: boolean
-  availableFrom?: string | null
-  availableUntil?: string | null
-}
-
-type QType = 'SINGLE_CHOICE' | 'MULTI_CHOICE' | 'TRUE_FALSE' | 'SHORT_ANSWER' | 'ESSAY' | 'PRACTICAL'
-
-interface AttemptQuestion {
-  questionId: string
-  orderNo: number
-  points: number
-  prompt: string
-  questionType?: QType
-  type?: QType
-  explanation: string | null
-  selectedOptionId: string | null
-  selectedOptionIds?: string[] | null
-  textAnswer?: string | null
-  isCorrect: boolean | null
-  earnedScore: number | null
-  manualFeedback?: string | null
-  answerKey?: string | null
-  options: { id: string; orderNo: number; content: string; isCorrect?: boolean }[]
-}
-
-interface ExamAttemptView {
-  id: string
-  attemptNo: number
-  status: string
-  gradingStatus?: 'PENDING_MANUAL' | 'AUTO_GRADED' | 'GRADED' | 'RELEASED' | string
-  released?: boolean
-  startedAt: string
-  expiresAt: string
-  serverNow?: string
-  submittedAt: string | null
-  score: number | null
-  totalPoints: number
-  passingScore: number
-  passed: boolean | null
-  revision?: number
-  flaggedQuestionIds?: string[]
-  showExplanation?: boolean
-  exam: { id: string; title: string; courseTitle: string; durationMinutes: number }
-  questions: AttemptQuestion[]
-}
-
-interface AnswerState { optionIds: string[]; text: string }
-type SyncState = 'saved' | 'saving' | 'offline'
-
-const qType = (q: AttemptQuestion): QType => {
-  if (q.questionType) return q.questionType
-  if (q.type) return q.type
-  return 'SINGLE_CHOICE'
-}
-const isTextType = (t: QType) => t === 'SHORT_ANSWER' || t === 'ESSAY' || t === 'PRACTICAL'
-const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0)
-const isAnswered = (q: AttemptQuestion, a?: AnswerState) => {
-  if (!a) return false
-  return isTextType(qType(q)) ? a.text.trim().length > 0 : a.optionIds.length > 0
-}
-
-function formatRemaining(ms: number) {
-  const sec = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = sec % 60
-  const mm = String(m).padStart(2, '0')
-  const ss = String(s).padStart(2, '0')
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
-}
-
-function serializeAnswers(questions: AttemptQuestion[], answers: Record<string, AnswerState>) {
-  return questions
-    .filter((q) => answers[q.questionId])
-    .map((q) => {
-      const a = answers[q.questionId]
-      return isTextType(qType(q))
-        ? { questionId: q.questionId, textAnswer: a.text }
-        : { questionId: q.questionId, selectedOptionId: a.optionIds[0] ?? null, selectedOptionIds: a.optionIds }
-    })
-}
+import Spinner from '@/components/ui/Spinner'
+import ExamRoomView from '@/components/assessment/ExamRoomView'
+import ExamResultView from '@/components/assessment/ExamResultView'
+import { ActivityBars, PerformanceTickBar, ScoreGauge, deriveExamStats } from '@/components/assessment/StudentPracticeVisuals'
+import {
+  type AnswerState, type AttemptQuestion, type ExamAttemptView, type MyExamItem, type SyncState,
+  isAnswered, isTextType, qType, serializeAnswers,
+  EXAM_CHANNEL, answersFromAttempt, clearDraft, getActiveExamId, getTabSessionId, loadDraft, mergeDraft, newUuid, saveDraft, setActiveExamId,
+} from '@/components/assessment/examRoomShared'
 
 export default function StudentExamsPage() {
   const [exams, setExams] = useState<MyExamItem[]>([])
@@ -106,6 +21,7 @@ export default function StudentExamsPage() {
   const [error, setError] = useState<{ status?: number; message: string } | null>(null)
   const [actionError, setActionError] = useState('')
   const [startingId, setStartingId] = useState<string | null>(null)
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
 
   const [attempt, setAttempt] = useState<ExamAttemptView | null>(null)
   const [answers, setAnswers] = useState<Record<string, AnswerState>>({})
@@ -129,7 +45,15 @@ export default function StudentExamsPage() {
   const autoSubmittedRef = useRef(false)
   const submittingRef = useRef(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sessionIdRef = useRef('')
+  const submissionKeyRef = useRef<string | null>(null)
+  const supersededRef = useRef(false)
+  const channelRef = useRef<BroadcastChannel | null>(null)
+  const autoResumeRef = useRef(false)
+  const [claiming, setClaiming] = useState(false)
+  const [autoClosing, setAutoClosing] = useState(false)
 
+  if (!sessionIdRef.current) sessionIdRef.current = getTabSessionId()
   answersRef.current = answers
   flaggedRef.current = flagged
   attemptRef.current = attempt
@@ -156,10 +80,31 @@ export default function StudentExamsPage() {
     if (!Number.isNaN(t)) offsetRef.current = t - Date.now()
   }
 
+  const persistDraft = useCallback(() => {
+    const cur = attemptRef.current
+    if (!cur || cur.status !== 'IN_PROGRESS') return
+    saveDraft(cur.id, { answers: answersRef.current, flagged: flaggedRef.current, dirty: dirtyRef.current, updatedAt: new Date().toISOString() })
+  }, [])
+
+  const sendEvent = useCallback((eventType: string) => {
+    const cur = attemptRef.current
+    if (!cur || cur.status !== 'IN_PROGRESS') return
+    void lmsFetch(`/api/exam-attempts/${encodeURIComponent(cur.id)}/events`, {
+      method: 'POST', json: { eventType, sessionId: sessionIdRef.current },
+    }).catch(() => { /* bỏ qua lỗi, kể cả khi offline */ })
+  }, [])
+
+  const markSuperseded = useCallback(() => {
+    supersededRef.current = true
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    persistDraft()
+    setSync('superseded')
+  }, [persistDraft])
+
   /** Lưu toàn bộ đáp án hiện tại. Mất mạng → trạng thái 'offline', tự thử lại. */
   const flush = useCallback(async () => {
     const cur = attemptRef.current
-    if (!cur || cur.status !== 'IN_PROGRESS' || inFlightRef.current || submittingRef.current) return
+    if (!cur || cur.status !== 'IN_PROGRESS' || inFlightRef.current || submittingRef.current || supersededRef.current) return
     if (!dirtyRef.current) return
     inFlightRef.current = true
     dirtyRef.current = false
@@ -173,6 +118,7 @@ export default function StudentExamsPage() {
             answers: serializeAnswers(cur.questions, answersRef.current),
             flaggedQuestionIds: flaggedRef.current,
             revision: revisionRef.current,
+            sessionId: sessionIdRef.current,
             clientEvent: 'autosave',
           },
         },
@@ -181,10 +127,13 @@ export default function StudentExamsPage() {
       noteServerTime(res?.savedAt)
       setLastSavedAt(res?.savedAt || new Date().toISOString())
       setSync(dirtyRef.current ? 'saving' : 'saved')
+      persistDraft()
     } catch (err) {
       const e = err as LmsApiError
       dirtyRef.current = true
-      if (e.status === 409 && (e.code === 'ATTEMPT_EXPIRED' || e.code === 'EXAM_TIME_EXPIRED')) {
+      if (e.status === 409 && e.code === 'SESSION_SUPERSEDED') {
+        markSuperseded()
+      } else if (e.status === 409 && (e.code === 'ATTEMPT_EXPIRED' || e.code === 'EXAM_TIME_EXPIRED')) {
         dirtyRef.current = false
         setSync('offline')
         setSubmitError('Lượt thi đã hết hạn trên máy chủ. Bài đã được chốt tự động.')
@@ -200,26 +149,81 @@ export default function StudentExamsPage() {
       } else {
         setSync('offline') // lỗi mạng / 5xx: giữ nguyên dữ liệu cục bộ, thử lại sau
       }
+      persistDraft()
     } finally {
       inFlightRef.current = false
     }
-  }, [])
+  }, [persistDraft, markSuperseded])
 
   const scheduleSave = useCallback(() => {
     dirtyRef.current = true
-    setSync((s) => (s === 'offline' ? 'offline' : 'saving'))
+    persistDraft()
+    if (supersededRef.current) return
+    setSync((s) => (s === 'offline' ? 'offline' : s === 'superseded' ? s : 'saving'))
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => void flush(), 600)
-  }, [flush])
+  }, [flush, persistDraft])
 
   // Thử lại khi online lại + định kỳ khi đang offline.
   useEffect(() => {
     if (!attempt || attempt.status !== 'IN_PROGRESS') return
-    const onOnline = () => void flush()
+    const onOnline = () => { sendEvent('RECONNECTED'); void flush() }
+    const onOffline = () => sendEvent('OFFLINE_DETECTED')
+    const onVis = () => sendEvent(document.visibilityState === 'hidden' ? 'VISIBILITY_HIDDEN' : 'VISIBILITY_VISIBLE')
     window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    document.addEventListener('visibilitychange', onVis)
     const iv = setInterval(() => { if (dirtyRef.current) void flush() }, 5000)
-    return () => { window.removeEventListener('online', onOnline); clearInterval(iv) }
-  }, [attempt, flush])
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      document.removeEventListener('visibilitychange', onVis)
+      clearInterval(iv)
+    }
+  }, [attempt, flush, sendEvent])
+
+  // Heartbeat 20 giây: đồng bộ giờ máy chủ, phát hiện hết giờ / phiên bị thay thế.
+  const attemptId = attempt?.status === 'IN_PROGRESS' ? attempt.id : null
+  useEffect(() => {
+    if (!attemptId) return
+    const beat = async () => {
+      try {
+        const res = await lmsFetch<any>(`/api/exam-attempts/${encodeURIComponent(attemptId)}/heartbeat`, {
+          method: 'POST', json: { sessionId: sessionIdRef.current },
+        })
+        noteServerTime(res?.serverNow)
+        if (res?.sessionSuperseded) { markSuperseded(); return }
+        if (res?.expired || (res?.status && res.status !== 'IN_PROGRESS')) {
+          if (res?.attempt && res.attempt.status !== 'IN_PROGRESS') {
+            clearDraft(attemptId); setActiveExamId(null); setAutoClosing(false)
+            setAttempt(res.attempt as ExamAttemptView)
+          } else if (!autoSubmittedRef.current) {
+            autoSubmittedRef.current = true
+            void submitRef.current?.('AUTO_EXPIRED')
+          }
+        }
+      } catch (err) {
+        const e = err as LmsApiError
+        if (e.status === 409 && e.code === 'SESSION_SUPERSEDED') markSuperseded()
+      }
+    }
+    const iv = setInterval(() => void beat(), 20_000)
+    return () => clearInterval(iv)
+  }, [attemptId, markSuperseded])
+
+  // Nhiều tab cùng trình duyệt: tab mới tiếp quản sẽ báo CLAIM.
+  useEffect(() => {
+    if (!attemptId || typeof BroadcastChannel === 'undefined') return
+    const ch = new BroadcastChannel(EXAM_CHANNEL)
+    channelRef.current = ch
+    ch.onmessage = (ev: MessageEvent) => {
+      const m = ev.data
+      if (m?.type === 'CLAIM' && m.attemptId === attemptId && m.sessionId !== sessionIdRef.current) {
+        markSuperseded()
+      }
+    }
+    return () => { ch.close(); channelRef.current = null }
+  }, [attemptId, markSuperseded, sendEvent])
 
   // Cảnh báo khi rời trang mà còn dữ liệu chưa lưu.
   useEffect(() => {
@@ -229,9 +233,13 @@ export default function StudentExamsPage() {
     return () => window.removeEventListener('beforeunload', h)
   }, [attempt, sync])
 
-  const submitAttempt = useCallback(async () => {
+  const submitRef = useRef<((reason?: 'MANUAL' | 'AUTO_EXPIRED') => Promise<void>) | null>(null)
+  const submitAttempt = useCallback(async (reason: 'MANUAL' | 'AUTO_EXPIRED' = 'MANUAL') => {
     const cur = attemptRef.current
     if (!cur || submittingRef.current) return
+    if (supersededRef.current && reason === 'MANUAL') return
+    if (!submissionKeyRef.current) submissionKeyRef.current = `submit-${cur.id}-${newUuid()}`
+    if (reason === 'AUTO_EXPIRED') setAutoClosing(true)
     submittingRef.current = true
     setSubmitting(true)
     setSubmitError('')
@@ -243,22 +251,32 @@ export default function StudentExamsPage() {
           answers: serializeAnswers(cur.questions, answersRef.current),
           flaggedQuestionIds: flaggedRef.current,
           revision: revisionRef.current,
+          sessionId: sessionIdRef.current,
+          submissionKey: submissionKeyRef.current,
+          submitReason: reason,
         },
       })
       const result: ExamAttemptView | undefined = data?.attempt ?? (data?.id ? data : undefined)
       if (!result) throw new LmsApiError('Máy chủ không trả kết quả nộp bài.', 500)
       dirtyRef.current = false
+      clearDraft(cur.id)
+      setActiveExamId(null)
+      submissionKeyRef.current = null
+      setAutoClosing(false)
       setConfirmOpen(false)
       setAttempt(result)
       void loadExams()
     } catch (err) {
       setSubmitError((err as LmsApiError).message || 'Không nộp được bài thi. Bài làm vẫn được giữ trên máy bạn, hãy thử lại.')
       autoSubmittedRef.current = false
+      setAutoClosing(false)
+      if ((err as LmsApiError).status === 409 && (err as LmsApiError).code === 'SESSION_SUPERSEDED') markSuperseded()
     } finally {
       submittingRef.current = false
       setSubmitting(false)
     }
-  }, [loadExams])
+  }, [loadExams, markSuperseded])
+  submitRef.current = submitAttempt
 
   // Đồng hồ: bám expiresAt từ máy chủ + chênh lệch giờ.
   useEffect(() => {
@@ -269,7 +287,7 @@ export default function StudentExamsPage() {
       setRemainingMs(left)
       if (left <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true
-        void submitAttempt()
+        void submitAttempt('AUTO_EXPIRED')
       }
     }
     tick()
@@ -277,52 +295,137 @@ export default function StudentExamsPage() {
     return () => clearInterval(timer)
   }, [attempt, submitAttempt])
 
-  const startExam = async (examId: string) => {
+  /** Mở / tiếp tục lượt thi; trộn bản nháp cục bộ chưa đồng bộ rồi flush lên máy chủ. */
+  const startExam = async (examId: string, opts: { silent?: boolean } = {}) => {
     if (startingId) return
     setActionError('')
     setStartingId(examId)
     try {
-      const data = await lmsFetch<any>(`/api/exams/${encodeURIComponent(examId)}/attempts`, { method: 'POST', json: {} })
+      const data = await lmsFetch<any>(`/api/exams/${encodeURIComponent(examId)}/attempts`, {
+        method: 'POST', json: { sessionId: sessionIdRef.current },
+      })
       const next: ExamAttemptView | undefined = data?.attempt
       if (!next) throw new LmsApiError('Không thể mở đề thi.', 500)
-      const initial: Record<string, AnswerState> = {}
-      for (const q of next.questions) {
-        const ids = q.selectedOptionIds?.length ? q.selectedOptionIds : q.selectedOptionId ? [q.selectedOptionId] : []
-        if (ids.length || q.textAnswer) initial[q.questionId] = { optionIds: ids, text: q.textAnswer || '' }
-      }
+      const merged = mergeDraft(answersFromAttempt(next), next.flaggedQuestionIds ?? [], loadDraft(next.id))
       noteServerTime(next.serverNow)
       revisionRef.current = next.revision ?? 0
-      dirtyRef.current = false
+      dirtyRef.current = merged.needsFlush
       autoSubmittedRef.current = false
-      setAnswers(initial)
-      setFlagged(next.flaggedQuestionIds ?? [])
+      submissionKeyRef.current = null
+      supersededRef.current = Boolean(data?.sessionConflict)
+      answersRef.current = merged.answers
+      flaggedRef.current = merged.flagged
+      attemptRef.current = next
+      setAnswers(merged.answers)
+      setFlagged(merged.flagged)
       setCurrentIdx(0)
-      setSync('saved')
+      setSync(supersededRef.current ? 'superseded' : merged.needsFlush ? 'saving' : 'saved')
       setLastSavedAt(null)
       setSubmitError('')
+      setActiveExamId(examId)
       setAttempt(next)
+      if (!supersededRef.current) {
+        try { channelRef.current?.postMessage({ type: 'CLAIM', attemptId: next.id, sessionId: sessionIdRef.current }) } catch { /* bỏ qua */ }
+        try {
+          const ch = new BroadcastChannel(EXAM_CHANNEL)
+          ch.postMessage({ type: 'CLAIM', attemptId: next.id, sessionId: sessionIdRef.current })
+          setTimeout(() => ch.close(), 500)
+        } catch { /* trình duyệt không hỗ trợ */ }
+        if (merged.needsFlush) setTimeout(() => void flush(), 0)
+      }
     } catch (err) {
-      setActionError((err as LmsApiError).message || 'Không thể mở đề thi.')
+      setActiveExamId(null)
+      if (!opts.silent) setActionError((err as LmsApiError).message || 'Không thể mở đề thi.')
     } finally {
       setStartingId(null)
     }
   }
 
+  // F5 / đăng nhập lại cùng tab: tự vào lại phòng thi đang làm dở.
+  useEffect(() => {
+    if (autoResumeRef.current) return
+    autoResumeRef.current = true
+    const id = getActiveExamId()
+    if (id) void startExam(id, { silent: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** Tiếp tục trên tab này: lấy lại quyền phiên rồi đồng bộ đáp án. */
+  const claimSession = async () => {
+    const cur = attemptRef.current
+    if (!cur || claiming) return
+    setClaiming(true)
+    setSubmitError('')
+    try {
+      const res = await lmsFetch<any>(`/api/exam-attempts/${encodeURIComponent(cur.id)}/claim-session`, {
+        method: 'POST', json: { sessionId: sessionIdRef.current },
+      })
+      const next: ExamAttemptView | undefined = res?.attempt
+      noteServerTime(res?.serverNow)
+      if (next && next.status === 'IN_PROGRESS') {
+        const merged = mergeDraft(answersFromAttempt(next), next.flaggedQuestionIds ?? [], loadDraft(next.id))
+        revisionRef.current = next.revision ?? revisionRef.current
+        answersRef.current = merged.answers
+        flaggedRef.current = merged.flagged
+        dirtyRef.current = merged.needsFlush
+        setAnswers(merged.answers)
+        setFlagged(merged.flagged)
+        attemptRef.current = next
+        setAttempt(next)
+      } else if (next) {
+        clearDraft(cur.id); setActiveExamId(null); setAttempt(next)
+      }
+      supersededRef.current = false
+      setSync(dirtyRef.current ? 'saving' : 'saved')
+      try {
+        const ch = new BroadcastChannel(EXAM_CHANNEL)
+        ch.postMessage({ type: 'CLAIM', attemptId: cur.id, sessionId: sessionIdRef.current })
+        setTimeout(() => ch.close(), 500)
+      } catch { /* bỏ qua */ }
+      if (dirtyRef.current) void flush()
+    } catch (err) {
+      setSubmitError((err as LmsApiError).message || 'Không tiếp quản được phiên. Hãy thử lại.')
+    } finally {
+      setClaiming(false)
+    }
+  }
+
+  const reviewAttempt = async (attemptId: string) => {
+    if (reviewingId) return
+    setActionError('')
+    setReviewingId(attemptId)
+    try {
+      const data = await lmsFetch<any>(`/api/exam-attempts/${encodeURIComponent(attemptId)}`)
+      const view: ExamAttemptView | undefined = data?.attempt ?? (data?.id ? data : undefined)
+      if (!view) throw new LmsApiError('Không tải được kết quả lượt thi.', 500)
+      setAttempt(view)
+    } catch (err) {
+      setActionError((err as LmsApiError).message || 'Không tải được kết quả lượt thi.')
+    } finally {
+      setReviewingId(null)
+    }
+  }
+
   const setOption = (q: AttemptQuestion, optionId: string) => {
     const t = qType(q)
-    setAnswers((prev) => {
-      const cur = prev[q.questionId]?.optionIds ?? []
-      const nextIds = t === 'MULTI_CHOICE' ? (cur.includes(optionId) ? cur.filter((x) => x !== optionId) : [...cur, optionId]) : [optionId]
-      return { ...prev, [q.questionId]: { optionIds: nextIds, text: '' } }
-    })
+    const cur = answersRef.current[q.questionId]?.optionIds ?? []
+    const nextIds = t === 'MULTI_CHOICE' ? (cur.includes(optionId) ? cur.filter((x) => x !== optionId) : [...cur, optionId]) : [optionId]
+    const next = { ...answersRef.current, [q.questionId]: { optionIds: nextIds, text: '' } }
+    answersRef.current = next
+    setAnswers(next)
     scheduleSave()
   }
   const setText = (q: AttemptQuestion, text: string) => {
-    setAnswers((prev) => ({ ...prev, [q.questionId]: { optionIds: [], text } }))
+    const next = { ...answersRef.current, [q.questionId]: { optionIds: [], text } }
+    answersRef.current = next
+    setAnswers(next)
     scheduleSave()
   }
   const toggleFlag = (id: string) => {
-    setFlagged((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+    const prev = flaggedRef.current
+    const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    flaggedRef.current = next
+    setFlagged(next)
     scheduleSave()
   }
 
@@ -333,45 +436,27 @@ export default function StudentExamsPage() {
   }, [attempt, answers, flagged])
 
   // ===== Màn hình làm bài / kết quả =====
+  // ===== Màn hình làm bài / kết quả =====
   if (attempt) {
-    const inProgress = attempt.status === 'IN_PROGRESS'
-    if (!inProgress) {
-      return <ResultView attempt={attempt} onBack={() => { setAttempt(null); void loadExams() }} />
+    if (attempt.status !== 'IN_PROGRESS') {
+      return <ExamResultView attempt={attempt} onBack={() => { setActiveExamId(null); setAttempt(null); void loadExams() }} />
     }
-
-    const q = attempt.questions[currentIdx]
-    const t = q ? qType(q) : 'SINGLE_CHOICE'
-    const a = q ? answers[q.questionId] : undefined
-    const low = remainingMs <= 60_000
 
     return (
       <div className="space-y-4 min-w-0">
-        <div className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-on-surface-variant">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
-            <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white break-words">{attempt.exam.title}</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <SyncBadge state={sync} savedAt={lastSavedAt} onRetry={() => void flush()} />
-            <span
-              role="timer"
-              aria-label="Thời gian còn lại"
-              className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 font-mono text-sm font-bold tabular-nums ${low ? 'bg-rose-100 text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300' : 'bg-primary-container text-on-primary-container'}`}
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">timer</span>
-              {formatRemaining(remainingMs)}
-            </span>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => { setSubmitError(''); setConfirmOpen(true) }}
-              className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-            >
-              {submitting ? 'Đang nộp…' : 'Nộp bài'}
+        {sync === 'superseded' && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
+            <span>Lượt thi này đang được mở ở một tab hoặc thiết bị khác. Tab này tạm dừng tự lưu; đáp án của bạn vẫn được giữ trên máy.</span>
+            <button type="button" disabled={claiming} onClick={() => void claimSession()} className="inline-flex h-8 items-center gap-2 rounded-lg bg-[#0A54C2] px-3 text-xs font-bold text-white hover:bg-[#0844A0] disabled:opacity-60">
+              {claiming && <Spinner size={14} />}Tiếp tục trên tab này
             </button>
           </div>
-        </div>
-
+        )}
+        {autoClosing && (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] dark:bg-[#0A54C2]/15 px-4 py-2.5 text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF]">
+            <Spinner size={14} />Đã hết giờ — hệ thống đang tự chốt bài của bạn…
+          </div>
+        )}
         {sync === 'offline' && (
           <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-4 py-2.5 text-xs font-semibold text-rose-800 dark:text-rose-200">
             Chưa lưu — mất kết nối. Đáp án vẫn được giữ trên màn hình này và sẽ tự lưu lại khi có mạng. Đồng hồ vẫn chạy theo giờ máy chủ.
@@ -383,118 +468,23 @@ export default function StudentExamsPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4 items-start">
-          {q && (
-            <div className="rounded-xl border border-outline-variant bg-surface p-4 sm:p-5 space-y-4 min-w-0">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="text-sm sm:text-base font-bold text-on-surface dark:text-white break-words">
-                  Câu {currentIdx + 1}/{attempt.questions.length}. {q.prompt}
-                </h2>
-                <span className="shrink-0 text-xs font-semibold text-on-surface-variant tabular-nums">{q.points}đ</span>
-              </div>
-
-              {t === 'MULTI_CHOICE' && <p className="text-[11px] font-semibold text-[#4338CA] dark:text-indigo-300">Chọn tất cả đáp án đúng.</p>}
-
-              {isTextType(t) ? (
-                <div className="space-y-1.5">
-                  {t === 'SHORT_ANSWER' ? (
-                    <input
-                      type="text"
-                      value={a?.text ?? ''}
-                      onChange={(e) => setText(q, e.target.value)}
-                      aria-label="Câu trả lời ngắn"
-                      placeholder="Nhập câu trả lời…"
-                      className="w-full rounded-xl border border-outline-variant bg-white dark:bg-[#172130] px-3.5 py-2.5 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
-                    />
-                  ) : (
-                    <>
-                      <textarea
-                        rows={9}
-                        value={a?.text ?? ''}
-                        onChange={(e) => setText(q, e.target.value)}
-                        aria-label={t === 'PRACTICAL' ? 'Bài làm thực hành' : 'Bài làm tự luận'}
-                        placeholder={t === 'PRACTICAL' ? 'Mô tả các bước thực hiện / dán đường dẫn sản phẩm…' : 'Viết bài làm của bạn…'}
-                        className="w-full rounded-xl border border-outline-variant bg-white dark:bg-[#172130] px-3.5 py-2.5 text-sm text-on-surface dark:text-white focus:outline-none focus:border-primary"
-                      />
-                      <p className="text-right text-[11px] font-semibold text-on-surface-variant tabular-nums">{wordCount(a?.text ?? '')} từ</p>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2" role={t === 'MULTI_CHOICE' ? 'group' : 'radiogroup'} aria-label="Các lựa chọn">
-                  {q.options.map((opt, oi) => {
-                    const selected = a?.optionIds.includes(opt.id) ?? false
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role={t === 'MULTI_CHOICE' ? 'checkbox' : 'radio'}
-                        aria-checked={selected}
-                        onClick={() => setOption(q, opt.id)}
-                        className={`w-full text-left rounded-xl border px-4 py-2.5 text-xs sm:text-sm transition-colors flex items-center gap-2.5 ${
-                          selected ? 'border-primary bg-primary-container dark:bg-primary/15' : 'border-outline-variant dark:border-white/10 hover:bg-surface-container-low dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center border text-[11px] ${t === 'MULTI_CHOICE' ? 'rounded-md' : 'rounded-full'} ${selected ? 'border-primary bg-primary text-white' : 'border-outline'}`} aria-hidden="true">
-                          {selected ? '✓' : ''}
-                        </span>
-                        <span className="font-mono font-bold text-xs opacity-70">{String.fromCharCode(65 + oi)}.</span>
-                        <span className="flex-1 break-words">{opt.content}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant">
-                <button
-                  type="button"
-                  onClick={() => toggleFlag(q.questionId)}
-                  aria-pressed={flagged.includes(q.questionId)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${flagged.includes(q.questionId) ? 'border-amber-400 bg-amber-100 text-[#B45309] dark:bg-amber-950/40 dark:text-amber-300' : 'border-outline-variant text-on-surface'}`}
-                >
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">flag</span>
-                  {flagged.includes(q.questionId) ? 'Bỏ gắn cờ' : 'Gắn cờ xem lại'}
-                </button>
-                <div className="flex gap-2">
-                  <button type="button" disabled={currentIdx === 0} onClick={() => setCurrentIdx((i) => i - 1)} className="rounded-xl border border-outline-variant px-4 py-2 text-xs font-semibold text-on-surface disabled:opacity-40">Câu trước</button>
-                  <button type="button" disabled={currentIdx >= attempt.questions.length - 1} onClick={() => setCurrentIdx((i) => i + 1)} className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Câu sau</button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <aside className="rounded-xl border border-outline-variant bg-surface p-4 space-y-3 lg:sticky lg:top-4" aria-label="Điều hướng câu hỏi">
-            <p className="text-xs font-bold text-on-surface">Danh sách câu hỏi</p>
-            <div className="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-5 gap-1.5">
-              {attempt.questions.map((qq, i) => {
-                const done = isAnswered(qq, answers[qq.questionId])
-                const flag = flagged.includes(qq.questionId)
-                const cur = i === currentIdx
-                return (
-                  <button
-                    key={qq.questionId}
-                    type="button"
-                    onClick={() => setCurrentIdx(i)}
-                    aria-label={`Câu ${i + 1}: ${done ? 'đã làm' : 'chưa làm'}${flag ? ', gắn cờ xem lại' : ''}`}
-                    aria-current={cur ? 'step' : undefined}
-                    className={`relative h-9 rounded-lg border text-xs font-bold tabular-nums ${
-                      done ? 'border-emerald-500 bg-emerald-100 text-[#146B34] dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-outline-variant bg-surface text-on-surface'
-                    } ${cur ? 'ring-2 ring-primary' : ''}`}
-                  >
-                    {i + 1}
-                    {flag && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />}
-                  </button>
-                )
-              })}
-            </div>
-            <dl className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-semibold text-on-surface-variant">
-              <div><dt>Đã làm</dt><dd className="text-sm font-bold tabular-nums text-[#146B34] dark:text-emerald-300">{stats.answered}</dd></div>
-              <div><dt>Chưa làm</dt><dd className="text-sm font-bold tabular-nums text-on-surface">{stats.unanswered}</dd></div>
-              <div><dt>Gắn cờ</dt><dd className="text-sm font-bold tabular-nums text-[#B45309] dark:text-amber-300">{stats.flaggedCount}</dd></div>
-            </dl>
-          </aside>
-        </div>
+        <ExamRoomView
+          attempt={attempt}
+          answers={answers}
+          flagged={flagged}
+          currentIdx={currentIdx}
+          remainingMs={remainingMs}
+          sync={sync}
+          lastSavedAt={lastSavedAt}
+          submitting={submitting}
+          answeredCount={stats.answered}
+          onSelectIndex={setCurrentIdx}
+          onSetOption={setOption}
+          onSetText={setText}
+          onToggleFlag={toggleFlag}
+          onRetrySync={() => void flush()}
+          onSubmit={() => { setSubmitError(''); setConfirmOpen(true) }}
+        />
 
         {confirmOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Xác nhận nộp bài">
@@ -511,8 +501,8 @@ export default function StudentExamsPage() {
               {submitError && <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200">{submitError}</div>}
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" disabled={submitting} onClick={() => setConfirmOpen(false)} className="rounded-xl border border-outline-variant px-4 py-2 text-xs font-semibold text-on-surface disabled:opacity-50">Quay lại làm bài</button>
-                <button type="button" disabled={submitting} onClick={() => void submitAttempt()} className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
-                  {submitting ? 'Đang nộp…' : 'Xác nhận nộp bài'}
+                <button type="button" disabled={submitting || sync === 'superseded'} onClick={() => void submitAttempt('MANUAL')} className="inline-flex items-center gap-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                  {submitting && <Spinner size={14} />}{submitting ? 'Đang nộp…' : 'Xác nhận nộp bài'}
                 </button>
               </div>
             </div>
@@ -523,13 +513,27 @@ export default function StudentExamsPage() {
   }
 
   // ===== Danh sách đề thi =====
+  const ds = deriveExamStats(exams)
+  const hasExams = !loading && !error && exams.length > 0
   return (
     <div className="space-y-5 min-w-0">
-      <div>
-        <h1 className="academy-page-title text-on-surface">Phòng thi trực tuyến</h1>
-        <p className="text-[13px] text-on-surface-variant mt-1">
-          Làm bài đếm giờ theo máy chủ, tự động lưu đáp án và xem kết quả khi giảng viên công bố.
-        </p>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <h1 className="academy-page-title text-on-surface">Phòng thi trực tuyến</h1>
+            <Link
+              href={ROUTES.practice}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] px-3.5 text-xs font-bold text-[#0A54C2] transition-colors hover:bg-[#DCEBFE] dark:border-[#8EC5FF]/35 dark:bg-[#132A47] dark:text-[#8EC5FF] dark:hover:bg-[#1A385C]"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">school</span>
+              Trung tâm luyện tập
+            </Link>
+          </div>
+          <p className="text-[13px] text-on-surface-variant mt-1">
+            Làm bài đếm giờ theo máy chủ, tự động lưu đáp án và xem kết quả khi giảng viên công bố.
+          </p>
+        </div>
+        {hasExams && <PerformanceTickBar passed={ds.passed} finished={ds.finished} pending={ds.pending} />}
       </div>
 
       {actionError && (
@@ -543,7 +547,8 @@ export default function StudentExamsPage() {
       ) : exams.length === 0 ? (
         <EmptyBlock icon="quiz" title="Chưa có đề thi nào được mở" hint="Khi giảng viên công bố đề cho khóa học của bạn, đề thi sẽ xuất hiện tại đây." />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid min-w-0 grid-cols-1 gap-4 2xl:grid-cols-2">
           {exams.map((exam) => {
             const now = Date.now()
             const notYet = exam.availableFrom ? new Date(exam.availableFrom).getTime() > now : false
@@ -571,156 +576,57 @@ export default function StudentExamsPage() {
                   {notYet && <p className="text-[11px] font-semibold text-[#B45309] dark:text-amber-300">Chưa đến giờ mở đề.</p>}
                   {closed && <p className="text-[11px] font-semibold text-[#DC2626] dark:text-rose-300">Đề đã đóng.</p>}
                 </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={!canStart || exam.questionCount === 0 || startingId === exam.id}
-                    onClick={() => void startExam(exam.id)}
-                    className="rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
-                  >
-                    {startingId === exam.id ? 'Đang mở đề…' : exam.activeAttemptId ? 'Tiếp tục làm bài' : canStart ? 'Bắt đầu làm bài' : notYet ? 'Chưa mở' : closed ? 'Đã đóng' : 'Đã hết lượt thi'}
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function SyncBadge({ state, savedAt, onRetry }: { state: SyncState; savedAt: string | null; onRetry: () => void }) {
-  if (state === 'saved') {
-    return (
-      <span role="status" className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/40 px-3 py-1 text-xs font-bold text-[#146B34] dark:text-emerald-300">
-        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">cloud_done</span>
-        Đã lưu{savedAt ? <span className="font-medium tabular-nums"> · {new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(savedAt))}</span> : null}
-      </span>
-    )
-  }
-  if (state === 'saving') {
-    return (
-      <span role="status" className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/40 px-3 py-1 text-xs font-bold text-[#B45309] dark:text-amber-300">
-        <span className="material-symbols-outlined text-[14px] animate-spin" aria-hidden="true">sync</span>
-        Đang lưu...
-      </span>
-    )
-  }
-  return (
-    <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded-full bg-rose-100 dark:bg-rose-950/40 px-3 py-1 text-xs font-bold text-[#DC2626] dark:text-rose-300" title="Bấm để thử lưu lại">
-      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">cloud_off</span>
-      Chưa lưu — mất kết nối
-    </button>
-  )
-}
-
-function ResultView({ attempt, onBack }: { attempt: ExamAttemptView; onBack: () => void }) {
-  const gs = attempt.gradingStatus
-  const released = attempt.released ?? (gs === 'RELEASED' || (!gs && attempt.score !== null))
-  return (
-    <div className="space-y-5 min-w-0">
-      <div className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-on-surface-variant">{attempt.exam.courseTitle} · Lượt {attempt.attemptNo}</p>
-            <h1 className="text-lg sm:text-xl font-bold text-on-surface dark:text-white break-words">{attempt.exam.title}</h1>
-            <p className="text-[11px] text-on-surface-variant tabular-nums">Nộp lúc {formatDateTimeVi(attempt.submittedAt)}</p>
-          </div>
-          <button type="button" onClick={onBack} className="rounded-xl border border-outline-variant px-3.5 py-1.5 text-xs font-semibold text-on-surface">
-            Danh sách đề thi
-          </button>
-        </div>
-
-        {!released && gs === 'PENDING_MANUAL' && (
-          <StatusBanner icon="hourglass_top" tone="amber" title="Đang chờ giảng viên chấm tự luận" text="Bài của bạn đã được ghi nhận an toàn. Điểm sẽ hiển thị sau khi giảng viên chấm và công bố." />
-        )}
-        {!released && (gs === 'AUTO_GRADED' || gs === 'GRADED') && (
-          <StatusBanner icon="task_alt" tone="indigo" title="Đã ghi nhận — chờ công bố điểm" text="Bài thi đã được chấm xong. Điểm sẽ hiển thị khi giảng viên công bố kết quả." />
-        )}
-        {released && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-3.5 py-1 text-sm font-bold tabular-nums ${attempt.passed ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`}>
-              {attempt.passed ? 'Đạt' : 'Chưa đạt'} · {attempt.score ?? 0}/{attempt.totalPoints} điểm
-            </span>
-            <span className="text-xs text-on-surface-variant tabular-nums">Điểm đạt: {attempt.passingScore}</span>
-          </div>
-        )}
-        {!gs && !released && (
-          <StatusBanner icon="task_alt" tone="indigo" title="Đã ghi nhận bài làm" text="Kết quả sẽ hiển thị khi được công bố." />
-        )}
-      </div>
-
-      {released && (
-        <div className="space-y-4">
-          {attempt.questions.map((q) => {
-            const t = qType(q)
-            const text = isTextType(t)
-            return (
-              <div key={q.questionId} className="rounded-xl border border-outline-variant bg-surface p-5 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-sm sm:text-base font-bold text-on-surface dark:text-white break-words">Câu {q.orderNo}. {q.prompt}</h2>
-                  <span className="shrink-0 text-xs font-semibold text-on-surface-variant tabular-nums">{q.earnedScore ?? 0}/{q.points}</span>
-                </div>
-                {text ? (
-                  <div className="space-y-2">
-                    <div className="rounded-lg bg-surface-container-low dark:bg-white/5 px-3.5 py-2 text-xs whitespace-pre-wrap break-words text-on-surface">
-                      {q.textAnswer || <span className="italic text-on-surface-variant">Bạn đã bỏ trống.</span>}
+                {(() => {
+                  const submitted = (exam.attempts ?? []).filter((x) => x.status !== 'IN_PROGRESS')
+                  const reviewId = exam.latestSubmittedAttemptId ?? (submitted.length > 0 ? submitted[submitted.length - 1].id : null)
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4EAF2] dark:border-white/10 pt-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {submitted.length > 1 && submitted.map((x) => (
+                          <button
+                            key={x.id}
+                            type="button"
+                            disabled={reviewingId !== null}
+                            onClick={() => void reviewAttempt(x.id)}
+                            className="inline-flex h-8 items-center rounded-lg border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] px-2.5 text-[11px] font-bold tabular-nums text-[#182033] dark:text-slate-200 transition-[border-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#0A54C2]/40 hover:text-[#0A54C2] active:scale-[0.98] disabled:opacity-50"
+                          >
+                            Lượt {x.attemptNo}{x.released && x.score !== null ? ` · ${x.score}` : ''}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="ml-auto flex flex-wrap items-center gap-2">
+                        {reviewId && (
+                          <button
+                            type="button"
+                            disabled={reviewingId !== null}
+                            onClick={() => void reviewAttempt(reviewId)}
+                            className="inline-flex h-9 items-center rounded-xl border border-[#0A54C2] px-3.5 text-xs font-bold text-[#0A54C2] dark:text-[#8EC5FF] dark:border-[#8EC5FF]/60 transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[#EAF3FD] dark:hover:bg-[#143560] active:scale-[0.98] disabled:opacity-50"
+                          >
+                            {reviewingId === reviewId ? 'Đang mở…' : 'Xem lại kết quả'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!canStart || exam.questionCount === 0 || startingId === exam.id}
+                          onClick={() => void startExam(exam.id)}
+                          className="inline-flex h-9 items-center rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 text-xs font-bold text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] disabled:opacity-40"
+                        >
+                          {startingId === exam.id ? 'Đang mở đề…' : exam.activeAttemptId ? 'Tiếp tục làm bài' : canStart ? 'Bắt đầu làm bài' : notYet ? 'Chưa mở' : closed ? 'Đã đóng' : 'Đã hết lượt thi'}
+                        </button>
+                      </div>
                     </div>
-                    {q.answerKey && (
-                      <div className="rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3.5 py-2 text-xs text-[#146B34] dark:text-emerald-200">
-                        <strong>Đáp án chuẩn: </strong>{q.answerKey}
-                      </div>
-                    )}
-                    {q.manualFeedback && (
-                      <div className="rounded-lg border border-primary/20 bg-primary-container/40 px-3.5 py-2 text-xs text-on-surface">
-                        <strong className="text-primary">Nhận xét giảng viên: </strong>{q.manualFeedback}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {q.options.map((opt, oi) => {
-                      const selected = q.selectedOptionIds?.includes(opt.id) || q.selectedOptionId === opt.id
-                      const tone = opt.isCorrect
-                        ? 'border-emerald-500 bg-emerald-50 dark:bg-primary/15 text-emerald-900 dark:text-emerald-200'
-                        : selected ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200' : 'border-outline-variant dark:border-white/10'
-                      return (
-                        <div key={opt.id} className={`rounded-xl border px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2.5 ${tone}`}>
-                          <span className="font-mono font-bold text-xs opacity-70">{String.fromCharCode(65 + oi)}.</span>
-                          <span className="flex-1 break-words">{opt.content}</span>
-                          {selected && <span className="text-[11px] font-bold">Bạn chọn</span>}
-                          {opt.isCorrect && <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Đúng</span>}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                {q.explanation && attempt.showExplanation !== false && (
-                  <div className="rounded-lg bg-surface-container-low dark:bg-white/5 px-3.5 py-2 text-xs text-on-surface-variant dark:text-slate-300">
-                    <strong className="text-on-surface dark:text-white">Giải thích: </strong>{q.explanation}
-                  </div>
-                )}
+                  )
+                })()}
               </div>
             )
           })}
+          </div>
+          <div className="min-w-0 space-y-4">
+            <ScoreGauge percent={ds.avg} sub={`${ds.passed} đạt / ${ds.attempted} bài đã thi`} />
+            <ActivityBars items={ds.recent} />
+          </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function StatusBanner({ icon, tone, title, text }: { icon: string; tone: 'amber' | 'indigo'; title: string; text: string }) {
-  const cls = tone === 'amber'
-    ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-500/30 text-amber-900 dark:text-amber-200'
-    : 'border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200'
-  return (
-    <div role="status" className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${cls}`}>
-      <span className="material-symbols-outlined text-[22px]" aria-hidden="true">{icon}</span>
-      <div>
-        <p className="text-sm font-bold">{title}</p>
-        <p className="text-xs">{text}</p>
-      </div>
     </div>
   )
 }

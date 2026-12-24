@@ -10,74 +10,90 @@ datasource db {
 }
 
 model User {
-  id                      String                      @id @default(uuid())
-  name                    String
-  email                   String                      @unique
-  phone                   String?
-  studentCode             String?                     @unique
-  password                String
-  balance                 Float                       @default(0)
-  role                    String                      @default("USER")
-  agencyLevel             Int                         @default(0) // 0 = Khách thu?ng, 1-10 = Ð?i lý c?p 1 d?n 10
-  isTwoFactorEnabled      Boolean                     @default(false)
-  twoFactorSecret         String?
-  isEmailVerified         Boolean                     @default(false)
-  emailVerificationCode   String?
-  passwordResetToken      String?
-  passwordResetExpires    DateTime?
-  createdAt               DateTime                    @default(now())
-  updatedAt               DateTime                    @updatedAt
-  referralCode            String?                     @unique @default(cuid())
-  referredById            String?
-  referredBy              User?                       @relation("Referrals", fields: [referredById], references: [id])
-  referrals               User[]                      @relation("Referrals")
-  orders                  Order[]
-  transactions            Transaction[]
-  enrollments             Enrollment[]
-  resourceOrders          ResourceOrder[]
-  loginLogs               LoginLog[]
-  referralRewardsGiven    ReferralReward[]            @relation("RewardReferrer")
-  referralRewardsReceived ReferralReward[]            @relation("RewardReferred")
-  chatSession             ChatSession?
-  technicianChats         ChatSession[]               @relation("TechnicianChats")
-  studentProfile          StudentProfile?
-  teacherProfile          TeacherProfile?
-  userRoles               UserRole[]
-  classEnrollments        ClassEnrollment[]           @relation("ClassStudent")
-  classesTeaching         AcademicClass[]             @relation("ClassTeacher")
-  examAttempts            ExamAttempt[]
-  vocabularySessions      VocabularyLearningSession[]
-  vocabularyProgress      VocabularyProgress[]
-  vocabularyHistory       VocabularyLearningHistory[]
-  studentAchievements     StudentAchievement[]
-  studentBadges           StudentBadge[]
-  learningStreak          LearningStreak?
-  plantProgress           PlantProgress?
-  uploadedFiles           UploadedFile[]              @relation("UploadedBy")
-  activityLogs            ActivityLog[]               @relation("ActivityActor")
-  assessmentAuditLogs     AssessmentAuditLog[]        @relation("AssessmentActor")
-  authoredStudyDocuments  StudyDocument[]             @relation("StudyDocumentAuthor")
-  userNotifications       UserNotification[]
-  notificationReads       NotificationRead[]
-  announcementsCreated    Announcement[]              @relation("AnnouncementAuthor")
-  sessionAttendances      SessionAttendance[]
-  assignmentSubmissions   AssignmentSubmission[]
-  gradedSubmissions       AssignmentSubmission[]      @relation("SubmissionGrader")
-  sessionCompletions      SessionCompletion[]
-  teachingSchedules       Schedule[]                  @relation("ScheduleTeacher")
-  cartItems               CartItem[]
-  courseOrders            CourseOrder[]
-  voucherRedemptions      VoucherRedemption[]
-  courseReviews           CourseReview[]
-  discussions             Discussion[]
-  discussionPosts         DiscussionPost[]
-  scheduleConflicts       ScheduleConflictRequest[]   @relation("ScheduleConflictUser")
+  examAppeals               ExamAppeal[]                @relation("ExamAppealStudent")
+  examAppealsResolved       ExamAppeal[]                @relation("ExamAppealResolver")
+  practiceSessions PracticeSession[]
+  practiceAnswers PracticeAnswer[]
+  practiceReminders PracticeReminder[]
+  id                        String                      @id @default(uuid())
+  name                      String
+  email                     String                      @unique
+  phone                     String?
+  studentCode               String?                     @unique
+  password                  String
+  balance                   Float                       @default(0)
+  role                      String                      @default("USER")
+  agencyLevel               Int                         @default(0) // 0 = Khách thu?ng, 1-10 = Ð?i lý c?p 1 d?n 10
+  isTwoFactorEnabled        Boolean                     @default(false)
+  twoFactorSecret           String?
+  isEmailVerified           Boolean                     @default(false)
+  emailVerificationCode     String?
+  passwordResetToken        String?
+  passwordResetExpires      DateTime?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
+  referralCode              String?                     @unique @default(cuid())
+  referredById              String?
+  referredBy                User?                       @relation("Referrals", fields: [referredById], references: [id])
+  referrals                 User[]                      @relation("Referrals")
+  orders                    Order[]
+  transactions              Transaction[]
+  enrollments               Enrollment[]
+  lessonNotes               LessonNote[]
+  lessonVersionsCreated     LessonVersion[]             @relation("LessonVersionCreator")
+  lessonTemplatesCreated    LessonTemplate[]            @relation("LessonTemplateCreator")
+  quickCheckAttempts        LessonQuickCheckAttempt[]
+  attendanceAuditsAsStudent AttendanceAuditLog[]        @relation("AttendanceAuditStudent")
+  attendanceAuditsChanged   AttendanceAuditLog[]        @relation("AttendanceAuditActor")
+  liveSessionNotes          LiveSessionNote[]           @relation("LiveSessionNoteTeacher")
+  liveSessionPollsCreated   LiveSessionPoll[]           @relation("LiveSessionPollCreator")
+  liveSessionPollResponses  LiveSessionPollResponse[]   @relation("LiveSessionPollRespondent")
+  rubricCommentBanksCreated RubricCommentBank[]         @relation("RubricCommentBankCreator")
+  resourceOrders            ResourceOrder[]
+  loginLogs                 LoginLog[]
+  referralRewardsGiven      ReferralReward[]            @relation("RewardReferrer")
+  referralRewardsReceived   ReferralReward[]            @relation("RewardReferred")
+  chatSession               ChatSession?
+  technicianChats           ChatSession[]               @relation("TechnicianChats")
+  studentProfile            StudentProfile?
+  teacherProfile            TeacherProfile?
+  userRoles                 UserRole[]
+  classEnrollments          ClassEnrollment[]           @relation("ClassStudent")
+  classesTeaching           AcademicClass[]             @relation("ClassTeacher")
+  examAttempts              ExamAttempt[]
+  examAccommodations        ExamAccommodation[]
+  vocabularySessions        VocabularyLearningSession[]
+  vocabularyProgress        VocabularyProgress[]
+  vocabularyHistory         VocabularyLearningHistory[]
+  studentAchievements       StudentAchievement[]
+  studentBadges             StudentBadge[]
+  learningStreak            LearningStreak?
+  plantProgress             PlantProgress?
+  uploadedFiles             UploadedFile[]              @relation("UploadedBy")
+  activityLogs              ActivityLog[]               @relation("ActivityActor")
+  assessmentAuditLogs       AssessmentAuditLog[]        @relation("AssessmentActor")
+  authoredStudyDocuments    StudyDocument[]             @relation("StudyDocumentAuthor")
+  userNotifications         UserNotification[]
+  notificationReads         NotificationRead[]
+  announcementsCreated      Announcement[]              @relation("AnnouncementAuthor")
+  sessionAttendances        SessionAttendance[]
+  assignmentSubmissions     AssignmentSubmission[]
+  gradedSubmissions         AssignmentSubmission[]      @relation("SubmissionGrader")
+  sessionCompletions        SessionCompletion[]
+  teachingSchedules         Schedule[]                  @relation("ScheduleTeacher")
+  cartItems                 CartItem[]
+  courseOrders              CourseOrder[]
+  voucherRedemptions        VoucherRedemption[]
+  courseReviews             CourseReview[]
+  discussions               Discussion[]
+  discussionPosts           DiscussionPost[]
+  scheduleConflicts         ScheduleConflictRequest[]   @relation("ScheduleConflictUser")
+  rubricsCreated            Rubric[]                    @relation("RubricCreator")
+  gradeChanges              GradeHistory[]              @relation("GradeHistoryChanger")
+  aiUsageLogs               AiUsageLog[]                @relation("AiUsageActor")
 
   @@index([role])
   @@index([createdAt])
-  rubricsCreated Rubric[] @relation("RubricCreator")
-  gradeChanges   GradeHistory[] @relation("GradeHistoryChanger")
-  aiUsageLogs    AiUsageLog[] @relation("AiUsageActor")
 }
 
 model LoginLog {
@@ -172,91 +188,102 @@ model CourseCategory {
 }
 
 model Course {
-  id             String          @id @default(uuid())
-  title          String
-  slug           String?         @unique
-  categoryId     String?
-  category       CourseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  codePrefix     String          @default("")
-  instructor     String
-  instructorId   String?
-  type           String // 'single' or 'combo'
-  tag            String
-  tagColor       String
-  importPrice    Float           @default(0)
-  originalPrice  Float
-  salePrice      Float
-  status         String // 'active' or 'inactive'
-  deliveryMode   String          @default("LIVE") // SELF_PACED | LIVE | BLENDED
-  thumbnail      String
-  videoDemo      String?
-  description    String?
-  rating         Float           @default(5.0)
-  students       String          @default("0")
-  lessons        Int             @default(0)
-  curriculum     String // JSON stringified array of strings
-  schedules      Schedule[]
-  enrollments    Enrollment[]
-  classes        AcademicClass[]
-  subjects       CourseSubject[]
-  chapters       Chapter[]
-  lessonItems    Lesson[]
-  studyDocuments StudyDocument[]
-  cartItems      CartItem[]
-  orderItems     CourseOrderItem[]
-  reviews        CourseReview[]
-  discussions    Discussion[]
-  exams          Exam[]
-  announcements  Announcement[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  scheduleConflicts ScheduleConflictRequest[]
+  practiceSessions PracticeSession[]
+  practiceAnswers PracticeAnswer[]
+  practiceReminders PracticeReminder[]
+  id                 String                    @id @default(uuid())
+  title              String
+  slug               String?                   @unique
+  categoryId         String?
+  category           CourseCategory?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  codePrefix         String                    @default("")
+  instructor         String
+  instructorId       String?
+  type               String // 'single' or 'combo'
+  tag                String
+  tagColor           String
+  importPrice        Float                     @default(0)
+  originalPrice      Float
+  salePrice          Float
+  status             String // 'active' or 'inactive'
+  deliveryMode       String                    @default("LIVE") // SELF_PACED | LIVE | BLENDED
+  thumbnail          String
+  videoDemo          String?
+  description        String?
+  rating             Float                     @default(5.0)
+  students           String                    @default("0")
+  lessons            Int                       @default(0)
+  curriculum         String // JSON stringified array of strings
+  schedules          Schedule[]
+  enrollments        Enrollment[]
+  classes            AcademicClass[]
+  subjects           CourseSubject[]
+  chapters           Chapter[]
+  questionCategories QuestionCategory[]
+  lessonItems        Lesson[]
+  lessonNotes        LessonNote[]
+  lessonTemplates    LessonTemplate[]
+  rubricCommentBanks RubricCommentBank[]
+  studyDocuments     StudyDocument[]
+  cartItems          CartItem[]
+  orderItems         CourseOrderItem[]
+  reviews            CourseReview[]
+  discussions        Discussion[]
+  exams              Exam[]
+  announcements      Announcement[]
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  scheduleConflicts  ScheduleConflictRequest[]
+  completionRule     String                    @default("")
+  rubrics            Rubric[]
+  questions          Question[]
 
   @@index([status, createdAt])
   @@index([instructorId, status])
   @@index([categoryId, status])
-  completionRule String @default("")
-  rubrics        Rubric[]
-  questions      Question[]
 }
 
 model Schedule {
-  id             String   @id @default(uuid())
-  courseId       String
-  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  name           String
-  days           String   @default("")
-  startDate      String   @default("") // YYYY-MM-DD
-  endDate        String   @default("") // YYYY-MM-DD
-  time           String
-  meetLink       String
-  code           String   @default("")
-  totalSessions  Int      @default(0)
-  scheduleConfig String   @default("")
-  semester       String   @default("HK1-2026")
-  shiftType      String   @default("TOI")
-  room           String   @default("Online · Google Meet")
-  instructorName String   @default("")
-  teacherId      String?
-  teacher        User?    @relation("ScheduleTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
-  maxStudents    Int      @default(30)
-  status         String   @default("OPEN")
-  note           String   @default("")
-  isPublished    Boolean  @default(false)
-  publishedAt    DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @default(now()) @updatedAt
-  overrides      ScheduleSessionOverride[]
-  attendances    SessionAttendance[]
-  sessions       ClassSession[]
-  assignments    ClassAssignment[]
-  sessionCompletions SessionCompletion[]
-  studyDocuments StudyDocument[]
-  cartItems      CartItem[]
-  orderItems     CourseOrderItem[]
-  discussions    Discussion[]
-  conflictsAsCurrent ScheduleConflictRequest[] @relation("ScheduleConflictCurrent")
-  conflictsAsTarget  ScheduleConflictRequest[] @relation("ScheduleConflictTarget")
+  id                  String                    @id @default(uuid())
+  courseId            String
+  course              Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  name                String
+  days                String                    @default("")
+  startDate           String                    @default("") // YYYY-MM-DD
+  endDate             String                    @default("") // YYYY-MM-DD
+  time                String
+  meetLink            String
+  code                String                    @default("")
+  totalSessions       Int                       @default(0)
+  scheduleConfig      String                    @default("")
+  semester            String                    @default("HK1-2026")
+  shiftType           String                    @default("TOI")
+  room                String                    @default("Online · Google Meet")
+  instructorName      String                    @default("")
+  teacherId           String?
+  teacher             User?                     @relation("ScheduleTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  maxStudents         Int                       @default(30)
+  status              String                    @default("OPEN")
+  note                String                    @default("")
+  isPublished         Boolean                   @default(false)
+  publishedAt         DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @default(now()) @updatedAt
+  overrides           ScheduleSessionOverride[]
+  attendanceAuditLogs AttendanceAuditLog[]
+  liveSessionNotes    LiveSessionNote[]
+  liveSessionPolls    LiveSessionPoll[]
+  attendances         SessionAttendance[]
+  sessions            ClassSession[]
+  assignments         ClassAssignment[]
+  sessionCompletions  SessionCompletion[]
+  studyDocuments      StudyDocument[]
+  cartItems           CartItem[]
+  orderItems          CourseOrderItem[]
+  discussions         Discussion[]
+  conflictsAsCurrent  ScheduleConflictRequest[] @relation("ScheduleConflictCurrent")
+  conflictsAsTarget   ScheduleConflictRequest[] @relation("ScheduleConflictTarget")
+  exams               Exam[]
 
   @@index([courseId])
   @@index([courseId, status])
@@ -265,7 +292,6 @@ model Schedule {
   @@index([semester])
   @@index([shiftType])
   @@index([isPublished])
-  exams          Exam[]
 }
 
 model ClassSession {
@@ -336,63 +362,63 @@ model ScheduleConflictRequest {
 }
 
 model ClassAssignment {
-  id            String                 @id @default(uuid())
-  scheduleId    String
-  schedule      Schedule               @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  courseId      String
-  sessionId     String?
-  title         String
-  description   String                 @default("")
-  attachmentUrl String                 @default("")
-  dueAt         DateTime
-  allowLate     Boolean                @default(true)
-  isPublished   Boolean                @default(true)
-  createdById   String?
-  createdAt     DateTime               @default(now())
-  updatedAt     DateTime               @updatedAt
-  submissions   AssignmentSubmission[]
+  id             String                 @id @default(uuid())
+  scheduleId     String
+  schedule       Schedule               @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  courseId       String
+  sessionId      String?
+  title          String
+  description    String                 @default("")
+  attachmentUrl  String                 @default("")
+  dueAt          DateTime
+  allowLate      Boolean                @default(true)
+  isPublished    Boolean                @default(true)
+  createdById    String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  submissions    AssignmentSubmission[]
+  rubricId       String?
+  rubric         Rubric?                @relation(fields: [rubricId], references: [id], onDelete: SetNull)
+  maxScore       Float                  @default(10)
+  weight         Float                  @default(1)
+  maxAttempts    Int                    @default(1)
+  submissionType String                 @default("ANY")
+  status         String                 @default("PUBLISHED") // DRAFT | PUBLISHED | CLOSED
 
   @@index([scheduleId, dueAt])
   @@index([courseId, dueAt])
-  rubricId       String?
-  rubric         Rubric? @relation(fields: [rubricId], references: [id], onDelete: SetNull)
-  maxScore       Float   @default(10)
-  weight         Float   @default(1)
-  maxAttempts    Int     @default(1)
-  submissionType String  @default("ANY")
-  status         String  @default("PUBLISHED") // DRAFT | PUBLISHED | CLOSED
   @@index([rubricId])
 }
 
 model AssignmentSubmission {
-  id            String          @id @default(uuid())
-  assignmentId  String
-  assignment    ClassAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  userId        String
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scheduleId    String
-  contentText   String          @default("")
-  submissionUrl String          @default("")
-  status        String          @default("SUBMITTED") // SUBMITTED | LATE | GRADED
-  grade         String          @default("")
-  score         Float?
-  maxScore      Float?
-  feedback      String          @default("")
-  gradedById    String?
-  gradedBy      User?           @relation("SubmissionGrader", fields: [gradedById], references: [id], onDelete: SetNull)
-  gradedAt      DateTime?
-  submittedAt   DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id                String                  @id @default(uuid())
+  assignmentId      String
+  assignment        ClassAssignment         @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduleId        String
+  contentText       String                  @default("")
+  submissionUrl     String                  @default("")
+  status            String                  @default("SUBMITTED") // SUBMITTED | LATE | GRADED
+  grade             String                  @default("")
+  score             Float?
+  maxScore          Float?
+  feedback          String                  @default("")
+  gradedById        String?
+  gradedBy          User?                   @relation("SubmissionGrader", fields: [gradedById], references: [id], onDelete: SetNull)
+  gradedAt          DateTime?
+  submittedAt       DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  version           Int                     @default(1)
+  submissionHistory String                  @default("[]")
+  isDraftGrade      Boolean                 @default(false)
+  rubricScores      SubmissionRubricScore[]
+  gradeHistory      GradeHistory[]
 
   @@unique([assignmentId, userId])
   @@index([userId, submittedAt])
   @@index([assignmentId, status])
   @@index([gradedById])
-  version           Int     @default(1)
-  submissionHistory String  @default("[]")
-  isDraftGrade      Boolean @default(false)
-  rubricScores      SubmissionRubricScore[]
-  gradeHistory      GradeHistory[]
   @@index([scheduleId, status])
   @@index([userId, status])
 }
@@ -401,7 +427,7 @@ model SessionAttendance {
   id          String   @id @default(uuid())
   scheduleId  String
   schedule    Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  sessionDate String   // YYYY-MM-DD (Asia/Ho_Chi_Minh)
+  sessionDate String // YYYY-MM-DD (Asia/Ho_Chi_Minh)
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   status      String   @default("PRESENT") // PRESENT | ABSENT | EXCUSED | LATE
@@ -422,8 +448,8 @@ model ScheduleSessionOverride {
   schedule     Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   type         String   @default("RESCHEDULED") // RESCHEDULED | MAKEUP | CANCELLED
   originalDate String   @default("") // YYYY-MM-DD
-  sessionDate  String   // YYYY-MM-DD
-  time         String   // HH:mm - HH:mm
+  sessionDate  String // YYYY-MM-DD
+  time         String // HH:mm - HH:mm
   room         String   @default("")
   meetLink     String   @default("")
   note         String   @default("")
@@ -445,7 +471,7 @@ model SessionCompletion {
   user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   sessionId       String?
   sessionNumber   Int?
-  sessionDate     String     // YYYY-MM-DD (Asia/Ho_Chi_Minh)
+  sessionDate     String // YYYY-MM-DD (Asia/Ho_Chi_Minh)
   curriculumIndex Int?
   status          String     @default("VERIFIED") // VERIFIED | REVOKED
   verifiedById    String
@@ -461,23 +487,26 @@ model SessionCompletion {
 }
 
 model Enrollment {
-  id                         String           @id @default(uuid())
+  id                         String                    @id @default(uuid())
   courseId                   String
   userId                     String
-  course                     Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  user                       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course                     Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user                       User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
   completedCurriculumIndexes String // JSON stringified array of numbers
   registeredScheduleId       String?
-  registeredScheduleIds      String           @default("[]") // JSON array of strings
-  history                    String           @default("[]") // JSON array of objects {time, action}
-  totalAmount                Float            @default(0)
-  totalImportAmount          Float            @default(0)
-  createdAt                  DateTime         @default(now())
-  updatedAt                  DateTime         @updatedAt
+  registeredScheduleIds      String                    @default("[]") // JSON array of strings
+  history                    String                    @default("[]") // JSON array of objects {time, action}
+  totalAmount                Float                     @default(0)
+  totalImportAmount Float            @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   classEnrollment            ClassEnrollment?
   lessonProgress             LessonProgress[]
   sessionCompletions         SessionCompletion[]
   courseOrderItem            CourseOrderItem?
+  accessStatus               String                    @default("ACTIVE") // ACTIVE | REVOKED
+  revokedAt      DateTime?
+  revokedReason              String                    @default("")
   scheduleConflicts          ScheduleConflictRequest[]
 
   @@unique([courseId, userId])
@@ -485,6 +514,8 @@ model Enrollment {
   @@index([courseId, createdAt])
   @@index([createdAt])
   @@index([updatedAt])
+  @@index([userId, accessStatus])
+  @@index([courseId, accessStatus])
 }
 
 model Page {
@@ -530,17 +561,17 @@ model Notification {
 }
 
 model Voucher {
-  id            String   @id @default(uuid())
-  code          String   @unique
+  id            String              @id @default(uuid())
+  code          String              @unique
   discountType  String // 'PERCENT' or 'FIXED'
   discountValue Float
-  minOrderValue Float    @default(0)
+  minOrderValue Float               @default(0)
   maxDiscount   Float?
   usageLimit    Int?
-  usedCount     Int      @default(0)
+  usedCount     Int                 @default(0)
   validFrom     DateTime
   validTo       DateTime
-  applicableTo  String   @default("ALL") // 'ALL', 'SERVICES', 'COURSES', or specific IDs
+  applicableTo  String              @default("ALL") // 'ALL', 'SERVICES', 'COURSES', or specific IDs
   isActive      Boolean             @default(true)
   redemptions   VoucherRedemption[]
   createdAt     DateTime            @default(now())
@@ -567,7 +598,7 @@ model CourseOrder {
   orderCode         Int                @unique
   userId            String
   status            String             @default("PENDING") // PENDING | PAID | CANCELLED | EXPIRED | FAILED | NEEDS_REVIEW
-  paymentMethod     String             @default("PAYOS")   // PAYOS | MANUAL
+  paymentMethod     String             @default("PAYOS") // PAYOS | MANUAL
   subtotalVnd       Int
   discountVnd       Int                @default(0)
   totalVnd          Int
@@ -954,44 +985,55 @@ model ClassEnrollment {
 }
 
 model Chapter {
-  id          String   @id @default(uuid())
+  id          String     @id @default(uuid())
   courseId    String
   title       String
   description String?
   orderNo     Int
-  isPublished Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  isPublished Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  course      Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lessons     Lesson[]
+  questions   Question[]
 
   @@unique([courseId, orderNo])
   @@index([courseId, isPublished, orderNo])
 }
 
 model Lesson {
-  id               String           @id @default(uuid())
-  courseId         String
-  chapterId        String?
-  subjectId        String?
-  title            String
-  summary          String?
-  content          String?
-  videoUrl         String?
-  videoDurationSec Int?
-  isPreview        Boolean          @default(false)
-  orderNo          Int
-  durationMinutes  Int?
-  status           String           @default("DRAFT")
-  publishedAt      DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  course           Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  chapter          Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
-  subject          Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
-  studyDocuments   StudyDocument[]
-  progressRecords  LessonProgress[]
-  discussions      Discussion[]
+  id                  String                    @id @default(uuid())
+  courseId            String
+  chapterId           String?
+  subjectId           String?
+  title               String
+  summary             String?
+  content             String?
+  videoUrl            String?
+  videoDurationSec    Int?
+  chaptersJson        String                    @default("[]")
+  subtitlesJson       String                    @default("[]")
+  isPreview           Boolean                   @default(false)
+  orderNo             Int
+  durationMinutes     Int?
+  status              String                    @default("DRAFT")
+  publishedAt         DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  draftBlocksJson     String                    @default("[]")
+  publishedBlocksJson String                    @default("[]")
+  currentVersion      Int                       @default(1)
+  publishedVersion    Int                       @default(0)
+  builderUpdatedAt    DateTime?
+  course              Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chapter             Chapter?                  @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  subject             Subject?                  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  studyDocuments      StudyDocument[]
+  progressRecords     LessonProgress[]
+  discussions         Discussion[]
+  notes               LessonNote[]
+  versions            LessonVersion[]
+  quickCheckAttempts  LessonQuickCheckAttempt[]
 
   @@unique([courseId, orderNo])
   @@index([chapterId, orderNo])
@@ -1000,21 +1042,47 @@ model Lesson {
 }
 
 model LessonProgress {
-  id              String     @id @default(uuid())
-  enrollmentId    String
-  lessonId        String
-  status          String     @default("NOT_STARTED")
-  progress        Int        @default(0)
-  lastPositionSec Int        @default(0)
-  startedAt       DateTime?
-  completedAt     DateTime?
-  updatedAt       DateTime   @updatedAt
-  enrollment      Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  lesson          Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  id                String     @id @default(uuid())
+  enrollmentId      String
+  lessonId          String
+  status            String     @default("NOT_STARTED")
+  progress          Int        @default(0)
+  lastPositionSec   Int        @default(0)
+  watchedSeconds    Int        @default(0)
+  watchedRangesJson String     @default("[]")
+  playbackRate      Float      @default(1)
+  sessionRevision   Int        @default(0)
+  lastHeartbeatAt   DateTime?
+  lastDeviceLabel   String     @default("")
+  startedAt         DateTime?
+  completedAt       DateTime?
+  updatedAt         DateTime   @updatedAt
+  enrollment        Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson            Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@unique([enrollmentId, lessonId])
   @@index([lessonId, status])
   @@index([enrollmentId, status])
+}
+
+model LessonNote {
+  id           String   @id @default(uuid())
+  userId       String
+  courseId     String
+  lessonId     String
+  timestampSec Int?
+  content      String
+  isBookmark   Boolean  @default(false)
+  tag          String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course       Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson       Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([userId, lessonId])
+  @@index([userId, courseId])
+  @@index([lessonId, isBookmark])
 }
 
 model UploadedFile {
@@ -1039,17 +1107,25 @@ model UploadedFile {
 }
 
 model QuestionCategory {
-  id          String     @id @default(uuid())
+  id          String             @id @default(uuid())
   name        String
   description String?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
   questions   Question[]
+  courseId    String?
+  course      Course?            @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  parentId    String?
+  parent      QuestionCategory?  @relation("QuestionCategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children    QuestionCategory[] @relation("QuestionCategoryHierarchy")
 
   @@unique([name])
+  @@index([courseId])
+  @@index([parentId])
 }
 
 model Question {
+  practiceAnswers PracticeAnswer[]
   id          String            @id @default(uuid())
   categoryId  String?
   bankKey     String
@@ -1065,19 +1141,79 @@ model Question {
   options     QuestionOption[]
   exams       ExamQuestion[]
   answers     AttemptAnswer[]
+  courseId    String?
+  course      Course?           @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  tags        String            @default("[]")
+  answerKey   String            @default("")
+  rubricGuide String            @default("")
+  archivedAt  DateTime?
+  createdById String?
+  source      String            @default("MANUAL") // MANUAL | AI_DRAFT
+
+  // LMS 3.3 Wave 1: Advanced Question Bank
+  chapterId            String?
+  chapter              Chapter?           @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  topic                String             @default("")
+  learningObjective    String             @default("")
+  bloomLevel           String             @default("UNDERSTAND") // REMEMBER | UNDERSTAND | APPLY | ANALYZE | EVALUATE | CREATE
+  defaultPoints        Float              @default(1)
+  normalizedPromptHash String             @default("")
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewNote           String             @default("")
+  versions             QuestionVersion[]
+  auditLogs            QuestionAuditLog[]
 
   @@unique([bankKey, version])
   @@index([categoryId, status])
   @@index([type, difficulty])
-  courseId     String?
-  course       Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
-  tags         String  @default("[]")
-  answerKey    String  @default("")
-  rubricGuide  String  @default("")
-  archivedAt   DateTime?
-  createdById  String?
-  source       String  @default("MANUAL") // MANUAL | AI_DRAFT
   @@index([courseId, status])
+  @@index([chapterId, status])
+  @@index([bloomLevel, difficulty])
+  @@index([normalizedPromptHash])
+  @@index([createdById, status])
+}
+
+model QuestionVersion {
+  id                String   @id @default(uuid())
+  questionId        String
+  question          Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  version           Int
+  prompt            String
+  type              String
+  difficulty        String
+  bloomLevel        String   @default("UNDERSTAND")
+  topic             String   @default("")
+  learningObjective String   @default("")
+  defaultPoints     Float    @default(1)
+  explanation       String?
+  answerKey         String   @default("")
+  rubricGuide       String   @default("")
+  optionsJson       String   @default("[]")
+  tagsJson          String   @default("[]")
+  status            String
+  changeSummary     String   @default("")
+  changedById       String?
+  createdAt         DateTime @default(now())
+
+  @@unique([questionId, version])
+  @@index([questionId, createdAt])
+}
+
+model QuestionAuditLog {
+  id         String   @id @default(uuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  actorId    String?
+  actorName  String   @default("")
+  action     String // CREATE | UPDATE | SUBMIT_REVIEW | APPROVE | REJECT | PUBLISH | ARCHIVE | RESTORE | RESTORE_VERSION | IMPORT
+  fromStatus String?
+  toStatus   String?
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([questionId, createdAt])
+  @@index([action, createdAt])
 }
 
 model QuestionOption {
@@ -1094,33 +1230,47 @@ model QuestionOption {
 }
 
 model Exam {
-  id              String         @id @default(uuid())
-  courseId        String
-  title           String
-  description     String?
-  durationMinutes Int
-  maxAttempts     Int            @default(1)
-  passingScore    Float          @default(0)
-  status          String         @default("DRAFT")
-  availableFrom   DateTime?
-  availableUntil  DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  course          Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions       ExamQuestion[]
-  attempts        ExamAttempt[]
+  rubricId       String?
+  rubric           Rubric?             @relation("ExamRubric", fields: [rubricId], references: [id], onDelete: SetNull)
+  assessmentStage  String              @default("REGULAR") // PRE_TEST | POST_TEST | REGULAR
+  appeals          ExamAppeal[]
+  id               String              @id @default(uuid())
+  courseId         String
+  title            String
+  description      String?
+  durationMinutes  Int
+  maxAttempts      Int                 @default(1)
+  passingScore     Float               @default(0)
+  status           String              @default("DRAFT")
+  availableFrom    DateTime?
+  availableUntil   DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  course           Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions        ExamQuestion[]
+  attempts         ExamAttempt[]
+  weight           Float               @default(1)
+  publishedVersion Int                 @default(0)
+  variantCount     Int                 @default(1)
+  matrixConfigJson String              @default("")
+  frozenAt         DateTime?
+  variants         ExamVariant[]
+  versions         ExamVersion[]
+  accommodations   ExamAccommodation[]
+  purpose          String              @default("PRACTICE") // PLACEMENT | PRACTICE | MIDTERM | FINAL
+  scheduleId       String?
+  schedule         Schedule?           @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  shuffleQuestions Boolean             @default(false)
+  shuffleOptions   Boolean             @default(false)
+  showExplanation  String              @default("AFTER_SUBMIT") // NEVER | AFTER_SUBMIT | AFTER_RELEASE
+  releasePolicy    String              @default("IMMEDIATE") // IMMEDIATE | MANUAL
+  drawRule         String              @default("")
+  snapshotJson     String              @default("")
 
+  @@index([rubricId])
+  @@index([courseId, assessmentStage])
   @@index([courseId, status])
   @@index([availableFrom, availableUntil])
-  purpose          String    @default("PRACTICE") // PLACEMENT | PRACTICE | MIDTERM | FINAL
-  scheduleId       String?
-  schedule         Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-  shuffleQuestions Boolean   @default(false)
-  shuffleOptions   Boolean   @default(false)
-  showExplanation  String    @default("AFTER_SUBMIT") // NEVER | AFTER_SUBMIT | AFTER_RELEASE
-  releasePolicy    String    @default("IMMEDIATE") // IMMEDIATE | MANUAL
-  drawRule         String    @default("")
-  snapshotJson     String    @default("")
   @@index([scheduleId])
 }
 
@@ -1138,56 +1288,83 @@ model ExamQuestion {
 }
 
 model ExamAttempt {
-  id            String               @id @default(uuid())
-  examId        String
-  userId        String
-  submissionKey String?              @unique
-  attemptNo     Int
-  status        String               @default("IN_PROGRESS")
-  startedAt     DateTime             @default(now())
-  submittedAt   DateTime?
-  score         Float?
-  passed        Boolean?
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
-  exam          Exam                 @relation(fields: [examId], references: [id], onDelete: Restrict)
-  user          User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  answers       AttemptAnswer[]
-  auditLogs     AssessmentAuditLog[]
+  appeals             ExamAppeal[]
+  id                  String               @id @default(uuid())
+  examId              String
+  userId              String
+  submissionKey       String?              @unique
+  attemptNo           Int
+  status              String               @default("IN_PROGRESS")
+  startedAt           DateTime             @default(now())
+  submittedAt         DateTime?
+  score               Float?
+  passed              Boolean?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  exam                Exam                 @relation(fields: [examId], references: [id], onDelete: Restrict)
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  answers             AttemptAnswer[]
+  auditLogs           AssessmentAuditLog[]
+  questionOrder       String               @default("[]")
+  optionOrders        String               @default("{}")
+  flaggedQuestionIds  String               @default("[]")
+  revision            Int                  @default(0)
+  gradingStatus       String               @default("AUTO_GRADED") // AUTO_GRADED | PENDING_MANUAL | GRADED | RELEASED
+  clientEvents        String               @default("[]")
+  variantId           String?
+  variant             ExamVariant?         @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  variantCode         String               @default("")
+  extraMinutesApplied Int                  @default(0)
+  examVersion         Int                  @default(0)
+  activeSessionId     String               @default("")
+  sessionHeartbeatAt  DateTime?
+  sessionClaimCount   Int                  @default(1)
+  submitReason        String               @default("") // MANUAL | AUTO_EXPIRED | LEGACY
+  events              ExamAttemptEvent[]
 
   @@unique([examId, userId, attemptNo])
   @@index([userId, createdAt])
   @@index([examId, status])
-  questionOrder      String @default("[]")
-  optionOrders       String @default("{}")
-  flaggedQuestionIds String @default("[]")
-  revision           Int    @default(0)
-  gradingStatus      String @default("AUTO_GRADED") // AUTO_GRADED | PENDING_MANUAL | GRADED | RELEASED
-  clientEvents       String @default("[]")
   @@index([userId, status])
+  @@index([variantId])
+}
+
+// LMS 3.3 W3: nhật ký sự kiện phòng thi khách quan (không webcam/âm thanh/kết luận gian lận).
+model ExamAttemptEvent {
+  id         String      @id @default(uuid())
+  attemptId  String
+  attempt    ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  eventType  String // ATTEMPT_STARTED | ATTEMPT_RESUMED | ANSWERS_SAVED | OFFLINE_DETECTED | RECONNECTED | SESSION_CONFLICT | SESSION_TAKEN_OVER | VISIBILITY_HIDDEN | VISIBILITY_VISIBLE | AUTO_SUBMIT_EXPIRED | MANUAL_SUBMIT
+  sessionId  String      @default("")
+  detailJson String      @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([attemptId, createdAt])
+  @@index([attemptId, eventType])
 }
 
 model AttemptAnswer {
-  id               String          @id @default(uuid())
-  attemptId        String
-  questionId       String
-  selectedOptionId String?
-  textAnswer       String?
-  isCorrect        Boolean?
-  score            Float?
-  answeredAt       DateTime        @default(now())
-  attempt          ExamAttempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question         Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  selectedOption   QuestionOption? @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+  rubricScores      ExamAnswerRubricScore[]
+  id                String          @id @default(uuid())
+  attemptId         String
+  questionId        String
+  selectedOptionId  String?
+  textAnswer        String?
+  isCorrect         Boolean?
+  score             Float?
+  answeredAt        DateTime        @default(now())
+  attempt           ExamAttempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question          Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  selectedOption    QuestionOption? @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+  selectedOptionIds String          @default("[]")
+  manualScore       Float?
+  manualFeedback    String          @default("")
+  gradedById        String?
+  gradedAt          DateTime?
 
   @@unique([attemptId, questionId])
   @@index([questionId])
   @@index([selectedOptionId])
-  selectedOptionIds String    @default("[]")
-  manualScore       Float?
-  manualFeedback    String    @default("")
-  gradedById        String?
-  gradedAt         DateTime?
 }
 
 model AssessmentAuditLog {
@@ -1513,7 +1690,7 @@ model SessionRecording {
   courseTitle    String
   scheduleId     String?
   title          String
-  sessionDate    String   // YYYY-MM-DD
+  sessionDate    String // YYYY-MM-DD
   videoUrl       String
   duration       String?
   summary        String?
@@ -1535,7 +1712,7 @@ model AbsenceRequest {
   userId         String
   studentName    String
   studentEmail   String
-  sessionDate    String    // YYYY-MM-DD
+  sessionDate    String // YYYY-MM-DD
   reason         String
   status         String    @default("PENDING") // PENDING, APPROVED, REJECTED
   instructorNote String?
@@ -1554,8 +1731,8 @@ model EmailLog {
   id        String   @id @default(uuid())
   toEmail   String
   subject   String
-  type      String   // ANNOUNCEMENT, SCHEDULE_REMINDER, RECORDING_UPLOADED, ABSENCE_REQUEST, ABSENCE_REVIEWED, SCHEDULE_ASSIGNED
-  status    String   // SENT, FAILED, SKIPPED
+  type      String // ANNOUNCEMENT, SCHEDULE_REMINDER, RECORDING_UPLOADED, ABSENCE_REQUEST, ABSENCE_REVIEWED, SCHEDULE_ASSIGNED
+  status    String // SENT, FAILED, SKIPPED
   error     String?
   courseId  String?
   createdAt DateTime @default(now())
@@ -1601,17 +1778,18 @@ model CourseCertificate {
 
 // ===== LMS 3.0 (G5/G10): Rubric, lịch sử sửa điểm, AI audit — chỉ cộng dồn =====
 model Rubric {
-  id          String   @id @default(uuid())
+  exams       Exam[]            @relation("ExamRubric")
+  id          String            @id @default(uuid())
   courseId    String?
-  course      Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  course      Course?           @relation(fields: [courseId], references: [id], onDelete: SetNull)
   title       String
-  description String   @default("")
-  maxPoints   Float    @default(10)
-  isArchived  Boolean  @default(false)
+  description String            @default("")
+  maxPoints   Float             @default(10)
+  isArchived  Boolean           @default(false)
   createdById String?
-  createdBy   User?    @relation("RubricCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdBy   User?             @relation("RubricCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
   criteria    RubricCriterion[]
   assignments ClassAssignment[]
 
@@ -1620,15 +1798,16 @@ model Rubric {
 }
 
 model RubricCriterion {
-  id          String   @id @default(uuid())
+  examAnswerScores ExamAnswerRubricScore[]
+  id          String                  @id @default(uuid())
   rubricId    String
-  rubric      Rubric   @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+  rubric      Rubric                  @relation(fields: [rubricId], references: [id], onDelete: Cascade)
   title       String
-  description String   @default("")
+  description String                  @default("")
   maxPoints   Float
-  weight      Float    @default(1)
+  weight      Float                   @default(1)
   orderNo     Int
-  levels      String   @default("[]") // JSON [{label,points,desc}]
+  levels      String                  @default("[]") // JSON [{label,points,desc}]
   scores      SubmissionRubricScore[]
 
   @@unique([rubricId, orderNo])
@@ -1674,7 +1853,7 @@ model AiUsageLog {
   actorId   String
   actor     User     @relation("AiUsageActor", fields: [actorId], references: [id], onDelete: Cascade)
   role      String   @default("")
-  feature   String   // STUDENT_TUTOR | TEACHER_QUESTIONS | TEACHER_RUBRIC | TEACHER_LESSON
+  feature   String // STUDENT_TUTOR | TEACHER_QUESTIONS | TEACHER_RUBRIC | TEACHER_LESSON
   courseId  String?
   model     String   @default("")
   tokensIn  Int      @default(0)
@@ -1686,4 +1865,331 @@ model AiUsageLog {
   @@index([actorId, createdAt])
   @@index([feature, createdAt])
   @@index([status, createdAt])
+}
+
+model LessonVersion {
+  id          String   @id @default(uuid())
+  lessonId    String
+  versionNo   Int
+  title       String
+  summary     String?
+  blocksJson  String   @default("[]")
+  status      String   @default("PUBLISHED") // DRAFT | PUBLISHED | RESTORED
+  changeNote  String   @default("")
+  createdById String?
+  createdAt   DateTime @default(now())
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation("LessonVersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([lessonId, versionNo])
+  @@index([lessonId, createdAt])
+}
+
+model LessonTemplate {
+  id          String   @id @default(uuid())
+  courseId    String?
+  title       String
+  description String   @default("")
+  category    String   @default("GENERAL")
+  blocksJson  String   @default("[]")
+  isSystem    Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  course      Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  createdBy   User?    @relation("LessonTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([courseId, createdAt])
+  @@index([isSystem, category])
+}
+
+model LessonQuickCheckAttempt {
+  id         String   @id @default(uuid())
+  lessonId   String
+  blockId    String
+  userId     String
+  attemptNo  Int      @default(1)
+  answerJson String   @default("{}")
+  isCorrect  Boolean  @default(false)
+  score      Float    @default(0)
+  maxScore   Float    @default(1)
+  answeredAt DateTime @default(now())
+  lesson     Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId, blockId, attemptNo])
+  @@index([userId, lessonId, blockId])
+  @@index([lessonId, blockId])
+}
+
+model AttendanceAuditLog {
+  id             String   @id @default(uuid())
+  scheduleId     String
+  sessionDate    String // YYYY-MM-DD (Asia/Ho_Chi_Minh)
+  userId         String
+  previousStatus String   @default("")
+  newStatus      String // PRESENT | LATE | EXCUSED | ABSENT
+  previousNote   String   @default("")
+  newNote        String   @default("")
+  changedById    String?
+  changedByName  String   @default("")
+  createdAt      DateTime @default(now())
+  schedule       Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  student        User     @relation("AttendanceAuditStudent", fields: [userId], references: [id], onDelete: Cascade)
+  changedBy      User?    @relation("AttendanceAuditActor", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([scheduleId, sessionDate, createdAt])
+  @@index([userId, sessionDate])
+}
+
+model LiveSessionNote {
+  id                    String    @id @default(uuid())
+  scheduleId            String
+  sessionDate           String // YYYY-MM-DD
+  teacherId             String?
+  lessonPlanNotes       String    @default("")
+  teachingNotes         String    @default("")
+  summaryNotes          String    @default("")
+  completedTopicIdsJson String    @default("[]")
+  sharedWithStudents    Boolean   @default(false)
+  archivedAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  schedule              Schedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  teacher               User?     @relation("LiveSessionNoteTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  @@unique([scheduleId, sessionDate])
+  @@index([scheduleId, archivedAt])
+}
+
+model LiveSessionPoll {
+  id                   String                    @id @default(uuid())
+  scheduleId           String
+  sessionDate          String
+  createdById          String?
+  type                 String                    @default("POLL") // QUICK_QUESTION | POLL | KNOWLEDGE_CHECK | FEEDBACK
+  prompt               String
+  optionsJson          String                    @default("[]")
+  correctOptionIdsJson String                    @default("[]")
+  allowMultiple        Boolean                   @default(false)
+  status               String                    @default("OPEN") // OPEN | CLOSED
+  createdAt            DateTime                  @default(now())
+  closedAt             DateTime?
+  schedule             Schedule                  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  createdBy            User?                     @relation("LiveSessionPollCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  responses            LiveSessionPollResponse[]
+
+  @@index([scheduleId, sessionDate, status])
+}
+
+model LiveSessionPollResponse {
+  id           String          @id @default(uuid())
+  pollId       String
+  userId       String
+  selectedJson String          @default("[]")
+  textResponse String          @default("")
+  isCorrect    Boolean?
+  submittedAt  DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  poll         LiveSessionPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user         User            @relation("LiveSessionPollRespondent", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([pollId, submittedAt])
+  @@index([userId, submittedAt])
+}
+
+model RubricCommentBank {
+  id          String   @id @default(uuid())
+  courseId    String?
+  createdById String?
+  tag         String   @default("Chung")
+  content     String
+  usageCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  course      Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  createdBy   User?    @relation("RubricCommentBankCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([courseId, usageCount])
+  @@index([createdById, updatedAt])
+}
+
+model ExamVariant {
+  id                String        @id @default(uuid())
+  examId            String
+  version           Int           @default(1)
+  code              String
+  label             String        @default("")
+  questionCount     Int           @default(0)
+  totalPoints       Float         @default(0)
+  snapshotJson      String
+  matrixSummaryJson String        @default("{}")
+  isActive          Boolean       @default(true)
+  createdById   String?
+  createdAt DateTime @default(now())
+  exam          Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  attempts          ExamAttempt[]
+
+  @@unique([examId, version, code])
+  @@index([examId, isActive])
+  @@index([examId, version])
+}
+
+model ExamVersion {
+  id               String    @id @default(uuid())
+  examId           String
+  version          Int
+  title            String
+  durationMinutes  Int
+  passingScore     Float
+  maxAttempts      Int
+  weight           Float     @default(1)
+  shuffleQuestions Boolean   @default(false)
+  shuffleOptions   Boolean   @default(false)
+  availableFrom    DateTime?
+  availableUntil   DateTime?
+  matrixConfigJson String    @default("")
+  snapshotJson     String
+  variantCount     Int       @default(0)
+  totalPoints      Float     @default(0)
+  questionCount    Int       @default(0)
+  changeSummary    String    @default("")
+  publishedById    String?
+  createdAt        DateTime  @default(now())
+  exam             Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, version])
+  @@index([examId, createdAt])
+}
+
+model ExamAccommodation {
+  id            String   @id @default(uuid())
+  examId        String
+  userId        String
+  extraMinutes  Int      @default(0)
+  extraAttempts Int      @default(0)
+  reason        String   @default("")
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  exam          Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, userId])
+  @@index([userId])
+}
+
+model PracticeSession {
+  id String @id @default(uuid())
+  userId String
+  courseId String
+  mode String @default("TOPIC_DRILL") // TOPIC_DRILL | WRONG_REVIEW | MOCK_EXAM
+  title String @default("")
+  configJson String @default("{}")
+  snapshotJson String @default("[]")
+  status String @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED | ABANDONED
+  totalQuestions Int @default(0)
+  answeredCount Int @default(0)
+  correctCount Int @default(0)
+  accuracyPercent Float?
+  durationMinutes Int?
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  answers PracticeAnswer[]
+
+  @@index([userId, courseId, startedAt])
+  @@index([userId, status, startedAt])
+  @@index([courseId, mode])
+}
+
+model PracticeAnswer {
+  id String @id @default(uuid())
+  sessionId String
+  userId String
+  courseId String
+  questionId String
+  orderNo Int @default(0)
+  topic String @default("")
+  chapterId String?
+  selectedOptionIdsJson String @default("[]")
+  textAnswer String @default("")
+  isCorrect Boolean?
+  answeredAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  session PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, questionId])
+  @@index([userId, courseId, isCorrect])
+  @@index([userId, questionId, answeredAt])
+  @@index([sessionId, orderNo])
+}
+
+model PracticeReminder {
+  id String @id @default(uuid())
+  userId String
+  courseId String
+  topic String @default("")
+  title String
+  scheduledAt DateTime
+  frequency String @default("ONCE") // ONCE | DAILY | WEEKLY
+  targetQuestions Int @default(10)
+  status String @default("ACTIVE") // ACTIVE | DONE | DISMISSED
+  note String @default("")
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, scheduledAt])
+  @@index([userId, courseId])
+}
+
+// LMS 3.3 Wave 5: official exam appeals and criterion grading.
+model ExamAppeal {
+  id String @id @default(uuid())
+  attemptId   String
+  examId        String
+  userId String
+  questionIdsJson String      @default("[]")
+  reason         String
+  status          String      @default("PENDING") // PENDING | IN_REVIEW | RESOLVED | REJECTED
+  previousScore  Float?
+  revisedScore    Float?
+  resolutionNote  String      @default("")
+  resolvedById      String?
+  resolvedAt        DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam          Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user            User        @relation("ExamAppealStudent", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy      User?       @relation("ExamAppealResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([examId, status, createdAt])
+  @@index([attemptId, createdAt])
+  @@index([userId, status])
+}
+
+model ExamAnswerRubricScore {
+  id String @id @default(uuid())
+  attemptAnswerId String
+  criterionId  String
+  points       Float
+  comment      String               @default("")
+  gradedById   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  attemptAnswer   AttemptAnswer   @relation(fields: [attemptAnswerId], references: [id], onDelete: Cascade)
+  criterion    RubricCriterion      @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptAnswerId, criterionId])
+  @@index([criterionId])
 }

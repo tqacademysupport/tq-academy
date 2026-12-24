@@ -142,8 +142,8 @@ export default function LiveChatAdmin() {
 
   const fetchSessions = async () => {
     try {
-      const res = await fetch('/api/admin/chat-sessions', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` }
+      const res = await fetch('/api/admin/chat-sessions', { credentials: 'include',
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) }
       });
       const data = await res.json();
       if (Array.isArray(data)) setSessions(data);
@@ -152,8 +152,8 @@ export default function LiveChatAdmin() {
 
   const fetchMessages = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/chat-sessions/${id}/messages`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` }
+      const res = await fetch(`/api/admin/chat-sessions/${id}/messages`, { credentials: 'include',
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) }
       });
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -175,9 +175,9 @@ export default function LiveChatAdmin() {
 
   const joinSession = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/chat-sessions/${id}/join`, {
+      const res = await fetch(`/api/admin/chat-sessions/${id}/join`, { credentials: 'include',
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` }
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) }
       });
       const data = await res.json();
       if (data.success) {
@@ -190,9 +190,9 @@ export default function LiveChatAdmin() {
   const endSession = async (id: string) => {
     if (!confirm('Bạn có chắc chắn muốn kết thúc hỗ trợ trực tiếp và trả khách về cho AI?')) return;
     try {
-      const res = await fetch(`/api/admin/chat-sessions/${id}/end`, {
+      const res = await fetch(`/api/admin/chat-sessions/${id}/end`, { credentials: 'include',
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` }
+        headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) }
       });
       if (res.ok) {
         fetchSessions();
@@ -215,11 +215,11 @@ export default function LiveChatAdmin() {
     if (!input.trim() || !activeSession) return;
 
     try {
-      const res = await fetch(`/api/admin/chat-sessions/${activeSession.id}/message`, {
+      const res = await fetch(`/api/admin/chat-sessions/${activeSession.id}/message`, { credentials: 'include',
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('tq_token')}`
+          ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {})
         },
         body: JSON.stringify({ content: input })
       });

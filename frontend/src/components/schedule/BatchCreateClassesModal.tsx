@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import { useRole } from '@/context/RoleContext'
 import { teachableCourses } from '@/lib/teachableCourses'
 import {
@@ -567,9 +568,7 @@ export default function BatchCreateClassesModal({
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
               {submitting ? (
-                <span className="material-symbols-outlined text-[16px] animate-spin">
-                  progress_activity
-                </span>
+                <Spinner size={16} />
               ) : (
                 <span className="material-symbols-outlined text-[17px]">add_circle</span>
               )}

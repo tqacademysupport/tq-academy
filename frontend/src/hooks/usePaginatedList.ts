@@ -26,10 +26,10 @@ export function usePaginatedList<T>(
     async function load() {
       try {
         const token = localStorage.getItem('tq_token')
-        const res = await fetch(requestUrl, {
+        const res = await fetch(requestUrl, { credentials: 'include',
           cache: 'no-store',
           signal: controller.signal,
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token ? { ...(token ? { Authorization: `Bearer ${token}` } : {}) } : {},
         })
         if (!res.ok) throw new Error(`GET ${url}: ${res.status}`)
         const data = await res.json()

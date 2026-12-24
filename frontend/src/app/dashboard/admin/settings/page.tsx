@@ -83,6 +83,13 @@ function CmsUploadButton({
 export default function AdminSettingsPage() {
   const [activeTab, setActiveTab] = useState('home');
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    const allowed = ['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram', 'ai'];
+    if (requested && allowed.includes(requested)) setActiveTab(requested);
+  }, []);
+
   const [homeSettings, setHomeSettings] = useState({
     title: '',
     desc: '',
@@ -188,7 +195,7 @@ export default function AdminSettingsPage() {
       })
       .catch(() => {});
 
-    fetch('/api/admin/settings', { headers: { 'Authorization': `Bearer ${localStorage.getItem('tq_token')}` } })
+    fetch('/api/admin/settings', { credentials: 'include', headers: { ...(localStorage.getItem('tq_token') ? { Authorization: `Bearer ${localStorage.getItem('tq_token')}` } : {}) } })
       .then(res => res.json())
       .then(data => {
         if (data.contact_hotline !== undefined) {
@@ -296,11 +303,11 @@ export default function AdminSettingsPage() {
     if (activeTab === 'pages') {
       try {
         const token = localStorage.getItem('tq_token');
-        const res = await fetch(`/api/admin/pages/${selectedPage}`, {
+        const res = await fetch(`/api/admin/pages/${selectedPage}`, { credentials: 'include',
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
           body: JSON.stringify({ title: pageTitle, content: pageContent })
         });
@@ -370,19 +377,19 @@ export default function AdminSettingsPage() {
         home_stats_growth: homeStats.growth
       };
       const responses = await Promise.all([
-        fetch('/api/admin/settings', {
+        fetch('/api/admin/settings', { credentials: 'include',
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
           body: JSON.stringify(payload)
         }),
-        fetch('/api/admin/pages/home-furniro', {
+        fetch('/api/admin/pages/home-furniro', { credentials: 'include',
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
           body: JSON.stringify({
             title: 'Cấu hình Giao diện Furniro TQ Academy',
@@ -408,11 +415,11 @@ export default function AdminSettingsPage() {
     }
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch('/api/admin/notifications', {
+      const res = await fetch('/api/admin/notifications', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({ title: notifTitle, content: notifContent, type: notifType })
       });
@@ -443,9 +450,9 @@ export default function AdminSettingsPage() {
 
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch(`/api/admin/notifications/${id}`, {
+      const res = await fetch(`/api/admin/notifications/${id}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       });
       if (res.ok) {
         invalidateClientCache('/api/notifications');
@@ -468,15 +475,16 @@ export default function AdminSettingsPage() {
 
       <div className="glass-panel p-4 md:p-6 space-y-6">
         {/* Tabs */}
-        <div className="flex border-b border-outline-variant/30 mt-6 overflow-x-auto custom-scrollbar">
+        <div className="flex flex-wrap gap-1.5 border-b border-outline-variant/30 pb-3 mt-4">
           {['home', 'event_concept', 'landing', 'login_ui', 'contact', 'ui', 'pages', 'notifications', 'telegram', 'ai'].map(tab => (
             <button
               key={tab}
+              type="button"
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 font-body-md transition-all rounded-t-lg flex items-center gap-2 whitespace-nowrap flex-shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-semibold transition-colors rounded-lg flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === tab 
-                  ? 'text-primary border-b-2 border-primary bg-surface-variant/50' 
-                  : 'text-on-surface-variant hover:text-white hover:bg-surface-variant/50'
+                  ? 'bg-[#EAF3FD] text-[#0A54C2] dark:bg-[#143560] dark:text-[#8EC5FF]' 
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low dark:hover:bg-white/5'
               }`}
             >
               {tab === 'home' && (

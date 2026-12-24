@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ROUTES } from '@/lib/constants'
 import { readQuery, writeQuery } from '@/lib/urlQuery'
 import { asList, authHeaders, formatDateTimeVi, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import RubricManagerPanel, { type RubricItem } from '@/components/grading/RubricManagerPanel'
@@ -171,7 +173,14 @@ export default function InstructorGradingPage() {
             Chấm theo tiêu chí Rubric, lưu nháp hoặc công bố, theo dõi và xuất sổ điểm lớp.
           </p>
         </div>
-        <div className="w-full sm:w-auto min-w-0">
+        <div className="w-full sm:w-auto min-w-0 flex flex-wrap items-center gap-2">
+          <Link
+            href={ROUTES.competency}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] px-3.5 text-xs font-bold text-[#0A54C2] transition-colors hover:bg-[#DCEBFE] dark:border-[#8EC5FF]/30 dark:bg-[#132A47] dark:text-[#8EC5FF]"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">analytics</span>
+            Năng lực &amp; Khảo thí
+          </Link>
           <select
             value={selectedScheduleId}
             onChange={(e) => setSelectedScheduleId(e.target.value)}

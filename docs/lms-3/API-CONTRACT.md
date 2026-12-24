@@ -52,3 +52,15 @@
 - `GET /api/ai/status` → trả `{ enabled, studentTutorEnabled, teacherAssistantEnabled, providerConfigured, remainingToday }` (KHÔNG bao giờ lộ API key).
 - `POST /api/ai/tutor` (Student/Teacher/Admin có quyền khóa học): giải thích/tóm tắt dựa trên nội dung bài học/tài liệu đã công bố của đúng khóa đã ghi danh; từ chối nếu đang có `ExamAttempt` `IN_PROGRESS` cho khóa đó (`403 EXAM_IN_PROGRESS`); trích dẫn tên bài học nguồn; ghi `AiUsageLog`; fallback rõ ràng khi thiếu key/timeout/quá quota.
 - `POST /api/ai/teacher-assist` (Teacher/Admin trong phạm vi khóa): sinh nháp câu hỏi (`source: 'AI_DRAFT'`) hoặc gợi ý nhận xét Rubric — CHỈ trả dữ liệu nháp, KHÔNG tự công bố hay tự đổi điểm.
+
+## LMS 3.1 — Soft Revocation (Học viên → Khách), Biểu đồ & Bổ sung tương thích ngược
+- **Thu hồi quyền mềm (Soft Revocation — bảo toàn 100% lịch sử):**
+  - `PUT /api/admin/users/:id/role` (chuyển sang `GUEST`), `DELETE /api/admin/enrollments/:courseId/:userId`, `DELETE /api/admin/users/:userId/enrollments`, `DELETE /api/admin/enrollments/all` chuyển `Enrollment.accessStatus = 'REVOKED'`, lưu `revokedAt`/`revokedReason`, gỡ liên kết `registeredScheduleId`/`registeredScheduleIds`, chuyển `ClassEnrollment.status = 'REVOKED'`, giữ nguyên `StudentProfile` (và mã HV 6 chữ số), giữ nguyên toàn bộ `LessonProgress`, `SessionCompletion`, `ScheduleConflictRequest`, `CourseOrder`/`CourseOrderItem`, `AssignmentSubmission`, `SubmissionRubricScore`, `GradeHistory`, `ExamAttempt`, `CourseCertificate`; đồng thời ghi `ActivityLog` (`USER_ACCESS_REVOKED`).
+  - Mọi endpoint học tập/thi/bài tập (`GET /api/learn/courses/:courseId`, `GET /api/my/exams`, `GET /api/exam-attempts/:id`, `GET /api/academic/assignments/:id`, `GET /api/my/grades`, `GET /api/enrollments`, v.v.) chỉ nhận `Enrollment.accessStatus = 'ACTIVE'` và chặn người dùng `GUEST`/bị thu hồi bằng `403`.
+  - Khi Admin cấp lại khóa (`POST /api/admin/enrollments`) hoặc học viên mua/được xếp lại: tự động khôi phục `Enrollment.accessStatus = 'ACTIVE'`, vai trò `HOC_VIEN`, giữ nguyên mã HV 6 chữ số và nối lại toàn bộ dữ liệu học tập/điểm/bài nộp cũ.
+  - `GET /api/admin/users` bổ sung `revokedEnrollmentsCount` (tương thích ngược) để giao diện quản trị hiển thị nhãn `Đã lưu lịch sử (N khóa)`.
+- **Mở rộng tương thích ngược cho UI LMS 3.1:**
+  - `GET /api/analytics/overview` bổ sung `trends[]` (`date`, `label`, `attendanceRate`, `submissionsCount`, `completedLessons`).
+  - `GET /api/admin/ai/usage?days=7` (chỉ Admin, không PII) trả thống kê lượt dùng 7 ngày theo 4 nhóm tính năng (`STUDENT_TUTOR`, `TEACHER_QUESTIONS`, `TEACHER_RUBRIC`, `TEACHER_LESSON`) kèm `blockedCount` và `quotaExceededCount`.
+  - `GET /api/academic/assignments/:id` bổ sung `assignment.rubric` (`criteria[]`), `assignment.maxAttempts`, `submission.version` và `submission.submissionHistory[]`.
+  - `GET /api/my/exams` bổ sung `latestSubmittedAttemptId` và `attempts[]` (`score`/`passed` luôn `null` nếu lượt thi chưa `RELEASED`).

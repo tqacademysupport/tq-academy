@@ -29,6 +29,7 @@ try {
     'source = sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)',
     'target = sqlite3.connect(sys.argv[2])',
     'source.backup(target)',
+    'if not any(c[1] == "accessStatus" for c in target.execute("PRAGMA table_info(Enrollment)")): target.executescript("ALTER TABLE Enrollment ADD COLUMN accessStatus TEXT NOT NULL DEFAULT \'ACTIVE\'; ALTER TABLE Enrollment ADD COLUMN revokedAt DATETIME; ALTER TABLE Enrollment ADD COLUMN revokedReason TEXT NOT NULL DEFAULT \'\'; CREATE INDEX IF NOT EXISTS Enrollment_userId_accessStatus_idx ON Enrollment(userId, accessStatus); CREATE INDEX IF NOT EXISTS Enrollment_courseId_accessStatus_idx ON Enrollment(courseId, accessStatus);")',
     'has = lambda name: target.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone()',
     'for marker, script in zip(("SessionAttendance", "ClassSession", "SessionCompletion"), sys.argv[3:6]):',
     '    if not has(marker): target.executescript(pathlib.Path(script).read_text(encoding="utf-8-sig"))',
@@ -231,11 +232,15 @@ try {
   assert.equal(await enrollmentOf(paid.id, third.id), null);
   pass('từ chối: cancelled, lưu lý do, thông báo, không ghi danh');
 
-  // ---------- xóa tài khoản có đơn ----------
+  // ---------- xóa tài khoản có đơn / ghi danh ----------
   await call('DELETE', `/api/admin/users/${student.id}`, admin, undefined, 409);
-  await call('DELETE', `/api/admin/users/${third.id}`, admin);
-  assert.equal(await db.order.count({ where: { userId: third.id } }), 0);
-  pass('xóa tài khoản: giữ đơn đã duyệt, đơn chờ/hủy xóa theo tài khoản');
+  await call('DELETE', `/api/admin/users/${third.id}`, admin, undefined, 409);
+  const cancelledOnly = await actor();
+  const cancelledOrder = (await call('POST', '/api/course-orders', cancelledOnly, { courseId: paid.id }, 201)).order;
+  await call('POST', `/api/admin/course-orders/${cancelledOrder.id}/reject`, admin);
+  await call('DELETE', `/api/admin/users/${cancelledOnly.id}`, admin);
+  assert.equal(await db.order.count({ where: { userId: cancelledOnly.id } }), 0);
+  pass('xóa tài khoản: giữ đơn đã duyệt & tài khoản có ghi danh (409), đơn chờ/hủy không ghi danh xóa theo tài khoản');
 
   // ---------- tạo khóa thiếu trường ----------
   const body = { title: 'p03', instructor: 'p03', type: 'single', tag: 'x', originalPrice: 0, salePrice: '0' };

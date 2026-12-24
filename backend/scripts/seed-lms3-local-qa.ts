@@ -18,6 +18,16 @@ execFileSync('python', ['-I', '-c', [
   'source = sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)',
   'target = sqlite3.connect(sys.argv[2])',
   'source.backup(target)',
+  'target.commit()',
+  'for sql in [',
+  '  "ALTER TABLE Enrollment ADD COLUMN accessStatus TEXT NOT NULL DEFAULT \'ACTIVE\'",',
+  '  "ALTER TABLE Enrollment ADD COLUMN revokedAt DATETIME",',
+  '  "ALTER TABLE Enrollment ADD COLUMN revokedReason TEXT NOT NULL DEFAULT \'\'",',
+  '  "CREATE INDEX IF NOT EXISTS Enrollment_userId_accessStatus_idx ON Enrollment(userId, accessStatus)",',
+  '  "CREATE INDEX IF NOT EXISTS Enrollment_courseId_accessStatus_idx ON Enrollment(courseId, accessStatus)",',
+  ']:',
+  '  try: target.execute(sql)',
+  '  except sqlite3.OperationalError: pass',
   'target.commit(); target.close(); source.close()',
 ].join('\n'), resolve(sourceDb), resolve(targetDb)], { stdio: 'inherit' });
 
@@ -132,10 +142,22 @@ async function main() {
     data: { enrollmentId: enr.id, lessonId: lesson2.id, status: 'IN_PROGRESS', progress: 45, lastPositionSec: 135 },
   });
 
-  // Attendance
+  // Attendance + Today's ClassSession (for Admin Command Center "Lịch học hôm nay")
   const todayStr = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   await db.sessionAttendance.create({
     data: { scheduleId: schedule.id, userId: student.id, sessionDate: todayStr, status: 'PRESENT' },
+  });
+  await db.classSession.create({
+    data: {
+      scheduleId: schedule.id,
+      sessionNumber: 1,
+      title: 'Buổi 1: Cấu trúc chiến dịch & đo lường ROAS',
+      sessionDate: todayStr,
+      startTime: '19:30',
+      endTime: '21:30',
+      meetLink: 'https://meet.google.com/tqa-k15-live',
+      status: 'SCHEDULED',
+    },
   });
 
   // Rubric + Assignments + Graded & Pending submissions
@@ -270,6 +292,48 @@ async function main() {
         { questionId: q4.id, orderNo: 4, points: 4 },
       ] },
     },
+  });
+
+  // Add 1 released attempt so Student Exam list demonstrates "Xem lại kết quả" + Analytics pass rate
+  const releasedAttempt = await db.examAttempt.create({
+    data: {
+      examId: exam.id,
+      userId: student.id,
+      attemptNo: 1,
+      status: 'SUBMITTED',
+      gradingStatus: 'RELEASED',
+      startedAt: new Date(Date.now() - 3600_000),
+      submittedAt: new Date(Date.now() - 2400_000),
+      score: 8,
+      passed: true,
+      questionOrder: JSON.stringify([q1.id, q2.id, q3.id, q4.id]),
+      optionOrders: JSON.stringify({}),
+    },
+  });
+  await db.attemptAnswer.createMany({
+    data: [
+      { attemptId: releasedAttempt.id, questionId: q1.id, selectedOptionId: q1.options[0].id, selectedOptionIds: JSON.stringify([q1.options[0].id]), isCorrect: true, score: 2 },
+      { attemptId: releasedAttempt.id, questionId: q2.id, selectedOptionId: null, selectedOptionIds: JSON.stringify([q2.options[0].id, q2.options[1].id]), isCorrect: true, score: 2 },
+      { attemptId: releasedAttempt.id, questionId: q3.id, textAnswer: 'CTR', isCorrect: true, score: 2 },
+      { attemptId: releasedAttempt.id, questionId: q4.id, textAnswer: 'Kiểm tra tốc độ trang đích, đối chiếu thông điệp quảng cáo và tối ưu biểu mẫu thanh toán.', manualScore: 2, score: 2, manualFeedback: 'Đúng trọng tâm, nên thêm bước đo lường hành vi cuộn trang.' },
+    ],
+  });
+
+  // Add 1 DRAFT exam so Teacher Assessment Center demonstrates "+ Chọn từ ngân hàng"
+  await db.exam.create({
+    data: {
+      courseId: course.id, scheduleId: schedule.id, title: 'Đề luyện tập tuần 2 (Bản nháp)',
+      description: 'Bản nháp dùng kiểm thử chọn câu hỏi từ ngân hàng đề.',
+      durationMinutes: 15, maxAttempts: 2, passingScore: 5, purpose: 'PRACTICE', status: 'DRAFT',
+    },
+  });
+
+  // Sample AI usage logs so Admin AI Settings shows real 7-day telemetry (flags remain OFF by default)
+  await db.aiUsageLog.createMany({
+    data: [
+      { actorId: student.id, role: 'HOC_VIEN', feature: 'STUDENT_TUTOR', courseId: course.id, status: 'SUCCESS', model: 'extractive-fallback' },
+      { actorId: teacher.id, role: 'INSTRUCTOR', feature: 'TEACHER_RUBRIC', courseId: course.id, status: 'SUCCESS', model: 'extractive-fallback' },
+    ],
   });
 
   // Configure completion rule on QA course so Student Certificates page displays real multi-criteria checklist

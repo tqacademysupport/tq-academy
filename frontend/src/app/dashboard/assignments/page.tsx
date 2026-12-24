@@ -219,7 +219,7 @@ function StudentAssignmentsContent() {
               Bài tập của tôi
             </h1>
             {displayStudentCode && (
-              <span className="rounded-lg border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] px-2.5 py-0.5 font-mono text-xs font-bold text-[#0F2350] dark:text-slate-200 tabular-nums">
+              <span className="rounded-lg border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-2.5 py-0.5 font-mono text-xs font-bold text-[#0F2350] dark:text-slate-200 tabular-nums">
                 Mã HV: {displayStudentCode}
               </span>
             )}
@@ -246,7 +246,7 @@ function StudentAssignmentsContent() {
               className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold transition-colors ${
                 statusFilter === pill.key
                   ? 'bg-[#0F2350] text-white dark:bg-[#3B9EFF] dark:text-[#0B1120]'
-                  : 'border border-[#DCE6F2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-300 hover:text-[#0F2350]'
+                  : 'border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-300 hover:text-[#0F2350]'
               }`}
             >
               <span>{pill.label}</span>
@@ -262,18 +262,18 @@ function StudentAssignmentsContent() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-24 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse"
+              className="h-24 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] animate-pulse"
             />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-8 text-center space-y-3">
+        <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] p-8 text-center space-y-3">
           <span className="material-symbols-outlined text-4xl text-rose-500">error_outline</span>
           <p className="text-sm font-bold text-[#1B2124] dark:text-white">{error}</p>
           <button
             type="button"
             onClick={() => void loadMyAssignments()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#146B34] hover:bg-[#0F5428] px-4 py-2 text-xs font-semibold text-white"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A54C2] hover:bg-[#08439c] px-4 py-2 text-xs font-semibold text-white transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98]"
           >
             <span className="material-symbols-outlined text-[16px]">refresh</span>
             Thử lại
@@ -288,7 +288,7 @@ function StudentAssignmentsContent() {
             </h2>
 
             {filteredActive.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center space-y-1.5">
+              <div className="rounded-xl border border-dashed border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#111822] p-8 text-center space-y-1.5">
                 <span className="material-symbols-outlined text-4xl text-[#77878F]">
                   assignment_turned_in
                 </span>
@@ -348,7 +348,7 @@ function StudentAssignmentsContent() {
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-[#EBF2F5] dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                      <div className="pt-2 border-t border-[#E4EAF2] dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs text-[#4D595E] dark:text-slate-300 tabular-nums">
                           <span className="font-semibold text-amber-700 dark:text-amber-300">
                             {asg.dueAt ? `Hạn: ${formatDateTimeVi(asg.dueAt)}` : 'Không có hạn nộp'}
@@ -399,11 +399,11 @@ function StudentAssignmentsContent() {
             </div>
 
             {pastSubmissions.length === 0 ? (
-              <div className="rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] px-4 py-4 text-xs text-[#77878F] dark:text-slate-400">
+              <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822] px-4 py-4 text-xs text-[#77878F] dark:text-slate-400">
                 Chưa có lịch sử bài đã nộp từ lớp cũ.
               </div>
             ) : (
-              <div className="divide-y divide-[#EBF2F5] dark:divide-white/10 rounded-xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822]">
+              <div className="divide-y divide-[#E4EAF2] dark:divide-white/10 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#111822]">
                 {pastSubmissions.map((sub) => {
                   const stMeta = getAssignmentStatusMeta(sub.displayStatus || sub.status)
                   return (
@@ -463,8 +463,8 @@ function StudentAssignmentsContent() {
           aria-label="Chi tiết bài tập và nộp bài"
         >
           <div className="fixed inset-0" onClick={closeAssignment} aria-hidden="true" />
-          <div className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 px-5 py-4">
+          <div className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#111822] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E4EAF2] dark:border-white/10 px-5 py-4">
               <div className="min-w-0">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#146B34] dark:text-emerald-300">
                   Chi tiết đề bài &amp; Nộp bài
@@ -477,7 +477,7 @@ function StudentAssignmentsContent() {
                 type="button"
                 onClick={closeAssignment}
                 aria-label="Đóng"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DBE6EB] dark:border-white/15 text-[#4D595E] dark:text-slate-300 hover:bg-[#F4F8FB]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4EAF2] dark:border-white/15 text-[#4D595E] dark:text-slate-300 hover:bg-[#F4F8FB]"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -486,7 +486,7 @@ function StudentAssignmentsContent() {
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               {detailLoading ? (
                 <div className="space-y-3">
-                  <div className="h-6 w-48 rounded bg-[#EBF2F5] dark:bg-white/10 animate-pulse" />
+                  <div className="h-6 w-48 rounded bg-[#E4EAF2] dark:bg-white/10 animate-pulse" />
                   <div className="h-24 rounded-xl bg-[#F4F8FB] dark:bg-white/5 animate-pulse" />
                   <div className="h-32 rounded-xl bg-[#F4F8FB] dark:bg-white/5 animate-pulse" />
                 </div>
@@ -522,7 +522,7 @@ function StudentAssignmentsContent() {
                   </div>
 
                   {/* Description & Attachment */}
-                  <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-4 space-y-2.5 text-xs sm:text-sm">
+                  <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#FAFCFE] dark:bg-white/[0.03] p-4 space-y-2.5 text-xs sm:text-sm">
                     <div className="font-bold text-[#1B2124] dark:text-white">Yêu cầu đề bài</div>
                     <p className="text-[#4D595E] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
                       {detailAssignment.description || 'Không có mô tả chi tiết bổ sung.'}
@@ -543,6 +543,68 @@ function StudentAssignmentsContent() {
                   </div>
 
                   {/* Graded Result Banner */}
+                  {(() => {
+                    const rb = detailAssignment.rubric
+                    const crits = rb?.criteria ?? []
+                    if (!rb || crits.length === 0) return null
+                    const total = rb.totalPoints ?? crits.reduce((a, c) => a + Number(c.maxPoints ?? c.maxScore ?? 0), 0)
+                    return (
+                      <section aria-label="Tiêu chí chấm điểm" className="rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.03] p-4 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-[#0A54C2] dark:text-sky-300">
+                            Tiêu chí chấm điểm (Rubric){rb.name || rb.title ? `: ${rb.name || rb.title}` : ''}
+                          </h4>
+                          <span className="text-xs font-bold tabular-nums text-[#182033] dark:text-white">Tổng {total} điểm</span>
+                        </div>
+                        <ul className="divide-y divide-[#E4EAF2] dark:divide-white/10">
+                          {crits.map((c, i) => (
+                            <li key={c.id ?? i} className="flex items-start justify-between gap-3 py-2">
+                              <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-semibold text-[#182033] dark:text-white">{c.name || c.title}</p>
+                                {c.description && <p className="text-[11px] text-[#64748B] dark:text-slate-400">{c.description}</p>}
+                              </div>
+                              <span className="shrink-0 rounded-md border border-[#E4EAF2] dark:border-white/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#182033] dark:text-slate-200">
+                                tối đa {c.maxPoints ?? c.maxScore ?? 0}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )
+                  })()}
+                  {(() => {
+                    const sub = detailAssignment.mySubmission || detailAssignment.submission
+                    const max = detailAssignment.maxAttempts ?? 0
+                    const hist = sub?.submissionHistory ?? []
+                    if (!(max >= 2) && !sub?.version && hist.length === 0) return null
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                          {sub?.version ? <span className="rounded-md border border-[#0A54C2]/30 bg-[#0A54C2]/10 px-2 py-0.5 tabular-nums text-[#0A54C2] dark:text-sky-300">Lần nộp #{sub.version}</span> : null}
+                          {max >= 2 ? <span className="rounded-md border border-[#E4EAF2] dark:border-white/10 px-2 py-0.5 tabular-nums text-[#475569] dark:text-slate-300">tối đa {max} lần</span> : null}
+                        </div>
+                        {hist.length > 0 && (
+                          <details className="rounded-xl border border-[#E4EAF2] dark:border-white/10 p-3 text-xs">
+                            <summary className="cursor-pointer font-semibold text-[#182033] dark:text-white">Xem lại các lần nộp trước ({hist.length})</summary>
+                            <ul className="mt-2 space-y-2">
+                              {hist.map((h, i) => (
+                                <li key={h.id ?? i} className="rounded-lg border border-[#E4EAF2] dark:border-white/10 p-2.5 space-y-1">
+                                  <div className="flex justify-between gap-2 font-semibold tabular-nums text-[#182033] dark:text-white">
+                                    <span>Lần nộp #{h.version ?? i + 1}</span>
+                                    <span className="font-normal text-[#64748B] dark:text-slate-400">{h.submittedAt ? formatDateTimeVi(h.submittedAt) : ''}</span>
+                                  </div>
+                                  {h.contentText && <p className="whitespace-pre-wrap text-[#475569] dark:text-slate-300">{h.contentText}</p>}
+                                  {h.submissionUrl && <a href={h.submissionUrl} target="_blank" rel="noreferrer" className="text-[#0A54C2] underline">{h.submissionUrl}</a>}
+                                  {h.grade && <p className="font-semibold tabular-nums">Điểm: {h.grade}</p>}
+                                  {h.feedback && <p className="text-[#64748B] dark:text-slate-400">{h.feedback}</p>}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </div>
+                    )
+                  })()}
                   {(() => {
                     const activeSub = detailAssignment.mySubmission || detailAssignment.submission
                     const isGraded = Boolean(activeSub && (activeSub.status === 'GRADED' || activeSub.grade?.trim()))
@@ -600,7 +662,7 @@ function StudentAssignmentsContent() {
                         onChange={(e) => setContentText(e.target.value)}
                         disabled={!canEditSubmission}
                         placeholder="Nhập câu trả lời trực tiếp hoặc ghi chú gửi giảng viên..."
-                        className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
+                        className="w-full rounded-xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
                       />
                     </div>
 
@@ -614,15 +676,15 @@ function StudentAssignmentsContent() {
                         onChange={(e) => setSubmissionUrl(e.target.value)}
                         disabled={!canEditSubmission}
                         placeholder="https://drive.google.com/..."
-                        className="w-full rounded-xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
+                        className="w-full rounded-xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-3 py-2 text-xs sm:text-sm text-[#1B2124] dark:text-white focus:border-[#146B34] focus:outline-none disabled:opacity-65 disabled:cursor-not-allowed"
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#E4EAF2] dark:border-white/10">
                       <button
                         type="button"
                         onClick={closeAssignment}
-                        className="rounded-xl border border-[#DBE6EB] dark:border-white/15 px-4 py-2 text-xs font-semibold text-[#4D595E] dark:text-slate-300"
+                        className="rounded-xl border border-[#E4EAF2] dark:border-white/15 px-4 py-2 text-xs font-semibold text-[#4D595E] dark:text-slate-300"
                       >
                         Đóng
                       </button>

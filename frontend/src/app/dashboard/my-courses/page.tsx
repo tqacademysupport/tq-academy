@@ -114,11 +114,11 @@ export default function MyCoursesPage() {
     setReviewSaving(true);
     try {
       const token = localStorage.getItem('tq_token');
-      const res = await fetch(`/api/courses/${encodeURIComponent(reviewTarget.id)}/reviews`, {
+      const res = await fetch(`/api/courses/${encodeURIComponent(reviewTarget.id)}/reviews`, { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { ...(token ? { Authorization: `Bearer ${token}` } : {}) } : {}),
         },
         body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() }),
       });

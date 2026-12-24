@@ -1,9 +1,45 @@
-# TQ Academy LMS 3.0 — Tiến độ Thực thi (PROGRESS)
+# TQ Academy LMS 3.0 & 3.1 — Tiến độ Thực thi (PROGRESS)
 
-- **Nhánh Preview:** `feat/tq-3.0-phase-1` ([PR #4](https://github.com/tqacademysupport/tq-academy/pull/4))
-- **Quy tắc chuyển gate:** Chỉ chuyển gate phụ thuộc khi gate tiền đề `PASS`; mọi kiểm thử chạy thực tế trên nhánh tích hợp; không đụng `main` hay DB production trước khi chủ dự án duyệt G11.
+- **Production hiện hành (LMS 3.0):** `origin/main` tại `75a9f03` (PR #4 đã gộp, Vercel FE/BE `success`, Supabase PostgreSQL đã chạy migration 3.0).
+- **Nhánh Preview (LMS 3.1 – UX & QA + Final Release Gate):** `feat/lms-3.1-ux-qa` ([PR #5](https://github.com/tqacademysupport/tq-academy/pull/5), tách từ `75a9f03`, **chưa gộp `main` / chưa chạy migration Production / chưa deploy 2 domain chính thức**).
+- **Quy tắc chuyển gate:** Chỉ chuyển gate phụ thuộc khi gate tiền đề `PASS`; mọi kiểm thử chạy thực tế trên nhánh tích hợp; không đụng `main` hay DB production trước khi chủ dự án duyệt.
 
-## Bảng tổng hợp G0–G11
+## Nhật ký LMS 3.1 — Professional UX & Quality Assurance (2026-12-21)
+
+### Wave 1 (`bb68355`) + Wave 2 & Visual Polish (Preview Final trên `feat/lms-3.1-ux-qa`)
+- **Xác minh Production chỉ đọc:** Khẳng định `www.tqacademy.click`, `lms.tqacademy.click`, `tq-academy-bhx2.vercel.app` chạy đúng `75a9f03` (HTTP 200 các trang & API public, HTTP 401 đúng quyền cho API LMS 3.0); đồng bộ `RELEASE-NOTES.md` mà không chạy lại migration hay deploy ngoài phạm vi.
+- **Data (`20261221153000_lms31_enrollment_soft_revoke`):** Thêm 3 cột cộng dồn trên `Enrollment` (`accessStatus`, `revokedAt`, `revokedReason`) + 2 index trên cả `schema.prisma` và `schema.postgresql.prisma` (khớp 100%) + SQL PostgreSQL idempotent + test `lms31-soft-revoke-migration.test.ts` PASS.
+- **Backend (Soft Revocation Học viên → Khách + mở rộng API 3.1):**
+  - Chuyển toàn bộ nhánh thu hồi học viên/chuyển sang `GUEST` sang thu hồi mềm (`accessStatus = 'REVOKED'`, `ClassEnrollment.status = 'REVOKED'`), bảo toàn 100% lịch sử đơn hàng, tiến độ, bài nộp, điểm Rubric, `GradeHistory`, `ExamAttempt`, chứng chỉ & `StudentProfile` (mã HV 6 chữ số), đồng thời khóa 403 ngay toàn bộ quyền học/thi/bài tập và tự tái kích hoạt nguyên vẹn khi cấp khóa lại (`npm run test:lms31:guest` PASS).
+  - Bổ sung tương thích ngược: `trends[]` trên `/api/analytics/overview`, `GET /api/admin/ai/usage?days=7`, `assignment.rubric`/`maxAttempts`/`version`/`submissionHistory` trên `/api/academic/assignments/:id`, `latestSubmittedAttemptId`/`attempts[]` (ẩn điểm chưa công bố) trên `/api/my/exams`.
+  - **Kết quả kiểm thử Backend cuối:** `npx tsc --noEmit` (0 lỗi) + **25/25 bộ test PASS** (exit 0).
+- **Frontend (8 hạng mục UI/UX & 2 vòng tự soi ảnh trực quan):**
+  - Vá Cookie SSO (`credentials: 'include'`) cho 28 tệp Dashboard/helper cũ; chuẩn hóa token `--lms-*` & Light/Dark parity trong `globals.css`.
+  - Xây dựng bộ 36+ icon SVG Duotone 2 lớp + 8 hình minh họa KPI (`DuotoneIcon.tsx`); tái thiết kế Sidebar 3 Portal, `AdminCommandCenter`, Teaching Workspace + chip Rubric Quick-Select + nút `AI gợi ý giáo án`, Assessment Center (`QuestionBankPickerModal`, phúc khảo câu tự chấm & `AssessmentAuditLog`), Student Dashboard + Phòng thi (`Xem lại kết quả`) + Bài tập (Rubric & lịch sử phiên bản) + Phòng học + Learning Analytics (biểu đồ SVG `TrendChart` & `CourseGroupChart`) + `AiFeatureFlagsCard` (bảng 7 ngày).
+  - **2 vòng kiểm thử giao diện trình duyệt không đầu (22 ảnh Desktop `1440px` / Mobile `390px`, Light & Dark, 100% Cookie-only không `localStorage.tq_token`):** Vòng 1 phát hiện và sửa 6 lỗi thị giác (HTML thô `<p>` ở phòng học, trùng tiền tố `Chương`/`Bài`, breadcrumb `/dashboard/learn/*`, trục tung SVG Analytics bị lặp/lẻ, cột giờ học xuống 2 dòng ở Admin, hover tab Settings bị chữ trắng trên nền sáng). Vòng 2 chụp kiểm chứng lại 22/22 màn hình: `overflowCount = 0`, `pageErrorCount = 0`, `consoleErrorCount = 0`, `cookieOnlyConfirmed = true`.
+  - **Kết quả Build Frontend cuối:** `npx tsc --noEmit` (0 lỗi) + `npm run build` (**51/51 trang**, 0 lỗi).
+- **Đối chiếu 70/70 tiêu chí Master Blueprint 3.0 & kiểm toán trước phát hành (2026-12-21 16:25 +07:00):**
+  - **Phân loại 3 nhóm minh bạch (`docs/lms-3/TEST-MATRIX.md`):** **64/70 PASS hoàn toàn** + **6/70 PASS có giới hạn môi trường** (`G1-05`, `G4-06`, `G10-01`, `G10-02`, `E08`, `E10`) + **12/12 LMS 3.1 PASS** + tách riêng **5 hạng mục chưa chạy tích hợp hạ tầng ngoài/Production** (SMTP thật, Google OAuth thật, LLM key ngoài, SQL LMS 3.1 trên Supabase Production, SePay tiền thật & deploy Production).
+  - **Kiểm thử PostgreSQL cô lập (7/7 PASS trên engine PostgreSQL `PGlite` dựng đủ 90 bảng của `75a9f03`):** chạy lại SQL 3.0 idempotent, chạy SQL LMS 3.1 2 lần idempotent, xác minh bảo toàn 12 bảng khi thu hồi mềm, tái kích hoạt giữ mã 6 số & giữ `ClassEnrollment` cũ `REVOKED`, kiểm thử Rollback SQL + chạy lại 0 mất dữ liệu, kiểm thử bật RLS defense-in-depth trên `90/90` bảng `public`.
+  - **Vá 4 lỗ hổng sâu phát hiện khi rà soát trước phát hành:** (1) chặn `DELETE /api/admin/users/:id` trả `409 USER_HAS_PROTECTED_HISTORY` khi có `CourseOrder`/`Order`/ghi danh/bài nộp/lượt thi/chứng chỉ/điểm danh + chặn tự xóa/Admin cuối cùng (và hiển thị đúng thông báo lỗi trên `admin/users/page.tsx`), (2) không tự lật `ClassEnrollment` cũ từ `REVOKED` sang `ACTIVE` khi tái kích hoạt để tránh vượt sĩ số `maxStudents`, (3) lọc `accessStatus: 'ACTIVE'` trên `GET /api/cart`, (4) chặn `PUT /api/enrollments/progress` (`409`) trên ghi danh đã thu hồi.
+- **Final Release Gate trên PR #5 (2026-12-21 17:00 +07:00):**
+  - **Hạ tầng Vercel Preview + test PostgreSQL (`LMS31-INFRA-01`):** Xác minh thực tế và báo cáo trung thực **`BLOCKED`** (Vercel Git Integration hiện chỉ deploy `main`, chưa có DB PostgreSQL Staging/Preview riêng biệt & chưa có `.github/workflows` CI).
+  - **Kiểm thử E2E liền mạch (`npm run test:lms31:e2e`, PASS 5/5) & phát hiện sửa 2 lỗi thật:**
+    1. Sửa `GET /api/courses` & `/api/courses/:id` nhận diện phiên Cookie `tq_session` (`res.locals.userId`, kèm `Vary: Authorization, Cookie`) + tách scope cache `useCourses.ts` → khôi phục nút **`Vào phòng Meet`** (Teacher Portal) & **`Vào lớp trực tuyến`** (Student Portal) dưới phiên Cookie-only SSO trong khi vẫn ẩn `meetLink` với Khách/tài khoản bị thu hồi.
+    2. Sửa `fulfillCourseOrderInTx` & `approveCourseOrderInTx` luôn gọi `promoteGuestAfterGrant(tx, order.userId)` để cấp và đồng bộ mã HV 6 số ngay khi mua khóa lần đầu.
+  - **Kiểm thử RLS đa vai trò thực tế (`PG-7` PASS):** `SET LOCAL ROLE anon` & `authenticated` đọc 0 dòng trên 10 bảng nhạy cảm (bị chặn `42501` khi `INSERT`) trên 90/90 bảng PostgreSQL sau khi bật RLS; `app_backend` (`BYPASSRLS`) đọc/ghi 100%.
+  - **Sửa chính sách Rollback (`RELEASE-NOTES.md` Mục 6):** **CẤM TUYỆT ĐỐI** rollback Backend về LMS 3.0 (`75a9f03`) sau khi đã có thu hồi mềm vì 3.0 bỏ qua `accessStatus = 'REVOKED'` và còn nhánh xóa cứng; chỉ cho phép rollback UI Frontend, hotfix forward trên Backend 3.1 hoặc khôi phục snapshot DB + mã nguồn đồng thời trong cửa sổ bảo trì.
+  - **Tinh chỉnh UI Teacher & Student Portal (chụp xác minh lại 22 ảnh):** Teacher Portal hiển thị rõ nút **`Vào phòng Meet`** cạnh `Chi tiết lớp & điểm danh` (Light + Dark); Student Portal gỡ card lịch trùng lặp, hiện thanh **`Tiến độ khóa học`**, phân tách rõ **`Vào lớp trực tuyến`** vs **`Tiếp tục bài học`** và giữ **`Báo lịch không phù hợp`**.
+  - **Kết quả xác minh cuối cùng:** **26/26 bộ test Backend PASS** (`exit 0`) + **7/7 PostgreSQL PGlite PASS** + Frontend **51/51 trang 0 lỗi** + lập kế hoạch **LMS 3.2 – Advanced Learning Experience** (`docs/lms-3/LMS-3.2-PLAN.md`).
+- **Giai đoạn 1 — Mở khóa Môi trường Nghiệm thu Staging/Preview & CI (2026-12-21 18:10 +07:00):**
+  - **GitHub Actions CI (`.github/workflows/ci.yml`):** Đã kích hoạt và **XANH 3/3 job** trên PR #5 (`Backend Typecheck & 26 Suites`, `PostgreSQL 16 Migration, Soft-Revoke & Multi-Role RLS`, `Frontend Typecheck & Production Build`).
+  - **Supabase Staging tách biệt (`tq-academy-staging` · `wmfcnikhnuzjnqwnkzaf`, vùng `ap-northeast-2`, gói Free `$0/tháng`):** Đã đồng bộ `90/90` bảng, chạy idempotent SQL 3.0 & 3.1, kiểm thử `test:lms31:pg-rls` trực tiếp trên Supabase Staging (`PG-1..PG-7` PASS, RLS đa vai trò `anon`/`authenticated`/server-side trên `90/90` bảng), nạp dữ liệu tổng hợp `@tqacademy.test` (`seed:staging`, 0 dữ liệu học viên thật).
+  - **Vercel Preview FE & BE cô lập 100% (`TOTAL_OVERLAP=0`):** Khóa 4 biến email/admin Production về riêng `production`; tạo mới toàn bộ biến phạm vi `preview` (`DATABASE_URL`/`DIRECT_URL` trỏ Staging, `JWT_SECRET`/`CRON_SECRET`/`SEPAY_WEBHOOK_API_KEY` riêng, tắt Resend/SMTP/Telegram/Google OAuth/Turnstile/PayOS/SePay live, `NEXT_PUBLIC_DUAL_SURFACE=false`, `NEXT_PUBLIC_SITE_MODE=all`); Preview FE (`https://tq-academy-git-feat-lms-31-ux-qa-tq-academy.vercel.app`) & Preview BE (`https://tq-academy-bhx2-git-feat-lms-31-ux-qa-tq-academy.vercel.app`) đều `READY`.
+  - **Kiểm thử tích hợp sống trên Preview (`LIVE-1..LIVE-4` PASS):** Xác minh Cookie-only 4 vai trò (cookie host-only không dính `.tqacademy.click`), Production từ chối JWT Preview (`403`), Teacher & Student nhận đúng `meetLink`, Guest bị ẩn `meetLink`, thanh toán live tắt (`sepayEnabled=false`, `payosEnabled=false`), thu hồi mềm `Student → Guest` chặn cookie cũ `403` tức thì, chặn xóa `409 USER_HAS_PROTECTED_HISTORY`, cấp lại khóa khôi phục đúng mã `300001` & 100% tiến độ, và Production `tq-academy-bhx2.vercel.app` giữ nguyên 100%. **`LMS31-INFRA-01 = PASS`, 0 hạng mục `BLOCKED`.** Sẵn sàng chờ chủ dự án đăng nhập nghiệm thu 3.1 trên link Preview trước khi khởi chạy LMS 3.2 Wave 1.
+
+---
+
+## Bảng tổng hợp G0–G11 (LMS 3.0 Foundation — đã hợp nhất vào `main` `75a9f03`)
 
 | Gate | Tên giai đoạn | Phụ thuộc | Trạng thái | Checkpoint Commit | Ghi chú thực tế |
 |---|---|---|---|---|---|

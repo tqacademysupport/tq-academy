@@ -2,9 +2,11 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { DonutChart, HBarList, KpiTile, TrendAreaChart } from '@/components/analytics/AnalyticsCharts'
 import { useRole } from '@/context/RoleContext'
 import { ROUTES } from '@/lib/constants'
 import { LmsApiError, authHeaders, formatDateTimeVi, lmsFetch } from '@/lib/lmsFetch'
+import DuotoneIcon from '@/components/ui/DuotoneIcon'
 import { ApiErrorBlock, EmptyBlock, ForbiddenBlock, SkeletonBlock, btnGhost, inputCls } from '@/components/ui/StateBlocks'
 
 interface Kpis {
@@ -35,6 +37,14 @@ interface CourseRow {
   completionRate: number | null
 }
 
+interface TrendPoint {
+  date: string
+  label?: string
+  attendanceRate: number | null
+  submissionsCount: number | null
+  completedLessons: number | null
+}
+
 interface HardQuestion {
   questionId: string
   prompt: string
@@ -61,6 +71,7 @@ interface Overview {
   filters: { days: number; courseId?: string | null; scheduleId?: string | null }
   kpis: Kpis
   courses: CourseRow[]
+  trends?: TrendPoint[]
   hardestQuestions: HardQuestion[]
   atRiskLearners: AtRisk[]
   availableCourses: { id?: string; courseId?: string; title?: string; courseTitle?: string }[]
@@ -68,29 +79,21 @@ interface Overview {
 }
 
 const RANGES = [7, 30, 90, 365] as const
+const TABS = [
+  { key: 'overview', label: 'Tổng quan' },
+  { key: 'performance', label: 'Hiệu suất' },
+  { key: 'profile', label: 'Hồ sơ học viên' },
+] as const
 
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 const pct = (v?: number | null) => (v === null || v === undefined ? '—' : `${nf.format(v)}%`)
 const num = (v?: number | null) => (v === null || v === undefined ? '—' : nf.format(v))
 const frac = (a?: number | null, b?: number | null) => (a === null || a === undefined || b === null || b === undefined ? '' : `${nf.format(a)}/${nf.format(b)}`)
 
-function Kpi({ label, value, sub, icon }: { label: string; value: string; sub?: string; icon: string }) {
-  return (
-    <div className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 min-w-0">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] font-medium text-[#5F6B7E] dark:text-slate-400">{label}</p>
-        <span className="material-symbols-outlined text-[18px] text-[#8392A5]" aria-hidden="true">{icon}</span>
-      </div>
-      <p className="mt-2 text-2xl font-semibold tabular-nums text-[#182033] dark:text-white">{value}</p>
-      <p className="mt-1 min-h-[16px] text-[12px] tabular-nums text-[#5F6B7E] dark:text-slate-400">{sub || ''}</p>
-    </div>
-  )
-}
-
 function Bar({ value, tone = 'bg-[#086FB5]' }: { value?: number | null; tone?: string }) {
   const w = value === null || value === undefined ? 0 : Math.min(100, Math.max(0, value))
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-[#EBF2F5] dark:bg-white/10" aria-hidden="true">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4EAF2] dark:bg-white/10" aria-hidden="true">
       <div className={`h-full rounded-full ${tone}`} style={{ width: `${w}%` }} />
     </div>
   )
@@ -106,6 +109,7 @@ export default function LearningAnalyticsPage() {
   const [error, setError] = useState<{ status?: number; message: string } | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
+  const [tab, setTab] = useState<'overview' | 'performance' | 'profile'>('overview')
 
   const canView = role === 'ADMIN' || role === 'INSTRUCTOR' || role === 'HOC_VIEN'
   const isStaff = role === 'ADMIN' || role === 'INSTRUCTOR'
@@ -207,7 +211,7 @@ export default function LearningAnalyticsPage() {
               type="button"
               onClick={() => setDays(range)}
               aria-pressed={days === range}
-              className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold tabular-nums transition-colors ${days === range ? 'bg-[#EAF2FF] text-[#0A54C2] dark:bg-[#132A47] dark:text-[#8EC5FF]' : 'text-[#5F6B7E] hover:text-[#182033] dark:text-slate-300'}`}
+              className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold tabular-nums transition-[background-color,color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] ${days === range ? 'bg-[#EAF2FF] text-[#0A54C2] dark:bg-[#132A47] dark:text-[#8EC5FF]' : 'text-[#5F6B7E] hover:text-[#182033] dark:text-slate-300'}`}
             >
               {range} ngày
             </button>
@@ -239,20 +243,71 @@ export default function LearningAnalyticsPage() {
         <SkeletonBlock rows={3} className="h-28" />
       ) : data && k ? (
         <div className={`space-y-6 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
-          <section aria-label="Chỉ số học tập" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Kpi icon="group" label={isPersonal ? 'Khóa đang học' : 'Học viên hoạt động'} value={num(k.activeLearners)} sub={`trong ${data.filters?.days ?? days} ngày`} />
-            <Kpi icon="how_to_reg" label="Tỷ lệ chuyên cần" value={pct(k.attendanceRate)} sub={k.totalAttendanceRecords ? `${frac(k.attendedCount, k.totalAttendanceRecords)} lượt điểm danh` : 'Chưa có dữ liệu điểm danh'} />
-            <Kpi icon="assignment_turned_in" label="Nộp bài đúng hạn" value={pct(k.onTimeSubmissionRate)} sub={k.totalSubmissions ? `${frac(k.onTimeSubmissions, k.totalSubmissions)} bài nộp` : 'Chưa có bài nộp'} />
-            <Kpi icon="play_lesson" label="Hoàn thành bài giảng" value={pct(k.lessonCompletionRate)} sub={k.totalExpectedLessons ? `${frac(k.completedLessons, k.totalExpectedLessons)} bài` : 'Chưa có bài giảng'} />
-            <Kpi
-              icon="grade"
-              label="Điểm TB (thang 10)"
-              value={k.averageScore10 === null || k.averageScore10 === undefined ? '—' : nf.format(k.averageScore10)}
-              sub={`${num(k.gradedSubmissionsCount ?? 0)} bài đã chấm · ${num(ungraded ?? 0)} chưa chấm`}
-            />
-            <Kpi icon="quiz" label="Tỷ lệ đạt đề thi" value={pct(k.examPassRate)} sub={k.releasedExamAttempts ? `${frac(k.passedExamAttempts, k.releasedExamAttempts)} lượt đã công bố` : 'Chưa có lượt thi công bố'} />
-          </section>
+          <div role="tablist" aria-label="Nhóm phân tích" className="flex gap-1 overflow-x-auto border-b border-[var(--lms-border)]">
+            {TABS.filter((t) => t.key !== 'profile' || isStaff).map((t) => (
+              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+                className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${tab === t.key ? 'border-[#0A54C2] text-[#0A54C2] dark:border-[#8EC5FF] dark:text-[#8EC5FF]' : 'border-transparent text-[var(--lms-ink-muted)] hover:text-[var(--lms-ink)]'}`}>{t.label}</button>
+            ))}
+          </div>
 
+          {tab === 'overview' && (
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+              <div className="min-w-0 space-y-4">
+                <section aria-label="Chỉ số chính" className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                  <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
+                    <KpiTile icon="grading" label="Điểm trung bình" value={k.averageScore10 == null ? '—' : `${nf.format(k.averageScore10)}/10`} sub={`${num(k.gradedSubmissionsCount ?? 0)} bài đã chấm`} />
+                    <KpiTile icon="quiz" label="Tỷ lệ đạt kỳ thi" value={pct(k.examPassRate)} sub={k.releasedExamAttempts ? `${frac(k.passedExamAttempts, k.releasedExamAttempts)} lượt đã công bố` : 'Chưa có lượt thi công bố'} />
+                    <KpiTile icon="assignment" label="Tổng lượt nộp bài" value={num(k.totalSubmissions)} sub={`${num(ungraded ?? 0)} bài chưa chấm`} />
+                    <KpiTile icon="task_alt" label="Tỷ lệ chuyên cần" value={pct(k.attendanceRate)} sub={k.totalAttendanceRecords ? `${frac(k.attendedCount, k.totalAttendanceRecords)} lượt điểm danh` : 'Chưa có dữ liệu điểm danh'} />
+                  </div>
+                  <section aria-label="Học viên theo khóa học" className="min-w-0 rounded-2xl border border-[var(--lms-border)] bg-[var(--lms-surface)] p-4">
+                    <h2 className="mb-3 text-base font-semibold text-[var(--lms-ink)]">Học viên theo khóa học</h2>
+                    {data.courses.filter((c) => (c.learners ?? 0) > 0).length === 0 ? (
+                      <EmptyBlock icon="donut_large" title="Chưa có học viên trong phạm vi này" hint="Thử mở rộng khoảng thời gian hoặc bỏ bộ lọc." />
+                    ) : (
+                      <DonutChart centerLabel="học viên" data={data.courses.map((c) => ({ label: c.courseTitle, value: c.learners ?? 0 }))} />
+                    )}
+                  </section>
+                </section>
+                <section aria-label="Xu hướng học tập" className="rounded-2xl border border-[var(--lms-border)] bg-[var(--lms-surface)] p-4 sm:p-5">
+                  <h2 className="mb-3 text-base font-semibold text-[var(--lms-ink)]">Xu hướng theo thời gian</h2>
+                  {(data.trends ?? []).length === 0 ? (
+                    <EmptyBlock icon="insights" title="Chưa có dữ liệu xu hướng" hint="Dữ liệu sẽ xuất hiện khi có điểm danh, bài nộp hoặc bài giảng hoàn thành." />
+                  ) : (
+                    <TrendAreaChart points={data.trends ?? []} />
+                  )}
+                </section>
+              </div>
+              <section aria-label="Điểm theo khóa học" className="min-w-0 rounded-2xl border border-[var(--lms-border)] bg-[var(--lms-surface)] p-4 sm:p-5">
+                <h2 className="mb-1 text-base font-semibold text-[var(--lms-ink)]">Điểm theo khóa học</h2>
+                <p className="mb-3 text-[12px] text-[var(--lms-ink-muted)]">Thang 10. Bấm vào một khóa để lọc.</p>
+                {data.courses.length === 0 ? (
+                  <EmptyBlock icon="menu_book" title="Chưa có khóa học trong phạm vi này" hint="Thử mở rộng khoảng thời gian hoặc bỏ bộ lọc khóa học." />
+                ) : (
+                  <HBarList
+                    activeId={courseId}
+                    onPick={(id) => { setCourseId(courseId === id ? '' : id); setScheduleId('') }}
+                    items={data.courses.map((c) => ({
+                      id: c.courseId,
+                      label: c.courseTitle,
+                      value: c.averageScore10 == null ? null : c.averageScore10 * 10,
+                      max: 100,
+                      display: c.averageScore10 == null ? '—' : `${nf.format(c.averageScore10)}/10`,
+                      sub: `Chuyên cần ${pct(c.attendanceRate)} · Hoàn thành ${pct(c.completionRate)}`,
+                    }))}
+                  />
+                )}
+              </section>
+            </div>
+          )}
+
+          {tab === 'performance' && (
+            <div className="space-y-6">
+              <section aria-label="Chỉ số học tập" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <KpiTile icon="groups" label={isPersonal ? 'Khóa đang học' : 'Học viên hoạt động'} value={num(k.activeLearners)} sub={`trong ${data.filters?.days ?? days} ngày`} />
+                <KpiTile icon="assignment" label="Nộp bài đúng hạn" value={pct(k.onTimeSubmissionRate)} sub={k.totalSubmissions ? `${frac(k.onTimeSubmissions, k.totalSubmissions)} bài nộp` : 'Chưa có bài nộp'} />
+                <KpiTile icon="smart_display" label="Hoàn thành bài giảng" value={pct(k.lessonCompletionRate)} sub={k.totalExpectedLessons ? `${frac(k.completedLessons, k.totalExpectedLessons)} bài` : 'Chưa có bài giảng'} />
+              </section>
           <section aria-label="So sánh theo khóa học" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
             <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Tiến độ theo khóa học</h2>
             {data.courses.length === 0 ? (
@@ -271,7 +326,7 @@ export default function LearningAnalyticsPage() {
                   </thead>
                   <tbody className="tabular-nums">
                     {data.courses.map((c) => (
-                      <tr key={c.courseId} className="border-b border-[#EBF2F5] last:border-0 dark:border-white/5">
+                      <tr key={c.courseId} className="border-b border-[#E4EAF2] last:border-0 dark:border-white/5">
                         <td className="max-w-[260px] truncate py-2.5 pr-3 font-medium text-[#182033] dark:text-white" title={c.courseTitle}>{c.courseTitle}</td>
                         <td className="px-3 py-2.5 text-right">{num(c.learners)}</td>
                         <td className="px-3 py-2.5"><div className="flex items-center gap-2"><div className="w-20"><Bar value={c.attendanceRate} /></div><span className="w-12 text-right">{pct(c.attendanceRate)}</span></div></td>
@@ -285,34 +340,8 @@ export default function LearningAnalyticsPage() {
             )}
           </section>
 
-          {isStaff && (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <section aria-label="Học viên cần hỗ trợ" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
-                <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Học viên cần hỗ trợ</h2>
-                {data.atRiskLearners.length === 0 ? (
-                  <EmptyBlock icon="sentiment_satisfied" title="Không có học viên nào cần hỗ trợ" hint="Chưa phát hiện học viên có nguy cơ trong phạm vi này." />
-                ) : (
-                  <ul className="space-y-2">
-                    {data.atRiskLearners.map((l) => (
-                      <li key={`${l.userId}-${l.courseId}`} className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-semibold text-[#182033] dark:text-white">{l.name}{l.studentCode && <span className="ml-1.5 font-mono text-[11px] font-normal text-[#5F6B7E] dark:text-slate-400">{l.studentCode}</span>}</span>
-                          <Link href={`${ROUTES.instructor_grading}?courseId=${encodeURIComponent(l.courseId)}`} className="text-[12px] font-semibold text-[#0A54C2] hover:underline dark:text-[#8EC5FF]">Xem lớp ›</Link>
-                        </div>
-                        <p className="truncate text-[12px] text-[#5F6B7E] dark:text-slate-400">{l.courseTitle}</p>
-                        <ul className="mt-1.5 list-disc pl-4 text-[12px] text-amber-900 dark:text-amber-200">
-                          {(l.reasons || []).map((r, i) => <li key={i}>{r}</li>)}
-                        </ul>
-                        <p className="mt-1.5 text-[12px] tabular-nums text-[#5F6B7E] dark:text-slate-400">
-                          Chuyên cần {pct(l.attendanceRate)} · Điểm TB {l.averageScore10 === null || l.averageScore10 === undefined ? '—' : nf.format(l.averageScore10)} · Quá hạn {num(l.overdueCount ?? 0)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section aria-label="Câu hỏi khó nhất" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
+              {isStaff && (
+                <section aria-label="Câu hỏi khó nhất" className="rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
                 <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Câu hỏi khó nhất</h2>
                 {data.hardestQuestions.length === 0 ? (
                   <EmptyBlock icon="quiz" title="Chưa có dữ liệu câu hỏi" hint="Cần có lượt thi đã công bố để thống kê." />
@@ -337,7 +366,36 @@ export default function LearningAnalyticsPage() {
                   </ol>
                 )}
               </section>
+              )}
             </div>
+          )}
+
+          {tab === 'profile' && isStaff && (
+              <section aria-label="Học viên cần hỗ trợ" className="max-w-3xl rounded-2xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#131C2B] p-4 sm:p-5">
+                <h2 className="mb-3 text-base font-semibold text-[#182033] dark:text-white">Học viên cần hỗ trợ</h2>
+                {data.atRiskLearners.length === 0 ? (
+                  <EmptyBlock icon="sentiment_satisfied" title="Không có học viên nào cần hỗ trợ" hint="Chưa phát hiện học viên có nguy cơ trong phạm vi này." />
+                ) : (
+                  <ul className="space-y-2">
+                    {data.atRiskLearners.map((l) => (
+                      <li key={`${l.userId}-${l.courseId}`} className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="font-semibold text-[#182033] dark:text-white">{l.name}{l.studentCode && <span className="ml-1.5 font-mono text-[11px] font-normal text-[#5F6B7E] dark:text-slate-400">{l.studentCode}</span>}</span>
+                          <Link href={`${ROUTES.instructor_grading}?courseId=${encodeURIComponent(l.courseId)}`} className="text-[12px] font-semibold text-[#0A54C2] hover:underline dark:text-[#8EC5FF]">Xem lớp ›</Link>
+                        </div>
+                        <p className="truncate text-[12px] text-[#5F6B7E] dark:text-slate-400">{l.courseTitle}</p>
+                        <ul className="mt-1.5 list-disc pl-4 text-[12px] text-amber-900 dark:text-amber-200">
+                          {(l.reasons || []).map((r, i) => <li key={i}>{r}</li>)}
+                        </ul>
+                        <p className="mt-1.5 text-[12px] tabular-nums text-[#5F6B7E] dark:text-slate-400">
+                          Chuyên cần {pct(l.attendanceRate)} · Điểm TB {l.averageScore10 === null || l.averageScore10 === undefined ? '—' : nf.format(l.averageScore10)} · Quá hạn {num(l.overdueCount ?? 0)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
           )}
         </div>
       ) : (

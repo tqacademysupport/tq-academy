@@ -1,6 +1,7 @@
 'use client'
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import { writeQuery } from '@/lib/urlQuery'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -170,8 +171,7 @@ function AdminSchedulesContent() {
   useEffect(() => {
     if (!isAdmin) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
-    fetch('/api/admin/schedule-conflicts?status=OPEN', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+    fetch('/api/admin/schedule-conflicts?status=OPEN', { credentials: 'include', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => setOpenConflictCount(typeof data?.openCount === 'number' ? data.openCount : null))
       .catch(() => setOpenConflictCount(null))
@@ -259,7 +259,6 @@ function AdminSchedulesContent() {
   const loadSchedules = useCallback(async () => {
     if (!canManage) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setLoading(true)
     setError(null)
@@ -271,8 +270,8 @@ function AdminSchedulesContent() {
       const queryString = params.toString()
       const res = await fetch(
         queryString ? `/api/admin/schedules?${queryString}` : '/api/admin/schedules',
-        {
-          headers: { Authorization: `Bearer ${token}` },
+        { credentials: 'include',
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           cache: 'no-store',
         }
       )
@@ -740,7 +739,6 @@ function AdminSchedulesContent() {
     }
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setIsSubmitting(true)
     try {
@@ -769,11 +767,11 @@ function AdminSchedulesContent() {
           : `/api/admin/schedules/${form.id}`
       const method = formMode === 'create' ? 'POST' : 'PUT'
 
-      const res = await fetch(url, {
+      const res = await fetch(url, { credentials: 'include',
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(payload),
       })
@@ -825,15 +823,14 @@ function AdminSchedulesContent() {
   const handleQuickStatusChange = async (schedule: AdminScheduleItem, nextStatus: ScheduleStatus) => {
     if (schedule.status === nextStatus) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setUpdatingStatusId(schedule.id)
     try {
-      const res = await fetch(`/api/admin/schedules/${schedule.id}/status`, {
+      const res = await fetch(`/api/admin/schedules/${schedule.id}/status`, { credentials: 'include',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ status: nextStatus }),
       })
@@ -875,12 +872,11 @@ function AdminSchedulesContent() {
     if (!confirmInitial.isConfirmed) return
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     try {
-      const res = await fetch(`/api/admin/schedules/${schedule.id}`, {
+      const res = await fetch(`/api/admin/schedules/${schedule.id}`, { credentials: 'include',
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       const data = await res.json().catch(() => ({}))
 
@@ -922,9 +918,9 @@ function AdminSchedulesContent() {
         })
         if (!confirmForce.isConfirmed) return
 
-        const forceRes = await fetch(`/api/admin/schedules/${schedule.id}?force=true`, {
+        const forceRes = await fetch(`/api/admin/schedules/${schedule.id}?force=true`, { credentials: 'include',
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         })
         const forceData = await forceRes.json().catch(() => ({}))
         if (!forceRes.ok) {
@@ -1009,14 +1005,13 @@ function AdminSchedulesContent() {
   // Quick publish inside Students modal
   const handleQuickPublishInStudentsModal = async (schedule: AdminScheduleItem) => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setQuickPublishingId(schedule.id)
     try {
-      const res = await fetch('/api/admin/schedules/publish', {
+      const res = await fetch('/api/admin/schedules/publish', { credentials: 'include',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           scheduleIds: [schedule.id],
@@ -1057,12 +1052,11 @@ function AdminSchedulesContent() {
   // Students modal loader & actions
   const fetchScheduleStudents = useCallback(async (scheduleId: string) => {
     const token = localStorage.getItem('tq_token')
-    if (!token) return
     setStudentsLoading(true)
     setStudentsError(null)
     try {
-      const res = await fetch(`/api/admin/schedules/${scheduleId}/students`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`/api/admin/schedules/${scheduleId}/students`, { credentials: 'include',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         cache: 'no-store',
       })
       const data = await res.json().catch(() => null)
@@ -1119,7 +1113,6 @@ function AdminSchedulesContent() {
   const handleAssignStudents = async () => {
     if (!selectedScheduleForStudents || selectedAssignIds.size === 0) return
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setIsAssigning(true)
     setAssignFeedback(null)
@@ -1127,11 +1120,11 @@ function AdminSchedulesContent() {
       const requestedCount = selectedAssignIds.size
       const res = await fetch(
         `/api/admin/schedules/${selectedScheduleForStudents.id}/assign-students`,
-        {
+        { credentials: 'include',
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
             userIds: Array.from(selectedAssignIds),
@@ -1225,15 +1218,14 @@ function AdminSchedulesContent() {
     if (!confirmResult.isConfirmed) return
 
     const token = localStorage.getItem('tq_token')
-    if (!token) return
 
     setRemovingStudentId(student.id)
     try {
       const res = await fetch(
         `/api/admin/schedules/${selectedScheduleForStudents.id}/students/${student.id}`,
-        {
+        { credentials: 'include',
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         }
       )
       const data = await res.json().catch(() => ({}))
@@ -1276,9 +1268,7 @@ function AdminSchedulesContent() {
   if (isRoleLoading || !canManage) {
     return (
       <div className="flex justify-center items-center h-[50vh]">
-        <span className="material-symbols-outlined animate-spin text-4xl text-primary">
-          progress_activity
-        </span>
+        <Spinner size={36} className="text-primary" label="Đang tải quản lý lịch học" />
       </div>
     )
   }
@@ -1800,9 +1790,7 @@ function AdminSchedulesContent() {
             </div>
           ) : loading ? (
             <div role="status" className="py-16 text-center space-y-2 text-on-surface-variant">
-              <span className="material-symbols-outlined animate-spin text-3xl text-primary">
-                progress_activity
-              </span>
+              <Spinner size={30} className="text-primary" />
               <p className="text-sm">Đang tải danh sách lớp học phần…</p>
             </div>
           ) : paginatedSchedules.length === 0 ? (
@@ -2377,9 +2365,7 @@ function AdminSchedulesContent() {
                 className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60"
               >
                 {isSubmitting && (
-                  <span className="material-symbols-outlined animate-spin text-[17px]">
-                    progress_activity
-                  </span>
+                  <Spinner size={17} />
                 )}
                 {formMode === 'create' ? 'Tạo lớp học phần' : 'Lưu thay đổi'}
               </button>
@@ -3089,9 +3075,7 @@ function AdminSchedulesContent() {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#0872b6] hover:bg-[#065e98] active:scale-[0.98] px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-all disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100"
                     >
                       {isAssigning ? (
-                        <span className="material-symbols-outlined animate-spin text-[16px]">
-                          progress_activity
-                        </span>
+                        <Spinner size={16} />
                       ) : (
                         <span className="material-symbols-outlined text-[16px]">
                           {notifyEmailOnAssign ? 'send' : 'person_add'}
@@ -3117,9 +3101,7 @@ export default function AdminSchedulesPage() {
     <Suspense
       fallback={
         <div className="flex justify-center items-center h-[50vh]">
-          <span className="material-symbols-outlined animate-spin text-4xl text-primary">
-            progress_activity
-          </span>
+          <Spinner size={36} className="text-primary" label="Đang tải quản lý lịch học" />
         </div>
       }
     >

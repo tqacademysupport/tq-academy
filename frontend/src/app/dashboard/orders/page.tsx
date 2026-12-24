@@ -47,11 +47,10 @@ export default function StudentOrdersPage() {
     setLoading(true)
     try {
       const token = localStorage.getItem('tq_token')
-      if (!token) return
-      const headers = { Authorization: `Bearer ${token}` }
+      const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       const [coRes, legRes] = await Promise.all([
-        fetch('/api/checkout/orders/mine', { headers, cache: 'no-store' }),
-        fetch('/api/course-orders/mine', { headers, cache: 'no-store' }),
+        fetch('/api/checkout/orders/mine', { credentials: 'include', headers, cache: 'no-store' }),
+        fetch('/api/course-orders/mine', { credentials: 'include', headers, cache: 'no-store' }),
       ])
       if (coRes.ok) {
         const data = await coRes.json().catch(() => [])
@@ -74,9 +73,9 @@ export default function StudentOrdersPage() {
     setBusyId(id)
     try {
       const token = localStorage.getItem('tq_token')
-      const res = await fetch(`/api/checkout/orders/${encodeURIComponent(id)}/cancel`, {
+      const res = await fetch(`/api/checkout/orders/${encodeURIComponent(id)}/cancel`, { credentials: 'include',
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
       if (res.ok) await loadAll()
     } finally {

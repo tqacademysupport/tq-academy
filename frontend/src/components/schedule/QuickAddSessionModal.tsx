@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import {
   AdminScheduleItem,
   ApiError,
@@ -951,9 +952,7 @@ export default function QuickAddSessionModal({
             >
               {submitting ? (
                 <>
-                  <span className="material-symbols-outlined text-[16px] animate-spin">
-                    progress_activity
-                  </span>
+                  <Spinner size={16} />
                   <span>Đang lưu...</span>
                 </>
               ) : isRecurring ? (

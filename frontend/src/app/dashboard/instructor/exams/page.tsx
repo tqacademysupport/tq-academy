@@ -1,11 +1,15 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { ROUTES } from '@/lib/constants'
 import { useCourses } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { asList, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
 import QuestionBankTab from '@/components/assessment/QuestionBankTab'
 import ExamGradingTab from '@/components/assessment/ExamGradingTab'
+import QuestionBankPickerModal from '@/components/assessment/QuestionBankPickerModal'
+import ExamDesignStudioModal from '@/components/assessment/ExamDesignStudioModal'
 import {
   ApiErrorBlock, EmptyBlock, SkeletonBlock, btnGhost, btnPrimary, inputCls,
 } from '@/components/ui/StateBlocks'
@@ -26,6 +30,11 @@ interface ManagedExam {
   shuffleOptions?: boolean
   showExplanation?: string | boolean
   releasePolicy?: string | null
+  weight?: number
+  availableFrom?: string | null
+  availableUntil?: string | null
+  variantCount?: number
+  publishedVersion?: number
   drawRule?: string | { count?: number; difficulty?: string; categoryId?: string }[] | { count?: number; difficulty?: string; categoryId?: string } | null
   course?: { id: string; title: string }
   _count?: { questions: number; attempts: number }
@@ -55,6 +64,19 @@ const PURPOSE_LABEL: Record<string, string> = { PRACTICE: 'Luyện tập', PLACE
 const RELEASE_LABEL: Record<string, string> = { IMMEDIATE: 'Công bố ngay khi chấm xong', MANUAL: 'Giảng viên công bố thủ công' }
 const EXPLANATION_LABEL: Record<string, string> = { AFTER_RELEASE: 'Sau khi công bố điểm', AFTER_SUBMIT: 'Sau khi nộp bài', NEVER: 'Không hiển thị' }
 
+function formatSchedule(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function toLocalInput(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function parseFirstDrawRule(raw: ManagedExam['drawRule']): { count?: number; difficulty?: string } {
   if (!raw) return {}
   let val: unknown = raw
@@ -83,6 +105,8 @@ export default function InstructorExamsPage() {
   const [formExam, setFormExam] = useState<ManagedExam | 'new' | null>(null)
   const [previewExam, setPreviewExam] = useState<ManagedExam | null>(null)
   const [activeExam, setActiveExam] = useState<ManagedExam | null>(null)
+  const [pickerExam, setPickerExam] = useState<ManagedExam | null>(null)
+  const [studioExam, setStudioExam] = useState<ManagedExam | null>(null)
 
   const loadExams = useCallback(async () => {
     setLoading(true)
@@ -139,14 +163,23 @@ export default function InstructorExamsPage() {
 
   return (
     <div className="space-y-5 min-w-0">
-      <div className="tq-card p-5">
-        <h1 className="academy-page-title text-on-surface">Assessment Center</h1>
-        <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
-          Soạn đề, quản lý ngân hàng câu hỏi, chấm thi và công bố kết quả cho các khóa học bạn phụ trách.
-        </p>
+      <div className="tq-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="academy-page-title text-on-surface">Assessment Center</h1>
+          <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
+            Soạn đề, quản lý ngân hàng câu hỏi, chấm thi và công bố kết quả cho các khóa học bạn phụ trách.
+          </p>
+        </div>
+        <Link
+          href={ROUTES.competency}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start sm:self-center rounded-xl border border-[#0A54C2]/30 bg-[#EAF2FF] px-3.5 text-xs font-bold text-[#0A54C2] transition-colors hover:bg-[#DCEBFE] dark:border-[#8EC5FF]/30 dark:bg-[#132A47] dark:text-[#8EC5FF]"
+        >
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">analytics</span>
+          Năng lực &amp; Khảo thí
+        </Link>
       </div>
 
-      <div role="tablist" aria-label="Assessment Center" className="flex gap-1 overflow-x-auto border-b border-[#DBE6EB] dark:border-white/10">
+      <div role="tablist" aria-label="Assessment Center" className="flex gap-1 overflow-x-auto border-b border-[#E4EAF2] dark:border-white/10">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -203,15 +236,24 @@ export default function InstructorExamsPage() {
                           {RELEASE_LABEL[exam.releasePolicy || 'MANUAL'] || exam.releasePolicy}
                           {exam.shuffleQuestions ? ' · Xáo câu' : ''}{exam.shuffleOptions ? ' · Xáo đáp án' : ''}{exam.showExplanation && exam.showExplanation !== 'NEVER' ? ' · Hiện giải thích' : ''}
                         </p>
+                        <p className="text-[11px] font-semibold text-[#17325C] dark:text-[#8EC5FF] tabular-nums break-words">
+                          Trọng số ×{exam.weight ?? 1}
+                          {(exam.variantCount ?? 1) > 1 ? ` · ${exam.variantCount} mã đề` : ''}
+                          {(exam.publishedVersion ?? 0) > 0 ? ` · Phiên bản v${exam.publishedVersion} · Đã đóng băng` : ''}
+                          {exam.availableFrom ? ` · Mở ${formatSchedule(exam.availableFrom)}` : ''}
+                          {exam.availableUntil ? ` · Đóng ${formatSchedule(exam.availableUntil)}` : ''}
+                        </p>
                       </div>
                       <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${st.cls}`}>{st.label}</span>
                     </div>
                     <div className="flex flex-wrap gap-2 pt-1 border-t border-outline-variant">
                       <button type="button" className={btnGhost} onClick={() => setPreviewExam(exam)}>Xem trước như học viên</button>
+                      <button type="button" className={btnGhost} onClick={() => setStudioExam(exam)}>Thiết kế đề (Studio)</button>
                       {exam.status === 'DRAFT' && (
                         <>
                           <button type="button" className={btnGhost} onClick={() => setFormExam(exam)}>Cấu hình</button>
                           <button type="button" className={btnGhost} onClick={() => setActiveExam(exam)}>+ Thêm câu hỏi</button>
+                          <button type="button" className={btnGhost} onClick={() => setPickerExam(exam)}>Dựng đề (Quản lý câu hỏi)</button>
                           <button type="button" className={btnGhost} disabled={busy} onClick={() => void drawQuestions(exam)}>Rút câu ngẫu nhiên</button>
                         </>
                       )}
@@ -238,7 +280,21 @@ export default function InstructorExamsPage() {
           onSaved={async () => { setFormExam(null); setNotice('Đã lưu cấu hình đề thi.'); await loadExams() }}
         />
       )}
+      {studioExam && (
+        <ExamDesignStudioModal
+          exam={studioExam}
+          onClose={() => setStudioExam(null)}
+          onChanged={loadExams}
+        />
+      )}
       {previewExam && <PreviewModal exam={previewExam} onClose={() => setPreviewExam(null)} />}
+      {pickerExam && (
+        <QuestionBankPickerModal
+          exam={pickerExam}
+          onClose={() => setPickerExam(null)}
+          onSaved={async () => { setNotice(`Đã lưu câu hỏi từ ngân hàng vào "${pickerExam.title}".`); await loadExams() }}
+        />
+      )}
       {activeExam && <AddQuestionModal exam={activeExam} onClose={() => setActiveExam(null)} onAdded={loadExams} />}
     </div>
   )
@@ -260,6 +316,9 @@ function ExamFormModal({
   const [durationMinutes, setDurationMinutes] = useState(String(exam?.durationMinutes ?? 20))
   const [maxAttempts, setMaxAttempts] = useState(String(exam?.maxAttempts ?? 1))
   const [passingScore, setPassingScore] = useState(String(exam?.passingScore ?? 5))
+  const [weight, setWeight] = useState(String(exam?.weight ?? 1))
+  const [availableFrom, setAvailableFrom] = useState(toLocalInput(exam?.availableFrom))
+  const [availableUntil, setAvailableUntil] = useState(toLocalInput(exam?.availableUntil))
   const firstRule = parseFirstDrawRule(exam?.drawRule)
   const [shuffleQuestions, setShuffleQuestions] = useState(exam?.shuffleQuestions ?? false)
   const [shuffleOptions, setShuffleOptions] = useState(exam?.shuffleOptions ?? false)
@@ -282,6 +341,8 @@ function ExamFormModal({
     e.preventDefault()
     if (saving) return
     if (!courseId || !title.trim()) return setError('Hãy chọn khóa học và nhập tên đề.')
+    if (availableFrom && availableUntil && new Date(availableUntil) <= new Date(availableFrom)) return setError('Thời gian đóng đề phải sau thời gian mở đề.')
+    if (Number(weight) < 0 || Number.isNaN(Number(weight))) return setError('Trọng số không hợp lệ.')
     setSaving(true)
     setError('')
     try {
@@ -293,6 +354,9 @@ function ExamFormModal({
         durationMinutes: Number(durationMinutes) || 20,
         maxAttempts: Number(maxAttempts) || 1,
         passingScore: Number(passingScore) || 0,
+        weight: weight === '' ? 1 : Number(weight),
+        availableFrom: availableFrom ? new Date(availableFrom).toISOString() : null,
+        availableUntil: availableUntil ? new Date(availableUntil).toISOString() : null,
         shuffleQuestions,
         shuffleOptions,
         showExplanation,
@@ -314,7 +378,7 @@ function ExamFormModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4" role="dialog" aria-modal="true" aria-label="Cấu hình đề thi">
       <div className="fixed inset-0" onClick={() => !saving && onClose()} aria-hidden="true" />
-      <form onSubmit={save} className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
+      <form onSubmit={save} className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
         <h2 className="text-base font-bold text-[#1B2124] dark:text-white">{exam ? 'Cấu hình đề thi' : 'Tạo đề thi mới'}</h2>
         {error && <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200">{error}</div>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -338,7 +402,7 @@ function ExamFormModal({
             </select>
           </label>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className={lbl}>Thời gian (phút)
             <input type="number" min="1" max="360" className={`${inputCls} mt-1 tabular-nums`} value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} />
           </label>
@@ -347,6 +411,17 @@ function ExamFormModal({
           </label>
           <label className={lbl}>Điểm đạt
             <input type="number" min="0" step="0.5" className={`${inputCls} mt-1 tabular-nums`} value={passingScore} onChange={(e) => setPassingScore(e.target.value)} />
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className={lbl}>Trọng số
+            <input type="number" min="0" step="0.1" className={`${inputCls} mt-1 tabular-nums`} value={weight} onChange={(e) => setWeight(e.target.value)} />
+          </label>
+          <label className={lbl}>Thời gian mở đề
+            <input type="datetime-local" className={`${inputCls} mt-1`} value={availableFrom} onChange={(e) => setAvailableFrom(e.target.value)} />
+          </label>
+          <label className={lbl}>Thời gian đóng đề
+            <input type="datetime-local" className={`${inputCls} mt-1`} value={availableUntil} onChange={(e) => setAvailableUntil(e.target.value)} />
           </label>
         </div>
         <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -366,7 +441,7 @@ function ExamFormModal({
             </select>
           </label>
         </div>
-        <div className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-3 space-y-2">
+        <div className="rounded-xl border border-[#E4EAF2] dark:border-white/10 p-3 space-y-2">
           <p className="text-xs font-bold text-[#1B2124] dark:text-white">Quy tắc rút câu ngẫu nhiên (tùy chọn)</p>
           <div className="grid grid-cols-2 gap-3">
             <label className={lbl}>Số câu cần rút
@@ -380,7 +455,7 @@ function ExamFormModal({
             </label>
           </div>
         </div>
-        <div className="flex justify-end gap-2 pt-2 border-t border-[#EBF2F5] dark:border-white/10">
+        <div className="flex justify-end gap-2 pt-2 border-t border-[#E4EAF2] dark:border-white/10">
           <button type="button" className={btnGhost} onClick={onClose}>Hủy</button>
           <button type="submit" disabled={saving} className={btnPrimary}>{saving ? 'Đang lưu...' : 'Lưu đề thi'}</button>
         </div>
@@ -412,13 +487,13 @@ function PreviewModal({ exam, onClose }: { exam: ManagedExam; onClose: () => voi
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4" role="dialog" aria-modal="true" aria-label="Xem trước đề thi">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#DBE6EB] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-[#DBE6EB] dark:border-white/10 pb-3">
+      <div className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#111822] p-5 space-y-3 shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E4EAF2] dark:border-white/10 pb-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#4338CA] dark:text-indigo-300">Xem trước như học viên</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#0A54C2] dark:text-[#8EC5FF]">Xem trước như học viên</p>
             <h2 className="text-base font-bold text-[#1B2124] dark:text-white">{exam.title}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DBE6EB] dark:border-white/15">
+          <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4EAF2] dark:border-white/15">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
@@ -430,18 +505,18 @@ function PreviewModal({ exam, onClose }: { exam: ManagedExam; onClose: () => voi
           <EmptyBlock icon="quiz" title="Đề chưa có câu hỏi (0)" hint="Thêm câu hỏi thủ công hoặc rút ngẫu nhiên từ ngân hàng." />
         ) : (
           questions.map((q, i) => (
-            <div key={q.id || q.questionId || i} className="rounded-xl border border-[#EBF2F5] dark:border-white/10 p-3.5 space-y-2">
+            <div key={q.id || q.questionId || i} className="rounded-xl border border-[#E4EAF2] dark:border-white/10 p-3.5 space-y-2">
               <p className="text-sm font-bold text-[#1B2124] dark:text-white break-words">Câu {i + 1}. {q.prompt} <span className="text-xs font-semibold text-[#5f6b7e] tabular-nums">({q.points}đ)</span></p>
               {q.options && q.options.length > 0 ? (
                 <ul className="space-y-1.5">
                   {q.options.map((o, oi) => (
-                    <li key={o.id || oi} className="rounded-lg border border-[#DBE6EB] dark:border-white/10 px-3 py-2 text-xs text-[#1B2124] dark:text-slate-200">
+                    <li key={o.id || oi} className="rounded-lg border border-[#E4EAF2] dark:border-white/10 px-3 py-2 text-xs text-[#1B2124] dark:text-slate-200">
                       <span className="font-mono font-bold opacity-70 mr-2">{String.fromCharCode(65 + oi)}.</span>{o.content}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <div className="rounded-lg border border-dashed border-[#DBE6EB] dark:border-white/15 px-3 py-4 text-xs italic text-[#77878F]">
+                <div className="rounded-lg border border-dashed border-[#E4EAF2] dark:border-white/15 px-3 py-4 text-xs italic text-[#77878F]">
                   {(q.questionType || q.type) === 'ESSAY' || (q.questionType || q.type) === 'PRACTICAL' ? 'Học viên nhập bài làm tự luận tại đây.' : 'Học viên nhập câu trả lời ngắn tại đây.'}
                 </div>
               )}

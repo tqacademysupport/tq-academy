@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { writeQuery } from '@/lib/urlQuery'
 import { useSearchParams } from 'next/navigation'
@@ -1052,6 +1054,12 @@ function InstructorScheduleWorkspaceInner() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="inline-flex items-center justify-end gap-1.5">
+                              <Link
+                                href={`/dashboard/instructor/cockpit/${item.id}`}
+                                className="rounded-lg border border-primary/40 bg-primary-container px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary-container/70 whitespace-nowrap"
+                              >
+                                Buồng lái giảng dạy
+                              </Link>
                               <button
                                 type="button"
                                 onClick={() => setSelectedClassDetail(item)}

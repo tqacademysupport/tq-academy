@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
-import PlacementCards from './PlacementCards'
+import StudentLiveSessionCard from '@/components/cockpit/StudentLiveSessionCard'
+import PlacementCards, { type CourseProgressHint } from './PlacementCards'
 import {
   addDaysIso,
   apiFetch,
@@ -145,8 +146,8 @@ function Icon({ children }: { children: string }) {
 function MeetLink({ href }: { href: string }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      className={`${focus} btn-primary inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-4 text-xs sm:text-sm font-semibold !text-white`}>
-      <Icon>videocam</Icon> Vào Meet
+      className={`${focus} inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0A54C2] hover:bg-[#0844A0] px-4 text-xs sm:text-sm font-semibold !text-white no-underline`}>
+      <Icon>videocam</Icon> Vào lớp trực tuyến
     </a>
   )
 }
@@ -327,7 +328,13 @@ function MonthCalendar({
   )
 }
 
-export default function StudentDashboardSchedule({ compact = false }: { compact?: boolean }) {
+export default function StudentDashboardSchedule({
+  compact = false,
+  progressByCourse,
+}: {
+  compact?: boolean
+  progressByCourse?: Record<string, CourseProgressHint>
+}) {
   const [now, setNow] = useState(() => new Date())
   const [month, setMonth] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -418,6 +425,13 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
   }, [courseId, firstUrl, monthUrl, requestKey])
 
   const visiblePlacements = (placements ?? []).filter((item) => !courseId || item.courseId === courseId)
+  // Tránh lặp thẻ "Buổi học tiếp theo" khi thẻ Placement đã hiển thị cùng lớp và nút Vào lớp trực tuyến.
+  const nextCoveredByPlacement = Boolean(
+    next &&
+    visiblePlacements.some(
+      (p) => p.placementState === 'PUBLISHED' && p.currentSchedule?.id === next.scheduleId
+    )
+  )
   // Buổi gần nhất của đúng lớp, lấy từ dữ liệu lịch đã tải.
   const upcomingSessions = [...(data?.sessions ?? []), ...(data?.nextSession ? [data.nextSession] : [])]
     .filter((session) => {
@@ -460,10 +474,14 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
       <PlacementCards
         placements={visiblePlacements}
         sessions={upcomingSessions}
+        progressByCourse={progressByCourse}
+        onOpenSession={setDetail}
         onReported={() => { invalidateAllScheduleCaches(); setRetry((value) => value + 1) }}
       />
 
-      {showNext && (
+      {!compact && next && next.scheduleId && <StudentLiveSessionCard scheduleId={next.scheduleId} sessionDate={getSessionDateIso(next)} />}
+
+      {showNext && !nextCoveredByPlacement && (
         <div className={`${panel} flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5`}>
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-[13px] font-semibold text-on-surface-variant">{nextState.ongoing ? 'Đang diễn ra' : 'Buổi học tiếp theo'}</p>
@@ -473,7 +491,7 @@ export default function StudentDashboardSchedule({ compact = false }: { compact?
             </button>
             <p className="mt-1 break-words text-sm tabular-nums text-on-surface-variant">{readableDate(nextState.date)}{nextState.start && ` · ${nextState.start}${nextState.end ? `–${nextState.end}` : ''}`} · {getSessionCode(next)}</p>
           </div>
-          {next.meetLink && <MeetLink href={next.meetLink} />}
+          {next.meetLink && /^https?:\/\//i.test(next.meetLink.trim()) && <MeetLink href={next.meetLink.trim()} />}
         </div>
       )}
 

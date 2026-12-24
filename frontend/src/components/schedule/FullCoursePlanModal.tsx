@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useState } from 'react'
+import Spinner from '@/components/ui/Spinner'
 import {
   AdminScheduleItem,
   ApiError,
@@ -613,9 +614,7 @@ export default function FullCoursePlanModal({
                 className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold !text-white transition-colors disabled:opacity-50"
               >
                 {previewLoading ? (
-                  <span className="material-symbols-outlined text-[16px] animate-spin">
-                    progress_activity
-                  </span>
+                  <Spinner size={16} />
                 ) : (
                   <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
                 )}
@@ -805,9 +804,7 @@ export default function FullCoursePlanModal({
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-5 py-2 text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
               {saving ? (
-                <span className="material-symbols-outlined text-[16px] animate-spin">
-                  progress_activity
-                </span>
+                <Spinner size={16} />
               ) : (
                 <span className="material-symbols-outlined text-[17px]">save</span>
               )}

@@ -70,7 +70,7 @@ export default function AdminCoursesPage() {
       const request = new AbortController();
       controller = request;
       const token = localStorage.getItem('tq_token');
-      const options = { cache: 'no-store' as const, headers: { Authorization: 'Bearer ' + token }, signal: request.signal };
+      const options = { cache: 'no-store' as const, credentials: 'include' as const, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal: request.signal };
 
       const countCourses = async () => {
         const params = new URLSearchParams({ page: '1', pageSize: '1' });
@@ -107,11 +107,10 @@ export default function AdminCoursesPage() {
   React.useEffect(() => {
     if (role === 'ADMIN') {
       const token = localStorage.getItem('tq_token');
-      if (!token) return;
       let active = true;
       fetchCachedJson<any>('/api/admin/users?role=INSTRUCTOR&page=1&pageSize=100', {
         ttlMs: 30_000,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
         .then(data => {
           if (!active) return;
