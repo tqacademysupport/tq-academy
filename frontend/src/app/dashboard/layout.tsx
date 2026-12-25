@@ -8,6 +8,7 @@ import DashboardNav from '@/components/layout/DashboardNav'
 import TopNavbar from '@/components/layout/TopNavbar'
 import SurfaceLink from '@/components/SurfaceLink'
 import Spinner from '@/components/ui/Spinner'
+import DuotoneIcon from '@/components/ui/DuotoneIcon'
 import { useRole } from '@/context/RoleContext'
 
 const BUYER_ALLOWED_DASHBOARD_PATHS = ['/dashboard/orders', '/dashboard/profile']
@@ -47,9 +48,7 @@ export default function DashboardLayout({
           <TopNavbar />
           <main className="flex-1 w-full max-w-[1100px] mx-auto px-4 py-6 sm:px-6 lg:px-8 flex flex-col gap-5">
             <div className="flex items-center gap-2.5 rounded-2xl border border-[#D6E6FA] dark:border-sky-500/25 bg-[#F2F7FF] dark:bg-sky-950/25 px-4 py-3 text-xs sm:text-sm text-[#334155] dark:text-slate-200">
-              <span className="material-symbols-outlined text-[18px] text-[#0A54C2] dark:text-sky-400 shrink-0" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                info
-              </span>
+              <DuotoneIcon name="info" size={18} className="text-[#0A54C2] dark:text-sky-400 shrink-0" />
               <p className="leading-relaxed">
                 Tài khoản <strong className="text-[#0F2350] dark:text-white">{user.name || user.email}</strong> chưa kích hoạt Cổng Học viên. Hoàn tất mua khóa hoặc chờ Ban Đào tạo cấp khóa để bắt đầu học.
               </p>
@@ -66,7 +65,7 @@ export default function DashboardLayout({
         <main className="flex-1 flex items-center justify-center px-4 py-12">
           <section className="max-w-lg w-full rounded-2xl border border-[#DBE6EB] dark:border-white/10 bg-white dark:bg-[#111822] p-8 shadow-sm text-center space-y-5">
             <div className="mx-auto size-14 rounded-2xl bg-[#EAF3FD] dark:bg-[#143560] text-[#0872b6] dark:text-[#7DB1F5] flex items-center justify-center">
-              <span className="material-symbols-outlined text-3xl">lock</span>
+              <DuotoneIcon name="lock" size={28} />
             </div>
             <div className="space-y-2">
               <h1 className="text-xl font-bold text-[#1B2124] dark:text-white">

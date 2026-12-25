@@ -85,7 +85,7 @@ export function getAcademicRoleMeta(role?: string | null): RoleMeta {
       key: 'INSTRUCTOR',
       label: 'Giảng viên',
       shortLabel: 'Giảng viên',
-      badgeClass: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+      badgeClass: 'bg-[#0E7A5F]/15 text-[#0E7A5F] dark:text-[#6EE7B7] border-[#0E7A5F]/30',
       icon: 'cast_for_education',
     }
   }
@@ -276,8 +276,8 @@ export const PORTAL_ADMIN: PortalMeta = {
 export const PORTAL_TEACHER: PortalMeta = {
   key: 'INSTRUCTOR',
   name: 'Teacher Portal',
-  accent: '#4338CA',
-  badgeClass: 'bg-indigo-50 text-[#4338CA] border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/60',
+  accent: '#0E7A5F',
+  badgeClass: 'bg-[#E9F7F3] text-[#0E7A5F] border-[#BCE6D9] dark:bg-[#0E2F27] dark:text-[#6EE7B7] dark:border-[#1E594A]',
   sections: [
     {
       id: 'inst_teach',

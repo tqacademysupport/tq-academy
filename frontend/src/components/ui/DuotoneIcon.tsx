@@ -174,6 +174,75 @@ const GLYPHS: Record<string, Glyph> = {
   },
   add: { s: <path d="M12 5v14M5 12h14" /> },
   refresh: { s: <path d="M20 11a8 8 0 0 0-14.500-3.500M4 4v4h4M4 13a8 8 0 0 0 14.500 3.500M20 20v-4h-4" /> },
+  light_mode: {
+    f: <circle cx="12" cy="12" r="4.5" />,
+    s: <path d="M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />,
+  },
+  dark_mode: {
+    f: <path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5z" />,
+    s: <path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5z" />,
+  },
+  notifications: {
+    f: <path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16l-2-2z" />,
+    s: <path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16l-2-2zM9.8 18a2.3 2.3 0 0 0 4.4 0" />,
+  },
+  menu: { s: <path d="M4 7h16M4 12h16M4 17h16" /> },
+  arrow_back: { s: <path d="M19 12H5M11 6l-6 6 6 6" /> },
+  account_circle: {
+    f: <circle cx="12" cy="12" r="9" />,
+    s: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.8 18.7a6.2 6.2 0 0 1 10.4 0" />,
+  },
+  analytics: {
+    f: <><rect x="4" y="13" width="4" height="7" rx="1.2" /><rect x="10" y="9" width="4" height="11" rx="1.2" /><rect x="16" y="4" width="4" height="16" rx="1.2" /></>,
+    s: <path d="M4 13h4v7H4zM10 9h4v11h-4zM16 4h4v16h-4zM3 20h18" />,
+  },
+  bar_chart: {
+    f: <><rect x="4" y="12" width="4" height="8" rx="1" /><rect x="10" y="7" width="4" height="13" rx="1" /><rect x="16" y="10" width="4" height="10" rx="1" /></>,
+    s: <path d="M4 12h4v8H4zM10 7h4v13h-4zM16 10h4v10h-4z" />,
+  },
+  warning: {
+    f: <path d="M12 3.5L2.8 19.5h18.4z" />,
+    s: <path d="M10.6 4.4L3 17.6A1.6 1.6 0 0 0 4.4 20h15.2a1.6 1.6 0 0 0 1.4-2.4L13.4 4.4a1.6 1.6 0 0 0-2.8 0zM12 9.5v4.5M12 17h.01" />,
+  },
+  check_circle: {
+    f: <circle cx="12" cy="12" r="9" />,
+    s: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.3l2.3 2.3 4.8-5.1" />,
+  },
+  info: {
+    f: <circle cx="12" cy="12" r="9" />,
+    s: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01" />,
+  },
+  pending_actions: {
+    f: <rect x="4" y="4" width="14" height="17" rx="3" />,
+    s: <path d="M9 4h4v2.5H9zM7 4a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h4.5M18 11V7a3 3 0 0 0-3-3h-2M17 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17 15v2l1.3 1" />,
+  },
+  event_available: {
+    f: <rect x="3" y="5" width="18" height="16" rx="3" />,
+    s: <path d="M6 5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM8 3v4M16 3v4M3 10h18M9 15.2l2 2 4.2-4.2" />,
+  },
+  schedule: {
+    f: <circle cx="12" cy="12" r="9" />,
+    s: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.2 2" />,
+  },
+  open_in_new: {
+    s: <path d="M14 5h5v5M19 5l-9 9M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />,
+  },
+  lock: {
+    f: <rect x="5" y="10" width="14" height="10" rx="2.5" />,
+    s: <path d="M7.5 10h9a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5v-5A2.5 2.5 0 0 1 7.5 10zM8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" />,
+  },
+  inbox: {
+    f: <path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />,
+    s: <path d="M5.5 5h13L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" />,
+  },
+  play_lesson: {
+    f: <rect x="4" y="3" width="14" height="18" rx="2.5" />,
+    s: <path d="M6.5 3h9A2.5 2.5 0 0 1 18 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3zM9.5 9v6l5-3z" />,
+  },
+  calendar_view_week: {
+    f: <rect x="3" y="5" width="18" height="14" rx="2.5" />,
+    s: <path d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM9 5v14M15 5v14" />,
+  },
 }
 
 const FALLBACK: Glyph = {

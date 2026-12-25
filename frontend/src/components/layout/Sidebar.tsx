@@ -39,8 +39,9 @@ export default function Sidebar({
   const { role, user, logout } = useRole()
   const roleMeta = getAcademicRoleMeta(role)
   const [affiliateEnabled, setAffiliateEnabled] = useState(false)
-  const [adminBadges, setAdminBadges] = useState<{ schedules: number; operations: number }>({
+  const [adminBadges, setAdminBadges] = useState<{ schedules: number; competency: number; operations: number }>({
     schedules: 0,
+    competency: 0,
     operations: 0,
   })
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
@@ -57,23 +58,28 @@ export default function Sidebar({
   useEffect(() => {
     if (roleMeta.key !== 'ADMIN') return
     const token = typeof window !== 'undefined' ? localStorage.getItem('tq_token') : null
-    fetch('/api/admin/stats', {
-      credentials: 'include',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((stats) => {
-        if (!stats) return
-        const waiting = Number(stats.waitingClassCount || 0)
-        const conflicts = Number(stats.openScheduleConflictsCount || 0)
-        const needsReview = Number(stats.needsReviewOrdersCount || 0)
-        setAdminBadges({
-          schedules: waiting + conflicts,
-          operations: needsReview,
-        })
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined
+    Promise.all([
+      fetch('/api/admin/stats', { credentials: 'include', headers, cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch('/api/admin/grading-queue', { credentials: 'include', headers, cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ]).then(([stats, queue]) => {
+      const waiting = Number(stats?.waitingClassCount || 0)
+      const conflicts = Number(stats?.openScheduleConflictsCount || 0)
+      const needsReview = Number(stats?.needsReviewOrdersCount || 0)
+      const pendingGrading =
+        Number(queue?.summary?.pendingManualCount || 0) +
+        Number(queue?.summary?.openAppealsCount || 0) +
+        Number(queue?.summary?.pendingAssignmentCount || 0)
+      setAdminBadges({
+        schedules: waiting + conflicts,
+        competency: pendingGrading,
+        operations: needsReview,
       })
-      .catch(() => {})
+    })
   }, [roleMeta.key, pathname])
 
   useEffect(() => {
@@ -107,6 +113,7 @@ export default function Sidebar({
   const getBadgeCount = (href?: string): number => {
     if (roleMeta.key !== 'ADMIN') return 0
     if (href === ROUTES.admin_schedules) return adminBadges.schedules
+    if (href === ROUTES.competency) return adminBadges.competency
     if (href === ROUTES.admin_operations) return adminBadges.operations
     return 0
   }
@@ -118,9 +125,9 @@ export default function Sidebar({
   const initials = getInitials(user?.name, user?.email)
   const avatarTone =
     roleMeta.key === 'ADMIN'
-      ? 'bg-[#EAF3FD] text-[#075992] border-[#C5DFF8] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]'
+      ? 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]'
       : roleMeta.key === 'INSTRUCTOR'
-      ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/60'
+      ? 'bg-[#E9F7F3] text-[#0E7A5F] border-[#BCE6D9] dark:bg-[#0E2F27] dark:text-[#6EE7B7] dark:border-[#1E594A]'
       : 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#10283F] dark:text-[#8EC5FF] dark:border-[#244975]'
 
   const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64'
@@ -237,12 +244,12 @@ export default function Sidebar({
                       type="button"
                       onClick={() => toggleSection(section.id)}
                       aria-expanded={!isSectionClosed}
-                      className="w-full flex items-center justify-between px-3 mb-1.5 text-[11px] font-semibold tracking-wide text-[#8392A5] dark:text-slate-500 hover:text-[#475569] dark:hover:text-slate-300 transition-colors duration-150"
+                      className="w-full flex items-center justify-between px-3 mb-1.5 text-[10.5px] font-bold uppercase tracking-[0.07em] text-[#7A899D] dark:text-slate-500 hover:text-[#475569] dark:hover:text-slate-300 transition-colors duration-150"
                     >
                       <span className="flex items-center gap-1.5">
                         <span>{section.title}</span>
                         {isSectionClosed && sectionBadge > 0 && (
-                          <span className="rounded-full bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0 text-[10px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                          <span className="rounded-full bg-[#FFF0E7] dark:bg-[#F05A28]/20 px-1.5 py-0 text-[10px] font-bold text-[#C2410C] dark:text-[#FF9C73] tabular-nums">
                             {sectionBadge}
                           </span>
                         )}
@@ -257,7 +264,7 @@ export default function Sidebar({
                       </span>
                     </button>
                   ) : (
-                    <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-wide text-[#8392A5] dark:text-slate-500">
+                    <div className="px-3 mb-1.5 text-[10.5px] font-bold uppercase tracking-[0.07em] text-[#7A899D] dark:text-slate-500">
                       {section.title}
                     </div>
                   )
@@ -308,10 +315,10 @@ export default function Sidebar({
                           </span>
                           {!isCollapsed && badge > 0 && (
                             <span
-                              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
                                 active
                                   ? 'bg-[#0A54C2] text-white dark:bg-[#60A5FA] dark:text-[#0B111A]'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                                  : 'bg-[#FFF0E7] text-[#C2410C] border border-[#F05A28]/30 dark:bg-[#F05A28]/20 dark:text-[#FF9C73] dark:border-[#F05A28]/35'
                               }`}
                             >
                               {badge > 99 ? '99+' : badge}
