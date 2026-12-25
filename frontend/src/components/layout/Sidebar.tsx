@@ -45,6 +45,7 @@ export default function Sidebar({
     operations: 0,
   })
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
+    admin_academic: true,
     admin_ops: true,
   })
 
@@ -193,28 +194,13 @@ export default function Sidebar({
           </button>
         </div>
 
-        {!isCollapsed && (
-          <div className="px-4 pb-1">
-            <span
-              data-portal={portal.key}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${portal.badgeClass}`}
-            >
-              <span className="size-1.5 rounded-full" style={{ backgroundColor: portal.accent }} aria-hidden="true" />
-              {portal.name}
-              {portal.key === 'STUDENT' && (
-                <span className="size-1.5 rounded-full bg-emerald-500" title="Tiến độ học tập" aria-hidden="true" />
-              )}
-            </span>
-          </div>
-        )}
-
         {/* Expand toggle in collapsed mode */}
         {isCollapsed && (
           <div className="hidden md:flex justify-center pt-1 pb-2">
             <button
               type="button"
               onClick={toggleSidebar}
-              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#0B213F] dark:hover:text-white shadow-2xs active:scale-95 flex items-center justify-center transition-colors duration-150"
+              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#086FB5] dark:hover:text-white shadow-2xs active:scale-95 flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5]"
               title="Mở rộng thanh bên"
               aria-label="Mở rộng thanh bên"
             >
@@ -285,12 +271,12 @@ export default function Sidebar({
                           aria-label={isCollapsed ? (badge > 0 ? `${item.label}, ${badge} việc cần xử lý` : item.label) : undefined}
                           aria-current={active ? 'page' : undefined}
                           onClick={closeMobile}
-                          className={`group relative flex min-h-10 md:min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] leading-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 ${
+                          className={`group relative flex min-h-10 md:min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-[13px] leading-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5] ${
                             isCollapsed ? 'md:justify-center md:px-0' : ''
                           } ${
                             active
-                              ? 'bg-white dark:bg-[#152236] font-semibold text-[#0A54C2] dark:text-[#8EC5FF] shadow-[0_2px_8px_-2px_rgba(15,35,80,0.08),0_0_0_1px_rgba(10,84,194,0.10)] dark:shadow-[0_0_0_1px_rgba(142,197,255,0.16)]'
-                              : 'font-medium text-[#475569] dark:text-slate-300/85 hover:bg-white/75 dark:hover:bg-white/[0.06] hover:text-[#0F2350] dark:hover:text-white'
+                              ? 'bg-white dark:bg-[#152236] font-semibold text-[#086FB5] dark:text-[#8EC5FF] border border-[#DCE6F2] dark:border-[#244975] shadow-[0_1px_2px_rgba(24,32,51,0.04)]'
+                              : 'border border-transparent font-medium text-[#475569] dark:text-slate-300/85 hover:bg-white/85 dark:hover:bg-white/[0.05] hover:text-[#182033] dark:hover:text-white'
                           }`}
                         >
                           {active && (
@@ -303,16 +289,22 @@ export default function Sidebar({
                           <span
                             className={`grid size-7 shrink-0 place-items-center rounded-lg transition-colors duration-150 ${
                               active
-                                ? 'bg-[#EAF3FD] dark:bg-[#1C3860] text-[#0A54C2] dark:text-[#8EC5FF]'
-                                : 'text-[#74859A] dark:text-slate-400 group-hover:text-[#0A54C2] dark:group-hover:text-white'
+                                ? 'bg-[#EAF2FF] dark:bg-[#1C3860] text-[#086FB5] dark:text-[#8EC5FF]'
+                                : 'text-[#74859A] dark:text-slate-400 group-hover:text-[#086FB5] dark:group-hover:text-white'
                             }`}
                             aria-hidden="true"
                           >
-                            <DuotoneIcon name={item.icon} size={20} active={active} />
+                            <DuotoneIcon name={item.icon} size={19} active={active} />
                           </span>
                           <span className={`truncate flex-1 ${isCollapsed ? 'md:hidden' : ''}`}>
                             {item.label}
                           </span>
+                          {isCollapsed && badge > 0 && (
+                            <span
+                              aria-hidden="true"
+                              className="hidden md:block absolute right-1.5 top-1.5 size-2 rounded-full bg-[#F05A28]"
+                            />
+                          )}
                           {!isCollapsed && badge > 0 && (
                             <span
                               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
@@ -362,31 +354,44 @@ export default function Sidebar({
               </button>
             </div>
           ) : (
-            <Link
-              href={ROUTES.profile}
-              onClick={closeMobile}
-              className={`flex items-center gap-2.5 min-w-0 rounded-2xl border p-2.5 transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none ${
-                profileActive
-                  ? 'border-[#B8D7F4] bg-white dark:border-[#244975] dark:bg-[#132A47] shadow-xs'
-                  : 'border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] hover:border-[#CFE0F5] hover:shadow-[0_4px_12px_-6px_rgba(15,35,80,0.12)]'
-              }`}
-              title="Mở hồ sơ cá nhân"
-            >
-              <div
-                className={`size-9 shrink-0 rounded-xl border flex items-center justify-center text-xs font-bold ${avatarTone}`}
+            <div className="flex items-center gap-1.5">
+              <Link
+                href={ROUTES.profile}
+                onClick={closeMobile}
+                className={`flex flex-1 items-center gap-2.5 min-w-0 rounded-xl border p-2 transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5] ${
+                  profileActive
+                    ? 'border-[#C5DFF8] bg-white dark:border-[#244975] dark:bg-[#132A47]'
+                    : 'border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] hover:border-[#C5DFF8]'
+                }`}
+                title="Mở hồ sơ cá nhân"
               >
-                {initials}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-semibold text-[#0F2350] dark:text-white leading-tight">
-                  {user?.name || 'Thành viên'}
+                <div
+                  className={`size-8.5 shrink-0 rounded-lg border flex items-center justify-center text-xs font-bold ${avatarTone}`}
+                >
+                  {initials}
                 </div>
-                <div className="truncate text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5 leading-tight">
-                  {roleMeta.label}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12.5px] font-semibold text-[#182033] dark:text-white leading-tight">
+                    {user?.name || 'Thành viên'}
+                  </div>
+                  <div className="truncate text-[11px] text-[#5F6B7E] dark:text-slate-400 mt-0.5 leading-tight">
+                    {roleMeta.label}
+                  </div>
                 </div>
-              </div>
-              <DuotoneIcon name="chevron_right" size={17} className="text-[#94A3B8]" />
-            </Link>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobile()
+                  logout()
+                }}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] text-[#5F6B7E] dark:text-slate-300 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5]"
+              >
+                <DuotoneIcon name="logout" size={17} />
+              </button>
+            </div>
           )}
         </div>
       </nav>

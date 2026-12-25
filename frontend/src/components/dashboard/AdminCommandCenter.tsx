@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
 import DuotoneIcon from '@/components/ui/DuotoneIcon'
 import {
@@ -38,7 +38,7 @@ interface Props {
 }
 
 const FOCUS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0B1120]'
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0B111A]'
 
 function formatTodayVn() {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -59,8 +59,7 @@ export default function AdminCommandCenter({
   notifications,
 }: Props) {
   const [todayLabel, setTodayLabel] = useState('')
-  const [activeTab, setActiveTab] = useState<WorkbenchTab>('unassigned')
-  const hasAutoPickedTab = useRef(false)
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>('all')
 
   const [ttState, setTtState] = useState<LoadState>('loading')
   const [sessions, setSessions] = useState<TimetableSession[]>([])
@@ -110,19 +109,6 @@ export default function AdminCommandCenter({
       setConflicts(cRes)
       setGradingQueue(gRes)
       setWorkbenchState('ok')
-
-      if (!hasAutoPickedTab.current) {
-        hasAutoPickedTab.current = true
-        const uCount = uRes?.total ?? uRes?.students?.length ?? 0
-        const cCount = cRes?.openCount ?? 0
-        const gCount =
-          (gRes?.summary?.pendingManualCount ?? 0) +
-          (gRes?.summary?.openAppealsCount ?? 0) +
-          (gRes?.summary?.pendingAssignmentCount ?? 0)
-        if (uCount > 0) setActiveTab('unassigned')
-        else if (cCount > 0) setActiveTab('conflicts')
-        else if (gCount > 0) setActiveTab('tasks')
-      }
     } catch {
       setWorkbenchState('error')
     }
@@ -134,9 +120,9 @@ export default function AdminCommandCenter({
       const [aRes, compRes, schedRes] = await Promise.all([
         apiFetch<AdminAnalyticsResponse>('/api/admin/analytics').catch(() => null),
         apiFetch<CompetencyOverviewResponse>('/api/admin/competency/overview').catch(() => null),
-        apiFetch<AdminScheduleCapacityItem[] | { schedules?: AdminScheduleCapacityItem[] }>('/api/admin/schedules').catch(
-          () => null
-        ),
+        apiFetch<
+          AdminScheduleCapacityItem[] | { items?: AdminScheduleCapacityItem[]; schedules?: AdminScheduleCapacityItem[] }
+        >('/api/admin/schedules').catch(() => null),
       ])
       if (!aRes && !compRes && !schedRes) {
         setAnalyticsState('error')
@@ -144,7 +130,13 @@ export default function AdminCommandCenter({
       }
       setAnalytics(aRes)
       setCompetency(compRes)
-      const list = Array.isArray(schedRes) ? schedRes : Array.isArray(schedRes?.schedules) ? schedRes.schedules : []
+      const list = Array.isArray(schedRes)
+        ? schedRes
+        : Array.isArray(schedRes?.items)
+        ? schedRes.items
+        : Array.isArray(schedRes?.schedules)
+        ? schedRes.schedules
+        : []
       setSchedules(list)
       setAnalyticsState('ok')
     } catch {
@@ -158,70 +150,78 @@ export default function AdminCommandCenter({
     void loadAnalytics()
   }, [loadToday, loadWorkbench, loadAnalytics])
 
+  const weekSessions = useMemo(() => {
+    return sessions
+      .filter((s) => !s.isCancelled)
+      .sort((a, b) => {
+        const da = getSessionDateIso(a) || ''
+        const db = getSessionDateIso(b) || ''
+        if (da !== db) return da.localeCompare(db)
+        return (a.startTime || a.time || '').localeCompare(b.startTime || b.time || '')
+      })
+  }, [sessions])
+
   const todaySessions = useMemo(() => {
     const today = getTodayVnIso()
-    return sessions
-      .filter((s) => getSessionDateIso(s) === today && !s.isCancelled)
-      .sort((a, b) => (a.startTime || a.time || '').localeCompare(b.startTime || b.time || ''))
-  }, [sessions])
+    return weekSessions.filter((s) => getSessionDateIso(s) === today)
+  }, [weekSessions])
 
   const missingLinkSessions = useMemo(() => {
-    return sessions.filter((s) => !s.isCancelled && !s.meetLink)
-  }, [sessions])
+    return weekSessions.filter((s) => !s.meetLink)
+  }, [weekSessions])
 
   return (
-    <div className="space-y-5">
-      {/* Compact Executive Command Strip */}
-      <header className="tq-surface flex flex-col justify-between gap-4 px-5 py-4 lg:flex-row lg:items-center">
+    <div className="space-y-6">
+      {/* Editorial Unboxed Page Header — không bọc card thừa, phân cấp rõ ràng */}
+      <header className="flex flex-col justify-between gap-4 border-b border-[#E4EAF2] dark:border-white/10 pb-4 lg:flex-row lg:items-end">
         <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="tq-status-info inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold">
-              <span className="size-1.5 rounded-full bg-[#086FB5] dark:bg-[#8EC5FF]" aria-hidden="true" />
-              Trung tâm điều hành học vụ
+          <h1 className="academy-page-title mb-0 text-[#182033] dark:text-white">
+            Trung tâm điều hành đào tạo
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#5F6B7E] dark:text-slate-400 tabular-nums">
+            {todayLabel && <span className="capitalize font-medium">{todayLabel}</span>}
+            {todayLabel && <span aria-hidden="true">·</span>}
+            <span>
+              <strong className="font-semibold text-[#182033] dark:text-slate-100">
+                {fmtNumber(activeCourseCount)}
+              </strong>{' '}
+              khóa đang mở
             </span>
-            {todayLabel && (
-              <span className="text-xs font-medium capitalize text-[#5F6B7E] dark:text-slate-400 tabular-nums">
-                {todayLabel}
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h1 className="academy-page-title mb-0 text-[#182033] dark:text-white">
-              Admin Command Center
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5F6B7E] dark:text-slate-400 tabular-nums">
-              <span>
-                <strong className="font-bold text-[#182033] dark:text-slate-100">{fmtNumber(activeCourseCount)}</strong> khóa đang mở
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                <strong className="font-bold text-[#182033] dark:text-slate-100">{fmtNumber(schedules.length)}</strong> lớp học
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                <strong className="font-bold text-[#182033] dark:text-slate-100">
-                  {typeof adminStats?.totalUsers === 'number' ? fmtNumber(adminStats.totalUsers) : '—'}
-                </strong> thành viên
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                <strong className="font-bold text-[#182033] dark:text-slate-100">{fmtNumber(totalLessons)}</strong> bài giảng
-              </span>
-            </div>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold text-[#182033] dark:text-slate-100">
+                {fmtNumber(schedules.length)}
+              </strong>{' '}
+              lớp học
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold text-[#182033] dark:text-slate-100">
+                {typeof adminStats?.totalUsers === 'number' ? fmtNumber(adminStats.totalUsers) : '—'}
+              </strong>{' '}
+              thành viên
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold text-[#182033] dark:text-slate-100">
+                {fmtNumber(totalLessons)}
+              </strong>{' '}
+              bài giảng
+            </span>
           </div>
         </div>
 
         <div className="flex flex-wrap shrink-0 items-center gap-2">
           <Link
             href={`${ROUTES.admin_schedules}?tab=unassigned`}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0A54C2] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#0844A0] active:scale-[0.98] transition-[background-color,transform] duration-150 ${FOCUS}`}
+            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#086FB5] px-4 text-xs font-semibold text-white no-underline hover:bg-[#075A94] active:scale-[0.98] transition-[background-color,transform] duration-150 ${FOCUS}`}
           >
             <DuotoneIcon name="bolt" size={16} />
             Xếp lớp nhanh
           </Link>
           <Link
             href={`${ROUTES.admin_schedules}?tab=timetable`}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#182033] dark:text-slate-100 no-underline hover:border-[#0A54C2]/40 hover:text-[#0A54C2] active:scale-[0.98] transition-[color,border-color,transform] duration-150 ${FOCUS}`}
+            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DCE6F2] dark:border-white/12 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#182033] dark:text-slate-100 no-underline hover:border-[#086FB5]/45 hover:text-[#086FB5] dark:hover:text-[#8EC5FF] active:scale-[0.98] transition-[color,border-color,transform] duration-150 ${FOCUS}`}
           >
             <DuotoneIcon name="calendar_month" size={16} />
             Thời khóa biểu
@@ -229,7 +229,7 @@ export default function AdminCommandCenter({
         </div>
       </header>
 
-      {/* Row 1: Priority Operational KPI Strip */}
+      {/* Row 1: Priority Operational KPI Strip (zero truncation at 1280px+) */}
       <AdminKpiStrip
         adminState={adminState}
         adminStats={adminStats}
@@ -243,7 +243,7 @@ export default function AdminCommandCenter({
         activeTab={activeTab}
       />
 
-      {/* Row 2: 2-Zone Operational Grid (Main Workbench + Analytics | Right Rail) */}
+      {/* Row 2: Balanced 2-Zone Operational Grid */}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(310px,1fr)]">
         <div className="min-w-0 space-y-5">
           <AdminActionWorkbench
@@ -253,6 +253,7 @@ export default function AdminCommandCenter({
             onRefresh={() => {
               void loadWorkbench()
               void loadToday()
+              void loadAnalytics()
               onRetryStats()
             }}
             unassigned={unassigned}
@@ -273,6 +274,7 @@ export default function AdminCommandCenter({
         <AdminRightRail
           ttState={ttState}
           todaySessions={todaySessions}
+          weekSessions={weekSessions}
           onRetryToday={loadToday}
           atRiskStudents={competency?.atRiskStudents || []}
           notifications={notifications}

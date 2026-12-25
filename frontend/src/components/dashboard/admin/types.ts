@@ -205,7 +205,7 @@ export interface AdminScheduleCapacityItem {
   course?: { id: string; title: string }
 }
 
-export type WorkbenchTab = 'unassigned' | 'conflicts' | 'tasks'
+export type WorkbenchTab = 'all' | 'unassigned' | 'conflicts' | 'tasks'
 
 export const fmtNumber = (val?: number | null) =>
   typeof val === 'number' && Number.isFinite(val) ? new Intl.NumberFormat('vi-VN').format(val) : '—'

@@ -218,16 +218,16 @@ export interface PortalMeta {
 
 export const PORTAL_ADMIN: PortalMeta = {
   key: 'ADMIN',
-  name: 'Admin Portal',
-  accent: '#0A54C2',
-  badgeClass: 'bg-[#E6EFFB] text-[#0A54C2] border-[#BFD6F5] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]',
+  name: 'Quản trị đào tạo',
+  accent: '#086FB5',
+  badgeClass: 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]',
   sections: [
     {
       id: 'admin_exec',
       title: 'Điều hành',
       items: [
         { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
-        { label: 'Learning Analytics', href: ROUTES.admin_analytics, icon: 'insights' },
+        { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
       ],
     },
     {
@@ -236,7 +236,7 @@ export const PORTAL_ADMIN: PortalMeta = {
       items: [
         { label: 'Lịch & Lớp học', href: ROUTES.admin_schedules, icon: 'calendar_month' },
         { label: 'Duyệt đơn vắng', href: ROUTES.attendance, icon: 'task_alt' },
-        { label: 'Học viên & GV', href: ROUTES.users, icon: 'groups' },
+        { label: 'Học viên & Giảng viên', href: ROUTES.users, icon: 'groups' },
         { label: 'Lịch dạy toàn trường', href: ROUTES.instructor_schedule, icon: 'event_note' },
       ],
     },
@@ -244,6 +244,7 @@ export const PORTAL_ADMIN: PortalMeta = {
       id: 'admin_academic',
       title: 'Đào tạo & Khảo thí',
       collapsible: true,
+      defaultCollapsed: true,
       items: [
         { label: 'Khóa học & Giáo trình', href: ROUTES.admin_courses, icon: 'menu_book' },
         { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
@@ -266,7 +267,7 @@ export const PORTAL_ADMIN: PortalMeta = {
         { label: 'Hoa hồng giới thiệu', href: ROUTES.admin_referrals, icon: 'handshake' },
         { label: 'Bài viết', href: ROUTES.admin_blog, icon: 'article' },
         { label: 'Hỗ trợ học vụ', href: ROUTES.admin_supports, icon: 'support_agent' },
-        { label: 'Live Chat tư vấn', href: ROUTES.admin_live_chat, icon: 'chat_bubble' },
+        { label: 'Trò chuyện tư vấn', href: ROUTES.admin_live_chat, icon: 'chat_bubble' },
         { label: 'Cài đặt trường', href: ROUTES.admin_settings, icon: 'tune' },
       ],
     },
@@ -275,7 +276,7 @@ export const PORTAL_ADMIN: PortalMeta = {
 
 export const PORTAL_TEACHER: PortalMeta = {
   key: 'INSTRUCTOR',
-  name: 'Teacher Portal',
+  name: 'Cổng Giảng viên',
   accent: '#0E7A5F',
   badgeClass: 'bg-[#E9F7F3] text-[#0E7A5F] border-[#BCE6D9] dark:bg-[#0E2F27] dark:text-[#6EE7B7] dark:border-[#1E594A]',
   sections: [
@@ -323,7 +324,7 @@ export const PORTAL_TEACHER: PortalMeta = {
 
 export const PORTAL_STUDENT: PortalMeta = {
   key: 'STUDENT',
-  name: 'Student Portal',
+  name: 'Cổng Học viên',
   accent: '#086FB5',
   badgeClass: 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#10283F] dark:text-[#8EC5FF] dark:border-[#244975]',
   sections: [

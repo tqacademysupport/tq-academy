@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Sidebar from '@/components/layout/Sidebar'
@@ -20,8 +20,21 @@ export default function DashboardLayout({
 }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const userToggledSidebarRef = useRef(false)
   const pathname = usePathname()
   const { isLoading, user, hasLmsAccess, logout } = useRole()
+
+  // Trên Tablet (768px–1023px), mặc định thu gọn thanh bên thành rail 72px để dành tối đa không gian nội dung.
+  useEffect(() => {
+    const syncViewport = () => {
+      if (userToggledSidebarRef.current) return
+      const w = window.innerWidth
+      setIsSidebarCollapsed(w >= 768 && w < 1024)
+    }
+    syncViewport()
+    window.addEventListener('resize', syncViewport)
+    return () => window.removeEventListener('resize', syncViewport)
+  }, [])
 
   if (isLoading) {
     return (
@@ -107,14 +120,17 @@ export default function DashboardLayout({
     <div className="academy-dashboard-shell flex min-h-[100dvh] overflow-hidden bg-background text-on-background selection:bg-primary-container">
       <Sidebar 
         isCollapsed={isSidebarCollapsed} 
-        toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)} 
+        toggleSidebar={() => {
+          userToggledSidebarRef.current = true
+          setIsSidebarCollapsed((prev) => !prev)
+        }} 
         isMobileOpen={isMobileSidebarOpen}
         closeMobile={() => setIsMobileSidebarOpen(false)}
       />
       <div className={`flex-1 min-w-0 flex flex-col h-[100dvh] overflow-hidden relative motion-safe:transition-[margin] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${isSidebarCollapsed ? 'md:ml-[72px]' : 'md:ml-64'}`}>
         <DashboardNav menuOpen={isMobileSidebarOpen} onMenuClick={() => setIsMobileSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:pt-8 relative flex flex-col">
-          <div className="academy-dashboard-content max-w-[1400px] mx-auto min-w-0 flex flex-col gap-6 w-full flex-1">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-20 sm:px-6 lg:px-8 lg:pt-6 relative flex flex-col">
+          <div className="academy-dashboard-content max-w-[1360px] mx-auto min-w-0 flex flex-col gap-6 w-full flex-1">
             {children}
           </div>
         </main>

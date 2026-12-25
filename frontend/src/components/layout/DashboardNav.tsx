@@ -443,17 +443,6 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             </div>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          title="Đăng xuất tài khoản"
-          aria-label="Đăng xuất"
-          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-2.5 text-[#5F6B7E] dark:text-slate-200 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2]"
-        >
-          <DuotoneIcon name="logout" size={17} />
-          <span className="hidden xl:inline whitespace-nowrap">Đăng xuất</span>
-        </button>
       </div>
     </header>
   )

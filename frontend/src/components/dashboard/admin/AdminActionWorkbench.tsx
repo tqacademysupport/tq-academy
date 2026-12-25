@@ -5,12 +5,20 @@ import Link from 'next/link'
 import DuotoneIcon from '@/components/ui/DuotoneIcon'
 import { EmptyBlock, ErrorBlock, SkeletonBlock } from '@/components/ui/StateBlocks'
 import { ROUTES } from '@/lib/constants'
-import { getSessionCode, getSessionInstructor, type TimetableSession } from '@/components/schedule/types'
+import {
+  apiFetch,
+  getSessionCode,
+  getSessionInstructor,
+  type AssignStudentsResponse,
+  type TimetableSession,
+} from '@/components/schedule/types'
 import {
   fmtNumber,
   type GradingQueueResponse,
   type LoadState,
+  type OpenScheduleSummary,
   type ScheduleConflictsResponse,
+  type UnassignedStudentItem,
   type UnassignedStudentsResponse,
   type WorkbenchTab,
 } from './types'
@@ -27,13 +35,27 @@ interface Props {
 }
 
 const FOCUS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111A27]'
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111A27]'
 
 function norm(s: string) {
   return s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+}
+
+type PriorityLevel = 'P1' | 'P2'
+
+interface UnifiedActionItem {
+  key: string
+  priority: PriorityLevel
+  category: string
+  title: string
+  meta?: string
+  detail?: string
+  href: string
+  cta: string
+  tone: 'hot' | 'primary'
 }
 
 export default function AdminActionWorkbench({
@@ -47,15 +69,24 @@ export default function AdminActionWorkbench({
   missingLinkSessions,
 }: Props) {
   const [search, setSearch] = useState('')
+  const [pickedScheduleByRow, setPickedScheduleByRow] = useState<Record<string, string>>({})
+  const [assigningKey, setAssigningKey] = useState<string | null>(null)
+  const [assignNotice, setAssignNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
   const q = norm(search.trim())
 
   const unassignedList = unassigned?.students || []
+  const openSchedulesByCourse = unassigned?.openSchedulesByCourse || {}
   const conflictList = (conflicts?.items || []).filter((item) => !item.status || item.status === 'OPEN')
-  const openAppeals = (gradingQueue?.appeals || []).filter((a) => a.status === 'PENDING')
+  const openAppeals = (gradingQueue?.appeals || []).filter((a) => a.status === 'PENDING' || a.status === 'IN_REVIEW')
   const examQueue = gradingQueue?.examQueue || []
   const assignmentQueue = gradingQueue?.assignmentQueue || []
 
   const taskTotal = openAppeals.length + examQueue.length + assignmentQueue.length + missingLinkSessions.length
+  const totalOpenItems =
+    (unassigned?.total ?? unassignedList.length) +
+    (conflicts?.openCount ?? conflictList.length) +
+    taskTotal
 
   const filteredUnassigned = useMemo(() => {
     if (!q) return unassignedList
@@ -94,34 +125,141 @@ export default function AdminActionWorkbench({
     )
   }, [missingLinkSessions, q])
 
-  const tabs: Array<{ id: WorkbenchTab; label: string; count: number; icon: string }> = [
-    { id: 'unassigned', label: 'Chờ xếp lớp', count: unassigned?.total ?? unassignedList.length, icon: 'groups' },
-    { id: 'conflicts', label: 'Phản hồi lịch mở', count: conflicts?.openCount ?? conflictList.length, icon: 'event_busy' },
-    { id: 'tasks', label: 'Việc cần xử lý', count: taskTotal, icon: 'pending_actions' },
+  // Deterministic Action Center priority queue (P1 Khẩn -> P2 Cao, no fabricated AI scores)
+  const prioritizedItems = useMemo<UnifiedActionItem[]>(() => {
+    const list: UnifiedActionItem[] = []
+
+    // P1: Missing Meet links for active week sessions
+    for (let i = 0; i < filteredMissingLinks.length; i++) {
+      const s = filteredMissingLinks[i]
+      list.push({
+        key: `ml-${s.key || s.id || i}`,
+        priority: 'P1',
+        category: 'Thiếu link phòng học',
+        title: `${getSessionCode(s)} · ${s.courseTitle}`,
+        meta: `${s.time || s.startTime || '—'} · GV: ${getSessionInstructor(s)}`,
+        href: `${ROUTES.admin_schedules}?tab=timetable`,
+        cta: 'Bổ sung link',
+        tone: 'hot',
+      })
+    }
+
+    // P1: Open exam appeals awaiting decision
+    for (const appeal of filteredAppeals) {
+      const code = appeal.user?.studentCode ? `Mã HV: ${appeal.user.studentCode}` : ''
+      const score = typeof appeal.previousScore === 'number' ? `Điểm hiện tại: ${appeal.previousScore}` : ''
+      list.push({
+        key: `ap-${appeal.id}`,
+        priority: 'P1',
+        category: 'Phúc khảo đang mở',
+        title: `${appeal.user?.name || 'Học viên'} · ${appeal.exam?.title || 'Đề thi'}`,
+        meta: [code, score].filter(Boolean).join(' · '),
+        detail: appeal.reason ? `“${appeal.reason}”` : undefined,
+        href: ROUTES.competency,
+        cta: 'Xử lý phúc khảo',
+        tone: 'primary',
+      })
+    }
+
+    // P1: Open student schedule conflicts
+    for (const item of filteredConflicts) {
+      list.push({
+        key: `cf-${item.id}`,
+        priority: 'P1',
+        category: 'Phản hồi vướng lịch',
+        title: `${item.studentName || item.user?.name || 'Học viên'}${item.schedule?.code ? ` · ${item.schedule.code}` : ''}`,
+        detail: item.reason || item.note || 'Đề nghị trung tâm xem xét sắp xếp lại ca học.',
+        href: `${ROUTES.admin_schedules}?tab=conflicts`,
+        cta: 'Xử lý lịch',
+        tone: 'hot',
+      })
+    }
+
+    // P2: Unassigned students waiting for class assignment
+    for (const s of filteredUnassigned) {
+      list.push({
+        key: `ua-${s.id || s.enrollmentId}`,
+        priority: 'P2',
+        category: 'Chờ xếp lớp',
+        title: `${s.studentName || s.name || 'Học viên'} · ${s.courseTitle || 'Khóa học'}`,
+        meta: s.studentCode ? `Mã HV: ${s.studentCode}` : s.email || undefined,
+        href: `${ROUTES.admin_schedules}?tab=unassigned`,
+        cta: 'Xếp lớp',
+        tone: 'primary',
+      })
+    }
+
+    // P2: Pending manual exam grading
+    for (const e of filteredExamQueue) {
+      list.push({
+        key: `ex-${e.id || e.attemptId}`,
+        priority: 'P2',
+        category: 'Chờ chấm tự luận',
+        title: `${e.studentName || 'Học viên'} · ${e.examTitle || 'Bài thi'}`,
+        meta: e.courseTitle || undefined,
+        href: ROUTES.competency,
+        cta: 'Chấm Rubric',
+        tone: 'primary',
+      })
+    }
+
+    return list
+  }, [filteredMissingLinks, filteredAppeals, filteredConflicts, filteredUnassigned, filteredExamQueue])
+
+  const handleQuickAssign = async (row: UnassignedStudentItem, options: OpenScheduleSummary[]) => {
+    const rowKey = row.enrollmentId || row.id
+    const targetScheduleId = pickedScheduleByRow[rowKey] || options[0]?.id
+    if (!targetScheduleId || !row.userId) return
+    setAssigningKey(rowKey)
+    setAssignNotice(null)
+    try {
+      const res = await apiFetch<AssignStudentsResponse>(
+        `/api/admin/schedules/${encodeURIComponent(targetScheduleId)}/assign-students`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ userIds: [row.userId], notifyEmail: true }),
+        }
+      )
+      if (res?.assignedCount > 0) {
+        setAssignNotice({ kind: 'ok', text: `Đã xếp ${row.studentName || row.name || 'học viên'} vào lớp thành công.` })
+        onRefresh()
+      } else {
+        setAssignNotice({ kind: 'err', text: res?.skipped?.[0]?.reason || 'Không thể xếp lớp cho học viên này.' })
+      }
+    } catch (err: any) {
+      setAssignNotice({ kind: 'err', text: err?.message || 'Xếp lớp thất bại, vui lòng thử lại.' })
+    } finally {
+      setAssigningKey(null)
+    }
+  }
+
+  const tabs: Array<{ id: WorkbenchTab; label: string; count: number }> = [
+    { id: 'all', label: 'Tất cả ưu tiên', count: totalOpenItems },
+    { id: 'unassigned', label: 'Chờ xếp lớp', count: unassigned?.total ?? unassignedList.length },
+    { id: 'conflicts', label: 'Phản hồi lịch', count: conflicts?.openCount ?? conflictList.length },
+    { id: 'tasks', label: 'Chấm & Thiếu link', count: taskTotal },
   ]
+
+  const renderPriorityBadge = (priority: PriorityLevel) => (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tracking-tight ${
+        priority === 'P1' ? 'tq-status-hot' : 'tq-status-info'
+      }`}
+    >
+      {priority === 'P1' ? 'P1 · Khẩn' : 'P2 · Cao'}
+    </span>
+  )
 
   return (
     <section aria-labelledby="admin-workbench-title" className="tq-surface overflow-hidden">
-      {/* Header + Filter Bar */}
-      <div className="flex flex-col gap-3 border-b border-[#E4EAF2] dark:border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="admin-workbench-title" className="tq-section-title mb-0">
-              Không gian xử lý học vụ trực tiếp
-            </h2>
-            {taskTotal + (unassigned?.total ?? 0) + (conflicts?.openCount ?? 0) > 0 && (
-              <span className="tq-status-hot shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums">
-                {fmtNumber(taskTotal + (unassigned?.total ?? 0) + (conflicts?.openCount ?? 0))} đầu việc mở
-              </span>
-            )}
-          </div>
-          <p className="mb-0 mt-0.5 text-xs text-[#5F6B7E] dark:text-slate-400">
-            Theo dõi trực tiếp học viên chờ trung tâm xếp lớp, phản hồi lịch, hàng chờ chấm/phúc khảo và buổi thiếu link.
-          </p>
-        </div>
+      {/* Compact Header + Search */}
+      <div className="flex flex-col gap-3 px-5 pt-4 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 id="admin-workbench-title" className="mb-0 text-[15.5px] font-bold tracking-tight text-[#182033] dark:text-white">
+          Trung tâm xử lý học vụ
+        </h2>
 
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-52">
+          <div className="relative flex-1 sm:w-56">
             <DuotoneIcon
               name="search"
               size={15}
@@ -131,9 +269,9 @@ export default function AdminActionWorkbench({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Lọc nhanh..."
+              placeholder="Lọc học viên, lớp, đề thi..."
               aria-label="Lọc nhanh danh sách học vụ"
-              className="h-8.5 w-full rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-[#F7F9FC] dark:bg-[#172130] pl-8 pr-2.5 text-xs text-[#182033] dark:text-white placeholder:text-[#7A899D] focus:border-[#0A54C2] focus:bg-white dark:focus:bg-[#1B283B] focus:outline-none"
+              className="h-8.5 w-full rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-[#F7F9FC] dark:bg-[#172130] pl-8 pr-2.5 text-xs text-[#182033] dark:text-white placeholder:text-[#7A899D] focus:border-[#086FB5] focus:bg-white dark:focus:bg-[#1B283B] focus:outline-none"
             />
           </div>
           <button
@@ -141,18 +279,18 @@ export default function AdminActionWorkbench({
             onClick={onRefresh}
             aria-label="Làm mới dữ liệu học vụ"
             title="Làm mới"
-            className={`grid size-8.5 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] ${FOCUS}`}
+            className={`grid size-8.5 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#086FB5]/45 hover:text-[#086FB5] dark:hover:text-[#8EC5FF] ${FOCUS}`}
           >
             <DuotoneIcon name="refresh" size={16} />
           </button>
         </div>
       </div>
 
-      {/* Tab Strip */}
+      {/* Clean Underline Tabs */}
       <div
         role="tablist"
         aria-label="Danh mục việc học vụ cần xử lý"
-        className="flex flex-wrap gap-1.5 border-b border-[#E4EAF2] dark:border-white/10 bg-[#F8FAFD] dark:bg-white/[0.02] px-5 py-2.5"
+        className="flex gap-1 overflow-x-auto border-b border-[#E4EAF2] dark:border-white/10 px-5 hide-scrollbar"
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.id
@@ -163,21 +301,20 @@ export default function AdminActionWorkbench({
               type="button"
               aria-selected={active}
               onClick={() => onTabChange(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${FOCUS} ${
+              className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors duration-150 ${FOCUS} ${
                 active
-                  ? 'bg-[#0A54C2] text-white shadow-xs'
-                  : 'bg-white dark:bg-[#172130] text-[#475569] dark:text-slate-300 border border-[#E4EAF2] dark:border-white/10 hover:border-[#0A54C2]/40 hover:text-[#0A54C2]'
+                  ? 'border-[#086FB5] text-[#086FB5] dark:border-[#60A5FA] dark:text-[#8EC5FF]'
+                  : 'border-transparent text-[#5F6B7E] dark:text-slate-400 hover:text-[#182033] dark:hover:text-white'
               }`}
             >
-              <DuotoneIcon name={tab.icon} size={15} active={active} />
               <span>{tab.label}</span>
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums ${
-                  active
-                    ? 'bg-white/20 text-white'
-                    : tab.count > 0
-                    ? 'bg-[#FFF0E7] text-[#C2410C] dark:bg-[#F05A28]/20 dark:text-[#FF9C73]'
-                    : 'bg-[#EEF3F9] text-[#5F6B7E] dark:bg-white/10 dark:text-slate-400'
+                  tab.count > 0
+                    ? active
+                      ? 'bg-[#086FB5] text-white dark:bg-[#60A5FA] dark:text-[#0B111A]'
+                      : 'bg-[#FFF0E7] text-[#C2410C] dark:bg-[#F05A28]/20 dark:text-[#FF9C73]'
+                    : 'bg-[#F1F5FA] text-[#5F6B7E] dark:bg-white/10 dark:text-slate-400'
                 }`}
               >
                 {fmtNumber(tab.count)}
@@ -188,11 +325,77 @@ export default function AdminActionWorkbench({
       </div>
 
       {/* Tab Content */}
-      <div className="p-5">
+      <div className="px-5 py-4">
+        {assignNotice && (
+          <div
+            role="status"
+            className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+              assignNotice.kind === 'ok'
+                ? 'tq-status-ok'
+                : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200'
+            }`}
+          >
+            <span>{assignNotice.text}</span>
+            <button type="button" onClick={() => setAssignNotice(null)} aria-label="Đóng thông báo">
+              <DuotoneIcon name="close" size={14} />
+            </button>
+          </div>
+        )}
+
         {state === 'loading' ? (
           <SkeletonBlock rows={3} className="h-14" />
         ) : state === 'error' ? (
           <ErrorBlock message="Không tải được hàng chờ học vụ. Vui lòng thử lại." onRetry={onRefresh} />
+        ) : activeTab === 'all' ? (
+          prioritizedItems.length === 0 ? (
+            <EmptyBlock
+              icon="check_circle"
+              title={q ? 'Không có mục nào khớp bộ lọc' : 'Không có đầu việc ưu tiên đang chờ'}
+              hint="Mọi học viên chờ xếp lớp, phản hồi lịch, phúc khảo và link phòng học đều đang ổn định."
+            />
+          ) : (
+            <ul className="m-0 list-none divide-y divide-[#EDF1F7] dark:divide-white/[0.08] p-0">
+              {prioritizedItems.slice(0, 8).map((item) => (
+                <li
+                  key={item.key}
+                  className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {renderPriorityBadge(item.priority)}
+                      <span className="text-[11.5px] font-semibold text-[#5F6B7E] dark:text-slate-400">
+                        {item.category}
+                      </span>
+                      {item.meta && (
+                        <span className="text-[11.5px] font-medium text-[#5F6B7E] dark:text-slate-400 tabular-nums">
+                          · {item.meta}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mb-0 text-[13.5px] font-semibold text-[#182033] dark:text-white leading-snug">
+                      {item.title}
+                    </p>
+                    {item.detail && (
+                      <p className="mb-0 line-clamp-2 text-xs text-[#5F6B7E] dark:text-slate-300">
+                        {item.detail}
+                      </p>
+                    )}
+                  </div>
+                  <Link
+                    href={item.href}
+                    className={`inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white no-underline transition-colors ${FOCUS} ${
+                      item.tone === 'hot'
+                        ? 'bg-[#F05A28] hover:bg-[#D94A1C]'
+                        : 'bg-[#086FB5] hover:bg-[#075A94]'
+                    }`}
+                  >
+                    <span>{item.cta}</span>
+                    <DuotoneIcon name="arrow_forward" size={14} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )
         ) : activeTab === 'unassigned' ? (
           filteredUnassigned.length === 0 ? (
             <EmptyBlock
@@ -201,12 +404,12 @@ export default function AdminActionWorkbench({
               hint={
                 q
                   ? 'Thử xóa từ khóa tìm kiếm để xem toàn bộ hàng chờ.'
-                  : `Hiện có ${fmtNumber(unassigned?.summary?.assigned ?? 0)} học viên đã vào lớp ổn định. Trung tâm chủ động sắp xếp ca học khi có học viên mới.`
+                  : `Hiện có ${fmtNumber(unassigned?.summary?.assigned ?? 0)} học viên đã vào lớp ổn định.`
               }
               action={
                 <Link
                   href={`${ROUTES.admin_schedules}?tab=unassigned`}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF] no-underline hover:border-[#0A54C2]/50"
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50"
                 >
                   Mở quản lý xếp lớp
                   <DuotoneIcon name="arrow_forward" size={14} />
@@ -215,40 +418,78 @@ export default function AdminActionWorkbench({
             />
           ) : (
             <div className="tq-table-wrap">
-              <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[560px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#E4EAF2] dark:border-white/10 text-[11px] font-semibold uppercase tracking-wide text-[#5F6B7E] dark:text-slate-400">
-                    <th className="py-2.5 pr-3">Học viên</th>
-                    <th className="py-2.5 px-3">Khóa học</th>
-                    <th className="py-2.5 px-3">Tình trạng</th>
-                    <th className="py-2.5 pl-3 text-right">Thao tác</th>
+                    <th className="py-2 pr-3">Học viên</th>
+                    <th className="py-2 px-3">Khóa học</th>
+                    <th className="py-2 px-3">Lớp mở</th>
+                    <th className="py-2 pl-3 text-right">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EDF2F7] dark:divide-white/[0.08]">
-                  {filteredUnassigned.slice(0, 6).map((s) => (
-                    <tr key={s.id || s.enrollmentId} className="hover:bg-[#F8FAFD] dark:hover:bg-white/[0.02]">
-                      <td className="py-3 pr-3">
-                        <div className="font-semibold text-[#182033] dark:text-white">{s.studentName || s.name || 'Học viên'}</div>
-                        <div className="text-[11px] text-[#5F6B7E] dark:text-slate-400 tabular-nums">
-                          {s.studentCode ? `Mã HV: ${s.studentCode}` : s.email || '—'}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-[#182033] dark:text-slate-200">{s.courseTitle || '—'}</td>
-                      <td className="py-3 px-3">
-                        <span className="tq-status-hot inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold">
-                          {s.waitingType === 'NO_SHIFT' ? 'Chưa gán ca' : 'Chờ xếp lớp'}
-                        </span>
-                      </td>
-                      <td className="py-3 pl-3 text-right">
-                        <Link
-                          href={`${ROUTES.admin_schedules}?tab=unassigned`}
-                          className="inline-flex h-7.5 items-center rounded-lg bg-[#0A54C2] px-2.5 text-[11.5px] font-semibold text-white no-underline hover:bg-[#0844A0]"
-                        >
-                          Xếp lớp
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-[#EDF1F7] dark:divide-white/[0.08]">
+                  {filteredUnassigned.slice(0, 6).map((s) => {
+                    const rowKey = s.enrollmentId || s.id
+                    const options = s.courseId ? openSchedulesByCourse[s.courseId] || [] : []
+                    const picked = pickedScheduleByRow[rowKey] || options[0]?.id || ''
+                    const busy = assigningKey === rowKey
+                    return (
+                      <tr key={rowKey} className="hover:bg-[#F7F9FC] dark:hover:bg-white/[0.02]">
+                        <td className="py-3 pr-3 align-middle">
+                          <div className="font-semibold text-[#182033] dark:text-white">
+                            {s.studentName || s.name || 'Học viên'}
+                          </div>
+                          <div className="text-[11px] text-[#5F6B7E] dark:text-slate-400 tabular-nums">
+                            {s.studentCode ? `Mã HV: ${s.studentCode}` : s.email || '—'}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 align-middle text-[#182033] dark:text-slate-200">
+                          {s.courseTitle || '—'}
+                        </td>
+                        <td className="py-3 px-3 align-middle">
+                          {options.length > 0 ? (
+                            <select
+                              aria-label={`Chọn lớp cho ${s.studentName || s.name || 'học viên'}`}
+                              value={picked}
+                              onChange={(e) =>
+                                setPickedScheduleByRow((prev) => ({ ...prev, [rowKey]: e.target.value }))
+                              }
+                              className="h-8 w-full max-w-[190px] rounded-lg border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-2 text-xs text-[#182033] dark:text-white"
+                            >
+                              {options.map((sc) => (
+                                <option key={sc.id} value={sc.id}>
+                                  {sc.code || sc.name} ({sc.enrolledCount ?? 0}/{sc.maxStudents ?? 0})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="text-[11px] font-medium text-[#C2410C] dark:text-[#FF9C73]">
+                              Chưa có lớp mở
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pl-3 text-right align-middle">
+                          {options.length > 0 && s.userId ? (
+                            <button
+                              type="button"
+                              disabled={busy || !picked}
+                              onClick={() => void handleQuickAssign(s, options)}
+                              className={`inline-flex h-8 items-center rounded-lg bg-[#086FB5] hover:bg-[#075A94] px-3 text-xs font-semibold text-white disabled:opacity-50 ${FOCUS}`}
+                            >
+                              {busy ? 'Đang xếp...' : 'Xếp lớp'}
+                            </button>
+                          ) : (
+                            <Link
+                              href={`${ROUTES.admin_schedules}?tab=unassigned`}
+                              className="inline-flex h-8 items-center rounded-lg bg-[#086FB5] px-3 text-xs font-semibold text-white no-underline hover:bg-[#075A94]"
+                            >
+                              Xếp lớp
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -262,7 +503,7 @@ export default function AdminActionWorkbench({
               action={
                 <Link
                   href={`${ROUTES.admin_schedules}?tab=conflicts`}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF] no-underline hover:border-[#0A54C2]/50"
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50"
                 >
                   Xem lịch sử phản hồi
                   <DuotoneIcon name="arrow_forward" size={14} />
@@ -270,12 +511,16 @@ export default function AdminActionWorkbench({
               }
             />
           ) : (
-            <ul className="m-0 list-none divide-y divide-[#EDF2F7] dark:divide-white/[0.08] p-0">
+            <ul className="m-0 list-none divide-y divide-[#EDF1F7] dark:divide-white/[0.08] p-0">
               {filteredConflicts.slice(0, 6).map((item) => (
-                <li key={item.id} className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 space-y-0.5">
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-2.5 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13px] font-bold text-[#182033] dark:text-white">
+                      {renderPriorityBadge('P1')}
+                      <span className="text-[13.5px] font-semibold text-[#182033] dark:text-white">
                         {item.studentName || item.user?.name || 'Học viên'}
                       </span>
                       {item.schedule?.code && <span className="tq-badge">{item.schedule.code}</span>}
@@ -286,7 +531,7 @@ export default function AdminActionWorkbench({
                   </div>
                   <Link
                     href={`${ROUTES.admin_schedules}?tab=conflicts`}
-                    className="inline-flex h-8 shrink-0 items-center rounded-lg bg-[#F05A28] px-3 text-xs font-semibold text-white no-underline hover:bg-[#D94A1C]"
+                    className={`inline-flex h-8.5 shrink-0 items-center rounded-xl bg-[#F05A28] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
                   >
                     Xử lý ngay
                   </Link>
@@ -304,33 +549,32 @@ export default function AdminActionWorkbench({
             hint="Mọi bài thi tự luận, yêu cầu phúc khảo và link phòng học tuần này đều đã được xử lý."
           />
         ) : (
-          <div className="space-y-3">
+          <ul className="m-0 list-none divide-y divide-[#EDF1F7] dark:divide-white/[0.08] p-0">
             {filteredAppeals.map((appeal) => (
-              <div
+              <li
                 key={appeal.id}
-                className="flex flex-col gap-3 rounded-xl border border-[#F05A28]/30 bg-[#FFF8F4] dark:border-[#F05A28]/35 dark:bg-[#F05A28]/[0.08] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="tq-status-hot rounded-full px-2 py-0.5 text-[10.5px] font-bold">
+                    {renderPriorityBadge('P1')}
+                    <span className="text-[11.5px] font-semibold text-[#5F6B7E] dark:text-slate-400">
                       Phúc khảo đang mở
                     </span>
-                    <span className="text-xs font-bold text-[#182033] dark:text-white">
-                      {appeal.user?.name || 'Học viên'}
-                    </span>
                     {appeal.user?.studentCode && (
-                      <span className="rounded-md border border-[#E4EAF2] dark:border-white/15 bg-white dark:bg-[#172130] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#182033] dark:text-slate-200 tabular-nums">
-                        {appeal.user.studentCode}
+                      <span className="font-mono text-[11px] font-bold text-[#182033] dark:text-slate-200 tabular-nums">
+                        · Mã HV: {appeal.user.studentCode}
                       </span>
                     )}
                     {typeof appeal.previousScore === 'number' && (
-                      <span className="text-[11px] font-semibold text-[#5F6B7E] dark:text-slate-300 tabular-nums">
-                        Điểm hiện tại: {appeal.previousScore}
+                      <span className="text-[11.5px] font-semibold text-[#5F6B7E] dark:text-slate-300 tabular-nums">
+                        · Điểm hiện tại: {appeal.previousScore}
                       </span>
                     )}
                   </div>
-                  <p className="mb-0 truncate text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF]">
-                    {appeal.exam?.title || 'Đề thi'}
+                  <p className="mb-0 text-[13.5px] font-semibold text-[#182033] dark:text-white leading-snug">
+                    {appeal.user?.name || 'Học viên'} ·{' '}
+                    <span className="text-[#086FB5] dark:text-[#8EC5FF]">{appeal.exam?.title || 'Đề thi'}</span>
                   </p>
                   <p className="mb-0 line-clamp-2 text-xs text-[#5F6B7E] dark:text-slate-300">
                     “{appeal.reason}”
@@ -338,70 +582,71 @@ export default function AdminActionWorkbench({
                 </div>
                 <Link
                   href={ROUTES.competency}
-                  className="inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0A54C2] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#0844A0]"
+                  className={`inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#086FB5] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#075A94] ${FOCUS}`}
                 >
                   Xử lý phúc khảo
                   <DuotoneIcon name="arrow_forward" size={14} />
                 </Link>
-              </div>
+              </li>
             ))}
 
             {filteredExamQueue.slice(0, 4).map((item) => (
-              <div
+              <li
                 key={item.id || item.attemptId}
-                className="flex flex-col gap-2.5 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F9FBFE] dark:bg-white/[0.03] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2.5 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="tq-status-info rounded-full px-2 py-0.5 text-[10.5px] font-bold">
+                    {renderPriorityBadge('P2')}
+                    <span className="text-[11.5px] font-semibold text-[#5F6B7E] dark:text-slate-400">
                       Chờ chấm tự luận
                     </span>
-                    <span className="text-xs font-bold text-[#182033] dark:text-white">
-                      {item.studentName || 'Học viên'}
-                    </span>
                   </div>
-                  <p className="mb-0 truncate text-xs text-[#5F6B7E] dark:text-slate-300">
-                    {item.examTitle || 'Bài thi'} {item.courseTitle ? `· ${item.courseTitle}` : ''}
+                  <p className="mb-0 text-[13.5px] font-semibold text-[#182033] dark:text-white">
+                    {item.studentName || 'Học viên'} · {item.examTitle || 'Bài thi'}
                   </p>
+                  {item.courseTitle && (
+                    <p className="mb-0 text-xs text-[#5F6B7E] dark:text-slate-400">{item.courseTitle}</p>
+                  )}
                 </div>
                 <Link
                   href={ROUTES.competency}
-                  className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#0A54C2]/30 bg-white dark:bg-[#172130] px-3 text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF] no-underline hover:bg-[#EAF2FF] dark:hover:bg-[#132A47]"
+                  className={`inline-flex h-8.5 shrink-0 items-center rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50 ${FOCUS}`}
                 >
-                  Chấm theo Rubric
+                  Chấm Rubric
                 </Link>
-              </div>
+              </li>
             ))}
 
             {filteredMissingLinks.slice(0, 4).map((s, idx) => (
-              <div
+              <li
                 key={s.key || s.id || `ml-${idx}`}
-                className="flex flex-col gap-2.5 rounded-xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2.5 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 dark:text-amber-200">
-                      <DuotoneIcon name="link_off" size={12} />
-                      Buổi thiếu link Meet
-                    </span>
+                    {renderPriorityBadge('P1')}
                     <span className="tq-badge">{getSessionCode(s)}</span>
                     <span className="text-xs font-semibold text-[#182033] dark:text-white tabular-nums">
                       {s.time || s.startTime || '—'}
                     </span>
                   </div>
-                  <p className="mb-0 truncate text-xs text-[#5F6B7E] dark:text-slate-300">
-                    {s.courseTitle} · {getSessionInstructor(s)}
+                  <p className="mb-0 text-[13px] font-semibold text-[#182033] dark:text-white">
+                    {s.courseTitle}
+                  </p>
+                  <p className="mb-0 text-xs text-[#5F6B7E] dark:text-slate-400">
+                    GV: {getSessionInstructor(s)}
                   </p>
                 </div>
                 <Link
                   href={`${ROUTES.admin_schedules}?tab=timetable`}
-                  className="inline-flex h-8 shrink-0 items-center rounded-lg bg-[#0A54C2] px-3 text-xs font-semibold text-white no-underline hover:bg-[#0844A0]"
+                  className={`inline-flex h-8.5 shrink-0 items-center rounded-xl bg-[#F05A28] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
                 >
                   Bổ sung link
                 </Link>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
     </section>
