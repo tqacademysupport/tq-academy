@@ -5,6 +5,8 @@ dotenv.config()
 import express from 'express'
 import type { Request, Response, NextFunction } from 'express'
 import cors from 'cors'
+import { corsOriginGuard } from './security/corsOriginGuard.js';
+import { registerPreviewDbAttestation } from './routes/previewDbAttestation.js';
 import { Prisma, PrismaClient } from '@prisma/client'
 import Groq from 'groq-sdk'
 import bcrypt from 'bcryptjs'
@@ -445,6 +447,7 @@ if (!resolvedJwtSecret) {
 const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || ''
 
 // Healthcheck endpoint for Render / Railway / uptime monitors
+app.use(corsOriginGuard(isOriginAllowed));
 app.get('/api/health', cors(corsOptions), (_req, res) => {
   res.json({ status: 'ok', env: process.env.NODE_ENV || 'development', timestamp: new Date().toISOString() });
 });
@@ -664,6 +667,8 @@ const requireAdmin = async (req: Request, res: Response, next: NextFunction) => 
     next();
   } catch (e) { res.status(500).json({ error: 'Lỗi xác thực.' }); }
 }
+
+registerPreviewDbAttestation(app, { prisma, auth: authenticateToken, admin: requireAdmin });
 
 // Giá hiệu lực của khóa học (model Course không có cột price; originalPrice là giá gốc).
 const effectiveCoursePrice = (course: { salePrice: number | null; originalPrice: number }) =>
