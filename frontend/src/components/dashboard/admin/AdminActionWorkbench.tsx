@@ -105,12 +105,12 @@ export default function AdminActionWorkbench({
       {/* Header + Filter Bar */}
       <div className="flex flex-col gap-3 border-b border-[#E4EAF2] dark:border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 id="admin-workbench-title" className="tq-section-title mb-0">
               Không gian xử lý học vụ trực tiếp
             </h2>
             {taskTotal + (unassigned?.total ?? 0) + (conflicts?.openCount ?? 0) > 0 && (
-              <span className="tq-status-hot rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums">
+              <span className="tq-status-hot shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums">
                 {fmtNumber(taskTotal + (unassigned?.total ?? 0) + (conflicts?.openCount ?? 0))} đầu việc mở
               </span>
             )}
