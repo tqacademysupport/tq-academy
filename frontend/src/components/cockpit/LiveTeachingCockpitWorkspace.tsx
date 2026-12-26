@@ -172,7 +172,7 @@ export default function LiveTeachingCockpitWorkspace({ scheduleId }: { scheduleI
         </div>
         <div className="flex w-full flex-wrap gap-2">
           {meetOk ? (
-            <a href={meet} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#0E7A5F] px-4 text-sm font-bold text-white hover:bg-[#0b6650]">
+            <a href={meet} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#0E7A5F] px-4 text-sm font-bold !text-white no-underline hover:bg-[#0b6650]">
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">videocam</span> Mở Google Meet
             </a>
           ) : (

@@ -285,14 +285,24 @@ export const PORTAL_TEACHER: PortalMeta = {
       title: 'Giảng dạy',
       items: [
         { label: 'Tổng quan', href: ROUTES.dashboard, icon: 'space_dashboard' },
-        { label: 'Lịch dạy hôm nay', href: ROUTES.instructor_schedule, icon: 'event_note' },
-        { label: 'Giáo trình & Khóa học', href: ROUTES.admin_courses, icon: 'menu_book' },
-        { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
+        { label: 'Lịch dạy & Lớp học', href: ROUTES.instructor_schedule, icon: 'event_note' },
+        { label: 'Giáo án & Khóa học', href: ROUTES.admin_courses, icon: 'menu_book' },
+      ],
+    },
+    {
+      id: 'inst_exam',
+      title: 'Khảo thí & Chấm điểm',
+      items: [
+        { label: 'Chấm bài & Sổ điểm', href: ROUTES.instructor_grading, icon: 'grading' },
+        { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
+        { label: 'Năng lực & Khảo thí', href: ROUTES.competency, icon: 'analytics' },
       ],
     },
     {
       id: 'inst_class',
-      title: 'Lớp học & Điểm danh',
+      title: 'Lớp học & Hỗ trợ',
+      collapsible: true,
+      defaultCollapsed: true,
       items: [
         { label: 'Quản lý ca học', href: ROUTES.admin_schedules, icon: 'calendar_month' },
         { label: 'Duyệt đơn vắng', href: ROUTES.attendance, icon: 'task_alt' },
@@ -301,19 +311,12 @@ export const PORTAL_TEACHER: PortalMeta = {
       ],
     },
     {
-      id: 'inst_exam',
-      title: 'Khảo thí & Chấm bài',
-      items: [
-        { label: 'Chấm bài & Điểm', href: ROUTES.instructor_grading, icon: 'grading' },
-        { label: 'Đề thi & Câu hỏi', href: ROUTES.instructor_exams, icon: 'quiz' },
-        { label: 'Năng lực & Khảo thí', href: ROUTES.competency, icon: 'analytics' },
-      ],
-    },
-    {
       id: 'inst_material',
-      title: 'Học liệu & Thông báo',
+      title: 'Phân tích & Học liệu',
       collapsible: true,
+      defaultCollapsed: true,
       items: [
+        { label: 'Phân tích học tập', href: ROUTES.admin_analytics, icon: 'insights' },
         { label: 'Tài liệu học thuật', href: ROUTES.dashboard_documents, icon: 'folder_open' },
         { label: 'Thông báo học vụ', href: ROUTES.notifications, icon: 'campaign' },
         { label: 'Bài viết', href: ROUTES.blog, icon: 'article' },

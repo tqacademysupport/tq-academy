@@ -168,7 +168,7 @@ export default function LearningAnalyticsPage() {
   if (!canView) {
     return (
       <div className="mx-auto max-w-md space-y-3">
-        <ForbiddenBlock message="Learning Analytics chỉ dành cho Ban Đào tạo, Giảng viên và Học viên." />
+        <ForbiddenBlock message="Phân tích học tập chỉ dành cho Ban Đào tạo, Giảng viên và Học viên." />
         <Link href={ROUTES.dashboard} className="block text-center text-sm font-semibold text-[#086FB5] hover:underline">Về tổng quan</Link>
       </div>
     )
@@ -188,7 +188,7 @@ export default function LearningAnalyticsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#182033] dark:text-white">
-            {isPersonal ? 'Phân tích học tập của tôi' : 'Learning Analytics'}
+            {isPersonal ? 'Phân tích học tập của tôi' : 'Phân tích học tập'}
           </h1>
           <p className="mt-1 text-sm text-[#5F6B7E] dark:text-slate-400">
             {role === 'ADMIN' ? 'Toàn trung tâm' : role === 'INSTRUCTOR' ? 'Các lớp và khóa bạn phụ trách' : 'Tiến độ cá nhân của bạn'} · Cập nhật lúc{' '}

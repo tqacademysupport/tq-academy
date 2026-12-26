@@ -156,20 +156,29 @@ export default function AttendanceCockpitCard({ scheduleId, sessionDate, roster,
         </div>
       </header>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {kpis.map((k) => (
-          <div key={k.key} className="rounded-xl border border-[color:var(--lms-border)] bg-[color:var(--lms-surface-subtle)] px-3 py-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--lms-ink-muted)]">
-              <span className={`h-2 w-2 rounded-full ${TONE_CLS[k.tone].dot}`} aria-hidden="true" />
-              {k.label}
+          <div
+            key={k.key}
+            data-attendance-kpi={k.key}
+            className="flex min-w-0 flex-col justify-between rounded-xl border border-[color:var(--lms-border)] bg-[color:var(--lms-surface-subtle)] px-2.5 py-2.5"
+          >
+            <div className="flex items-center gap-1 text-[10.5px] font-semibold leading-tight text-[color:var(--lms-ink-muted)]">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${TONE_CLS[k.tone].dot}`} aria-hidden="true" />
+              <span className="whitespace-nowrap" title={k.label}>{k.label}</span>
             </div>
-            <div className="mt-0.5 text-xl font-bold tabular-nums text-[color:var(--lms-ink)]">{k.value}</div>
+            <div className="mt-1.5 text-xl font-bold leading-none tabular-nums text-[color:var(--lms-ink)]">{k.value}</div>
           </div>
         ))}
-        <div className="col-span-2 rounded-xl border border-[#0A54C2]/30 bg-[#0A54C2]/10 px-3 py-2 sm:col-span-1">
-          <div className="text-[11px] font-semibold text-[color:var(--lms-ink-muted)]">Tỷ lệ chuyên cần</div>
-          <div className="mt-0.5 text-xl font-bold tabular-nums text-[#0A54C2] dark:text-[#8ec5ff]">{live.rate}%</div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[color:var(--lms-border)]" role="progressbar" aria-valuenow={live.rate} aria-valuemin={0} aria-valuemax={100} aria-label="Tỷ lệ chuyên cần">
+        <div
+          data-attendance-kpi="rate"
+          className="col-span-2 flex min-w-0 flex-col justify-between rounded-xl border border-[#0A54C2]/30 bg-[#0A54C2]/10 px-3 py-2.5 sm:col-span-1"
+        >
+          <div className="whitespace-nowrap truncate text-[11px] font-semibold leading-tight text-[color:var(--lms-ink-muted)]">
+            Tỷ lệ chuyên cần
+          </div>
+          <div className="mt-1.5 text-xl font-bold leading-none tabular-nums text-[#0A54C2] dark:text-[#8ec5ff]">{live.rate}%</div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[color:var(--lms-border)]" role="progressbar" aria-valuenow={live.rate} aria-valuemin={0} aria-valuemax={100} aria-label="Tỷ lệ chuyên cần">
             <div className="h-full rounded-full bg-[#0E7A5F]" style={{ width: `${live.rate}%` }} />
           </div>
         </div>

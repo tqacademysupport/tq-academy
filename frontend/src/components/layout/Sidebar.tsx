@@ -47,6 +47,8 @@ export default function Sidebar({
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     admin_academic: true,
     admin_ops: true,
+    inst_class: true,
+    inst_material: true,
   })
 
   useEffect(() => {

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
+import { readQuery, writeQuery } from '@/lib/urlQuery'
 import { useCourses } from '@/hooks/useCourses'
 import { useRole } from '@/context/RoleContext'
 import { asList, lmsFetch, LmsApiError } from '@/lib/lmsFetch'
@@ -121,7 +122,29 @@ export default function InstructorExamsPage() {
     }
   }, [])
 
+  useEffect(() => {
+    const qTab = readQuery('tab')
+    if (qTab === 'exams' || qTab === 'bank' || qTab === 'grading') {
+      setTab(qTab)
+    }
+    if (readQuery('action') === 'new') {
+      setTab('exams')
+      setFormExam('new')
+    }
+  }, [])
+
   useEffect(() => { void loadExams() }, [loadExams])
+  useEffect(() => {
+    if (exams.length === 0) return
+    const qStudio = readQuery('studio')
+    if (qStudio) {
+      const matched = exams.find((ex) => ex.id === qStudio)
+      if (matched) {
+        setTab('exams')
+        setStudioExam((prev) => prev || matched)
+      }
+    }
+  }, [exams])
   useEffect(() => {
     lmsFetch('/api/admin/schedules').then((p) => setSchedules(asList<ScheduleLite>(p))).catch(() => setSchedules([]))
   }, [])
@@ -165,7 +188,7 @@ export default function InstructorExamsPage() {
     <div className="space-y-5 min-w-0">
       <div className="tq-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="academy-page-title text-on-surface">Assessment Center</h1>
+          <h1 className="academy-page-title text-on-surface">Đề thi &amp; Ngân hàng câu hỏi</h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
             Soạn đề, quản lý ngân hàng câu hỏi, chấm thi và công bố kết quả cho các khóa học bạn phụ trách.
           </p>
@@ -179,14 +202,17 @@ export default function InstructorExamsPage() {
         </Link>
       </div>
 
-      <div role="tablist" aria-label="Assessment Center" className="flex gap-1 overflow-x-auto border-b border-[#E4EAF2] dark:border-white/10">
+      <div role="tablist" aria-label="Đề thi và ngân hàng câu hỏi" className="flex gap-1 overflow-x-auto border-b border-[#E4EAF2] dark:border-white/10">
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
             aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
+            onClick={() => {
+              setTab(t.key)
+              writeQuery({ tab: t.key })
+            }}
             className={`shrink-0 inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs sm:text-sm font-bold ${
               tab === t.key ? 'border-[#0A54C2] text-[#0A54C2] dark:text-sky-300' : 'border-transparent text-[#5f6b7e] dark:text-slate-400 hover:text-[#1B2124] dark:hover:text-white'
             }`}
