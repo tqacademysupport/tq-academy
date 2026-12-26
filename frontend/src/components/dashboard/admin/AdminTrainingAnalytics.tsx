@@ -46,6 +46,29 @@ export default function AdminTrainingAnalytics({ state, onRetry, competency, ana
   })()
 
   const prePost = competency?.prePostComparison
+  const prePostDeltaPoints =
+    prePost && typeof prePost.preAvgPercent === 'number' && typeof prePost.postAvgPercent === 'number'
+      ? Math.round((prePost.postAvgPercent - prePost.preAvgPercent) * 10) / 10
+      : null
+  const prePostRelativePct =
+    prePost &&
+    typeof prePost.preAvgPercent === 'number' &&
+    typeof prePost.postAvgPercent === 'number' &&
+    prePost.preAvgPercent > 0
+      ? Math.round(((prePost.postAvgPercent - prePost.preAvgPercent) / prePost.preAvgPercent) * 100)
+      : null
+
+  // Chỉ hiển thị % tăng trưởng thành viên khi API trả về mốc kỳ trước (baseline) > 0 xác thực; baseline 0 hoặc thiếu không bịa %.
+  const verifiedUsersTrend = (() => {
+    const prevUsers = analytics?.baseline?.prevUsers
+    const currentUsers = analytics?.baseline?.currentUsers
+    if (typeof prevUsers === 'number' && prevUsers > 0 && typeof currentUsers === 'number') {
+      const pct = Math.round(((currentUsers - prevUsers) / prevUsers) * 1000) / 10
+      return `${pct > 0 ? '+' : ''}${pct}%`
+    }
+    return null
+  })()
+
   const monthly = analytics?.monthlyData || []
   const maxMonthlyVal = Math.max(
     1,
@@ -81,27 +104,48 @@ export default function AdminTrainingAnalytics({ state, onRetry, competency, ana
             />
           ) : (
             <div className="space-y-4">
-              {/* Hairline Pre -> Post Strip (flat, zero nested cards) */}
+              {/* Hairline Pre -> Post Strip (flat, zero nested cards, exact percentage-point unit) */}
               {prePost && typeof prePost.preAvgPercent === 'number' && typeof prePost.postAvgPercent === 'number' && (
-                <div className="border-y border-[#EDF1F7] dark:border-white/[0.08] py-3 space-y-1.5">
-                  <div className="grid grid-cols-3 divide-x divide-[#EDF1F7] dark:divide-white/[0.08]">
-                    <div className="pr-3">
-                      <div className="text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Đầu vào TB</div>
-                      <div className="mt-0.5 text-lg font-bold text-[#182033] dark:text-white tabular-nums">
+                <div className="border-y border-[#EDF1F7] dark:border-white/[0.08] py-3 space-y-2">
+                  <div className="grid grid-cols-[minmax(0,0.82fr)_minmax(0,0.82fr)_minmax(0,1.36fr)] divide-x divide-[#EDF1F7] dark:divide-white/[0.08]">
+                    <div className="pr-2.5">
+                      <div className="whitespace-nowrap text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Đầu vào TB</div>
+                      <div className="mt-1 text-lg font-bold leading-none text-[#182033] dark:text-white tabular-nums">
                         {prePost.preAvgPercent}%
                       </div>
                     </div>
-                    <div className="px-3">
-                      <div className="text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Đầu ra TB</div>
-                      <div className="mt-0.5 text-lg font-bold text-[#0E7A5F] dark:text-[#6EE7B7] tabular-nums">
+                    <div className="px-2.5">
+                      <div className="whitespace-nowrap text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Đầu ra TB</div>
+                      <div className="mt-1 text-lg font-bold leading-none text-[#0E7A5F] dark:text-[#6EE7B7] tabular-nums">
                         {prePost.postAvgPercent}%
                       </div>
                     </div>
-                    <div className="pl-3">
-                      <div className="text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Chênh lệch</div>
-                      <div className="mt-0.5 text-lg font-bold text-[#0E7A5F] dark:text-[#6EE7B7] tabular-nums">
-                        {(prePost.deltaPercent ?? 0) >= 0 ? `+${prePost.deltaPercent}%` : `${prePost.deltaPercent}%`}
+                    <div
+                      className="pl-2.5 min-w-0"
+                      title="Chênh lệch tuyệt đối tính theo điểm phần trăm (Đầu ra − Đầu vào), phân biệt với tăng trưởng tương đối."
+                    >
+                      <div className="whitespace-nowrap text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Chênh lệch</div>
+                      <div
+                        data-prepost-delta="points"
+                        className={`mt-1 whitespace-nowrap text-[15px] font-bold leading-none tabular-nums ${
+                          (prePostDeltaPoints ?? 0) >= 0
+                            ? 'text-[#0E7A5F] dark:text-[#6EE7B7]'
+                            : 'text-[#C2410C] dark:text-[#FF9C73]'
+                        }`}
+                      >
+                        {(prePostDeltaPoints ?? 0) > 0
+                          ? `+${prePostDeltaPoints} điểm %`
+                          : `${prePostDeltaPoints ?? 0} điểm %`}
                       </div>
+                      {prePostRelativePct !== null && (
+                        <div className="mt-1 whitespace-nowrap text-[10.5px] font-medium text-[#5F6B7E] dark:text-slate-400 tabular-nums">
+                          {prePostRelativePct > 0
+                            ? `Tăng ${prePostRelativePct}% tương đối`
+                            : prePostRelativePct < 0
+                            ? `Giảm ${Math.abs(prePostRelativePct)}% tương đối`
+                            : 'Không đổi'}
+                        </div>
+                      )}
                     </div>
                   </div>
                   {prePost.smallSampleWarning?.active && (
@@ -170,29 +214,32 @@ export default function AdminTrainingAnalytics({ state, onRetry, competency, ana
           ) : (
             <div className="space-y-4">
               {/* Hairline 3-metric row from /api/admin/analytics */}
-              <div className="grid grid-cols-3 divide-x divide-[#EDF1F7] dark:divide-white/[0.08] border-y border-[#EDF1F7] dark:border-white/[0.08] py-3">
-                <div className="pr-3">
-                  <div className="text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Thành viên</div>
-                  <div className="mt-0.5 flex items-baseline gap-1.5">
-                    <span className="text-lg font-bold text-[#182033] dark:text-white tabular-nums">
+              <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,0.85fr)_minmax(0,0.95fr)] divide-x divide-[#EDF1F7] dark:divide-white/[0.08] border-y border-[#EDF1F7] dark:border-white/[0.08] py-3">
+                <div className="pr-2.5 min-w-0">
+                  <div className="whitespace-nowrap text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Học viên &amp; GV</div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-lg font-bold leading-none text-[#182033] dark:text-white tabular-nums">
                       {fmtNumber(analytics?.stats?.totalUsers)}
                     </span>
-                    {analytics?.trends?.usersTrend && (
-                      <span className="text-[10.5px] font-bold text-[#0E7A5F] dark:text-[#6EE7B7] tabular-nums">
-                        {analytics.trends.usersTrend}
+                    {verifiedUsersTrend && (
+                      <span
+                        data-users-trend="verified"
+                        className="text-[10.5px] font-bold text-[#0E7A5F] dark:text-[#6EE7B7] tabular-nums"
+                      >
+                        {verifiedUsersTrend}
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="px-3">
-                  <div className="text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Đơn hàng</div>
-                  <div className="mt-0.5 text-lg font-bold text-[#182033] dark:text-white tabular-nums">
+                <div className="px-2.5 min-w-0">
+                  <div className="whitespace-nowrap text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Đơn hàng</div>
+                  <div className="mt-1 text-lg font-bold leading-none text-[#182033] dark:text-white tabular-nums">
                     {fmtNumber(analytics?.stats?.totalOrders)}
                   </div>
                 </div>
-                <div className="pl-3 min-w-0">
-                  <div className="text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Doanh thu</div>
-                  <div className="mt-0.5 truncate text-base font-bold text-[#182033] dark:text-white tabular-nums">
+                <div className="pl-2.5 min-w-0">
+                  <div className="whitespace-nowrap text-[11px] font-medium text-[#5F6B7E] dark:text-slate-400">Doanh thu</div>
+                  <div className="mt-1 truncate text-lg font-bold leading-none text-[#182033] dark:text-white tabular-nums">
                     {fmtVnd(analytics?.stats?.totalIncome)}
                   </div>
                 </div>

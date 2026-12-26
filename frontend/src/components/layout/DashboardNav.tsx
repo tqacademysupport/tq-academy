@@ -126,7 +126,23 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   }
 
   useEffect(() => {
-    if (user?.id) void loadNotifications()
+    if (!user?.id) return
+    void loadNotifications()
+
+    const refreshWhenVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void loadNotifications()
+      }
+    }
+
+    const intervalId = window.setInterval(refreshWhenVisible, 60_000)
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [user?.id])
 
   useEffect(() => {
@@ -327,7 +343,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-1.5 xl:pr-2.5 hover:border-[#0A54C2]/40 active:scale-[0.98] transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2]"
           >
             <span
-              className="grid size-6.5 place-items-center rounded-lg bg-[#EAF2FF] dark:bg-[#132A47] text-[11px] font-bold text-[#086FB5] dark:text-[#8EC5FF]"
+              className="grid size-7 place-items-center rounded-lg bg-[#EAF2FF] dark:bg-[#132A47] text-[11px] font-bold text-[#086FB5] dark:text-[#8EC5FF]"
               aria-hidden="true"
             >
               {initials}
@@ -387,7 +403,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                       className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors"
                     >
                       <DuotoneIcon name="calendar_view_week" size={18} className="text-[#5F6B7E] dark:text-slate-400" />
-                      <span className="text-[13px] font-medium text-[#182033] dark:text-slate-100">Quản lý Ca học</span>
+                      <span className="text-[13px] font-medium text-[#182033] dark:text-slate-100">Quản lý ca học</span>
                     </Link>
                   </>
                 ) : role === 'ADMIN' ? (
@@ -406,7 +422,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                       className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F5F8FB] dark:hover:bg-white/[0.05] transition-colors"
                     >
                       <DuotoneIcon name="calendar_view_week" size={18} className="text-[#5F6B7E] dark:text-slate-400" />
-                      <span className="text-[13px] font-medium text-[#182033] dark:text-slate-100">Quản lý Ca học</span>
+                      <span className="text-[13px] font-medium text-[#182033] dark:text-slate-100">Quản lý ca học</span>
                     </Link>
                   </>
                 ) : (

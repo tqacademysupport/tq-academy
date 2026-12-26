@@ -53,15 +53,15 @@ export default function AdminRightRail({
           <div
             role="group"
             aria-label="Phạm vi lịch giảng dạy"
-            className="inline-flex rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F7F9FC] dark:bg-white/[0.04] p-0.5 text-[11px] font-semibold"
+            className="inline-flex rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F7F9FC] dark:bg-white/[0.04] p-1 text-xs font-semibold"
           >
             <button
               type="button"
               aria-pressed={scope === 'today'}
               onClick={() => setScope('today')}
-              className={`rounded-lg px-2.5 py-1 tabular-nums transition-colors ${FOCUS} ${
+              className={`h-8 rounded-lg px-3 tabular-nums transition-colors ${FOCUS} ${
                 scope === 'today'
-                  ? 'bg-white text-[#086FB5] shadow-2xs dark:bg-[#132A47] dark:text-[#8EC5FF]'
+                  ? 'bg-white text-[#086FB5] shadow-sm dark:bg-[#132A47] dark:text-[#8EC5FF]'
                   : 'text-[#5F6B7E] hover:text-[#182033] dark:text-slate-400'
               }`}
             >
@@ -71,9 +71,9 @@ export default function AdminRightRail({
               type="button"
               aria-pressed={scope === 'week'}
               onClick={() => setScope('week')}
-              className={`rounded-lg px-2.5 py-1 tabular-nums transition-colors ${FOCUS} ${
+              className={`h-8 rounded-lg px-3 tabular-nums transition-colors ${FOCUS} ${
                 scope === 'week'
-                  ? 'bg-white text-[#086FB5] shadow-2xs dark:bg-[#132A47] dark:text-[#8EC5FF]'
+                  ? 'bg-white text-[#086FB5] shadow-sm dark:bg-[#132A47] dark:text-[#8EC5FF]'
                   : 'text-[#5F6B7E] hover:text-[#182033] dark:text-slate-400'
               }`}
             >
@@ -100,7 +100,8 @@ export default function AdminRightRail({
                 <button
                   type="button"
                   onClick={() => setScope('week')}
-                  className={`inline-flex h-8 items-center rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] hover:border-[#086FB5]/50 ${FOCUS}`}
+                  data-admin-cta="rail"
+                  className={`inline-flex h-9 min-h-[36px] items-center justify-center rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-4 text-[13px] font-semibold text-[#086FB5] dark:text-[#8EC5FF] hover:border-[#086FB5]/50 ${FOCUS}`}
                 >
                   Xem {fmtNumber(weekSessions.length)} buổi tuần này
                 </button>
@@ -132,7 +133,7 @@ export default function AdminRightRail({
                       }`}
                     >
                       <DuotoneIcon name={hasLink ? 'videocam' : 'link_off'} size={12} />
-                      {hasLink ? 'Có Meet' : 'Thiếu link'}
+                      {hasLink ? 'Có link học' : 'Thiếu link'}
                     </span>
                   </div>
 
@@ -154,22 +155,25 @@ export default function AdminRightRail({
                         href={s.meetLink as string}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`inline-flex h-7.5 items-center justify-center gap-1 rounded-lg bg-[#086FB5] px-3 text-xs font-semibold text-white no-underline hover:bg-[#075A94] ${FOCUS}`}
+                        data-admin-cta="rail"
+                        className={`inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-[#086FB5] px-3.5 text-[13px] font-semibold text-white no-underline hover:bg-[#075A94] ${FOCUS}`}
                       >
                         Mở phòng học
-                        <DuotoneIcon name="open_in_new" size={12} />
+                        <DuotoneIcon name="open_in_new" size={13} />
                       </a>
                     ) : (
                       <Link
                         href={`${ROUTES.admin_schedules}?tab=timetable`}
-                        className={`inline-flex h-7.5 items-center justify-center rounded-lg bg-[#F05A28] px-3 text-xs font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
+                        data-admin-cta="rail"
+                        className={`inline-flex h-9 min-h-[36px] items-center justify-center rounded-xl bg-[#F05A28] px-3.5 text-[13px] font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
                       >
                         Bổ sung link
                       </Link>
                     )}
                     <Link
                       href={`${ROUTES.admin_schedules}?tab=timetable`}
-                      className={`inline-flex h-7.5 items-center justify-center rounded-lg border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-2.5 text-xs font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086FB5]/45 ${FOCUS}`}
+                      data-admin-cta="rail"
+                      className={`inline-flex h-9 min-h-[36px] items-center justify-center rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-[13px] font-semibold text-[#182033] dark:text-slate-200 no-underline hover:border-[#086FB5]/45 ${FOCUS}`}
                     >
                       Chi tiết
                     </Link>

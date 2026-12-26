@@ -75,10 +75,20 @@ export default function Chatbot() {
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  // Kết nối lại mỗi khi đăng nhập / đăng xuất / đổi tài khoản.
+  const isHiddenRoute =
+    pathname === '/' ||
+    pathname?.startsWith('/dashboard') ||
+    pathname?.startsWith('/login') ||
+    pathname?.startsWith('/register') ||
+    pathname?.startsWith('/forgot-password') ||
+    pathname?.startsWith('/reset-password') ||
+    pathname?.startsWith('/checkout') ||
+    pathname?.startsWith('/maintenance');
+
+  // Kết nối lại mỗi khi đăng nhập / đăng xuất / đổi tài khoản (không mở socket ở các route đang ẩn Chatbot).
   useEffect(() => {
     const token = localStorage.getItem('tq_token');
-    if (!accountId || !token) return;
+    if (!accountId || !token || isHiddenRoute) return;
     fetchHistory(token);
     const activeSocket = setupSocket(accountId, token);
 
@@ -87,7 +97,7 @@ export default function Chatbot() {
       setMessages([GREETING]);
       setStatus('AI_MODE');
     };
-  }, [accountId]);
+  }, [accountId, isHiddenRoute]);
 
   const fetchHistory = async (token: string) => {
     try {
@@ -307,16 +317,7 @@ export default function Chatbot() {
     "Liên hệ học vụ"
   ];
 
-  if (
-    pathname === '/' ||
-    pathname?.startsWith('/dashboard') ||
-    pathname?.startsWith('/login') ||
-    pathname?.startsWith('/register') ||
-    pathname?.startsWith('/forgot-password') ||
-    pathname?.startsWith('/reset-password') ||
-    pathname?.startsWith('/checkout') ||
-    pathname?.startsWith('/maintenance')
-  ) {
+  if (isHiddenRoute) {
     return null;
   }
 

@@ -200,7 +200,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={toggleSidebar}
-              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#086FB5] dark:hover:text-white shadow-2xs active:scale-95 flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5]"
+              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#086FB5] dark:hover:text-white shadow-sm active:scale-95 flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5]"
               title="Mở rộng thanh bên"
               aria-label="Mở rộng thanh bên"
             >
@@ -366,7 +366,7 @@ export default function Sidebar({
                 title="Mở hồ sơ cá nhân"
               >
                 <div
-                  className={`size-8.5 shrink-0 rounded-lg border flex items-center justify-center text-xs font-bold ${avatarTone}`}
+                  className={`size-9 shrink-0 rounded-lg border flex items-center justify-center text-xs font-bold ${avatarTone}`}
                 >
                   {initials}
                 </div>

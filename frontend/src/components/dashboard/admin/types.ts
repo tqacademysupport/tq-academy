@@ -135,6 +135,11 @@ export interface AdminAnalyticsResponse {
     usersTrend?: string
     profitTrend?: string
   }
+  baseline?: {
+    prevUsers?: number | null
+    currentUsers?: number | null
+    prevIncome?: number | null
+  }
   monthlyData?: Array<{
     month?: string
     label?: string

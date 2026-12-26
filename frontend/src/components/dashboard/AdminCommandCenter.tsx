@@ -171,7 +171,7 @@ export default function AdminCommandCenter({
   }, [weekSessions])
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Editorial Unboxed Page Header — không bọc card thừa, phân cấp rõ ràng */}
       <header className="flex flex-col justify-between gap-4 border-b border-[#E4EAF2] dark:border-white/10 pb-4 lg:flex-row lg:items-end">
         <div className="min-w-0 space-y-1">
@@ -211,17 +211,19 @@ export default function AdminCommandCenter({
           </div>
         </div>
 
-        <div className="flex flex-wrap shrink-0 items-center gap-2">
+        <div className="flex flex-wrap shrink-0 items-center gap-2.5">
           <Link
             href={`${ROUTES.admin_schedules}?tab=unassigned`}
-            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#086FB5] px-4 text-xs font-semibold text-white no-underline hover:bg-[#075A94] active:scale-[0.98] transition-[background-color,transform] duration-150 ${FOCUS}`}
+            data-admin-cta="primary"
+            className={`inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#086FB5] px-4 text-[13px] font-semibold text-white no-underline hover:bg-[#075A94] active:scale-[0.98] transition-[background-color,transform] duration-150 ${FOCUS}`}
           >
             <DuotoneIcon name="bolt" size={16} />
             Xếp lớp nhanh
           </Link>
           <Link
             href={`${ROUTES.admin_schedules}?tab=timetable`}
-            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DCE6F2] dark:border-white/12 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#182033] dark:text-slate-100 no-underline hover:border-[#086FB5]/45 hover:text-[#086FB5] dark:hover:text-[#8EC5FF] active:scale-[0.98] transition-[color,border-color,transform] duration-150 ${FOCUS}`}
+            data-admin-cta="secondary"
+            className={`inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DCE6F2] dark:border-white/12 bg-white dark:bg-[#172130] px-4 text-[13px] font-semibold text-[#182033] dark:text-slate-100 no-underline hover:border-[#086FB5]/45 hover:text-[#086FB5] dark:hover:text-[#8EC5FF] active:scale-[0.98] transition-[color,border-color,transform] duration-150 ${FOCUS}`}
           >
             <DuotoneIcon name="calendar_month" size={16} />
             Thời khóa biểu

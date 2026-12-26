@@ -97,14 +97,17 @@ export default function AdminKpiStrip({
 
   return (
     <section aria-label="Chỉ số điều hành ưu tiên" className="space-y-2.5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
           const isSelected = Boolean(card.tab && activeTab === card.tab)
           const inner = (
             <div className="flex h-full flex-col justify-between gap-2.5">
               {/* Row 1: Full unwrapped KPI label + restrained semantic icon (never truncated at 1280px) */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-semibold leading-snug text-[#475569] dark:text-slate-300">
+              <div className="flex items-start justify-between gap-2">
+                <span
+                  data-kpi-label={card.id}
+                  className="min-w-0 flex-1 whitespace-normal break-words text-[13px] font-semibold leading-snug text-[#475569] dark:text-slate-300"
+                >
                   {card.label}
                 </span>
                 <DuotoneIcon
@@ -113,8 +116,8 @@ export default function AdminKpiStrip({
                   active={card.hot || isSelected}
                   className={
                     card.hot
-                      ? 'text-[#F05A28] dark:text-[#FF9C73]'
-                      : 'text-[#086FB5] dark:text-[#8EC5FF]'
+                      ? 'shrink-0 text-[#F05A28] dark:text-[#FF9C73]'
+                      : 'shrink-0 text-[#086FB5] dark:text-[#8EC5FF]'
                   }
                 />
               </div>
@@ -145,7 +148,7 @@ export default function AdminKpiStrip({
             </div>
           )
 
-          const cardClass = `group relative min-w-0 rounded-2xl border px-4 py-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS} ${
+          const cardClass = `group relative min-w-0 rounded-2xl border p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS} ${
             card.hot
               ? 'border-[#F05A28]/45 bg-white dark:bg-[#111A27] hover:border-[#F05A28] shadow-[0_1px_3px_rgba(240,90,40,0.06)] dark:shadow-none'
               : isSelected

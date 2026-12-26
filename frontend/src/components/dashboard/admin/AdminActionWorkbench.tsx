@@ -198,7 +198,7 @@ export default function AdminActionWorkbench({
         title: `${e.studentName || 'Học viên'} · ${e.examTitle || 'Bài thi'}`,
         meta: e.courseTitle || undefined,
         href: ROUTES.competency,
-        cta: 'Chấm Rubric',
+        cta: 'Chấm bài',
         tone: 'primary',
       })
     }
@@ -253,17 +253,17 @@ export default function AdminActionWorkbench({
   return (
     <section aria-labelledby="admin-workbench-title" className="tq-surface overflow-hidden">
       {/* Compact Header + Search */}
-      <div className="flex flex-col gap-3 px-5 pt-4 pb-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 px-5 pt-5 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 id="admin-workbench-title" className="mb-0 text-[15.5px] font-bold tracking-tight text-[#182033] dark:text-white">
           Trung tâm xử lý học vụ
         </h2>
 
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-56">
+          <div className="relative flex-1 sm:w-60">
             <DuotoneIcon
               name="search"
               size={15}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7A899D]"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7A899D]"
             />
             <input
               type="search"
@@ -271,7 +271,7 @@ export default function AdminActionWorkbench({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Lọc học viên, lớp, đề thi..."
               aria-label="Lọc nhanh danh sách học vụ"
-              className="h-8.5 w-full rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-[#F7F9FC] dark:bg-[#172130] pl-8 pr-2.5 text-xs text-[#182033] dark:text-white placeholder:text-[#7A899D] focus:border-[#086FB5] focus:bg-white dark:focus:bg-[#1B283B] focus:outline-none"
+              className="h-9 min-h-[36px] w-full rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-[#F7F9FC] dark:bg-[#172130] pl-9 pr-3 text-xs text-[#182033] dark:text-white placeholder:text-[#7A899D] focus:border-[#086FB5] focus:bg-white dark:focus:bg-[#1B283B] focus:outline-none"
             />
           </div>
           <button
@@ -279,9 +279,9 @@ export default function AdminActionWorkbench({
             onClick={onRefresh}
             aria-label="Làm mới dữ liệu học vụ"
             title="Làm mới"
-            className={`grid size-8.5 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#086FB5]/45 hover:text-[#086FB5] dark:hover:text-[#8EC5FF] ${FOCUS}`}
+            className={`grid size-9 min-h-[36px] min-w-[36px] shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#086FB5]/45 hover:text-[#086FB5] dark:hover:text-[#8EC5FF] ${FOCUS}`}
           >
-            <DuotoneIcon name="refresh" size={16} />
+            <DuotoneIcon name="refresh" size={17} />
           </button>
         </div>
       </div>
@@ -383,14 +383,15 @@ export default function AdminActionWorkbench({
                   </div>
                   <Link
                     href={item.href}
-                    className={`inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white no-underline transition-colors ${FOCUS} ${
+                    data-admin-cta="workbench"
+                    className={`inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-[13px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 active:scale-[0.98] ${FOCUS} ${
                       item.tone === 'hot'
                         ? 'bg-[#F05A28] hover:bg-[#D94A1C]'
                         : 'bg-[#086FB5] hover:bg-[#075A94]'
                     }`}
                   >
                     <span>{item.cta}</span>
-                    <DuotoneIcon name="arrow_forward" size={14} />
+                    <DuotoneIcon name="arrow_forward" size={15} />
                   </Link>
                 </li>
               ))}
@@ -409,10 +410,11 @@ export default function AdminActionWorkbench({
               action={
                 <Link
                   href={`${ROUTES.admin_schedules}?tab=unassigned`}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50"
+                  data-admin-cta="workbench"
+                  className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-4 text-[13px] font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50"
                 >
                   Mở quản lý xếp lớp
-                  <DuotoneIcon name="arrow_forward" size={14} />
+                  <DuotoneIcon name="arrow_forward" size={15} />
                 </Link>
               }
             />
@@ -454,7 +456,7 @@ export default function AdminActionWorkbench({
                               onChange={(e) =>
                                 setPickedScheduleByRow((prev) => ({ ...prev, [rowKey]: e.target.value }))
                               }
-                              className="h-8 w-full max-w-[190px] rounded-lg border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-2 text-xs text-[#182033] dark:text-white"
+                              className="h-9 min-h-[36px] w-full max-w-[190px] rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-2.5 text-xs text-[#182033] dark:text-white"
                             >
                               {options.map((sc) => (
                                 <option key={sc.id} value={sc.id}>
@@ -474,14 +476,16 @@ export default function AdminActionWorkbench({
                               type="button"
                               disabled={busy || !picked}
                               onClick={() => void handleQuickAssign(s, options)}
-                              className={`inline-flex h-8 items-center rounded-lg bg-[#086FB5] hover:bg-[#075A94] px-3 text-xs font-semibold text-white disabled:opacity-50 ${FOCUS}`}
+                              data-admin-cta="workbench"
+                              className={`inline-flex h-9 min-h-[36px] items-center justify-center rounded-xl bg-[#086FB5] hover:bg-[#075A94] px-3.5 text-[13px] font-semibold text-white disabled:opacity-50 ${FOCUS}`}
                             >
                               {busy ? 'Đang xếp...' : 'Xếp lớp'}
                             </button>
                           ) : (
                             <Link
                               href={`${ROUTES.admin_schedules}?tab=unassigned`}
-                              className="inline-flex h-8 items-center rounded-lg bg-[#086FB5] px-3 text-xs font-semibold text-white no-underline hover:bg-[#075A94]"
+                              data-admin-cta="workbench"
+                              className="inline-flex h-9 min-h-[36px] items-center justify-center rounded-xl bg-[#086FB5] px-3.5 text-[13px] font-semibold text-white no-underline hover:bg-[#075A94]"
                             >
                               Xếp lớp
                             </Link>
@@ -503,10 +507,11 @@ export default function AdminActionWorkbench({
               action={
                 <Link
                   href={`${ROUTES.admin_schedules}?tab=conflicts`}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50"
+                  data-admin-cta="workbench"
+                  className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-4 text-[13px] font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50"
                 >
                   Xem lịch sử phản hồi
-                  <DuotoneIcon name="arrow_forward" size={14} />
+                  <DuotoneIcon name="arrow_forward" size={15} />
                 </Link>
               }
             />
@@ -531,7 +536,8 @@ export default function AdminActionWorkbench({
                   </div>
                   <Link
                     href={`${ROUTES.admin_schedules}?tab=conflicts`}
-                    className={`inline-flex h-8.5 shrink-0 items-center rounded-xl bg-[#F05A28] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
+                    data-admin-cta="workbench"
+                    className={`inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center rounded-xl bg-[#F05A28] px-4 text-[13px] font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
                   >
                     Xử lý ngay
                   </Link>
@@ -582,10 +588,11 @@ export default function AdminActionWorkbench({
                 </div>
                 <Link
                   href={ROUTES.competency}
-                  className={`inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#086FB5] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#075A94] ${FOCUS}`}
+                  data-admin-cta="workbench"
+                  className={`inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#086FB5] px-4 text-[13px] font-semibold text-white no-underline hover:bg-[#075A94] ${FOCUS}`}
                 >
                   Xử lý phúc khảo
-                  <DuotoneIcon name="arrow_forward" size={14} />
+                  <DuotoneIcon name="arrow_forward" size={15} />
                 </Link>
               </li>
             ))}
@@ -611,9 +618,10 @@ export default function AdminActionWorkbench({
                 </div>
                 <Link
                   href={ROUTES.competency}
-                  className={`inline-flex h-8.5 shrink-0 items-center rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-3.5 text-xs font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50 ${FOCUS}`}
+                  data-admin-cta="workbench"
+                  className={`inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-[#172130] px-4 text-[13px] font-semibold text-[#086FB5] dark:text-[#8EC5FF] no-underline hover:border-[#086FB5]/50 ${FOCUS}`}
                 >
-                  Chấm Rubric
+                  Chấm bài
                 </Link>
               </li>
             ))}
@@ -640,7 +648,8 @@ export default function AdminActionWorkbench({
                 </div>
                 <Link
                   href={`${ROUTES.admin_schedules}?tab=timetable`}
-                  className={`inline-flex h-8.5 shrink-0 items-center rounded-xl bg-[#F05A28] px-3.5 text-xs font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
+                  data-admin-cta="workbench"
+                  className={`inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[#F05A28] px-4 text-[13px] font-semibold text-white no-underline hover:bg-[#D94A1C] ${FOCUS}`}
                 >
                   Bổ sung link
                 </Link>
