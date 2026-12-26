@@ -357,6 +357,8 @@ export const PORTAL_STUDENT: PortalMeta = {
     {
       id: 'stu_support',
       title: 'Học liệu & Hỗ trợ',
+      collapsible: true,
+      defaultCollapsed: true,
       items: [
         { label: 'Video buổi học', href: ROUTES.recordings, icon: 'smart_display' },
         { label: 'Tài liệu học tập', href: ROUTES.dashboard_documents, icon: 'folder_open' },

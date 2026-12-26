@@ -873,15 +873,18 @@ export default function Chatbot() {
                   key={msg.id || `msg-${index}`}
                   className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
-                  <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap leading-relaxed shadow-sm break-words [word-break:break-word] ${
-                    msg.role === 'user'
-                      ? 'bg-primary text-black dark:bg-primary/20 dark:text-primary rounded-br-sm border border-primary/20'
-                      : msg.role === 'technician'
-                        ? 'bg-[#086fb5] text-white dark:bg-[#086fb5]/25 dark:text-[#dbeeff] rounded-bl-sm border border-[#086fb5]/30'
-                        : 'bg-gray-100 text-gray-900 dark:bg-surface-variant/40 dark:text-on-surface-variant rounded-bl-sm border border-gray-200 dark:border-outline-variant/20'
-                  }`}>
+                  <div
+                    data-chat-bubble={msg.role}
+                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap leading-relaxed shadow-sm break-words [word-break:break-word] ${
+                      msg.role === 'user'
+                        ? 'bg-[#086FB5] !text-white dark:bg-[#0A54C2] dark:!text-white rounded-br-sm border border-[#086FB5] dark:border-[#246BCE]'
+                        : msg.role === 'technician'
+                          ? 'bg-[#0E7A5F] !text-white dark:bg-[#134E41] dark:!text-[#ECFDF5] rounded-bl-sm border border-[#0E7A5F]/40'
+                          : 'bg-[#F3F6FA] text-[#182033] dark:bg-[#1B2638] dark:text-slate-100 rounded-bl-sm border border-[#DCE6F2] dark:border-white/10'
+                    }`}
+                  >
                     {msg.role === 'technician' && (
-                      <div className="text-[10px] font-bold text-white/80 dark:text-[#8ec5ff] mb-1">
+                      <div className="text-[10px] font-bold text-white/90 dark:text-[#6EE7B7] mb-1">
                         Tư vấn viên{msg.technicianName ? ` ${msg.technicianName}` : ''}
                       </div>
                     )}
@@ -890,7 +893,7 @@ export default function Chatbot() {
                       <Link
                         href={redirectPath}
                         onClick={() => setIsOpen(false)}
-                        className="mt-3 block w-full py-2 bg-[#086fb5] text-white text-center text-xs font-bold rounded-xl hover:bg-[#065a94] transition-colors shadow-md"
+                        className="mt-3 block w-full py-2 bg-[#086fb5] !text-white text-center text-xs font-bold rounded-xl hover:bg-[#065a94] transition-colors shadow-md"
                       >
                         Mở trang
                       </Link>

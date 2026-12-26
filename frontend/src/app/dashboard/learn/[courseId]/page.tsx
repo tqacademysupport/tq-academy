@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES } from '@/lib/constants'
 import { deliveryModeLabel, type DeliveryMode } from '@/lib/courseDelivery'
@@ -67,6 +67,8 @@ function isTypingTarget(t: EventTarget | null): boolean {
 
 export default function CourseLearnPage() {
   const params = useParams<{ courseId: string }>()
+  const searchParams = useSearchParams()
+  const requestedLessonId = searchParams.get('lessonId') || ''
   const courseId = String(params?.courseId || '')
   const [data, setData] = useState<LearnCoursePayload | null>(null)
   const [activeLessonId, setActiveLessonId] = useState('')
@@ -109,7 +111,13 @@ export default function CourseLearnPage() {
         const all: LessonItem[] = [...next.chapters.flatMap((c) => c.lessons || []), ...next.ungroupedLessons]
         setActiveLessonId((prev) => {
           if (prev && all.some((l) => l.id === prev)) return prev
-          return all.find((l) => l.myProgress?.status !== 'COMPLETED')?.id || all[0]?.id || ''
+          if (requestedLessonId && all.some((l) => l.id === requestedLessonId)) return requestedLessonId
+          const inProg = all.find(
+            (l) =>
+              l.myProgress?.status !== 'COMPLETED' &&
+              (l.myProgress?.status === 'IN_PROGRESS' || Number(l.myProgress?.lastPositionSec || 0) > 0),
+          )
+          return inProg?.id || all.find((l) => l.myProgress?.status !== 'COMPLETED')?.id || all[0]?.id || ''
         })
       } catch (err: any) {
         if (!silent) {

@@ -242,7 +242,11 @@ export const pct = (n: number | null | undefined) =>
   typeof n === 'number' && Number.isFinite(n) ? `${Math.round(n <= 1 && n > 0 && !Number.isInteger(n) ? n * 100 : n)}%` : '—'
 
 export const initials = (name?: string | null) => {
-  const parts = (name || '?').trim().split(/\s+/)
+  const cleaned = (name || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim()
+  const parts = (cleaned || '?').split(/\s+/).filter(Boolean)
   return ((parts[parts.length - 1]?.[0] || '?') + (parts.length > 1 ? parts[0][0] : '')).toUpperCase().slice(0, 2)
 }
 

@@ -13,7 +13,7 @@ import StudentLearningHome from '@/components/dashboard/StudentLearningHome'
 
 export default function DashboardPage() {
   const { user, role } = useRole()
-  const { courses, purchasedCourseIds, enrollments, isLoaded } = useCourses()
+  const { courses, purchasedCourseIds, enrollments, isLoaded, coursesError, refreshCourses } = useCourses()
   const [notifications, setNotifications] = useState<any[]>([])
   const [adminStats, setAdminStats] = useState<any>(null)
   const [teaching, setTeaching] = useState<{
@@ -79,10 +79,19 @@ export default function DashboardPage() {
     [courses]
   )
 
-  const myEnrolledCourses = useMemo(
-    () => activeCourses.filter((c) => purchasedCourseIds.has(c.id)),
-    [activeCourses, purchasedCourseIds]
-  )
+  const myEnrolledCourses = useMemo(() => {
+    const byId = new Map<string, any>()
+    for (const c of activeCourses) {
+      if (purchasedCourseIds.has(c.id)) byId.set(c.id, c)
+    }
+    for (const enr of enrollments) {
+      const ec = (enr as any)?.course
+      if (ec && enr.courseId && !byId.has(enr.courseId)) {
+        byId.set(enr.courseId, { ...ec, id: enr.courseId })
+      }
+    }
+    return [...byId.values()]
+  }, [activeCourses, purchasedCourseIds, enrollments])
 
   const studentProgress = useMemo(() => {
     let totalLessons = 0
@@ -128,10 +137,12 @@ export default function DashboardPage() {
   const progressByCourse = useMemo(() => {
     const map: Record<string, { percent: number; completed?: number; total?: number }> = {}
     for (const enr of enrollments) {
-      map[enr.courseId] = {
-        percent: enr.progressPercent ?? 0,
-        completed: enr.verifiedSessionsCount,
-        total: enr.totalProgressSessions,
+      if (enr.progressPercent != null && (enr.totalProgressSessions ?? 0) > 0) {
+        map[enr.courseId] = {
+          percent: enr.progressPercent,
+          completed: enr.verifiedSessionsCount,
+          total: enr.totalProgressSessions,
+        }
       }
     }
     return map
@@ -167,7 +178,10 @@ export default function DashboardPage() {
   return (
     <StudentLearningHome
       user={user}
+      role={role}
       isLoaded={isLoaded}
+      coursesError={coursesError}
+      onRetryCourses={() => void refreshCourses(true)}
       myEnrolledCourses={myEnrolledCourses}
       enrollments={enrollments}
       studentProgress={studentProgress}

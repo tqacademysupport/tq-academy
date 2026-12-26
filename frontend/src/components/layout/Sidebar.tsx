@@ -15,9 +15,12 @@ import TqBrandLogo from '@/components/layout/TqBrandLogo'
 import DuotoneIcon from '@/components/ui/DuotoneIcon'
 
 function getInitials(name?: string | null, email?: string | null) {
-  const source = (name || email || 'TQ').trim()
-  return source
-    .split(/\s+/)
+  const cleaned = (name || email || 'TQ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim()
+  const parts = (cleaned || 'TQ').split(/\s+/).filter(Boolean)
+  return parts
     .slice(0, 2)
     .map((part) => part[0])
     .join('')
@@ -49,6 +52,7 @@ export default function Sidebar({
     admin_ops: true,
     inst_class: true,
     inst_material: true,
+    stu_support: true,
   })
 
   useEffect(() => {
