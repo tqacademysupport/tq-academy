@@ -71,6 +71,7 @@ export default function PortalCommandBar() {
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   const items = useMemo<QuickItem[]>(() => {
     const seen = new Set<string>()
@@ -151,7 +152,13 @@ export default function PortalCommandBar() {
   }, [close])
 
   useEffect(() => {
-    if (open) window.setTimeout(() => inputRef.current?.focus(), 0)
+    if (!open) return
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 0)
+    return () => {
+      window.clearTimeout(timer)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
   }, [open])
 
   const go = (href: string) => {
@@ -198,10 +205,27 @@ export default function PortalCommandBar() {
           onMouseDown={close}
         >
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label={`Điều hướng nhanh ${portal.name}`}
             onMouseDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab') return
+              const controls = dialogRef.current?.querySelectorAll<HTMLElement>(
+                'input:not([disabled]), button:not([disabled]), a[href], [tabindex="0"]'
+              )
+              if (!controls?.length) return
+              const first = controls[0]
+              const last = controls[controls.length - 1]
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault()
+                last.focus()
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first.focus()
+              }
+            }}
             className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#111A27] shadow-[0_24px_64px_rgba(15,23,42,0.32)]"
           >
             <div className="flex items-center gap-2.5 border-b border-[#EBF0F4] dark:border-white/10 px-4">
