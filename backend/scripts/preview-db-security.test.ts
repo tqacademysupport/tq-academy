@@ -11,6 +11,9 @@ Object.assign(process.env, {
   GROQ_API_KEY: 'local-fixture', RESEND_API_KEY: 'local-fixture', TELEGRAM_BOT_TOKEN: '',
 });
 const roles: Record<string, string> = { admin: 'ADMIN', teacher: 'INSTRUCTOR', student: 'HOC_VIEN' };
+delete process.env.PREVIEW_DB_EXPECTED_ROLE;
+delete process.env.PREVIEW_DB_EXPECTED_SCHEMA;
+let expectedValues = ['lms33_runtime', 'lms33'];
 let queryCalls = 0;
 let roleReads = 0;
 let result: unknown = [{ roleMatches: true, schemaMatches: true }];
@@ -21,7 +24,7 @@ const db = {
     queryCalls++;
     assert.match(query.text, /SELECT current_user = \$1/);
     assert.match(query.text, /current_schema\(\) = \$2/);
-    assert.deepEqual(query.values, ['lms33_runtime', 'lms33']);
+    assert.deepEqual(query.values, expectedValues);
     if (fail) throw new Error('DO_NOT_EXPOSE_DB_CONNECTION');
     return result;
   },
@@ -72,6 +75,30 @@ try {
   const ok = await call(200, token('admin'));
   assert.equal(ok.response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(JSON.parse(ok.text), { roleMatches: true, schemaMatches: true, deploymentSha: process.env.VERCEL_GIT_COMMIT_SHA });
+  process.env.PREVIEW_DB_EXPECTED_ROLE = 'lms4_runtime';
+  process.env.PREVIEW_DB_EXPECTED_SCHEMA = 'lms4';
+  expectedValues = ['lms4_runtime', 'lms4'];
+  const configured = await call(200, token('admin'));
+  assert.deepEqual(JSON.parse(configured.text), JSON.parse(ok.text));
+  assert.ok(!configured.text.includes('lms4'));
+  for (const key of ['PREVIEW_DB_EXPECTED_ROLE', 'PREVIEW_DB_EXPECTED_SCHEMA']) {
+    const valid = process.env[key];
+    for (const invalid of ['', 'x;DROP SCHEMA public', 'x.y', 'with space', '1invalid', 'é', 'a'.repeat(64), 'valid\n']) {
+      process.env[key] = invalid;
+      const before = queryCalls;
+      const unavailable = await call(503, token('admin'));
+      assert.equal(JSON.parse(unavailable.text).code, 'DB_ATTESTATION_UNAVAILABLE');
+      assert.equal(queryCalls, before, 'Invalid configuration must not query DB');
+    }
+    process.env[key] = valid;
+  }
+  process.env.PREVIEW_DB_EXPECTED_ROLE = 'R' + 'a'.repeat(62);
+  process.env.PREVIEW_DB_EXPECTED_SCHEMA = '_';
+  expectedValues = [process.env.PREVIEW_DB_EXPECTED_ROLE, '_'];
+  await call(200, token('admin'));
+  delete process.env.PREVIEW_DB_EXPECTED_ROLE;
+  delete process.env.PREVIEW_DB_EXPECTED_SCHEMA;
+  expectedValues = ['lms33_runtime', 'lms33'];
   result = [{ roleMatches: false, schemaMatches: false }];
   assert.equal(JSON.parse((await call(200, token('admin'))).text).roleMatches, false);
   fail = true; await call(503, token('admin')); fail = false;

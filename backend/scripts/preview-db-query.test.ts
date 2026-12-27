@@ -22,8 +22,14 @@ try {
   assert.deepEqual(await queryPreviewDbAttestation(adapter as any), { roleMatches: true, schemaMatches: true });
   await pg.exec('RESET ROLE');
   assert.deepEqual(await queryPreviewDbAttestation(adapter as any), { roleMatches: false, schemaMatches: true });
-  assert.equal(calls, 4);
-  console.log('PASS 4 real embedded PostgreSQL queries (same production SQL function; Prisma transport replaced by local adapter)');
+  const env = { PREVIEW_DB_EXPECTED_ROLE: 'lms4_runtime', PREVIEW_DB_EXPECTED_SCHEMA: 'lms4' };
+  await pg.exec('CREATE SCHEMA lms4; CREATE ROLE lms4_runtime; GRANT USAGE ON SCHEMA lms4 TO lms4_runtime');
+  assert.deepEqual(await queryPreviewDbAttestation(adapter as any, env), { roleMatches: false, schemaMatches: false });
+  await pg.exec('SET ROLE lms4_runtime; SET search_path TO lms4');
+  assert.deepEqual(await queryPreviewDbAttestation(adapter as any, env), { roleMatches: true, schemaMatches: true });
+  assert.deepEqual(await queryPreviewDbAttestation(adapter as any, {}), { roleMatches: false, schemaMatches: false });
+  assert.equal(calls, 7);
+  console.log('PASS 7 real embedded PostgreSQL queries (default/custom expectations; Prisma transport replaced by local adapter)');
 } finally {
   await pg.close();
 }
