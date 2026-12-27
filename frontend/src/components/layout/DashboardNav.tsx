@@ -174,7 +174,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
   }
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between gap-2 border-b border-[#E4EAF2] dark:border-white/10 bg-white/95 dark:bg-[#0F1725]/95 backdrop-blur-md px-3.5 sm:px-5 lg:px-7">
+    <header className="lms4-dashboard-nav sticky top-0 z-40 flex h-16 w-full shrink-0 items-center justify-between gap-2 border-b border-[#E4EAF2] dark:border-white/10 bg-white/95 dark:bg-[#0F1725]/95 backdrop-blur-md px-3.5 sm:px-5 lg:px-7">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         {pathname !== '/dashboard' && (
           <button
@@ -192,7 +192,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
           aria-controls="dashboard-navigation"
           aria-expanded={menuOpen}
           onClick={onMenuClick}
-          className="md:hidden grid size-9 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F7F9FC] dark:bg-[#172130] text-[#182033] dark:text-slate-200 hover:border-[#0A54C2]/40 transition-colors"
+          className="md:hidden grid size-9 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F7F9FC] dark:bg-[#172130] text-[#182033] dark:text-slate-200 hover:border-[#106C3B]/40 transition-colors"
         >
           <DuotoneIcon name="menu" size={19} />
         </button>
@@ -206,7 +206,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
           aria-label={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
           onClick={toggleTheme}
           title={theme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}
-          className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] dark:hover:text-[#8EC5FF] active:scale-95 transition-[color,background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2]"
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#106C3B]/40 hover:text-[#106C3B] dark:hover:text-[#83D6A4] active:scale-95 transition-[color,background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B]"
         >
           <DuotoneIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={18} />
         </button>
@@ -224,7 +224,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               if (!showNotifs) loadNotifications()
               setShowNotifs(!showNotifs)
             }}
-            className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#0A54C2]/40 hover:text-[#0A54C2] dark:hover:text-[#8EC5FF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2]"
+            className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] text-[#5F6B7E] dark:text-slate-300 hover:border-[#106C3B]/40 hover:text-[#106C3B] dark:hover:text-[#83D6A4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B]"
           >
             <DuotoneIcon name="notifications" size={18} />
             {unreadCount > 0 && (
@@ -242,7 +242,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
               <div className="px-4 py-3.5 border-b border-[#EBF0F4] dark:border-white/10 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-bold text-[#182033] dark:text-white">Thông báo</h3>
-                  <span className="text-[10.5px] font-bold bg-[#EAF2FF] text-[#086FB5] dark:bg-[#132A47] dark:text-[#8EC5FF] px-2 py-0.5 rounded-full tabular-nums">
+                  <span className="text-[10.5px] font-bold bg-[#EAF4EE] text-[#106C3B] dark:bg-[#153B2C] dark:text-[#83D6A4] px-2 py-0.5 rounded-full tabular-nums">
                     {unreadCount} chưa đọc
                   </span>
                 </div>
@@ -250,7 +250,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                   <button
                     type="button"
                     onClick={() => void markAllRead()}
-                    className="text-[11px] font-semibold text-[#0A54C2] dark:text-[#8EC5FF] hover:underline"
+                    className="text-[11px] font-semibold text-[#106C3B] dark:text-[#83D6A4] hover:underline"
                   >
                     Đọc tất cả
                   </button>
@@ -281,9 +281,9 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                       sideColor = 'bg-[#F05A28]'
                     } else if (isAdminInfo) {
                       icon = 'info'
-                      color = 'text-[#086FB5] dark:text-[#8EC5FF]'
-                      bg = 'bg-[#EAF2FF] dark:bg-[#086FB5]/20'
-                      sideColor = 'bg-[#086FB5]'
+                      color = 'text-[#106C3B] dark:text-[#83D6A4]'
+                      bg = 'bg-[#EAF4EE] dark:bg-[#106C3B]/20'
+                      sideColor = 'bg-[#106C3B]'
                     } else if (isAdminWarn) {
                       icon = 'warning'
                       color = 'text-amber-700 dark:text-amber-300'
@@ -305,7 +305,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                           router.push('/dashboard/notifications')
                         }}
                         className={`px-4 py-3 hover:bg-[#F7F9FC] dark:hover:bg-white/[0.04] transition-colors cursor-pointer flex items-start gap-3 border-b border-[#EBF0F4] dark:border-white/10 last:border-0 relative ${
-                          !n.isRead ? 'bg-[#EAF2FF]/45 dark:bg-[#086FB5]/10' : ''
+                          !n.isRead ? 'bg-[#EAF4EE]/45 dark:bg-[#106C3B]/10' : ''
                         }`}
                       >
                         {isAdmin && <span className={`absolute left-0 top-0 bottom-0 w-1 ${sideColor}`} />}
@@ -328,7 +328,7 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                 <Link
                   href="/dashboard/notifications"
                   onClick={() => setShowNotifs(false)}
-                  className="block w-full text-center text-xs font-semibold text-[#0A54C2] dark:text-[#8EC5FF] hover:underline"
+                  className="block w-full text-center text-xs font-semibold text-[#106C3B] dark:text-[#83D6A4] hover:underline"
                 >
                   Xem tất cả thông báo
                 </Link>
@@ -343,10 +343,10 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
             aria-label="Tùy chọn tài khoản"
             aria-expanded={showProfileMenu}
             onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-1.5 xl:pr-2.5 hover:border-[#0A54C2]/40 active:scale-[0.98] transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2]"
+            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-[#172130] px-1.5 xl:pr-2.5 hover:border-[#106C3B]/40 active:scale-[0.98] transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B]"
           >
             <span
-              className="grid size-7 place-items-center rounded-lg bg-[#EAF2FF] dark:bg-[#132A47] text-[11px] font-bold text-[#086FB5] dark:text-[#8EC5FF]"
+              className="grid size-7 place-items-center rounded-lg bg-[#EAF4EE] dark:bg-[#153B2C] text-[11px] font-bold text-[#106C3B] dark:text-[#83D6A4]"
               aria-hidden="true"
             >
               {initials}
@@ -371,11 +371,11 @@ export default function DashboardNav({ onMenuClick, menuOpen }: { onMenuClick?: 
                   <p className="text-xs text-[#5F6B7E] dark:text-slate-400 truncate mt-0.5">{user.email}</p>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center rounded-md bg-[#EAF2FF] dark:bg-[#132A47] px-2 py-0.5 text-[11px] font-semibold text-[#086FB5] dark:text-[#8EC5FF]">
+                  <span className="inline-flex items-center rounded-md bg-[#EAF4EE] dark:bg-[#153B2C] px-2 py-0.5 text-[11px] font-semibold text-[#106C3B] dark:text-[#83D6A4]">
                     {roleMeta.label}
                   </span>
                   {user?.studentCode && (
-                    <span className="inline-flex items-center rounded-md border border-[#DCE6F2] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] font-bold text-[#182033] dark:text-slate-200 tabular-nums">
+                    <span className="inline-flex items-center rounded-md border border-[#DCE4DF] dark:border-white/10 bg-[#F4F7FB] dark:bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] font-bold text-[#182033] dark:text-slate-200 tabular-nums">
                       Mã HV: {user.studentCode}
                     </span>
                   )}

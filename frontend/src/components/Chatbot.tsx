@@ -727,7 +727,7 @@ export default function Chatbot() {
   return (
     <>
       {/* Nút Hỗ trợ Học vụ */}
-      <div className={`fixed bottom-5 right-5 z-[110] items-end gap-3 pointer-events-none ${isOpen ? 'hidden' : 'flex'}`}>
+      <div className={`tq-chat-launcher fixed bottom-5 right-5 z-[110] items-end gap-3 pointer-events-none ${isOpen ? 'hidden' : 'flex'}`}>
         {/* Greeting Popup */}
         <div className={`hidden sm:block transition-all duration-500 origin-bottom-right pointer-events-auto ${showGreeting && !isOpen ? 'opacity-100 scale-100 translate-x-0' : 'opacity-0 scale-90 translate-x-4 !pointer-events-none'}`}>
           <div

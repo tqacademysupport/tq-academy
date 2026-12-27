@@ -1,0 +1,112 @@
+/* LMS 4.0: Concept C identity, Concept A staff navigation. */
+html body .academy-dashboard-shell.lms4-shell {
+  --lms-navy: #0b213f;
+  --lms-emerald: #138548;
+  --lms-copper: #c25a22;
+  --lms-canvas: #f8f9fb;
+  --lms-paper: #ffffff;
+  --lms-ink: #0b213f;
+  --lms-muted: #445368;
+  --lms-line: #e3e8ef;
+  --lms-soft: #e8f5ee;
+  --lms-active: #0f6b3a;
+  --lms-subtle: #f0f3f7;
+  --lms-rail: #0b192c;
+  --lms-radius-sm: 8px;
+  --lms-radius: 12px;
+  --lms-radius-lg: 16px;
+  --color-background: var(--lms-canvas);
+  --color-on-background: var(--lms-ink);
+  --color-surface: var(--lms-paper);
+  --color-primary: var(--lms-emerald);
+  --color-on-primary: #ffffff;
+  --color-primary-container: var(--lms-soft);
+  --color-on-primary-container: var(--lms-active);
+  --color-outline-variant: var(--lms-line);
+  --color-tertiary: var(--lms-copper);
+  --color-on-surface: var(--lms-ink);
+  --color-on-surface-variant: var(--lms-muted);
+  --color-surface-container-low: var(--lms-paper);
+  --color-surface-container: var(--lms-subtle);
+  --color-surface-variant: var(--lms-subtle);
+  --lms-bg: var(--lms-canvas);
+  --lms-surface: var(--lms-paper);
+  --lms-surface-subtle: var(--lms-subtle);
+  --lms-border: var(--lms-line);
+  --lms-border-strong: var(--lms-line);
+  --lms-ink-muted: var(--lms-muted);
+  --lms-primary: var(--lms-active);
+  --lms-accent: var(--lms-copper);
+  --academy-accent: var(--lms-emerald);
+  --academy-warm: var(--lms-copper);
+  display: flex;
+  min-height: 100dvh;
+  color: var(--lms-ink);
+  background: var(--lms-canvas);
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+html.dark body .academy-dashboard-shell.lms4-shell {
+  --lms-canvas: #09111b;
+  --lms-paper: #111c2a;
+  --lms-ink: #f2f6fa;
+  --lms-muted: #b9c7d8;
+  --lms-line: #203146;
+  --lms-soft: #153b2c;
+  --lms-active: #70e2a3;
+  --lms-subtle: #182638;
+  --lms-rail: #060b11;
+  --lms-emerald: #2cc06f;
+  --lms-copper: #f08a4f;
+  --color-on-primary: #0b213f;
+}
+.lms4-shell h1, .lms4-shell h2, .lms-campus-brand {
+  font-family: var(--font-lora), Georgia, serif;
+  letter-spacing: -.025em;
+}
+.lms4-workspace { display:flex; flex:1; flex-direction:column; min-width:0; height:100dvh; overflow:hidden; position:relative; }
+.lms4-main { flex:1; min-height:0; overflow:auto; padding:24px 32px 40px; }
+.lms4-dashboard-nav { background:var(--lms-paper) !important; border-color:var(--lms-line) !important; }
+.lms-skip-link { position:fixed; left:16px; top:-80px; padding:12px 20px; background:var(--lms-paper); color:var(--lms-ink); z-index:100; border:2px solid var(--lms-active); border-radius:8px; }
+.lms-skip-link:focus { top:12px; }
+.lms-icon-rail { width:56px; position:fixed; inset:0 auto 0 0; z-index:60; background:var(--lms-rail); color:#ffffff; display:flex; flex-direction:column; align-items:center; gap:12px; padding:14px 6px; }
+.lms-rail-brand { background:#ffffff; color:#0b213f; font-weight:800; border-bottom:3px solid #146b34; border-radius:8px; width:40px; height:38px; display:grid; place-items:center; margin-bottom:20px; }
+.lms-rail-link { width:40px; height:40px; display:grid; place-items:center; border-radius:10px; color:#c8d5e5; }
+.lms-rail-link:hover { background:#24415d; color:#ffffff; }
+.lms-rail-link[aria-current] { background:#138548; color:#ffffff; }
+.lms4-staff #dashboard-navigation { left:56px; width:224px; background:var(--lms-paper); border-color:var(--lms-line); }
+.lms4-staff #dashboard-navigation button[title="Thu gọn thanh bên"],
+.lms4-staff #dashboard-navigation button[title="Mở rộng thanh bên"] { display:none; }
+.lms4-staff #dashboard-navigation [id^="nav-"] { scroll-margin-top:16px; }
+.lms4-staff #dashboard-navigation a[aria-current="page"] { background:var(--lms-soft); color:var(--lms-active); border-color:var(--lms-line); }
+.lms4-staff .lms4-workspace { margin-left:280px; }
+.lms-campus-masthead { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:20px 32px; background:var(--lms-paper); border-top:4px solid #138548; }
+.lms-campus-masthead > span { color:var(--lms-muted); font-size:12px; letter-spacing:.04em; }
+.lms-campus-brand { display:flex; align-items:center; gap:12px; color:var(--lms-ink); font-size:26px; font-weight:600; }
+.lms-campus-mark { color:#0b213f; background:#ffffff; border-bottom:3px solid #146b34; padding:4px 8px; border-radius:6px; font-family:var(--font-inter),sans-serif; font-size:24px; font-weight:800; }
+.lms-campus-brand small { display:block; font:9px var(--font-inter),sans-serif; letter-spacing:.15em; color:var(--lms-muted); margin-top:2px; }
+.lms4-student .lms4-dashboard-nav button[aria-controls="dashboard-navigation"] { display:none; }
+.lms-campus-tabs { display:flex; gap:8px; padding:0 32px; background:var(--lms-paper); border-bottom:1px solid var(--lms-line); }
+.lms-campus-tabs > a, .lms-campus-tabs > button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:52px; padding:8px 16px; font-size:13px; font-weight:600; color:var(--lms-muted); border-bottom:3px solid transparent; }
+.lms-campus-tabs [aria-current="page"], .lms-campus-tabs [data-active], .lms-campus-tabs button[aria-expanded="true"] { color:var(--lms-active); border-bottom-color:var(--lms-active); }
+.lms-campus-tabs > :hover { background:var(--lms-soft); }
+.lms-campus-directory { position:absolute; z-index:45; top:205px; left:24px; right:24px; max-height:calc(100dvh - 230px); overflow:auto; background:var(--lms-paper); border:1px solid var(--lms-line); border-radius:16px; padding:24px; box-shadow:0 16px 48px #0b213f24; }
+.lms-campus-directory h2 { font-size:22px; }
+.lms-campus-directory h3 { font-weight:600; color:var(--lms-muted); font-size:12px; margin-bottom:12px; }
+.lms-campus-directory a { display:flex; align-items:center; gap:8px; padding:10px 8px; border-radius:8px; font-size:13px; }
+.lms-campus-directory a:hover, .lms-campus-directory a[aria-current] { background:var(--lms-soft); color:var(--lms-active); }
+.lms-directory-close { min-height:40px; padding:8px 12px; border:1px solid var(--lms-line); border-radius:8px; }
+@media (max-width:767px) {
+  body:has(.lms4-student) .tq-chat-launcher { bottom:calc(80px + env(safe-area-inset-bottom)); }
+  .lms-icon-rail { display:none; }
+  .lms4-staff #dashboard-navigation { left:0; width:280px; }
+  .lms4-staff .lms4-workspace { margin-left:0; }
+  .lms4-main { padding:20px 16px 32px; }
+  .lms4-student .lms4-main { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+  .lms-campus-masthead { padding:12px 16px; }
+  .lms-campus-masthead > span { display:none; }
+  .lms-campus-brand { font-size:22px; }
+  .lms-campus-tabs { position:fixed; inset:auto 0 0; z-index:50; gap:0; justify-content:space-around; padding:0 4px env(safe-area-inset-bottom); border-top:1px solid var(--lms-line); border-bottom:0; }
+  .lms-campus-tabs > a, .lms-campus-tabs > button { flex:1; min-width:0; flex-direction:column; gap:4px; padding:8px 2px; font-size:10px; min-height:64px; border-bottom:0; border-top:3px solid transparent; }
+  .lms-campus-tabs [aria-current="page"], .lms-campus-tabs [data-active], .lms-campus-tabs button[aria-expanded="true"] { border-top-color:var(--lms-active); }
+  .lms-campus-directory { position:fixed; top:150px; left:12px; right:12px; bottom:calc(80px + env(safe-area-inset-bottom)); max-height:none; padding:20px; }
+}

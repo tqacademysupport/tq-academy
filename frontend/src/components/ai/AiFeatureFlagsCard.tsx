@@ -137,7 +137,7 @@ export default function AiFeatureFlagsCard() {
     <section className="max-w-2xl space-y-4 rounded-2xl border border-[#E4EAF2] bg-white p-4 dark:border-white/10 dark:bg-[#131C2B] md:p-5" aria-label="Trợ lý AI LMS 3.0">
       <div>
         <h2 className="flex items-center gap-2 text-base font-bold text-[#182033] dark:text-white">
-          <span className="material-symbols-outlined text-[20px] text-[#4338CA] dark:text-indigo-300" aria-hidden="true">smart_toy</span>
+          <span className="material-symbols-outlined text-[20px] text-[#106C3B] dark:text-emerald-300" aria-hidden="true">smart_toy</span>
           Trợ lý AI LMS 3.0 (Feature Flags)
         </h2>
         <p className="mt-0.5 text-xs text-[#5F6B7E] dark:text-slate-400">Mặc định tắt. API key được cấu hình ở máy chủ, không hiển thị tại đây.</p>

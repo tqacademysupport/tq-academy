@@ -91,7 +91,7 @@ function getStudentInitials(name?: string | null): string {
 const AVATAR_TONES = [
   'bg-[#E6F2FB] text-[#075F98] dark:bg-sky-500/15 dark:text-sky-300',
   'bg-[#E8F5EE] text-[#166534] dark:bg-emerald-500/15 dark:text-emerald-300',
-  'bg-[#EEF2FF] text-[#3730A3] dark:bg-indigo-500/15 dark:text-indigo-300',
+  'bg-[#EAF4EE] text-[#0B5D34] dark:bg-emerald-500/15 dark:text-emerald-300',
   'bg-[#FEF3E2] text-[#9A3412] dark:bg-amber-500/15 dark:text-amber-300',
   'bg-[#F1F5F9] text-[#334155] dark:bg-slate-500/20 dark:text-slate-200',
 ]

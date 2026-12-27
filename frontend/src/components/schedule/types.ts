@@ -1307,9 +1307,9 @@ export function getSessionBadgeInfo(session: TimetableSession): {
       kind: 'MAKEUP',
       label: 'Học bù',
       badgeClass:
-        'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30',
+        'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
       cardAccentClass:
-        'border-l-4 border-l-violet-500 border-outline-variant bg-surface',
+        'border-l-4 border-l-sky-500 border-outline-variant bg-surface',
     }
   }
   if (session.isDraft || session.isPublished === false || rawStatus === 'DRAFT') {

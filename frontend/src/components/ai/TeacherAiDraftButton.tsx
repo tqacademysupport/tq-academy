@@ -127,7 +127,7 @@ export default function TeacherAiDraftButton(props: Props) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#E0E7FF] dark:border-indigo-500/30 dark:bg-indigo-950/40 dark:text-indigo-300"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#B9DDC7] bg-[#EAF4EE] px-2.5 py-1 text-xs font-semibold text-[#106C3B] hover:bg-[#D7EDDF] dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300"
       >
         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span>
         {label}
@@ -162,7 +162,7 @@ export default function TeacherAiDraftButton(props: Props) {
               {fallback && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">AI đang ở chế độ dự phòng — hãy kiểm tra kỹ nội dung.</p>}
 
               {(questions.length > 0 || text) && (
-                <p className="rounded-lg bg-[#EEF2FF] px-3 py-1.5 text-[11px] font-bold text-[#4338CA] dark:bg-indigo-950/40 dark:text-indigo-300">
+                <p className="rounded-lg bg-[#EAF4EE] px-3 py-1.5 text-[11px] font-bold text-[#106C3B] dark:bg-emerald-950/40 dark:text-emerald-300">
                   Bản nháp AI — cần giảng viên kiểm duyệt
                 </p>
               )}

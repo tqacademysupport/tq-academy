@@ -287,8 +287,8 @@ export const SHIFT_META: Record<
     defaultTime: '19:30 - 21:30',
     icon: 'dark_mode',
     badgeClass:
-      'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30',
-    sectionAccent: 'border-l-indigo-500',
+      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+    sectionAccent: 'border-l-emerald-500',
   },
   CUOI_TUAN: {
     label: 'Cuối tuần',
@@ -453,8 +453,8 @@ export function getChangeBadgeStyle(changeLabel?: string | null, changeType?: Ov
   if (changeLabel === 'Dời buổi') {
     return {
       badge:
-        'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-500/20 dark:text-violet-200 dark:border-violet-500/40',
-      card: 'border-violet-300/90 bg-violet-50/60 dark:border-violet-500/40 dark:bg-violet-950/25',
+        'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-500/40',
+      card: 'border-sky-300/90 bg-sky-50/60 dark:border-sky-500/40 dark:bg-sky-950/25',
       icon: 'next_plan',
     }
   }

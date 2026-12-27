@@ -86,7 +86,7 @@ const HERO_PILLARS: Array<{
 ]
 
 const TRUST_FEATURES: Array<{
-  tone: 'blue' | 'purple' | 'green' | 'orange' | 'teal' | 'rose'
+  tone: 'blue' | 'copper' | 'green' | 'orange' | 'teal' | 'rose'
   title: string
   description: string
   icon: ReactNode
@@ -105,7 +105,7 @@ const TRUST_FEATURES: Array<{
     ),
   },
   {
-    tone: 'purple',
+    tone: 'copper',
     title: 'Quản lý bài học tập trung',
     description:
       'Toàn bộ video ghi hình trọn buổi, giáo trình, bài tập và tiến độ học đều được lưu trữ tập trung, tiện tra cứu 24/7.',

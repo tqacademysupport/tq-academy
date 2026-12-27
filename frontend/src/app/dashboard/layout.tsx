@@ -1,9 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Sidebar from '@/components/layout/Sidebar'
+import { CampusBrand, StaffRail, StudentCampusNavigation } from '@/components/layout/CampusNavigation'
+import { getAcademicRoleMeta } from '@/lib/constants'
+import './lms4.css'
 import DashboardNav from '@/components/layout/DashboardNav'
 import TopNavbar from '@/components/layout/TopNavbar'
 import SurfaceLink from '@/components/SurfaceLink'
@@ -18,23 +21,9 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
-  const userToggledSidebarRef = useRef(false)
   const pathname = usePathname()
-  const { isLoading, user, hasLmsAccess, logout } = useRole()
-
-  // Trên Tablet (768px–1023px), mặc định thu gọn thanh bên thành rail 72px để dành tối đa không gian nội dung.
-  useEffect(() => {
-    const syncViewport = () => {
-      if (userToggledSidebarRef.current) return
-      const w = window.innerWidth
-      setIsSidebarCollapsed(w >= 768 && w < 1024)
-    }
-    syncViewport()
-    window.addEventListener('resize', syncViewport)
-    return () => window.removeEventListener('resize', syncViewport)
-  }, [])
+  const { isLoading, user, role, hasLmsAccess, logout } = useRole()
 
   if (isLoading) {
     return (
@@ -116,20 +105,20 @@ export default function DashboardLayout({
     )
   }
 
+  const isStaff = ['ADMIN', 'INSTRUCTOR'].includes(getAcademicRoleMeta(role).key)
+
   return (
-    <div className="academy-dashboard-shell flex min-h-[100dvh] overflow-hidden bg-background text-on-background selection:bg-primary-container">
-      <Sidebar 
-        isCollapsed={isSidebarCollapsed} 
-        toggleSidebar={() => {
-          userToggledSidebarRef.current = true
-          setIsSidebarCollapsed((prev) => !prev)
-        }} 
-        isMobileOpen={isMobileSidebarOpen}
-        closeMobile={() => setIsMobileSidebarOpen(false)}
-      />
-      <div className={`flex-1 min-w-0 flex flex-col h-[100dvh] overflow-hidden relative motion-safe:transition-[margin] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${isSidebarCollapsed ? 'md:ml-[72px]' : 'md:ml-64'}`}>
-        <DashboardNav menuOpen={isMobileSidebarOpen} onMenuClick={() => setIsMobileSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-20 sm:px-6 lg:px-8 lg:pt-6 relative flex flex-col">
+    <div className={`academy-dashboard-shell lms4-shell ${isStaff ? 'lms4-staff' : 'lms4-student'}`}>
+      <a href="#lms-main" className="lms-skip-link">Nội dung chính</a>
+      {isStaff && <>
+        <StaffRail />
+        <Sidebar isMobileOpen={isMobileSidebarOpen} closeMobile={() => setIsMobileSidebarOpen(false)} />
+      </>}
+      <div className="lms4-workspace">
+        {!isStaff && <div className="lms-campus-masthead"><CampusBrand /><span>Học tập. Thực hành. Tiến bộ.</span></div>}
+        <DashboardNav menuOpen={isMobileSidebarOpen} onMenuClick={isStaff ? () => setIsMobileSidebarOpen(true) : undefined} />
+        {!isStaff && <StudentCampusNavigation />}
+        <main id="lms-main" tabIndex={-1} className="lms4-main">
           <div className="academy-dashboard-content max-w-[1360px] mx-auto min-w-0 flex flex-col gap-6 w-full flex-1">
             {children}
           </div>

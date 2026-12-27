@@ -416,7 +416,7 @@ export default function AdminCoursesPage() {
                       <button
                         type="button"
                         onClick={() => setCompletionCourse(course)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#4338CA]/30 bg-[#EEF2FF] px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#E0E7FF] transition-colors dark:bg-indigo-950/40 dark:text-indigo-300"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#106C3B]/30 bg-[#EAF4EE] px-2.5 py-1 text-xs font-semibold text-[#106C3B] hover:bg-[#D7EDDF] transition-colors dark:bg-emerald-950/40 dark:text-emerald-300"
                         title="Điều kiện hoàn thành & cấp chứng chỉ"
                       >
                         <span className="material-symbols-outlined text-[15px]">rule</span>

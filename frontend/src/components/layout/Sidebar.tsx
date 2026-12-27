@@ -132,10 +132,10 @@ export default function Sidebar({
   const initials = getInitials(user?.name, user?.email)
   const avatarTone =
     roleMeta.key === 'ADMIN'
-      ? 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]'
+      ? 'bg-[#EAF4EE] text-[#106C3B] border-[#B9DDC7] dark:bg-[#153B2C] dark:text-[#83D6A4] dark:border-[#2B5B43]'
       : roleMeta.key === 'INSTRUCTOR'
       ? 'bg-[#E9F7F3] text-[#0E7A5F] border-[#BCE6D9] dark:bg-[#0E2F27] dark:text-[#6EE7B7] dark:border-[#1E594A]'
-      : 'bg-[#EAF2FF] text-[#086FB5] border-[#C5DFF8] dark:bg-[#10283F] dark:text-[#8EC5FF] dark:border-[#244975]'
+      : 'bg-[#EAF4EE] text-[#106C3B] border-[#B9DDC7] dark:bg-[#10283F] dark:text-[#83D6A4] dark:border-[#2B5B43]'
 
   const sidebarWidth = isCollapsed ? 'w-64 md:w-[72px]' : 'w-64'
   const profileActive = isActive(ROUTES.profile)
@@ -206,7 +206,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={toggleSidebar}
-              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#086FB5] dark:hover:text-white shadow-sm active:scale-95 flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5]"
+              className="size-9 rounded-xl bg-white dark:bg-white/[0.05] border border-[#E4EAF2] dark:border-white/10 text-[#64748B] hover:text-[#106C3B] dark:hover:text-white shadow-sm active:scale-95 flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B]"
               title="Mở rộng thanh bên"
               aria-label="Mở rộng thanh bên"
             >
@@ -228,7 +228,7 @@ export default function Sidebar({
               !hasActiveChild
 
             return (
-              <div key={section.id} className={sectionIdx > 0 ? 'mt-5' : ''}>
+              <div id={`nav-${section.id}`} tabIndex={-1} key={section.id} className={sectionIdx > 0 ? 'mt-5' : ''}>
                 {/* Section header */}
                 {!isCollapsed ? (
                   section.collapsible ? (
@@ -277,11 +277,11 @@ export default function Sidebar({
                           aria-label={isCollapsed ? (badge > 0 ? `${item.label}, ${badge} việc cần xử lý` : item.label) : undefined}
                           aria-current={active ? 'page' : undefined}
                           onClick={closeMobile}
-                          className={`group relative flex min-h-10 md:min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-[13px] leading-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5] ${
+                          className={`group relative flex min-h-10 md:min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-[13px] leading-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B] ${
                             isCollapsed ? 'md:justify-center md:px-0' : ''
                           } ${
                             active
-                              ? 'bg-white dark:bg-[#152236] font-semibold text-[#086FB5] dark:text-[#8EC5FF] border border-[#DCE6F2] dark:border-[#244975] shadow-[0_1px_2px_rgba(24,32,51,0.04)]'
+                              ? 'bg-white dark:bg-[#173729] font-semibold text-[#106C3B] dark:text-[#83D6A4] border border-[#DCE4DF] dark:border-[#2B5B43] shadow-[0_1px_2px_rgba(24,32,51,0.04)]'
                               : 'border border-transparent font-medium text-[#475569] dark:text-slate-300/85 hover:bg-white/85 dark:hover:bg-white/[0.05] hover:text-[#182033] dark:hover:text-white'
                           }`}
                         >
@@ -295,8 +295,8 @@ export default function Sidebar({
                           <span
                             className={`grid size-7 shrink-0 place-items-center rounded-lg transition-colors duration-150 ${
                               active
-                                ? 'bg-[#EAF2FF] dark:bg-[#1C3860] text-[#086FB5] dark:text-[#8EC5FF]'
-                                : 'text-[#74859A] dark:text-slate-400 group-hover:text-[#086FB5] dark:group-hover:text-white'
+                                ? 'bg-[#EAF4EE] dark:bg-[#1B4933] text-[#106C3B] dark:text-[#83D6A4]'
+                                : 'text-[#74859A] dark:text-slate-400 group-hover:text-[#106C3B] dark:group-hover:text-white'
                             }`}
                             aria-hidden="true"
                           >
@@ -315,7 +315,7 @@ export default function Sidebar({
                             <span
                               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
                                 active
-                                  ? 'bg-[#0A54C2] text-white dark:bg-[#60A5FA] dark:text-[#0B111A]'
+                                  ? 'bg-[#106C3B] text-white dark:bg-[#60A5FA] dark:text-[#0B111A]'
                                   : 'bg-[#FFF0E7] text-[#C2410C] border border-[#F05A28]/30 dark:bg-[#F05A28]/20 dark:text-[#FF9C73] dark:border-[#F05A28]/35'
                               }`}
                             >
@@ -364,10 +364,10 @@ export default function Sidebar({
               <Link
                 href={ROUTES.profile}
                 onClick={closeMobile}
-                className={`flex flex-1 items-center gap-2.5 min-w-0 rounded-xl border p-2 transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5] ${
+                className={`flex flex-1 items-center gap-2.5 min-w-0 rounded-xl border p-2 transition-colors duration-150 active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B] ${
                   profileActive
-                    ? 'border-[#C5DFF8] bg-white dark:border-[#244975] dark:bg-[#132A47]'
-                    : 'border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] hover:border-[#C5DFF8]'
+                    ? 'border-[#B9DDC7] bg-white dark:border-[#2B5B43] dark:bg-[#153B2C]'
+                    : 'border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] hover:border-[#B9DDC7]'
                 }`}
                 title="Mở hồ sơ cá nhân"
               >
@@ -393,7 +393,7 @@ export default function Sidebar({
                 }}
                 title="Đăng xuất"
                 aria-label="Đăng xuất"
-                className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] text-[#5F6B7E] dark:text-slate-300 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086FB5]"
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-white dark:bg-white/[0.04] text-[#5F6B7E] dark:text-slate-300 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B]"
               >
                 <DuotoneIcon name="logout" size={17} />
               </button>

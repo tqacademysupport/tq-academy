@@ -34,7 +34,7 @@ function getRoleAvatarTone(memberRole?: string) {
     return 'bg-[#EAF3FD] text-[#0A54C2] border-[#C5DFF8] dark:bg-[#132A47] dark:text-[#8EC5FF] dark:border-[#244975]'
   }
   if (memberRole === 'INSTRUCTOR') {
-    return 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/50'
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/50'
   }
   if (memberRole === 'HOC_VIEN') {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/50'
@@ -47,7 +47,7 @@ function getRoleSelectTone(memberRole?: string) {
     return 'border-[#C5DFF8] bg-[#F3F8FF] text-[#0A54C2] dark:border-[#244975] dark:bg-[#132A47]/60 dark:text-[#8EC5FF]'
   }
   if (memberRole === 'INSTRUCTOR') {
-    return 'border-indigo-200 bg-indigo-50/70 text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-300'
+    return 'border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
   }
   if (memberRole === 'HOC_VIEN') {
     return 'border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'

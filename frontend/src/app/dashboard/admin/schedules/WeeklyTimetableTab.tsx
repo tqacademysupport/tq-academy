@@ -542,7 +542,7 @@ export default function WeeklyTimetableTab({
         </div>
 
         {session.originalDate && session.originalDate !== session.date && (
-          <p className="mt-1 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+          <p className="mt-1 text-[10px] font-medium text-sky-700 dark:text-sky-300">
             Dời từ {formatDateVi(session.originalDate)}
           </p>
         )}
@@ -620,7 +620,7 @@ export default function WeeklyTimetableTab({
           <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100/80 dark:bg-amber-500/20 dark:border-amber-500/40 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
             Đổi giờ
           </span>
-          <span className="inline-flex items-center rounded-full border border-violet-300 bg-violet-100/80 dark:bg-violet-500/20 dark:border-violet-500/40 px-2 py-0.5 text-[11px] font-semibold text-violet-800 dark:text-violet-200">
+          <span className="inline-flex items-center rounded-full border border-sky-300 bg-sky-100/80 dark:bg-sky-500/20 dark:border-sky-500/40 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
             Dời buổi
           </span>
           <span className="inline-flex items-center rounded-full border border-sky-300 bg-sky-100/80 dark:bg-sky-500/20 dark:border-sky-500/40 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
@@ -843,7 +843,7 @@ export default function WeeklyTimetableTab({
                   </p>
                   {activeSession.originalDate &&
                     activeSession.originalDate !== activeSession.date && (
-                      <p className="text-[11px] text-violet-700 dark:text-violet-300 mt-0.5">
+                      <p className="text-[11px] text-sky-700 dark:text-sky-300 mt-0.5">
                         Ngày gốc: {formatDateVi(activeSession.originalDate)}
                       </p>
                     )}

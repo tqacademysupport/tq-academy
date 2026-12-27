@@ -186,16 +186,16 @@ export default function PortalCommandBar() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Mở tìm kiếm và điều hướng nhanh (Ctrl+K)"
-        className="group inline-flex min-w-0 items-center justify-between gap-2 h-9 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F4F7FB] dark:bg-[#172130] px-2.5 sm:px-3 text-[12.5px] font-medium text-[#5F6B7E] dark:text-slate-300 hover:border-[#0A54C2]/45 hover:bg-white dark:hover:bg-[#1B283B] active:scale-[0.98] transition-[color,background-color,border-color,transform] duration-150 motion-reduce:transition-none sm:w-full sm:max-w-[260px] xl:max-w-[320px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A54C2]"
+        className="group inline-flex min-w-0 items-center justify-between gap-2 h-9 rounded-xl border border-[#E4EAF2] dark:border-white/10 bg-[#F4F7FB] dark:bg-[#172130] px-2.5 sm:px-3 text-[12.5px] font-medium text-[#5F6B7E] dark:text-slate-300 hover:border-[#106C3B]/45 hover:bg-white dark:hover:bg-[#1B283B] active:scale-[0.98] transition-[color,background-color,border-color,transform] duration-150 motion-reduce:transition-none sm:w-full sm:max-w-[260px] xl:max-w-[320px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#106C3B]"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <DuotoneIcon name="search" size={16} className="text-[#74859A] group-hover:text-[#0A54C2] dark:text-slate-400" />
+          <DuotoneIcon name="search" size={16} className="text-[#74859A] group-hover:text-[#106C3B] dark:text-slate-400" />
           <span className="hidden sm:inline truncate">
             {roleKey === 'ADMIN' ? 'Tìm trang, thao tác quản trị...' : 'Tìm trang, khóa học...'}
           </span>
         </span>
-        <kbd className="hidden sm:inline-flex whitespace-nowrap shrink-0 rounded-md border border-[#DCE6F2] dark:border-white/15 bg-white dark:bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B] dark:text-slate-300">
-          Ctrl K
+        <kbd className="hidden sm:inline-flex whitespace-nowrap shrink-0 rounded-md border border-[#DCE4DF] dark:border-white/15 bg-white dark:bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B] dark:text-slate-300">
+          ⌘K / Ctrl K
         </kbd>
       </button>
 
@@ -229,7 +229,7 @@ export default function PortalCommandBar() {
             className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#E4EAF2] dark:border-white/12 bg-white dark:bg-[#111A27] shadow-[0_24px_64px_rgba(15,23,42,0.32)]"
           >
             <div className="flex items-center gap-2.5 border-b border-[#EBF0F4] dark:border-white/10 px-4">
-              <DuotoneIcon name="search" size={18} className="text-[#0A54C2] dark:text-[#8EC5FF]" />
+              <DuotoneIcon name="search" size={18} className="text-[#106C3B] dark:text-[#83D6A4]" />
               <input
                 ref={inputRef}
                 value={query}
@@ -275,14 +275,14 @@ export default function PortalCommandBar() {
                     onClick={() => go(item.href)}
                     onMouseEnter={() => setCursor(index)}
                     className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
-                      index === cursor ? 'bg-[#EAF2FF] dark:bg-[#192D49]' : ''
+                      index === cursor ? 'bg-[#EAF4EE] dark:bg-[#153B2C]' : ''
                     }`}
                   >
                     <span
                       className={`grid size-8 shrink-0 place-items-center rounded-lg ${
                         item.group === 'Thao tác nhanh'
                           ? 'bg-[#FFF0E7] text-[#C2410C] dark:bg-[#F05A28]/20 dark:text-[#FF9C73]'
-                          : 'bg-[#F1F5FA] text-[#086FB5] dark:bg-white/[0.06] dark:text-[#8EC5FF]'
+                          : 'bg-[#F1F5FA] text-[#106C3B] dark:bg-white/[0.06] dark:text-[#83D6A4]'
                       }`}
                     >
                       <DuotoneIcon name={item.icon || 'arrow_forward'} size={17} />

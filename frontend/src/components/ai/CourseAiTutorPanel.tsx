@@ -82,25 +82,25 @@ export default function CourseAiTutorPanel({ courseId, lessonId, lessonTitle }: 
   }
 
   return (
-    <section data-name="ai-tutor" className="rounded-xl border border-[#C7D2FE] dark:border-indigo-500/30 bg-[#EEF2FF] dark:bg-indigo-950/20">
+    <section data-name="ai-tutor" className="rounded-xl border border-[#B9DDC7] dark:border-emerald-500/30 bg-[#EAF4EE] dark:bg-emerald-950/20">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
       >
-        <span className="flex items-center gap-2 text-sm font-bold text-[#4338CA] dark:text-indigo-300">
+        <span className="flex items-center gap-2 text-sm font-bold text-[#106C3B] dark:text-emerald-300">
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">smart_toy</span>
           Trợ lý AI học tập
         </span>
-        <span className="flex items-center gap-2 text-[11px] tabular-nums text-[#4338CA] dark:text-indigo-300">
+        <span className="flex items-center gap-2 text-[11px] tabular-nums text-[#106C3B] dark:text-emerald-300">
           {left !== null && left !== undefined && <span>Còn {left} lượt hôm nay</span>}
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{open ? 'expand_less' : 'expand_more'}</span>
         </span>
       </button>
 
       {open && (
-        <div className="space-y-3 border-t border-[#C7D2FE] dark:border-indigo-500/30 px-4 py-3">
+        <div className="space-y-3 border-t border-[#B9DDC7] dark:border-emerald-500/30 px-4 py-3">
           <p className="text-[11px] text-[#5f6b7e] dark:text-slate-400">
             Chỉ trả lời dựa trên học liệu của khóa học này{lessonTitle ? <> (đang xem: <strong>{lessonTitle}</strong>)</> : null}. Hãy đối chiếu với bài giảng gốc.
           </p>

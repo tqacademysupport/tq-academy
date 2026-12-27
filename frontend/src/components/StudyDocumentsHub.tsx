@@ -87,8 +87,8 @@ function getCategoryVisual(category: string, fileType: string): CategoryVisual {
   if (cat.includes('tham khảo')) {
     return {
       icon: 'library_books',
-      accentBar: 'bg-[#3730A3]',
-      iconBox: 'bg-[#EEF2FF] text-[#3730A3] border-[#C7D2FE] dark:bg-[#1A1B36] dark:text-[#A5B4FC] dark:border-[#4F46E5]/30',
+      accentBar: 'bg-[#0B5D34]',
+      iconBox: 'bg-[#EAF4EE] text-[#0B5D34] border-[#B9DDC7] dark:bg-[#153B2C] dark:text-[#83D6A4] dark:border-[#138548]/30',
       codeLabel: 'Tài liệu tham khảo',
     }
   }

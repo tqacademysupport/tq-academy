@@ -30,7 +30,7 @@ const QUICK_COLOR_SWATCHES: Array<{
   { label: 'Noel 2 · Tuyết Băng', primary: '#0f4c8a', secondary: '#60a5fa', button: '#0369a1', particle: '#ffffff' },
   { label: 'Xanh TQ', primary: '#0872b6', secondary: '#0f4c81', button: '#0872b6', particle: '#93c5fd' },
   { label: 'Cam Đất', primary: '#b84214', secondary: '#146b34', button: '#b84214', particle: '#d96426' },
-  { label: 'Tím Đậm', primary: '#6d28d9', secondary: '#db2777', button: '#6d28d9', particle: '#e9d5ff' },
+  { label: 'Xanh Học thuật', primary: '#138548', secondary: '#0b213f', button: '#138548', particle: '#D7EDDF' },
 ]
 
 interface Props {
